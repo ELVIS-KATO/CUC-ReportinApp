@@ -412,7 +412,15 @@
     "zone_not_started": "Not started",
     "church_count_one": "{{count}} church",
     "church_count_other": "{{count}} churches",
-    "of_districts": "of {{count}} districts"
+    "of_districts": "of {{count}} districts",
+    "recent_title": "Latest submissions",
+    "ago_now": "just now",
+    "ago_minutes_one": "{{count}} min ago",
+    "ago_minutes_other": "{{count}} min ago",
+    "ago_hours_one": "{{count}} hour ago",
+    "ago_hours_other": "{{count}} hours ago",
+    "ago_days_one": "{{count}} day ago",
+    "ago_days_other": "{{count}} days ago"
   },
   "notifications": {
     "title": "Notifications",

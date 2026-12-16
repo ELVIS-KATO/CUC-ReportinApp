@@ -412,7 +412,15 @@
     "zone_not_started": "Tekinatandika",
     "church_count_one": "Ekkanisa {{count}}",
     "church_count_other": "Ekkanisa {{count}}",
-    "of_districts": "ku disitulikiti {{count}}"
+    "of_districts": "ku disitulikiti {{count}}",
+    "recent_title": "Ripoote empya",
+    "ago_now": "kati nno",
+    "ago_minutes_one": "eddakiika {{count}} ezyiyiseewo",
+    "ago_minutes_other": "eddakiika {{count}} ezyiyiseewo",
+    "ago_hours_one": "essaawa {{count}} eyiyiseewo",
+    "ago_hours_other": "essaawa {{count}} ezyiyiseewo",
+    "ago_days_one": "olunaku {{count}} oluyiseewo",
+    "ago_days_other": "ennaku {{count}} ezyiyiseewo"
   },
   "notifications": {
     "title": "Notifications",

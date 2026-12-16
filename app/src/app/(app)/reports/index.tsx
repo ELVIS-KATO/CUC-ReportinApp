@@ -194,6 +194,8 @@ function GroupedReportsInbox() {
         <Text style={[styles.title, { color: theme.text }]} accessibilityRole="header">{t('reports.title')}</Text>
         <Text style={[styles.subtitle, { color: theme.textSoft }]}>{subtitle}</Text>
 
+        <RecentSubmissions />
+
         <GlassCard style={styles.filterBar}>
           <NeuSelect
             style={styles.select}
@@ -307,6 +309,52 @@ function GroupedReportsInbox() {
   );
 }
 
+/**
+ * Latest submissions across every form — the form-filtered roster below can
+ * only show one form at a time, so without this strip a freshly filed report
+ * in any other form leaves no trace on the officer's screen.
+ */
+function RecentSubmissions() {
+  const { t } = useTranslation();
+  const [now] = useState(() => Date.now()); // fixed at mount so render stays pure
+  /** Compact "x minutes/hours/days ago" for the recent strip. */
+  const timeAgo = (iso: string): string => {
+    const mins = Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60000));
+    if (mins < 1) return t('reports.ago_now');
+    if (mins < 60) return t('reports.ago_minutes', { count: mins });
+    const hours = Math.floor(mins / 60);
+    if (hours < 24) return t('reports.ago_hours', { count: hours });
+    return t('reports.ago_days', { count: Math.floor(hours / 24) });
+  };
+  const { theme } = useTheme();
+  const recent = useSubmissions({ status: 'submitted', sort: 'recent' }, 1);
+  const items = (recent.data?.data ?? []).slice(0, 5);
+  if (items.length === 0) return null;
+  return (
+    <GlassCard style={styles.recentCard}>
+      <Text style={[styles.recentTitle, { color: theme.text }]}>{t('reports.recent_title')}</Text>
+      {items.map((s) => (
+        <Pressable
+          key={s.id}
+          accessibilityRole="button"
+          onPress={() => router.push(`/(app)/reports/${s.id}` as never)}
+          style={({ pressed }) => [styles.recentRow, pressed && styles.recentRowPressed]}
+        >
+          <View style={styles.recentRowMain}>
+            <Text style={[styles.recentForm, { color: theme.text }]} numberOfLines={1}>
+              {s.form.display_name ?? s.form.title}
+            </Text>
+            <Text style={[styles.recentMeta, { color: theme.textSoft }]} numberOfLines={1}>
+              {[s.district ?? s.zone, s.period?.label].filter(Boolean).join(' · ')}
+            </Text>
+          </View>
+          <Text style={[styles.recentTime, { color: theme.accent }]}>{s.submitted_at ? timeAgo(s.submitted_at) : ''}</Text>
+        </Pressable>
+      ))}
+    </GlassCard>
+  );
+}
+
 /** The mock's summary strip: submitted/late/missing counts plus the navy percent card. */
 function RosterStatCards({ roster }: { roster: { expected: number; submitted: number; late: number; missing: number } }) {
   const { t } = useTranslation();
@@ -392,4 +440,12 @@ const styles = StyleSheet.create({
   pager: { flexDirection: 'row', justifyContent: 'center', gap: 24, marginVertical: 14 },
   pagerText: { fontWeight: '700' },
   pagerOff: { opacity: 0.35 },
+  recentCard: { paddingVertical: 12, paddingHorizontal: 16, marginBottom: 14 },
+  recentTitle: { fontSize: FontSize.base, fontFamily: Fonts.headingExtra, marginBottom: 6 },
+  recentRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, borderTopWidth: 1, borderTopColor: 'rgba(0,51,101,0.08)' },
+  recentRowPressed: { opacity: 0.6 },
+  recentRowMain: { flex: 1, minWidth: 0 },
+  recentForm: { fontSize: FontSize.sm, fontFamily: Fonts.bodySemi },
+  recentMeta: { fontSize: FontSize.xs, fontFamily: Fonts.body, marginTop: 1 },
+  recentTime: { fontSize: FontSize.xs, fontFamily: Fonts.bodySemi },
 });

@@ -2,7 +2,7 @@
 """Verify form-definition wording against the extracted source documents.
 
 Every English label/title/heading in api/database/forms/*.json must appear,
-whitespace- and case-normalised, in one of the source-docs/extracted/*.txt
+whitespace- and case-normalised, in one of the docs/paper-forms/extracted/*.txt
 files. Approved differences (decided headings, renumbering, documented typo
 fixes) live in tools/verify_forms_exceptions.json — each exception must carry
 a non-empty "reason".
@@ -17,7 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 FORMS_DIR = ROOT / "api" / "database" / "forms"
-SOURCES_DIR = ROOT / "source-docs" / "extracted"
+SOURCES_DIR = ROOT / "docs" / "paper-forms" / "extracted"
 EXCEPTIONS_FILE = ROOT / "tools" / "verify_forms_exceptions.json"
 
 

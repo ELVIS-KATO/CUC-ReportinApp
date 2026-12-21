@@ -104,14 +104,14 @@ Last column: who holds it **today**; struck holders are the removals.
 
 | Form | Owner (today → new) | Sent to (new) | Seen by (new, plus owner/recipients) | Sections |
 |---|---|---|---|---|
-| church_monthly | none → **President office** (D21: it is the paper report to the President, p0). **Cycle monthly → quarterly (D70)** | President | none | — |
-| district_monthly | none → **President office (D68)** | President (D21) | the units named in its sections | From the owner's paper edit (D68): b: ministerial_family, president · c: Evangelism (N1c), personal_ministry_amr_men · d: ministerial_family, president · e: executive_treasurer, president · f: executive_secretary, ministerial_family, Evangelism (N1c), youth_chaplaincy_music · g: education_parl · h: ministerial_family, president · i: executive_secretary, president · a, j–n: N1a |
+| church_monthly | none → **President office** (D21). **Cycle monthly → quarterly, every column per quarter (D70, D72)** | President | none | — |
+| district_monthly | none → **President office (D68)** | President (D21) | the units named in its sections | From the owner's paper edit (D68): b: ministerial_family, president · c: personal_ministry_amr_men (D73) · d: ministerial_family, president · e: executive_treasurer, president · f: executive_secretary, ministerial_family, personal_ministry_amr_men, youth_chaplaincy_music · g: education_parl · h: ministerial_family, president · i: executive_secretary, president · a: every unit above (header) · j–n: ministerial_family, president (D71) · **every listed unit is a recipient (D74)** |
 | secretary_stats_q | none → **Executive Secretary office** (D21, D27) | Executive Secretary | none | — |
 | church_tithe_q, development_h, stewardship_q | stewardship_development_pgd | same dept | none | — |
 | land_q | stewardship_development_pgd | same dept | executive_treasurer (D68: "Stewardship and Treasury") | — |
 | monthly_financial | stewardship_development_pgd | same dept | none | details, remittances: executive_treasurer, stewardship, `zone_leaders` (today: officers, stewardship, zone_leader) |
 | digital_media_q | communication_asi | same dept | none | — |
-| personal_ministries_q | personal_ministry_amr_men | same dept | Sabbath School and Evangelism per D68 (N1c: today both sit inside personal_ministry_amr_men) | — |
+| personal_ministries_q | personal_ministry_amr_men | same dept | none (D73: Men, Sabbath School and Evangelism are this department) | — |
 | sabbath_school_q | personal_ministry_amr_men | same dept | none | — |
 | womens_ministries_q | women_children | same dept | none | — |
 | youth_m, youth_q | youth_chaplaincy_music | same dept | none | — |
@@ -342,7 +342,7 @@ Each data migration has a Pest test on `cuc_v3_testing` that loads today's shape
 
 ## 11. New questions for the owner (via the Lead)
 
-- **N1.** Answered (D68): President's office owns it; sections are routed as the paper edit says.
+- **N1.** Answered (D68, then D71–D74 answer N1a–N1d): President's office owns it; sections are routed as the paper edit says.
   - **N1a.** Sections A (general information) and J–N (achievements, challenges, priorities, remarks, declaration) have no brackets. Recommended: everyone who receives any section also sees A and J–N. Also: should the bracketed department names print on the paper view and PDF? Recommended: no, they are routing notes; the app shows each section's audience on screen instead.
   - **N1b.** In the now-quarterly President's report (D70), columns still read "Jan – Sept 2026" / "by Sept 2026". Recommended: money and baptisms for the quarter; returners, small groups and church-locator uploads as at the end of the quarter; lessons and devotions bought for the quarter; reports submitted in the quarter; camp meeting offering and expense for the year so far.
   - **N1c.** "Evangelism", "Men" and "Sabbath School" are not separate departments today; Men sits in Personal Ministry/AMR/Men. Recommended: treat Evangelism and Sabbath School as part of that department too, unless they are separate offices.
@@ -363,3 +363,11 @@ Each data migration has a Pest test on `cuc_v3_testing` that loads today's shape
 - **N15.** Announcements: who may hide or delete someone else's announcement, and is a zone leader or station director without a district in the "pastors" audience?
 - **N16.** The first sent reports under the new rules: should reports submitted before the deploy get a 48-hour window (6.1 backfill only covers the last 48 hours), or stay locked?
 - **N17.** Does a resubmission after a return open a new edit window? Recommended: yes.
+
+
+## 12. Additions from D71–D74
+
+- **Section recipients (D74).** `form_audiences` rows with `relation = recipient` may carry a `section_key`. `RecipientResolver::isRecipient(User, Form)` is true for any recipient unit; mark-received is stored per unit in a new `submission_receipts` table (`submission_id, unit (department_id or office), received_by null (system), received_at, source manual|auto`), so one unit's receipt does not hide the report from another's inbox. The submission's own `received` status is set when the owner (or, for single-recipient forms, the recipient) has received it, so existing behaviour is unchanged. Return from any recipient unit returns the whole report (reason required, audited); "ask for review" is a comment to the filler that does not change status. Auto receipt: see open question N18.
+- **President's quarterly report (D70, D72).** New form version: cycle quarterly, column headings without fixed months, header shows the period label and dates. Existing monthly submissions (demo data) stay readable under the old version. Prefill from other reports of the same district and period, and the yearly camp-meeting running total, are form-engine features (p4/p5); p1 only changes the cycle and records the mapping.
+- **Tags never print (D71).** Department names are routing data in `form_audiences`, never in titles.
+- **N18 (open).** When does the system mark a report received for a unit by itself? Recommended: when a member of that unit first opens it, otherwise 7 days after it is sent.

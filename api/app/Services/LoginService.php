@@ -25,7 +25,7 @@ final class LoginService
     /** @return array{user: User, token: string} */
     public function login(string $identifier, string $password, ?string $ip, string $deviceName): array
     {
-        $idKey = 'login:id:'.hash('sha256', mb_strtolower(trim($identifier)));
+        $idKey = self::identifierKey($identifier);
         $ipKey = 'login:ip:'.($ip ?? 'unknown');
 
         foreach ([[$idKey, self::MAX_PER_IDENTIFIER], [$ipKey, self::MAX_PER_IP]] as [$key, $max]) {
@@ -55,6 +55,12 @@ final class LoginService
         AuditLogger::record('auth.login', $user->conference_id, $user->id, 'user', $user->id);
 
         return ['user' => $user, 'token' => $user->createToken(mb_substr($deviceName, 0, 100))->plainTextToken];
+    }
+
+    /** Rate-limiter key of one sign-in identifier (email or phone as typed). */
+    public static function identifierKey(string $identifier): string
+    {
+        return 'login:id:'.hash('sha256', mb_strtolower(trim($identifier)));
     }
 
     private static function dummyHash(): string

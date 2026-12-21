@@ -28,7 +28,7 @@ class SubmissionsListExport implements FromQuery, WithChunkReading, WithHeadings
 
     public function headings(): array
     {
-        return ['Reference', 'Form', 'Period', 'District', 'Zone', 'Status', 'Late', 'Completeness %', 'Submitted at', 'Received at'];
+        return ['Reference', 'Form', 'Period', 'District', 'Zone', 'Status', 'Completeness %', 'Submitted at', 'Received at'];
     }
 
     public function map($submission): array
@@ -40,11 +40,23 @@ class SubmissionsListExport implements FromQuery, WithChunkReading, WithHeadings
             $submission->period?->label,
             $submission->district?->name ?? '',
             $submission->zone?->name ?? $submission->district?->zone?->name ?? '',
-            $submission->status,
-            $submission->is_late ? 'yes' : 'no',
+            self::paperStatus($submission),
             $submission->completeness_pct,
             optional($submission->submitted_at)->format('Y-m-d H:i'),
             optional($submission->received_at)->format('Y-m-d H:i'),
         ];
+    }
+
+    /**
+     * Neutral workflow status for paper (D53): submitted, returned or received, never
+     * late or on time. "Received" is a stamp on a submitted report, not a status.
+     */
+    private static function paperStatus(Submission $submission): string
+    {
+        if ($submission->status === 'submitted' && $submission->received_at !== null) {
+            return 'received';
+        }
+
+        return (string) $submission->status;
     }
 }

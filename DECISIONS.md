@@ -98,3 +98,11 @@ Copy these into `DECISIONS.md` in phase 0 as D1 to D14. Do not ask them again. A
 - **D54. Pull requests in the owner's name.** At the end of each piece of work the agent opens a fully described pull request authored by the owner's git identity (GitHub `ELVIS-KATO`). Commits and pull requests carry no AI co-author or "generated with" lines.
 - **D55. Quality bar.** Every change is responsive on phone, tablet and PC; follows core programming principles (single responsibility, no duplication, clear names, small units, tests); has no known vulnerabilities (OWASP ASVS L2, D46, `composer audit` and `npm audit` clean or reported); and stays fast over weak internet. The system is built to be deployed and maintained for about 20 years: prefer standard, documented, long-supported tools and plain data formats, keep dependencies few, and document every decision.
 - **D56. Health forms have arrived.** The Health department forms photographed in `docs/paper-forms/health/` (local church reporting form, medical/health camp report form, attachment of health workers) trigger D22. They are built as definitions once transcribed and confirmed, keeping their page numbering.
+
+## Answers, 21 December 2026
+
+- **D57. Setup approved.** The owner approved the team setup and the phase 0 findings (PR #4). Work proceeds: D53 export fix and the known defects (Q16) first, then phase 1.
+- **D58 (Q14). OpenMRS look in our own code.** The OpenMRS O3 / Carbon look (D16) is copied in the app's own components. The Carbon library is not installed.
+- **D59 (Q15). Annual is a real cycle.** "Annual" is a separate form that someone fills in, not only a roll-up. Each form definition states its own cycle, so a form is annual when its definition (and its paper original) says so.
+- **D60 (P6 and part of P4). The pastor fills the Pastoral Performance Evaluation.** The district pastor (or associate, D24) fills it quarterly for the Ministerial department (D52). No evaluator block is added; the report records who filled and sent it, as every report does. P1–P3 and P5 remain open.
+- **D61 (Q16). Defect fixes confirmed.** Fix the `associate` → `associate_pastor` value (D25), the user guide's reopen claim, the misleading submit notification text, and add a forgot-password route.

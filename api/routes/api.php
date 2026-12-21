@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\V1\FormController;
 use App\Http\Controllers\Api\V1\MeSummaryController;
 use App\Http\Controllers\Api\V1\MyFormsController;
 use App\Http\Controllers\Api\V1\NotificationController;
+use App\Http\Controllers\Api\V1\PasswordResetController;
 use App\Http\Controllers\Api\V1\RegistrationController;
 use App\Http\Controllers\Api\V1\SearchController;
 use App\Http\Controllers\Api\V1\SubmissionController;
@@ -26,6 +27,8 @@ use Illuminate\Support\Facades\Route;
 Route::get('directory/registration', [DirectoryController::class, 'registration']);
 Route::post('auth/register', [AuthController::class, 'register'])->middleware('throttle:10,1');
 Route::post('auth/login', [AuthController::class, 'login']);
+Route::post('auth/forgot-password', [PasswordResetController::class, 'forgot'])->middleware('throttle:password-reset');
+Route::post('auth/reset-password', [PasswordResetController::class, 'reset'])->middleware('throttle:password-reset');
 
 Route::middleware(['auth:sanctum', 'conference'])->group(function () {
     Route::get('me', [AuthController::class, 'me']);

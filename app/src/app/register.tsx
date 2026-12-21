@@ -25,7 +25,7 @@ export default function Register() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
-  const [position, setPosition] = useState<'district_pastor' | 'associate'>('district_pastor');
+  const [position, setPosition] = useState<'district_pastor' | 'associate_pastor'>('district_pastor');
   const [claimsLeadership, setClaimsLeadership] = useState(false);
   const [zoneId, setZoneId] = useState<number | null>(null);
   const [districtId, setDistrictId] = useState<number | null>(null);
@@ -36,7 +36,7 @@ export default function Register() {
 
   const POSITIONS = [
     { key: 'district_pastor', label: t('auth.position_district_pastor'), hint: t('auth.position_pastor_hint') },
-    { key: 'associate', label: t('auth.position_associate'), hint: t('auth.position_associate_hint') },
+    { key: 'associate_pastor', label: t('auth.position_associate'), hint: t('auth.position_associate_hint') },
   ] as const;
 
   useEffect(() => {

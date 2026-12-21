@@ -25,7 +25,6 @@
     .footer { margin-top: 18px; font-size: 8pt; color: #444; }
     .sign { display: table; width: 100%; margin-top: 24px; }
     .sign div { display: table-cell; width: 33%; border-top: 1px solid #555; padding-top: 4px; font-size: 8pt; color: #333; }
-    .late { color: #a33; font-weight: bold; }
     .review { color: #777; font-size: 7pt; text-transform: uppercase; }
 </style>
 </head>
@@ -39,7 +38,6 @@
             <b>Period:</b> {{ $period_label }} &nbsp;·&nbsp;
             <b>{{ $subject_level === 'zone' ? 'Zone/Station' : 'District' }}:</b> {{ $subject }} &nbsp;·&nbsp;
             <b>Reference:</b> {{ $reference_no }}
-            @if($is_late) <span class="late">(LATE)</span>@endif
             <br><b>Submitted:</b> {{ $submitted_at ?? '—' }}{{ $submitted_by ? ' by '.$submitted_by : '' }}
             &nbsp;·&nbsp; <b>Date received:</b> {{ $received_at ?? '—' }}
         </div>

@@ -2,13 +2,18 @@
 
 namespace App\Models;
 
+use App\Notifications\ResetPasswordNotification;
+use App\Support\Access;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Notifications\RoutesNotifications;
+use Illuminate\Support\Collection;
 use Laravel\Sanctum\HasApiTokens;
+use Spatie\Permission\Contracts\Permission;
 use Spatie\Permission\Traits\HasRoles;
 
 /**
@@ -17,8 +22,11 @@ use Spatie\Permission\Traits\HasRoles;
  */
 class User extends Authenticatable
 {
+    // RoutesNotifications: mail notifications only (password reset). In-app notifications are
+    // AppNotification rows, so the database-notification relations of Notifiable are not used.
     /** @use HasFactory<UserFactory> */
-    use HasApiTokens, HasFactory, SoftDeletes;
+    use HasApiTokens, HasFactory, RoutesNotifications, SoftDeletes;
+
     use HasRoles {
         hasPermissionTo as private spatieHasPermissionTo;
     }
@@ -66,6 +74,12 @@ class User extends Authenticatable
         return $this->hasMany(DepartmentUser::class);
     }
 
+    /** Laravel's password broker calls this; the queued email links to the web app (D61). */
+    public function sendPasswordResetNotification(#[\SensitiveParameter] $token): void
+    {
+        $this->notify(new ResetPasswordNotification($token));
+    }
+
     public function isApproved(): bool
     {
         return $this->status === 'approved';
@@ -81,23 +95,23 @@ class User extends Authenticatable
         if (! $this->spatieHasPermissionTo($permission, $guardName)) {
             return false;
         }
-        if (! $this->hasRole(\App\Support\Access::OFFICER_ASSISTANT)) {
+        if (! $this->hasRole(Access::OFFICER_ASSISTANT)) {
             return true;
         }
-        $name = $permission instanceof \Spatie\Permission\Contracts\Permission ? $permission->name : (string) $permission;
+        $name = $permission instanceof Permission ? $permission->name : (string) $permission;
         $grants = OfficerAssistant::query()->where('assistant_user_id', $this->id)->pluck('permissions');
         if ($grants->isEmpty()) {
             return true; // role assignment alone, before any officer narrows it
         }
 
         return $grants
-            ->flatMap(fn (?array $json) => $json ?? \App\Support\Access::grants()[\App\Support\Access::OFFICER_ASSISTANT])
+            ->flatMap(fn (?array $json) => $json ?? Access::grants()[Access::OFFICER_ASSISTANT])
             ->unique()
             ->contains($name);
     }
 
     /** Permissions after officer-assistant narrowing — what /me and the app should gate on. */
-    public function effectivePermissions(): \Illuminate\Support\Collection
+    public function effectivePermissions(): Collection
     {
         return $this->getAllPermissions()->pluck('name')
             ->filter(fn (string $name) => $this->hasPermissionTo($name))

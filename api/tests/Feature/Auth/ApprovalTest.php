@@ -37,7 +37,7 @@ it('approves: activates the posting, grants the matching role and notifies the p
         ->and($pastor->hasRole($role))->toBeTrue()
         ->and(Posting::withoutGlobalScopes()->where('user_id', $pastor->id)->value('status'))->toBe('active')
         ->and(AppNotification::query()->where('user_id', $pastor->id)->value('type'))->toBe('account_approved');
-})->with([['district_pastor', Access::DISTRICT_PASTOR], ['associate', Access::ASSOCIATE_PASTOR]]);
+})->with([['district_pastor', Access::DISTRICT_PASTOR], ['associate_pastor', Access::ASSOCIATE_PASTOR]]);
 
 it('refuses a second active District Pastor, but allows associates', function () {
     $this->makeUser(Access::DISTRICT_PASTOR, $this->district('Wakiso'));
@@ -48,7 +48,7 @@ it('refuses a second active District Pastor, but allows associates', function ()
     $this->postJson("/api/v1/registrations/{$second->id}/approve", [], $headers)
         ->assertStatus(409)->assertJsonPath('error.code', 'district_pastor_taken');
 
-    $associate = pendingPastor('Wakiso', 'associate');
+    $associate = pendingPastor('Wakiso', 'associate_pastor');
     $this->postJson("/api/v1/registrations/{$associate->id}/approve", [], $headers)->assertOk();
 });
 

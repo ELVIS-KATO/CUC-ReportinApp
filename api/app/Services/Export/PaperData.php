@@ -48,7 +48,6 @@ final class PaperData
             'subject_level' => $submission->subject_type,
             'reference_no' => $submission->reference_no ?? '—',
             'status' => $submission->status,
-            'is_late' => (bool) $submission->is_late,
             'submitted_by' => $submission->submitter?->name,
             'submitted_at' => $submission->submitted_at?->format('Y-m-d H:i'),
             'received_at' => $submission->received_at?->format('Y-m-d H:i'),

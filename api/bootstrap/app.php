@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Exceptions\UnauthorizedException;
@@ -64,4 +65,6 @@ return Application::configure(basePath: dirname(__DIR__))
             return $request->is('api/*') ? $error('not_found', 404) : null;
         });
         $exceptions->render(fn (ModelNotFoundException $e) => $error('not_found', 404));
+        $exceptions->render(fn (ThrottleRequestsException $e) => $error('too_many_requests', 429)
+            ->withHeaders($e->getHeaders()));
     })->create();

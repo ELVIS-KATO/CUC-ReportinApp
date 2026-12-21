@@ -107,6 +107,18 @@
     "request_account": "Request account",
     "have_account": "Already have an account? Sign in",
     "need_account": "Need an account? Request one",
+    "forgot_link": "Forgot password?",
+    "forgot_title": "Forgot your password?",
+    "forgot_body": "Enter your account email and we will send you a link to choose a new password.",
+    "forgot_submit": "Send reset link",
+    "forgot_sent": "If an account exists for this email, we have sent a link to reset the password. Check your inbox and spam folder.",
+    "forgot_back": "Back to sign in",
+    "reset_title": "Choose a new password",
+    "reset_body": "Enter a new password for {{email}}.",
+    "reset_submit": "Reset password",
+    "reset_invalid_link": "This reset link is incomplete. Please request a new one.",
+    "reset_request_new": "Request a new link",
+    "reset_success": "Your password has been reset. Sign in with your new password.",
     "pending_title": "Account pending approval",
     "pending_body": "Your registration is waiting for a conference administrator to approve it. You will be able to sign in once approved.",
     "change_password_title": "Set a new password",
@@ -800,7 +812,7 @@
     "recv_owner": "Owner",
     "recv_view": "View",
     "confirm_correct": "I confirm these figures are correct.",
-    "confirm_line": "Submitted by {{name}}, {{date}}. Your associate will be told when you submit."
+    "confirm_line": "Submitted by {{name}}, {{date}}. The people who receive this report will be notified when you submit."
   },
   "roles": {
     "conference_admin": "conference admin",

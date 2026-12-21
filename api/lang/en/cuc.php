@@ -37,6 +37,13 @@ return [
         'warnings_unacknowledged' => 'A warning must be acknowledged before you submit: :warning',
         'not_submitted' => 'This report has not been submitted.',
         'church_name_taken' => 'A church with this name already exists in that district.',
+        'too_many_requests' => 'Too many requests. Please wait a moment and try again.',
+        'invalid_reset_token' => 'This password reset link is not valid or has expired. Please ask for a new one.',
+    ],
+
+    'password_reset' => [
+        'link_sent' => 'If an account with that email exists, a link to reset the password has been sent.',
+        'done' => 'Your password has been reset. Please sign in with the new password.',
     ],
 
     'notifications' => [

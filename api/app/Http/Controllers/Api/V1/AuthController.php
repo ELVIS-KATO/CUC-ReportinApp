@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Exceptions\AppException;
 use App\Http\Controllers\Controller;
+use App\Models\Posting;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\LoginService;
@@ -27,7 +28,7 @@ class AuthController extends Controller
             'password' => ['required', 'string', new PasswordRule],
             'zone_id' => ['required', 'integer'],
             'district_id' => ['required', 'integer'],
-            'position' => ['required', Rule::in(['district_pastor', 'associate'])],
+            'position' => ['required', Rule::in(Posting::REGISTRABLE_POSITIONS)],
             'claims_zone_leadership' => ['sometimes', 'boolean'],
             'accept_policy' => ['accepted'],
         ]);

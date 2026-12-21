@@ -55,7 +55,7 @@ final class SubmissionService
             return ['subject_type' => 'zone', 'district_id' => null, 'zone_id' => $zoneId];
         }
 
-        $posting = $user->postings()->where('status', 'active')->with('district')->first();
+        $posting = $user->postings()->activePastorate()->with('district')->first();
         if (! $posting) {
             $districtId = $user->delegations()
                 ->where(fn ($q) => $q->where('form_id', $form->id)->orWhereNull('form_id'))
@@ -618,7 +618,11 @@ final class SubmissionService
         });
     }
 
-    /** The district's other active pastors get told a shared report went in; a resubmit tells the returner. */
+    /**
+     * A first submit notifies the report's reviewers (see submissionReviewers), never the
+     * sender; fellow reporters of the district or zone (the other pastor or associate) are
+     * not notified. A resubmit after a return notifies only the users who returned it.
+     */
     private static function notifySubmitted(Submission $submission, User $user, bool $isResubmit, array $returners): void
     {
         $replace = [

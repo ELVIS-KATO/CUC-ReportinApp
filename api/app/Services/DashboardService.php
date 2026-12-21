@@ -89,8 +89,7 @@ final class DashboardService
         }
         $leadsZone = $user->zoneLeaderships()->whereNull('ends_on')->exists();
         $pastorsDistrict = $user->hasPermissionTo('reports.view.district')
-            && $user->postings()->where('status', 'active')
-                ->whereIn('position', ['district_pastor', 'associate_pastor'])->exists();
+            && $user->postings()->activePastorate()->exists();
         // A zone leader is always a district pastor too: with both hats the user
         // chooses the view — defaulting to their district, the daily work.
         if ($leadsZone && $pastorsDistrict) {

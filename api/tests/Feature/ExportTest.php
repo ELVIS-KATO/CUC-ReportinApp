@@ -4,6 +4,9 @@ use App\Models\Form;
 use App\Models\Period;
 use App\Models\Submission;
 use App\Models\User;
+use App\Services\Export\PaperData;
+use App\Support\CurrentConference;
+use Illuminate\Testing\TestResponse;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 
 function periodFor(Form $form): Period
@@ -131,4 +134,49 @@ it('assembles the womens ministries zone rows into one sheet', function () {
 
     $xlsx = $this->get("/api/v1/forms/womens_ministries_q/periods/{$period->id}/assembled.xlsx", $this->tokenHeaders($officer));
     $xlsx->assertOk();
+});
+
+/** Text of every cell of the first sheet of an xlsx download. */
+function xlsxText(TestResponse $response): string
+{
+    $text = '';
+    foreach (IOFactory::load($response->getFile()->getPathname())->getActiveSheet()->toArray() as $row) {
+        $text .= implode('|', array_map('strval', array_filter($row, fn ($c) => $c !== null))).' ';
+    }
+
+    return $text;
+}
+
+it('never shows late or on time in a late submission\'s PDF, single xlsx or list xlsx (D53)', function () {
+    $officer = $this->makeUser('executive_secretary');
+    $district = $this->district('Makerere');
+    $form = Form::withoutGlobalScope('conference')->where('key', 'district_monthly')->firstOrFail();
+    $submission = exportSubmission($form, $officer, $district->id, $district->zone_id);
+    $submission->forceFill(['is_late' => true])->save();
+    $noLateness = '/\b(late|on[ _-]?time)\b/i';
+
+    // PDF: the HTML the PDF is rendered from (the same view and data as ExportController::pdf).
+    $html = app(CurrentConference::class)->within($form->conference_id, fn () => strip_tags(view(
+        'reports.submission',
+        PaperData::build(
+            $submission->loadMissing(['form', 'formVersion', 'period', 'district', 'zone', 'submitter', 'conference']),
+            $officer,
+        ),
+    )->render()));
+    expect($html)->toContain('TEST-district_monthly')->not->toMatch($noLateness);
+    $this->get("/api/v1/submissions/{$submission->id}/pdf", $this->tokenHeaders($officer))->assertOk();
+
+    $single = $this->get("/api/v1/submissions/{$submission->id}/xlsx", $this->tokenHeaders($officer));
+    $single->assertOk();
+    expect(xlsxText($single))->toContain('TEST-district_monthly')->not->toMatch($noLateness);
+
+    $list = $this->get('/api/v1/submissions/export.xlsx', $this->tokenHeaders($officer));
+    $list->assertOk();
+    $listText = xlsxText($list);
+    expect($listText)->toContain('TEST-district_monthly')->toContain('Status')->not->toMatch($noLateness);
+
+    // Filtering by lateness stays available; only the printed mark is gone.
+    $filtered = $this->get('/api/v1/submissions/export.xlsx?late=1', $this->tokenHeaders($officer));
+    $filtered->assertOk();
+    expect(xlsxText($filtered))->toContain('TEST-district_monthly')->not->toMatch($noLateness);
 });

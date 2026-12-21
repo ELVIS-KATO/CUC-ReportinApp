@@ -143,3 +143,21 @@ it('creates a dual pastor+leader account in one step from the admin screen', fun
     expect(\App\Models\ZoneLeader::withoutGlobalScope('conference')->where('zone_id', $district->zone_id)->where('user_id', $user->id)->whereNull('ends_on')->exists())->toBeTrue()
         ->and(Posting::withoutGlobalScopes()->where('user_id', $user->id)->where('position', 'district_pastor')->where('status', 'active')->exists())->toBeTrue();
 });
+
+it('stores an associate as associate_pastor, also from the legacy input, and gives the district view once approved (D25, D61)', function (string $input) {
+    $this->postJson('/api/v1/auth/register', registration(['position' => $input]))->assertCreated();
+    $associate = User::query()->where('email', 'test.pastor@example.test')->firstOrFail();
+    expect(Posting::withoutGlobalScopes()->where('user_id', $associate->id)->value('position'))->toBe('associate_pastor');
+
+    $this->postJson("/api/v1/registrations/{$associate->id}/approve", [], $this->tokenHeaders($this->makeUser(Access::EXECUTIVE_SECRETARY)))->assertOk();
+
+    expect(Posting::withoutGlobalScopes()->where('user_id', $associate->id)->value('status'))->toBe('active');
+    $this->app['auth']->forgetGuards(); // the next request signs in as the associate, not the approver
+    $this->getJson('/api/v1/dashboard', $this->tokenHeaders($associate->fresh()))
+        ->assertOk()->assertJsonPath('role_view', 'district');
+})->with(['associate_pastor', 'associate']);
+
+it('refuses an unknown position at registration', function () {
+    $this->postJson('/api/v1/auth/register', registration(['position' => 'zone_leader']))
+        ->assertStatus(422);
+});

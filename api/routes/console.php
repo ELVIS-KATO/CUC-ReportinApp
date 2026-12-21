@@ -14,3 +14,9 @@ Schedule::command('queue:work --stop-when-empty')->everyMinute()->withoutOverlap
 
 Schedule::command('backup:run')->weeklyOn(0, '02:00')->timezone('Africa/Kampala');
 Schedule::command('backup:remind')->dailyAt('08:00')->timezone('Africa/Kampala');
+
+// Expired password-reset tokens: the broker deletes a token when it is used, never when it lapses.
+Schedule::command('auth:clear-resets')->hourly();
+
+// Failed jobs are kept a week for diagnosis, then pruned.
+Schedule::command('queue:prune-failed --hours=168')->dailyAt('03:00')->timezone('Africa/Kampala');

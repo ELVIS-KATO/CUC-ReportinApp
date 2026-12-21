@@ -152,7 +152,7 @@ final class ReportScope
     public static function canFill(User $user, Form $form): bool
     {
         if ($form->subject_level === 'district' && $user->hasPermissionTo('reports.fill.district')
-            && $user->postings()->where('status', 'active')->exists()) {
+            && $user->postings()->activePastorate()->exists()) {
             return true;
         }
         if ($form->subject_level === 'zone' && $user->hasPermissionTo('reports.fill.zone')
@@ -172,7 +172,8 @@ final class ReportScope
         }
 
         if ($submission->district_id) {
-            $posted = $user->postings()->where('status', 'active')->where('district_id', $submission->district_id)->exists();
+            // Only the user's own pastorate fills (D38): a zone leader fills their own district, not the zone's.
+            $posted = $user->postings()->activePastorate()->where('district_id', $submission->district_id)->exists();
 
             return $posted || self::activeDelegations($user)->contains(
                 fn (Delegation $d) => ($d->form_id === null || $d->form_id === $submission->form_id)

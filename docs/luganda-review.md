@@ -30,3 +30,21 @@ Luganda rollout.
 2. Replace any value that is identical to its `en.json` twin.
 3. Re-run `npx tsc --noEmit` and spot-check long strings on a narrow phone —
    Luganda words tend to run longer than English.
+
+## Needs translation (21 Dec 2026)
+
+Currently English copy in `lg.json`; needs a Luganda-speaking officer.
+
+- `auth.forgot_link`
+- `auth.forgot_title`
+- `auth.forgot_body`
+- `auth.forgot_submit`
+- `auth.forgot_sent`
+- `auth.forgot_back`
+- `auth.reset_title`
+- `auth.reset_body`
+- `auth.reset_submit`
+- `auth.reset_invalid_link`
+- `auth.reset_request_new`
+- `auth.reset_success`
+- `fill.confirm_line` (reworded: no longer claims the associate is notified)

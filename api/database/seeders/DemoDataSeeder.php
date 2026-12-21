@@ -136,7 +136,7 @@ class DemoDataSeeder extends Seeder
                 $assoc = $this->account($assocName, $district->name === 'Kireka' ? 'associate@cuc.org' : $this->emailFor($assocName), Access::ASSOCIATE_PASTOR, $conference->id);
                 Posting::query()->firstOrCreate(
                     ['user_id' => $assoc->id, 'district_id' => $district->id],
-                    ['conference_id' => $conference->id, 'position' => 'associate', 'status' => 'active', 'starts_on' => now()->subYear()->toDateString()],
+                    ['conference_id' => $conference->id, 'position' => 'associate_pastor', 'status' => 'active', 'starts_on' => now()->subYear()->toDateString()],
                 );
             }
         }
@@ -365,7 +365,7 @@ class DemoDataSeeder extends Seeder
         // Three applicants waiting in the officers' approval queue.
         $applicants = [
             ['Pr. Ronald Ssemakula', 'ronald.ssemakula@cuc.org', 'district_pastor', false],
-            ['Ms. Brenda Nakyagaba', 'brenda.nakyagaba@cuc.org', 'associate', false],
+            ['Ms. Brenda Nakyagaba', 'brenda.nakyagaba@cuc.org', 'associate_pastor', false],
             ['Pr. Geoffrey Mwesige', 'geoffrey.mwesige@cuc.org', 'district_pastor', true],
         ];
         $idx = 0;

@@ -11,6 +11,8 @@ Every new migration is described here **before** it is written: date, phase, fil
 | Date | Phase | Migration | Change | Why |
 |---|---|---|---|---|
 | 2026-12-21 | p0 | (none) | Baseline recorded below | |
+| 2026-12-21 | p1 | `2026_12_21_000001_normalise_associate_posting_position.php` | Data only: `UPDATE postings SET position = 'associate_pastor' WHERE position = 'associate'` (all rows, soft-deleted included). No column changes. `down()` is a no-op: once normalised the legacy rows cannot be told apart, and `associate_pastor` is the only correct value. | D25, D61: registration stored `associate`, the code reads `associate_pastor` (dashboard view, admin screens). Non-destructive; no row is removed. Registration still accepts `associate` input and stores `associate_pastor`. |
+| 2026-12-21 | p1 | `2026_12_21_000002_create_password_reset_tokens_table.php` | New table `password_reset_tokens` (`email` varchar(255) PK, `token` varchar(255) hashed, `created_at` timestamp null), Laravel 12's standard shape; created only if missing. Not tenant-scoped (the broker looks it up by email before any conference is known; tokens are short-lived, 60 min) a row is deleted by the broker when its token is used or a new link replaces it; expired, unused rows are removed by the scheduled `auth:clear-resets` (hourly, `routes/console.php`). | D46, D61: self-service forgot password by email, no SMS. |
 
 ## Baseline tables
 
@@ -279,6 +281,8 @@ Every new migration is described here **before** it is written: date, phase, fil
 | deleted_at | timestamp | YES |  |
 
 ### `failed_jobs`
+
+Rows older than 7 days are pruned daily by the scheduled `queue:prune-failed --hours=168` (`routes/console.php`).
 
 | Column | Type | Null | Key |
 |---|---|---|---|

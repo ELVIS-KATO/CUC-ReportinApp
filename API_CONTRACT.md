@@ -7,6 +7,11 @@ The agreed contract between `api/` and `app/`. The backend engineer documents ev
 | Date | Phase | Endpoint | Change | D-numbers |
 |---|---|---|---|---|
 | 2026-12-21 | p0 | (none) | Baseline: the endpoints below, moved from `docs/api.md` | |
+| 2026-12-21 | p1 | `GET /submissions/{id}/pdf`, `GET /submissions/{id}/xlsx`, `GET /submissions/export.xlsx`, `GET /forms/womens_ministries_q/periods/{period}/assembled.(pdf\|xlsx)` | No late or on-time mark on paper: the PDF `(LATE)` mark, the single-report Excel `LATE` cell and the list Excel "Late" column are removed. The list Excel "Status" column is neutral: `draft`, `submitted`, `returned` or `received` (submitted and stamped received). The `late` query filter still filters rows. In-app `display_status` / `is_late` on JSON endpoints are unchanged. | D53 |
+| 2026-12-21 | p1 | `POST /auth/register` | `position` accepts `district_pastor` or `associate_pastor`; the legacy `associate` is still accepted and stored as `associate_pastor`. Any other value is 422. | D25, D61 |
+| 2026-12-21 | p1 | `POST /auth/forgot-password`, `POST /auth/reset-password` | New, public: self-service password reset by email (no SMS). See "Authentication". | D46, D61 |
+| 2026-12-21 | p1 | all throttled routes | A 429 from a route throttle now uses the standard error envelope, code `too_many_requests`, with a `Retry-After` header (before: Laravel's bare `{"message"}`). | D46 |
+| 2026-12-21 | p1 | `POST /auth/forgot-password`, `POST /auth/reset-password` | Timing: every answer takes at least 1 s (outer timebox around the whole request work, audit write included), so response time does not reveal whether an account exists or a token is valid; only a completed reset may answer sooner. No change to bodies or codes. | D46, D61 |
 
 ## Baseline (phase 0)
 
@@ -14,6 +19,28 @@ Base URL `/api/v1`. Auth: Sanctum bearer token. Errors: `{ "error": { "code", "m
 Submission `status` is `draft` | `submitted` | `returned`. `display_status` is the viewer-facing state:
 `returned` | `submitted` | `late` (submitted after the due date) | `overdue` (not submitted, past due) |
 `due_soon` (not submitted, due within 3 days) | `draft` | `not_started` (no row exists).
+
+## Authentication (public, no token)
+
+### `POST /auth/forgot-password` — `{email}`
+Always `200 {"message": "If an account with that email exists, a link to reset the password has been sent."}`
+for any well-formed email, whether or not an account exists (no account enumeration). An email is sent only when
+exactly one approved (not pending, rejected or deactivated) account has that email. The email links to
+`{FRONTEND_URL}/reset-password?token=<token>&email=<email>` (config `app.frontend_url`, env `FRONTEND_URL`, default
+`APP_URL`); the link expires after 60 minutes and a new one can be requested once a minute per account (Laravel's
+password broker). Mail is queued (drained by the scheduler each minute). Errors: `422 validation_failed` when `email`
+is missing or not an email; `429 too_many_requests` after 5 requests a minute from one IP (shared with reset-password).
+Every answer past validation takes at least 1 s, account or not (timing does not enumerate accounts).
+
+### `POST /auth/reset-password` — `{email, token, password, password_confirmation}`
+`200 {"message": "Your password has been reset. Please sign in with the new password."}` on success. The password
+follows the same rule as registration (`PasswordRule`). On success every Sanctum token of the account is revoked
+(all devices signed out; the user signs in again), `must_change_password` is cleared, the sign-in lockout for that
+email is cleared, the token is consumed, and an `auth.password_reset` audit entry is written (never the password or
+token). Errors, in the standard envelope: `422 validation_failed` (missing fields, password rule, confirmation
+mismatch; `details` lists the fields); `422 invalid_reset_token` when the token is wrong, expired or used, or the
+account is no longer approved; `429 too_many_requests` (5 a minute per IP, shared with forgot-password). Every answer
+past validation except a completed reset takes at least 1 s, whether or not the email or token is real.
 
 ## Submissions
 
@@ -94,7 +121,7 @@ A4 (orientation from the form definition's `print` key), paper-identical layout 
 Same structure as an `.xlsx` workbook (one sheet per section; `_totals` rows appended where the definition calculates them).
 
 ### `GET /submissions/export.xlsx?<same filters as GET /submissions>`
-Filtered list export (rows: reference, form, period, subject, status, submitted/received dates, completeness). Chunked query.
+Filtered list export (rows: reference, form, period, district, zone, status, completeness, submitted/received dates). Chunked query. `status` is `draft` | `submitted` | `returned` | `received`; never late or on time (D53), though the `late` filter still selects rows.
 
 ### `GET /forms/womens_ministries_q/periods/{period}/assembled.(pdf|xlsx)`
 Department print/export assembling the five zone rows (zone sort order: KMZ, CKZ, SKZ, EKZ, SBS) plus a totals row; missing zones appear as "(not submitted)". Requires `view.all` or `view.owned_forms` scope over the form.

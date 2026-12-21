@@ -26,6 +26,7 @@ final class RegistrationService
     {
         $phone = Phone::normalize($input['phone']) ?? throw AppException::invalid('invalid_phone', 'phone');
         $email = mb_strtolower(trim($input['email']));
+        $input['position'] = Posting::normalisePosition($input['position']);
 
         // Public endpoint: no conference in context yet, so the district is read unscoped.
         $district = District::withoutGlobalScope('conference')->with(['zone' => fn ($q) => $q->withoutGlobalScope('conference')])

@@ -76,7 +76,6 @@ final class AssembledWomens
             'subject_level' => 'conference',
             'reference_no' => $form->key.'-'.$period->id,
             'status' => 'assembled',
-            'is_late' => false,
             'submitted_by' => null,
             'submitted_at' => null,
             'received_at' => null,

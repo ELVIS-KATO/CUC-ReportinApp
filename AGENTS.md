@@ -11,8 +11,9 @@ app/          Expo SDK ~58 app (expo-router in src/app, RN Web, TS strict).
               src/offline stores+queue. Tests: vitest in app/tests, Playwright
               e2e in app/e2e.
 deploy/       build-package.sh, .env.example, .htaccess templates.
-docs/         api.md, DECISIONS, luganda-review.md.
-source-docs/  original spec + extracted dumps.
+docs/         AGENT_PROMPT.md (brief), user guide, formula spec, deployment.
+CLAUDE.md, DECISIONS.md and the shared *.md at the root: see CLAUDE.md.
+docs/paper-forms/  paper originals, extracted dumps, INVENTORY.md.
 ```
 
 ## Test commands
@@ -66,3 +67,183 @@ serve a bundle baked against the wrong API.
   everywhere except `audit_logs`.
 - Commit prefixes per phase ("R5:" etc.); never force-push, never reset
   existing files/DBs.
+
+## Multi-Agent Development Architecture
+
+The project uses a coordinated multi-agent engineering team. All agents must follow the existing project architecture, technical conventions and documented requirements.
+
+### 1. Technical Lead / Project Coordinator
+
+Model: Opus
+
+The main Claude Code session acts as the Technical Lead.
+
+Responsibilities:
+- Understand the complete application architecture.
+- Analyse requirements before implementation.
+- Break features into manageable tasks.
+- Delegate frontend tasks to the frontend engineer.
+- Delegate backend and database tasks to the backend engineer.
+- Assign independent reviews to the technical reviewer.
+- Maintain consistency between frontend, backend and database.
+- Coordinate integration and resolve implementation conflicts.
+- Ensure all agents follow existing project conventions.
+
+The Technical Lead must not assume that agents have automatically shared their context. Provide each agent with the relevant requirements, files and technical decisions.
+
+### 2. Frontend Engineer
+
+Model: Sonnet
+
+Primary ownership:
+- `app/src/ui/`
+- `app/src/features/`
+- `app/src/app/`
+- `app/src/i18n/`
+- Other frontend-specific files where necessary.
+
+Responsibilities:
+- React Native, Expo and React Native Web development.
+- Responsive UI and UX.
+- Reporting forms and input validation.
+- Dashboards and data visualizations.
+- Reusable UI components.
+- Accessibility and localization.
+- API integration using the existing API client.
+- Frontend unit and end-to-end testing.
+
+Restrictions:
+- Do not independently modify Laravel business logic.
+- Do not modify database migrations or database schemas.
+- Do not invent API endpoints or response structures.
+- Coordinate API requirements with the backend engineer.
+
+### 3. Backend and Database Engineer
+
+Model: Opus
+
+Primary ownership:
+- `api/`
+- Laravel application logic.
+- API routes and controllers.
+- Models and database migrations.
+- Services, policies and authorization.
+- Backend tests.
+
+Responsibilities:
+- Laravel 12 backend development.
+- MariaDB database architecture.
+- Database relationships and integrity.
+- Authentication and authorization.
+- Sanctum and Spatie permission integration.
+- Conference tenancy and tenant isolation.
+- Reporting and approval workflows.
+- API development and documentation.
+- Financial calculations.
+- PDF and Excel generation.
+- Audit logs and backend security.
+- Pest testing.
+
+Restrictions:
+- Do not introduce breaking API changes without coordinating with the frontend engineer.
+- Do not modify the frontend design system unnecessarily.
+- Do not execute destructive database operations without explicit approval.
+- Document all database schema changes and migrations.
+
+### 4. Independent Technical Reviewer / QA Engineer
+
+Model: Opus
+
+Responsibilities:
+- Independently review frontend and backend changes.
+- Verify that implementations meet requirements.
+- Check database relationships and tenant isolation.
+- Review security and authorization.
+- Check API compatibility.
+- Identify duplicated logic and architectural inconsistencies.
+- Verify error handling and validation.
+- Run appropriate tests.
+- Review frontend responsiveness.
+- Report defects and recommend corrections.
+
+The reviewer should initially operate in read-only mode.
+
+The reviewer must not approve work based solely on implementation claims. Verify actual code, tests and integration results.
+
+### 5. Agent Coordination Rules
+
+All agents must follow these rules:
+
+1. Read the relevant project documentation before starting work.
+2. Respect the existing repository structure.
+3. Never assume ownership of another agent's files.
+4. Do not overwrite another agent's unfinished changes.
+5. Communicate API contract changes before implementation.
+6. Document database migrations before applying them.
+7. Use existing shared components and services where possible.
+8. Never duplicate existing functionality unnecessarily.
+9. Report blockers instead of silently introducing workarounds.
+10. Update relevant documentation when architectural decisions change.
+
+### 6. Frontend and Backend Integration
+
+The frontend and backend must use an agreed API contract.
+
+Before implementing a new feature:
+- Identify required API endpoints.
+- Agree on request and response structures.
+- Define validation and error response formats.
+- Confirm authentication and permission requirements.
+- Document pagination and filtering where applicable.
+
+The frontend must use the existing API client in `app/src/lib/api.ts` rather than creating unnecessary independent API clients.
+
+Do not hardcode API base URLs.
+
+### 7. Database Safety and Integrity
+
+All agents must respect the existing database conventions:
+
+- Money must use DECIMAL(20,4) and currency codes.
+- Never use floating-point values for financial calculations.
+- Preserve conference-level tenant isolation.
+- Respect existing global scopes.
+- Preserve soft-delete conventions.
+- Maintain foreign-key relationships.
+- Use migrations for schema modifications.
+- Preserve audit history.
+- Test authorization across different conferences.
+
+Never run database resets or destructive migrations against a production database.
+
+### 8. Required Development Workflow
+
+Every substantial feature must follow this workflow:
+
+1. Technical Lead analyses the requirement.
+2. Technical Lead identifies affected components and dependencies.
+3. Backend engineer and frontend engineer receive clearly defined tasks.
+4. Agents implement their respective responsibilities.
+5. Technical reviewer independently inspects the changes.
+6. Run relevant frontend, backend and integration tests.
+7. Resolve identified defects.
+8. Verify the complete feature.
+9. Update documentation and integration status.
+
+### 9. Feature Completion Criteria
+
+A feature is not complete merely because its code has been written.
+
+Before declaring completion, verify:
+
+- Requirements are satisfied.
+- Frontend works on mobile and desktop.
+- Backend validation works.
+- Permissions are enforced on the server.
+- Database relationships remain correct.
+- Frontend and backend integration works.
+- Relevant tests pass.
+- No existing functionality has regressed.
+- Documentation is updated.
+
+Report completed work, tests executed, failures, outstanding issues and any known limitations.

@@ -2,7 +2,7 @@
 
 Proposal by the backend engineer for the Lead and the owner to approve **before** any migration or code is written.
 Read at `a5898b8` on `p1/data-model`. Every change below is additive (new migrations only; no edit of a migration that has run).
-Marks: **PENDING Q40** (shared offline draft merge), **PENDING Q42** (keep delegations), **N1–N17** new questions (section 11).
+Marks: Q40 answered (D66), Q42 answered (D67), N1 answered (D68, details N1a–N1c open), N6 answered (D69), President's report now quarterly (D70). **N2–N5, N7–N17** await the owner (section 11).
 
 ---
 
@@ -20,7 +20,7 @@ Marks: **PENDING Q40** (shared offline draft merge), **PENDING Q42** (keep deleg
 | `zone_leader` | same | A `zone` posting | **Station director** = `zone_leader` posted to a zone with `type = station` (D38). Label from `zones.type`, not a separate role. |
 | `district_pastor`, `associate_pastor` | same | A `district` posting; associate also has `church_id` (D24) | |
 | `church_treasurer` | new | A `church` posting, position `church_treasurer` or `assistant_treasurer` (D63) | Same rights for both positions; approved by the district's pastor or associate (D37). |
-| `delegated_user` | same | `delegations` rows | **PENDING Q42**: kept as today until answered. |
+| `delegated_user` | same | `delegations` rows | Kept (D67); the IT admin grants on an officer's request. |
 | `auditor` | none | p11 | Deferred (D51). `ChurchPolicy::viewGiving` has a stub branch returning false. |
 
 Roles follow postings: opening a posting assigns its role, ending the last posting of that kind removes it (in `PostingService`, audited). Code keeps checking permissions, never role names, except for data scope.
@@ -65,7 +65,7 @@ Last column: who holds it **today**; struck holders are the removals.
 | `form_audiences.manage` (Sent to / Seen by, on owner request) | | ✓ | | | | | | | new (D27) |
 | `announcements.send` | | ✓ | ✓ | | ✓ | | | | unchanged |
 | `reminders.send` | | ✓ | ✓ | | | | | | unchanged |
-| `delegations.manage` | | ✓ | | | | | | | ~~Off~~, admin. **PENDING Q42** |
+| `delegations.manage` | | ✓ | | | | | | | admin, on an officer's request (D67) |
 | `targets.manage` | | | ✓ | | | | | | Off, ~~admin~~ (targets are policy; Q43 open) |
 | `audit.view` | ✓ | ✓ | | | | | | | ~~Off~~ (N9), admin |
 | `edit_requests.decide` | | ✓ | | | | | | | new (D35) |
@@ -104,13 +104,15 @@ Last column: who holds it **today**; struck holders are the removals.
 
 | Form | Owner (today → new) | Sent to (new) | Seen by (new, plus owner/recipients) | Sections |
 |---|---|---|---|---|
-| church_monthly | none → **President office** (D21: it is the paper report to the President, p0) | President | none | — |
-| district_monthly | none → **President office, N1** | President (D21) | all 8 departments (today they see it through `visible_to`) | a: all 8 · b: ministerial_family · c: personal_ministry_amr_men · d: executive_secretary · e: executive_treasurer, stewardship · f: executive_secretary + all 8 · g: education_parl · h: health_ministries, women_children · i–n: offices only |
+| church_monthly | none → **President office** (D21: it is the paper report to the President, p0). **Cycle monthly → quarterly (D70)** | President | none | — |
+| district_monthly | none → **President office (D68)** | President (D21) | the units named in its sections | From the owner's paper edit (D68): b: ministerial_family, president · c: Evangelism (N1c), personal_ministry_amr_men · d: ministerial_family, president · e: executive_treasurer, president · f: executive_secretary, ministerial_family, Evangelism (N1c), youth_chaplaincy_music · g: education_parl · h: ministerial_family, president · i: executive_secretary, president · a, j–n: N1a |
 | secretary_stats_q | none → **Executive Secretary office** (D21, D27) | Executive Secretary | none | — |
-| church_tithe_q, development_h, land_q, stewardship_q | stewardship_development_pgd | same dept | none | — |
+| church_tithe_q, development_h, stewardship_q | stewardship_development_pgd | same dept | none | — |
+| land_q | stewardship_development_pgd | same dept | executive_treasurer (D68: "Stewardship and Treasury") | — |
 | monthly_financial | stewardship_development_pgd | same dept | none | details, remittances: executive_treasurer, stewardship, `zone_leaders` (today: officers, stewardship, zone_leader) |
 | digital_media_q | communication_asi | same dept | none | — |
-| personal_ministries_q, sabbath_school_q | personal_ministry_amr_men | same dept | none | — |
+| personal_ministries_q | personal_ministry_amr_men | same dept | Sabbath School and Evangelism per D68 (N1c: today both sit inside personal_ministry_amr_men) | — |
+| sabbath_school_q | personal_ministry_amr_men | same dept | none | — |
 | womens_ministries_q | women_children | same dept | none | — |
 | youth_m, youth_q | youth_chaplaincy_music | same dept | none | — |
 
@@ -216,7 +218,7 @@ New table **`edit_requests`** (tenant): `id, conference_id, submission_id FK, re
 - Filled by: distinct users in `draft_field_edits` (and `submission_changes` after sending), returned as `contributors[]`.
 - Sent by: `first_submitted_by/at` and, after a resubmit, `submitted_by/at`.
 - **Send lock (D63)**: submit takes a row lock (`lockForUpdate`) and refuses with **409 `already_sent` {sent_by, sent_at}** when the status is already `submitted`, so a queued offline send from the second treasurer or pastor fails clearly instead of being a generic 422. The other person can still edit within the window (6.2). Who may resubmit after a return: N3.
-- Shared draft between pastor and associate, and between treasurer and assistant: **PENDING Q40**. Proposed: `draft_field_edits.answers_version` column; on save with `base_version`, a path that another user changed after `base_version` is returned in **409 `draft_conflict` {paths:[{path, theirs, mine, by, at}]}** and not written; the client asks which to keep and re-sends. Until Q40 is answered, today's last-write-wins per path stays.
+- Shared draft between pastor and associate, and between treasurer and assistant (D66): `draft_field_edits.answers_version` column; on save with `base_version`, a path that another user changed after `base_version` is returned in **409 `draft_conflict` {paths:[{path, theirs, mine, by, at}]}** and not written; the client asks which to keep and re-sends. Paths only one person changed merge silently. After any merge or resolved conflict, a `draft.merged` notification goes to both people, delivered when each next comes online (in-app, and push if subscribed), listing the paths resolved, by whom and when.
 
 ### 6.5 Treasury sign-off (D3)
 - `forms.requires_sign_off` boolean default false (true for the p11 weekly forms).
@@ -238,7 +240,7 @@ Unchanged: `returned` → corrected → resubmitted under the same `reference_no
 ## 7. Per-member giving access (D2)
 
 - Introduce **Laravel Policies** in `app/Policies/` (auto-discovered): `SubmissionPolicy` (view, fill, edit, requestEdit, send, return, markReceived, waive, signOff, export), `ChurchPolicy` (`viewGiving`, rename), `PostingPolicy`, `EditRequestPolicy`, `InterventionPolicy`, `AnnouncementPolicy`. Controllers call `Gate::authorize`; `ReportScope` stays the query builder for lists.
-- `ChurchPolicy::viewGiving(User, Church)` true only for: a current church posting at that church (treasurer, assistant); a current district posting of that church's district (pastor, associate); `giving.view` + an officer role; (p11) an auditor assignment. False for directors, zone leaders and station director as such, IT admin, system owner, officer assistants, delegates (**PENDING Q42**: an acting pastor is not in D2), and anyone holding an intervention grant (N6).
+- `ChurchPolicy::viewGiving(User, Church)` true only for: a current church posting at that church (treasurer, assistant); a current district posting of that church's district (pastor, associate); `giving.view` + an officer role; (p11) an auditor assignment. False for directors, zone leaders and station director as such, IT admin, system owner, officer assistants, delegates (an acting pastor under D67 is not in D2, see N2), and anyone holding an intervention grant (N6).
 - Which data is "giving": a section-level definition key `personal_data: "giving"` (contract change; needs the Lead's schema approval) plus the p11 givers tables. `SectionVisibility` drops those sections before Seen-by ticks are applied, in JSON, preview, PDF, Excel, revisions and `submission_changes`.
 - **Every read audited**: `GivingAccess::authorizeAndRecord(User, Church, context)` writes `audit_logs` action `giving.view` with `{church_id, submission_id?, context: show|export_pdf|export_xlsx|history|givers_list, rows}`; never names or amounts. One entry per request, not per row.
 - p1 ships the policy, the audit and tests with a test-only definition carrying a giving section; no giving data exists yet.
@@ -290,8 +292,8 @@ Replaces the platform-owner support window: `GET/PUT /admin/support-access` and 
 | 12 | `000012_generalise_period_waivers_subject` | Columns, generated key, unique replaced; backfill `district`. |
 | 13 | `000013_create_reporting_policies` | Table + defaults and copies (5.1). |
 | 14 | `000014_add_audience_kind_to_announcements` | Columns + backfill (9). |
-| 15 | `000015_add_answers_version_to_draft_field_edits` | **PENDING Q40**. |
-| — | delegations | No change; **PENDING Q42**. |
+| 15 | `000015_add_answers_version_to_draft_field_edits` | D66. |
+| — | delegations | No schema change (D67). |
 
 Each data migration has a Pest test on `cuc_v3_testing` that loads today's shapes and checks the result, like `NormaliseAssociatePostingMigrationTest`.
 
@@ -340,7 +342,11 @@ Each data migration has a Pest test on `cuc_v3_testing` that loads today's shape
 
 ## 11. New questions for the owner (via the Lead)
 
-- **N1.** `district_monthly` is not the President's paper report (p0), so D21's "President's office owns it" was conditional. Owner: President's office (recommended), or a department?
+- **N1.** Answered (D68): President's office owns it; sections are routed as the paper edit says.
+  - **N1a.** Sections A (general information) and J–N (achievements, challenges, priorities, remarks, declaration) have no brackets. Recommended: everyone who receives any section also sees A and J–N.
+  - **N1b.** In the now-quarterly President's report (D70), columns still read "Jan – Sept 2026" / "by Sept 2026". Recommended: money and baptisms for the quarter; returners, small groups and church-locator uploads as at the end of the quarter; lessons and devotions bought for the quarter; reports submitted in the quarter; camp meeting offering and expense for the year so far.
+  - **N1c.** "Evangelism", "Men" and "Sabbath School" are not separate departments today; Men sits in Personal Ministry/AMR/Men. Recommended: treat Evangelism and Sabbath School as part of that department too, unless they are separate offices.
+  - **N1d.** Who acts on the report (D64: mark received, return, waive) when several units see sections? Recommended: only the owner (President's office); section units view only.
 - **N2.** One treasurer and one assistant per church (D63): hard block like a unique seat, or a D31-style warning to allow handovers? Recommended: warning.
 - **N3.** After a treasury report is returned, may either treasurer resubmit, or only the one who first sent it? Recommended: either (as D24 for pastors).
 - **N4.** If a treasurer edits a report within the window after the pastor confirmed it, is the pastor's confirmation cleared and asked again? Recommended: yes.

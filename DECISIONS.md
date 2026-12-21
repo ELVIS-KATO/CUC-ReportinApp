@@ -110,3 +110,22 @@ Copy these into `DECISIONS.md` in phase 0 as D1 to D14. Do not ask them again. A
 - **D63 (Q6). One treasurer and one assistant per church.** Each church has exactly one church treasurer and may have one assistant treasurer, both approved by the district pastor or an associate (D37), with the same rights. When one of them has sent the report for a given Sabbath, the other can no longer send it, but can still edit it within the edit window (D26, D35); the report records who filled, who sent and who edited.
 - **D64 (Q44). Recipients act on what they receive.** Whoever receives a report (the form's "Sent to", D27) can waive it, mark it received and return it, for the reports they receive. This applies equally to departmental directors and to the officers: the President, the Executive Secretary and the Executive Treasurer each act on the reports routed to them (D21).
 - **D65 (D36). Women's Ministries zone reports.** The existing zone-level Women's Ministries reports (10 in the current database, all demo data) stay readable as zone reports. From the next quarter the form is filled per district.
+
+## Answers, 21 December 2026 (evening)
+
+- **D66 (Q40). Shared offline drafts merge field by field.** When two people share a draft (pastor and associate, D24; treasurer and assistant, D63) and both edit it offline, the server keeps each person's changes field by field. Only where both changed the same field is the later saver asked which value to keep. Both people get a notification, the next time each comes online, saying that the draft was merged and naming any field that was resolved, by whom and when.
+- **D67 (Q42). Delegation stays.** A time-limited right to fill a district's reports while its pastor is away stays in the system. The IT admin grants it when an officer asks. Each grant names who asked, who was granted, the district and the end date, and is audited.
+- **D68 (N1). The District Leader report is one form whose sections go to departments.** The owner edited `QUARTER REPORT FORM FOR PASTORS.docx` (21 Dec 2026) and put each section's departments in brackets after its title. The report stays one form, filled monthly as its paper title says. The President's office owns it. Section routing from the paper:
+  - B Pastoral ministry and church visitation: Ministerial, President.
+  - C Evangelism and church growth: Evangelism, Men.
+  - D Church leadership and administration: Ministerial, President.
+  - E Financial performance and accountability: Treasurer, President.
+  - F Departmental ministries and leadership development: Executive Secretary, Ministerial, Evangelism, Youth.
+  - G Education and institutional oversight: Education.
+  - H Community relations and church welfare: Ministerial, President.
+  - I Church records and reporting: Secretariat, President.
+  - A, and J–N: no brackets on the paper (see open question N1a).
+
+  The same edit tags three other forms in that file: Personal Ministries quarterly (Men, Sabbath School, Evangelism), Digital Media quarterly (Communication), and Church Land quarterly (Stewardship and Treasury). This replaces the section ticks first proposed in `docs/p1/DESIGN.md` section 2.3.
+- **D69 (N6). Emergency access hides members' names.** During an approved technical intervention (D62) on a report that holds per-member giving, the IT admin sees amounts and totals, but each member's name is hidden. D2 is never broken.
+- **D70. The President's report becomes quarterly.** The owner edited `MONTHLY REPORT TO THE OFFICE CUC PRESIDENT.docx` (21 Dec 2026). Its title now reads "QUARTERLY REPORT TO THE OFFICE CUC PRESIDENT – REPORT REQUIRED FROM ALL DISTRICTS", it has a "Quarter … Year …" line, and these columns changed: "Membership at the beginning of the quarter", "Tithe performance of the quarter", "Offering performance (quarter period, e.g. Jan – March)". The form `church_monthly` changes cycle from monthly to quarterly. The wording of the remaining columns, which still say "Jan – Sept 2026" or "by Sept 2026", is open question N1b.

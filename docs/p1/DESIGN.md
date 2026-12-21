@@ -343,7 +343,7 @@ Each data migration has a Pest test on `cuc_v3_testing` that loads today's shape
 ## 11. New questions for the owner (via the Lead)
 
 - **N1.** Answered (D68): President's office owns it; sections are routed as the paper edit says.
-  - **N1a.** Sections A (general information) and J–N (achievements, challenges, priorities, remarks, declaration) have no brackets. Recommended: everyone who receives any section also sees A and J–N.
+  - **N1a.** Sections A (general information) and J–N (achievements, challenges, priorities, remarks, declaration) have no brackets. Recommended: everyone who receives any section also sees A and J–N. Also: should the bracketed department names print on the paper view and PDF? Recommended: no, they are routing notes; the app shows each section's audience on screen instead.
   - **N1b.** In the now-quarterly President's report (D70), columns still read "Jan – Sept 2026" / "by Sept 2026". Recommended: money and baptisms for the quarter; returners, small groups and church-locator uploads as at the end of the quarter; lessons and devotions bought for the quarter; reports submitted in the quarter; camp meeting offering and expense for the year so far.
   - **N1c.** "Evangelism", "Men" and "Sabbath School" are not separate departments today; Men sits in Personal Ministry/AMR/Men. Recommended: treat Evangelism and Sabbath School as part of that department too, unless they are separate offices.
   - **N1d.** Who acts on the report (D64: mark received, return, waive) when several units see sections? Recommended: only the owner (President's office); section units view only.

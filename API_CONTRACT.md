@@ -111,8 +111,19 @@ New error codes: `409 already_sent {sent_by, sent_at}`, `409 draft_conflict {pat
 - Periods: weekly periods are generated one per Sabbath (`starts_on` = Sunday, `ends_on` = Sabbath, label `Sabbath 7 Mar 2026`), annual periods one per year (`Year 2026`). Every period's `due_on` follows the cycle's `due_rule` policy in force at its start; changing a cycle `due_rule` recomputes `due_on` for the periods it governs.
 - `church_monthly` formula counts for a quarterly version count the quarter's monthly reports (the annual window stays for the v1 2026 version).
 
+### Phase 1 Lead follow-ups (2026-12-23)
+- `POST /admin/users`: `role` may not be `officer_assistant` or `delegated_user` either (422 validation error on `role`); assistant seats are given only through `POST /admin/assistants` and delegations only through `POST /admin/delegations`. `PUT /admin/users/{id}` and `POST /admin/users/{id}/posting` take no role.
+- Officer assistants fail closed: the `officer_assistant` role grants nothing without a live `officer_assistants` row (never seated, or revoked); permissions from the user's other roles are unaffected. `GET /me` `permissions` follows.
+- `GET /admin/users?search=` and `GET /staff?search=`: `%`, `_` and `\` in `search` are literal (escaped, not stripped).
+- `POST /submissions/{id}/edits`: besides the named paths, one `submission_changes` row is written for every other path whose stored value changed (recalculated totals, defaults, derived rows), in the same revision and with the same `reason`; the audit `paths` lists them all. `GET /submissions/{id}/changes` applies the section and giving rules to those rows as to named ones.
+- `GET /submissions/{id}`: when the report is returned or reopened between the open and the receipt lock, the automatic receipt is skipped quietly and the report is shown (no 422). `POST /submissions/{id}/received` still answers `422 not_submitted`.
+- `POST /admin/delegations`: the officer named in `requested_by` gets an in-app `delegation_granted` notification `{delegation_id}`; the `delegation.create` audit entry adds `notified: [officer id]`.
+- Form definitions and `POST /design/forms`: `cycle` is `weekly|monthly|quarterly|biannual|annual` (D59, D32/D39); the builder's validation issues list accepts the same. `GET /forms?grouped=1` always returns the monthly, quarterly and biannual groups, and a weekly or annual group only when a form uses that cycle.
+- `GET /admin/overview` (`attention.pending_approvals`, `users.active`, `users.pending`) and `GET /me/summary` (`pending_approvals`) count users of the caller's conference only.
+- Confirmed by the Lead: `church_monthly` formula counts use the quarter for the quarterly version and the calendar year for the v1 2026 version; D31 warnings on `POST /admin/users` and `POST /admin/users/{id}/posting` stay in the response for information (no 409).
+
 ### Notifications (new types)
-`draft.merged`, `report_edited`, `report_reopened`, `report_review_requested`, `edit_request_decided`, `intervention_requested`, `intervention_decided`.
+`draft.merged`, `report_edited`, `report_reopened`, `report_review_requested`, `edit_request_decided`, `intervention_requested`, `intervention_decided`, `delegation_granted`.
 
 ## Baseline (phase 0)
 

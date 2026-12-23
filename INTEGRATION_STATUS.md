@@ -2,6 +2,22 @@
 
 What is done, in progress and open. Every agent updates this at the end of its work. Newest first.
 
+## Branch `p1/data-model`: dashboard and list performance — ready for review
+
+### Done
+- **No query per form, period, district or zone** on `GET /dashboard`, `GET /my/forms`, `GET /me/summary` and `GET /submissions` (responses unchanged: every response for the four demo roles is byte-identical before and after on `cuc_v3_demo`). `DashboardService` reads the conference's forms, districts, zones and quarterly periods once per request and answers every count and sum with one grouped query; `Period::latestStartedByCycle()` finds the current period of every cycle in one query; My Forms and the profile summary read all the caller's reports in one query.
+- **Reporting policies**: `ReportingRules` reads each policy key once per request (all rows of the key, newest first) instead of two queries per form and period; a policy row saved, deleted or restored through the model clears the memo.
+- **Postings memo**: `User::withPostingMemo()` reads the user's current postings, delegations and seats once while a read-only endpoint runs (dashboard, My Forms, profile summary); outside it every call reads the database as before.
+- **Index**: migration `2026_12_23_200001_add_aggregate_index_to_metrics.php`, `metrics_aggregate_index (conference_id, form_id, field_key, row_key, period_id, district_id, deleted_at, value_num)`; the dashboard sums are answered from the index alone (EXPLAIN: `Using index`). Reversible. Run on `cuc_v3_demo` only (with `--path`); not on `cuc_v3`.
+- Queries per request on `cuc_v3_demo` (before → after): dashboard president 138 → 21, district pastor 165 → 24, departmental director 77 → 23, zone leader 139 → 22; reports list 24–44 → 17–19; My Forms 22–117 → 9–16; profile summary 23–88 → 10–12. Rows read by InnoDB per dashboard: about 23,000–25,000 → 750–2,900. DB time per dashboard with a warm cache: 45 ms president, 36 ms district pastor, 90–290 ms zone leader (the old code took 4.2 s for the president with the index in place); with a cold cache on this machine the times are disk reads (see Open).
+
+### Tests
+`tests/Feature/QueryBudgetTest.php` (new): the dashboard for the four roles stays within 25 queries and does not grow when forms (with their own due rules), districts, reports and figures are added; My Forms, the profile summary and the reports list likewise (20); figures, counts and due dates of the batched code checked. Pest **438 passed** (3533 assertions, 1695 s) on `cuc_v3_testing`; Pint clean on touched files; `composer audit`: no advisories.
+
+### Open
+- The local MariaDB has the XAMPP default `innodb_buffer_pool_size` of 16 MB, smaller than `metrics` and its indexes (about 23 MB on the demo copy), and the test suite rebuilds share the same server, so query times on this machine are mostly disk reads. Worth checking the production host's buffer pool size.
+- `GET /me/summary` "reports due" looks up the caller's report without the church (`church_id`) filter that My Forms uses, so for a church-level form with several churches it may pick another church's report. Unchanged here (results kept identical); a fix would change the count.
+
 ## Branch `p1/data-model`: password rule and temporary-password follow-ups (D77, D78, D79) — ready for review
 
 ### Done

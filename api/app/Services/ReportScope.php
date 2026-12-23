@@ -155,7 +155,7 @@ final class ReportScope
     {
         $level ??= $form->subject_level;
         if ($level === 'district' && $user->hasPermissionTo('reports.fill.district')
-            && $user->postings()->activePastorate()->exists()) {
+            && $user->hasActivePastorate()) {
             return true;
         }
         if ($level === 'zone' && $user->hasPermissionTo('reports.fill.zone')
@@ -165,7 +165,7 @@ final class ReportScope
         if ($level === 'church' && $user->hasPermissionTo('reports.fill.church')) {
             $posted = $form->filler === 'treasury'
                 ? $user->currentChurchIds()->isNotEmpty()
-                : $user->postings()->activePastorate()->exists();
+                : $user->hasActivePastorate();
             if ($posted) {
                 return true;
             }
@@ -225,12 +225,14 @@ final class ReportScope
      */
     public static function activeDelegations(User $user): Collection
     {
-        $delegations = $user->delegations()
-            ->whereNull('revoked_at')
-            ->where(fn ($q) => $q->whereNull('expires_on')->orWhere('expires_on', '>=', now()->toDateString()))
-            ->get();
+        return $user->rememberPosting('delegations', function () use ($user) {
+            $delegations = $user->delegations()
+                ->whereNull('revoked_at')
+                ->where(fn ($q) => $q->whereNull('expires_on')->orWhere('expires_on', '>=', now()->toDateString()))
+                ->get();
 
-        return $delegations->isNotEmpty() && $user->holdsAdminRole() ? collect() : $delegations;
+            return $delegations->isNotEmpty() && $user->holdsAdminRole() ? collect() : $delegations;
+        });
     }
 
     /**

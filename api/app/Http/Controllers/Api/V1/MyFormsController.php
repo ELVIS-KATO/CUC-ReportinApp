@@ -6,6 +6,7 @@ use App\Exceptions\AppException;
 use App\Http\Controllers\Controller;
 use App\Models\Period;
 use App\Models\Submission;
+use App\Models\User;
 use App\Services\ReportingRules;
 use App\Services\ReportScope;
 use App\Services\SubmissionService;
@@ -23,42 +24,85 @@ class MyFormsController extends Controller
     public function forms(Request $request): JsonResponse
     {
         $user = $request->user();
-        $items = [];
 
         // Default is the working list: only the current period per form. Past
         // periods come back with ?include_past=1 (the screen's "show past" toggle).
         $includePast = $request->boolean('include_past');
 
-        foreach (ReportScope::fillableForms($user) as $form) {
+        // Read-only: postings and delegations are read once for the whole list.
+        $items = $user->withPostingMemo(fn () => $this->items($user, $includePast));
+
+        usort($items, fn ($a, $b) => $a['_sort'] <=> $b['_sort'] ?: strcmp($b['period']['due_on'], $a['period']['due_on']));
+        foreach ($items as &$item) {
+            unset($item['_sort']);
+        }
+
+        return response()->json([
+            'data' => $items,
+            // The reminder window in force today (monthly cycle policy, D34), in the old list shape.
+            'meta' => array_intersect_key(
+                ReportingRules::legacySettings((int) $user->conference_id, now('Africa/Kampala')->toDateString()),
+                array_flip(['reminder_days_before', 'reminder_days_after']),
+            ),
+        ]);
+    }
+
+    /**
+     * One row per fillable form and period. The periods of every cycle, the caller's reports for
+     * every form and the due-date rules are each read once (no query per form).
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function items(User $user, bool $includePast): array
+    {
+        $entries = [];
+        foreach (ReportScope::fillableForms($user)->load('department') as $form) {
             try {
-                $subject = SubmissionService::subjectFor($user, $form);
+                $entries[] = [$form, SubmissionService::subjectFor($user, $form)];
             } catch (AppException) {
                 continue; // canFill passed but no subject — nothing to report on
             }
-
-            $periods = Period::query()
-                ->where('cycle', $form->cycle)
+        }
+        $cycles = collect($entries)->map(fn ($e) => $e[0]->cycle)->unique()->values();
+        $periodsByCycle = $includePast
+            ? $cycles->mapWithKeys(fn (string $cycle) => [$cycle => Period::query()
+                ->where('cycle', $cycle)
                 ->where('starts_on', '<=', now()->toDateString())
                 ->orderByDesc('year')->orderByDesc('number')
-                ->limit($includePast ? 4 : 1)
-                ->get();
-            if ($periods->isEmpty()) {
-                continue;
+                ->limit(4)
+                ->get()])
+            : Period::latestStartedByCycle($cycles)->map(fn (Period $p) => collect([$p]));
+
+        $wanted = [];
+        foreach ($entries as [$form, $subject]) {
+            $periods = $periodsByCycle->get($form->cycle, collect());
+            if ($periods->isNotEmpty()) {
+                $wanted[] = [$form, $subject, $periods];
             }
+        }
 
-            $submissions = Submission::query()
-                ->where('form_id', $form->id)
-                ->where('subject_type', $subject['subject_type'])
-                ->where('district_id', $subject['district_id'])
-                ->where('zone_id', $subject['zone_id'])
-                ->where('church_id', $subject['church_id'] ?? null)
-                ->whereIn('period_id', $periods->pluck('id'))
-                ->with('period')
-                ->get()
-                ->keyBy('period_id');
+        $submissions = $wanted === [] ? collect() : Submission::query()
+            ->where(function ($q) use ($wanted) {
+                foreach ($wanted as [$form, $subject, $periods]) {
+                    $q->orWhere(fn ($s) => $s
+                        ->where('form_id', $form->id)
+                        ->where('subject_type', $subject['subject_type'])
+                        ->where('district_id', $subject['district_id'])
+                        ->where('zone_id', $subject['zone_id'])
+                        ->where('church_id', $subject['church_id'] ?? null)
+                        ->whereIn('period_id', $periods->pluck('id')));
+                }
+            })
+            ->with('period')
+            ->get()
+            ->groupBy('form_id');
 
+        $items = [];
+        foreach ($wanted as [$form, , $periods]) {
+            $byPeriod = $submissions->get($form->id, collect())->keyBy('period_id');
             foreach ($periods as $period) {
-                $submission = $submissions->get($period->id);
+                $submission = $byPeriod->get($period->id);
+                $submission?->setRelation('form', $form);
                 $status = ReportScope::displayStatus($submission);
                 $items[] = [
                     'form' => [
@@ -82,18 +126,6 @@ class MyFormsController extends Controller
             }
         }
 
-        usort($items, fn ($a, $b) => $a['_sort'] <=> $b['_sort'] ?: strcmp($b['period']['due_on'], $a['period']['due_on']));
-        foreach ($items as &$item) {
-            unset($item['_sort']);
-        }
-
-        return response()->json([
-            'data' => $items,
-            // The reminder window in force today (monthly cycle policy, D34), in the old list shape.
-            'meta' => array_intersect_key(
-                ReportingRules::legacySettings((int) $user->conference_id, now('Africa/Kampala')->toDateString()),
-                array_flip(['reminder_days_before', 'reminder_days_after']),
-            ),
-        ]);
+        return $items;
     }
 }

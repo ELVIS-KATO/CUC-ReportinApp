@@ -12,6 +12,7 @@ use App\Services\ReportScope;
 use App\Services\SubmissionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 
 /**
  * GET me/summary — the role-aware stat tiles in the profile hero. Each tile carries an
@@ -23,6 +24,13 @@ class MeSummaryController extends Controller
     public function show(Request $request): JsonResponse
     {
         $user = $request->user();
+
+        // Read-only: postings and delegations are read once for every tile.
+        return $user->withPostingMemo(fn () => $this->tiles($user));
+    }
+
+    private function tiles(User $user): JsonResponse
+    {
         $tiles = [];
 
         if ($user->can('users.approve')) {
@@ -41,10 +49,11 @@ class MeSummaryController extends Controller
             ];
         }
 
-        if (ReportScope::fillableForms($user)->isNotEmpty()) {
+        $fillable = ReportScope::fillableForms($user);
+        if ($fillable->isNotEmpty()) {
             $tiles[] = [
                 'key' => 'reports_due',
-                'value' => self::reportsDue($user),
+                'value' => self::reportsDue($user, $fillable),
                 'label_key' => 'profile.tile_reports_due',
             ];
             $tiles[] = [
@@ -93,16 +102,16 @@ class MeSummaryController extends Controller
         return $q->count();
     }
 
-    /** Fillable forms whose latest started period has no submitted report yet. */
-    private static function reportsDue(User $user): int
+    /**
+     * Fillable forms whose latest started period has no submitted report yet. The periods of every
+     * cycle and the reports of every form are each read in one query.
+     */
+    private static function reportsDue(User $user, Collection $fillable): int
     {
-        $due = 0;
-        foreach (ReportScope::fillableForms($user) as $form) {
-            $period = Period::query()
-                ->where('cycle', $form->cycle)
-                ->where('starts_on', '<=', now()->toDateString())
-                ->orderByDesc('year')->orderByDesc('number')
-                ->first();
+        $latest = Period::latestStartedByCycle($fillable->pluck('cycle'));
+        $wanted = [];
+        foreach ($fillable as $form) {
+            $period = $latest->get($form->cycle);
             if (! $period) {
                 continue;
             }
@@ -111,13 +120,33 @@ class MeSummaryController extends Controller
             } catch (AppException) {
                 continue;
             }
-            $submission = Submission::query()
-                ->where('form_id', $form->id)
-                ->where('period_id', $period->id)
-                ->where('subject_type', $subject['subject_type'])
-                ->where('district_id', $subject['district_id'])
-                ->where('zone_id', $subject['zone_id'])
-                ->first();
+            $wanted[] = [$form, $period, $subject];
+        }
+        if ($wanted === []) {
+            return 0;
+        }
+
+        $first = Submission::query()
+            ->where(function ($q) use ($wanted) {
+                foreach ($wanted as [$form, $period, $subject]) {
+                    $q->orWhere(fn ($s) => $s
+                        ->where('form_id', $form->id)
+                        ->where('period_id', $period->id)
+                        ->where('subject_type', $subject['subject_type'])
+                        ->where('district_id', $subject['district_id'])
+                        ->where('zone_id', $subject['zone_id']));
+                }
+            })
+            ->get()
+            ->groupBy('form_id')
+            ->map(fn ($rows) => $rows->first());
+
+        $due = 0;
+        foreach ($wanted as [$form, $period]) {
+            $submission = $first->get($form->id);
+            if ($submission) {
+                $submission->setRelation('form', $form)->setRelation('period', $period);
+            }
             if (ReportScope::displayStatus($submission) !== 'submitted') {
                 $due++;
             }

@@ -172,9 +172,10 @@ class SubmissionController extends Controller
             'late' => ['nullable', 'boolean'],
             'grouped' => ['nullable', 'boolean'],
             'group' => ['nullable', 'string', 'in:zone,department'],
+            'sort' => ['nullable', 'string', 'in:recent'],
         ]);
 
-        $filters = $request->only(['form', 'period', 'year', 'zone', 'district', 'status', 'late']);
+        $filters = $request->only(['form', 'period', 'year', 'zone', 'district', 'status', 'late', 'sort']);
         if ($request->boolean('grouped')) {
             return $this->grouped($request, $filters);
         }

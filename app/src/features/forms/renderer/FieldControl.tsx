@@ -149,6 +149,10 @@ const styles = StyleSheet.create({
   input: {
     minHeight: 44,
     flex: 1,
+    // Web: a native <input> refuses to shrink below its intrinsic width
+    // (flexbox min-width:auto), so inside narrow grid cells it overflowed and
+    // neighbouring cells hit-tested on top of it — taps never reached the input.
+    minWidth: 0,
     borderRadius: Radius.control,
     borderWidth: 1,
     borderColor: 'rgba(0, 51, 101, 0.18)',

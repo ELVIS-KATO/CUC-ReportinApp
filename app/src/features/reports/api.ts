@@ -5,6 +5,7 @@ import type { Submission } from '../forms/types';
 
 export type ReportFilters = {
   form?: string;
+  sort?: 'recent';
   period?: number;
   year?: number;
   zone?: number;

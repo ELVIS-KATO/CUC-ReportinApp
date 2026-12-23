@@ -1,175 +1,100 @@
 # Decisions
 
-## R2 form decisions
+The owner's decisions, numbered D1 onwards. Every later phase builds on them. Never ask again what this file answers. Answers to open questions are added here with their date and question number.
 
-- **`monthly_sum(field_key)`** is the cross-form function for quarterly-vs-monthly
-  comparisons (church_tithe_q vs district_monthly Section E). It sums the metric
-  `field_key` over the subject's submitted `district_monthly` reports whose months
-  fall inside the quarterly period. Null when there are none, so checks written as
-  `x != monthly_sum(...)` never fire on missing data. Implemented in both the PHP
-  and TypeScript evaluators, documented in docs/formula-spec.md and covered by
-  shared vectors.
-- **No `offset()` function** was added: `prev()` already reads the same field in
-  the previous period's submission, which covers "Previous Quarter Total
-  Received" (implemented as a `carry_forward` column with `carry_from`, which is
-  also how the read-only lock is enforced).
-- **Blocks layout (stewardship_q scope switch, spec 9.6):** a `blocks` section
-  holds `block_sections` (the mini-form) and `block_checks`. Answers store one
-  entry per church (`church_<id>`) plus a `_district` block; `_meta.scope`
-  (`per_church`|`district`) records the check boxes. Both modes' entries are kept
-  in the stored answers; `Blocks::activeKeys` decides which blocks count for
-  completeness, checks, recalculation and metrics. Church blocks carry
-  `church_id` on their metrics; the `_district` block sums to the district.
-- **`derive_rows`** on a repeating_table makes its rows mirror a source table
-  positionally (land_q Section B mirrors Section A). Copied columns are
-  server-owned (`read_only`); the rest are reporter input. Blank derived rows are
-  kept (not dropped like ordinary repeating rows) so positions stay aligned.
-- **`default_expr`** fields (land_q Section F, development_h congregations) are
-  editable computed values: recomputed while blank, left alone once typed.
-- **`review_panel: true`** sections (land_q "FOR CUC OFFICE USE") are dropped
-  from fill payloads in `sanitise`, excluded from completeness and metrics. The
-  reviewer UI itself is R3.
-- **`visible_to`** per section is data only in R2 (district_monthly section
-  sharing rules, spec §10); enforcement is R3.
-- **church_tithe_q targets**: `quarterly_target` uses `prefill: "target"`, which
-  reads the `targets` table per church row (per year + quarter, falling back to a
-  year-wide target). Optional field; typed when no target is set.
-- **womens_ministries_q** is one row per zone submission (the departmental
-  assembly of the five zone rows into the paper table is a read-side concern);
-  modelled as scalar fields.
-- **youth_q numbering**: the quarterly items are renumbered 1..n per the build
-  prompt's note (the source's "quarterly items printed as 3rd/4th" become 1 and
-  2); item 3 (membership matrix) and item 4 (investitures held + persons) keep
-  their printed numbers in labels.
+Decisions D1 to D51 were given by the owner on 21 December 2026, in `docs/AGENT_PROMPT.md`. D52 onwards were given in the owner's message of the same day. The technical decisions of the earlier build (R1 to R6) are kept in `docs/history/R1-R6-build-decisions.md`.
 
-## R3a workflow & scope decisions
+Copy these into `DECISIONS.md` in phase 0 as D1 to D14. Do not ask them again. Ask only the open details listed under each phase.
 
-- **`display_status` order** (ReportScope::displayStatus): returned > submitted/late
-  > overdue > due_soon (due within 3 days) > draft > not_started. `late` only
-  decorates submitted reports; an unsubmitted past-due draft is `overdue`.
-- **Fill ≠ view**: `save`/`submit`/`draft` require `ReportScope::canFill*`
-  (active posting, zone leadership or live delegation), while `show`/`preview`/
-  `revisions`/`index` require `canView`. Officers can read everything but cannot
-  type into a district's report.
-- **Delegations as fill grants**: a live (non-revoked, non-expired) delegation is
-  itself the right to fill — `subjectFor` resolves a delegated district/zone when
-  the user has no posting/leadership. Delegated users hold no `reports.*`
-  permissions by design.
-- **Departmental return** is restricted to forms whose `department_id` matches a
-  `department_users` row of the director; officers/admin (`reports.view.all`)
-  return any form.
-- **`received` writes a revision too** (`action: 'received'`) even though the
-  status stays `submitted`, so the revisions timeline shows the office receipt.
-- **`reopen` clears `received_*`** — a reopened report goes back to a fresh draft
-  including its receipt stamp; the audit log keeps the history.
-- **Church register gate**: pastors write only their posted district's register;
-  `users.update` (executive secretary, admin) is the "correct the register"
-  permission, mirroring the user-directory correction right. Unique name per
-  district is enforced both in code (`church_name_taken`) and by the
-  `district_id,name,alive_key` unique index.
-- **Overdue sweep** (`reports:notify-overdue`, daily 07:00 Africa/Kampala) covers
-  periods due within the last 60 days only, so a fresh install doesn't notify the
-  whole history. Idempotency is `app_notifications.data.key` =
-  `overdue:{form_key}:{period_id}:{subject_key}`; a `returned` (unresubmitted)
-  report still counts as missing.
-- **Dashboard `previous` cadence**: membership compares to the previous stats
-  period, tithe to the previous quarterly period, baptisms YTD to the previous
-  calendar year. Figures come from `metrics` `_totals` rows only
-  (`stats.6`, `stats.4a`, `tithe.total_received` — see docs/api.md).
-- **`NotificationService::notify`** is the single call site for user-facing
-  notifications: dedupes recipients, writes the in-app row via `Notifier`, and
-  holds the `dispatchPush()` hook that R4 wires to Expo push.
-- **R4 exports**: one `PaperData` normalizer feeds both PDF (dompdf Blade) and Excel
-  (maatwebsite view export) — no per-form templates; orientation comes from the
-  definition's `print` key (`church_table` → landscape). `womens_ministries_q` has a
-  dedicated assembler (five zone rows in zone sort order + totals; "(not submitted)"
-  marker for missing zones) because it is zone-subject.
-- **ETag poll**: `GET submissions/{id}` ETags `answers_version` + last edit id +
-  status; `If-None-Match` → 304. `last_edit {user_name, at}` rides the show payload
-  so the app can say "Updated by X" without a second request.
-- **Offline merge**: the app's pending `changed_paths` always win locally; remote
-  values merge under them on poll. Row deletions travel as paths absent from
-  `answers`; `removePath` splices JS arrays and the server reindexes list arrays so
-  JSON never encodes a gap as an object.
-- **Attachments**: stored under `storage/app/private/attachments/` (the `local`
-  disk, never public); download streams through a scope-checked route. jpeg/png/pdf,
-  ≤5MB; the app compresses photos to ~1MB on-device before upload. Online-only —
-  nothing is queued offline.
-- **Backups**: PHP dumper is the default (iFastNet has no shell tools); mysqldump
-  is used only when found on PATH. `POST /backups` runs synchronously — the
-  conference database is small and the request is permission-gated to
-  `backups.manage`. Retention = last 10 (`settings.backups.retention`).
-- **Queue/cron**: single every-minute cron runs `schedule:run`, which drains the
-  database queue via `queue:work --stop-when-empty` (iFastNet pattern — no daemon).
+- **D1. Weekly user.** The **church treasurer** fills the weekly church report, entering every member's giving by name with its details, as in the paper cash book. The exact form contents will be worked out with the Executive Treasurer: ask the owner for them before building, never copy them from the photos alone.
+- **D2. Who sees giving by name.** The church treasurer, the district pastor (and associates, D24), the officers, and church auditors for the churches assigned to them (D51). Nobody else, including departmental directors and the IT admin.
+- **D3. Digital sign-off.** Only the **district pastor** (or an associate pastor of the district, D24) and the **church treasurer** confirm a treasury report in the app. The stewardship leader, first elder and treasury team signatures from the paper are removed. Printed copies show who confirmed and when, in the place of the signatures.
+- **D4. Form content and publishing.** The **requesting department** decides a form's content and approves it before it goes live. The IT admin builds it in the form builder.
+- **D5. Glass.** Glass effects may be used on forms too, where they help, as long as text stays readable (see phase 3).
+- **D6. Scope.** CUC only. No multi-field interface. The code stays adaptable through configuration.
+- **D7. Union.** No Union view. Departmental directors produce reports to submit to the Union.
+- **D8. Funds.** Fund columns are CUC's own; do not design for other fields.
+- **D9. Wording.** Correct spelling and wording mistakes from the paper (for example "QUARLY", "attendence"), but the preview and the download must look exactly like the hard-copy form in layout, order, columns and structure.
+- **D10. Pastors' report.** Pastors fill it every month; at the end of the quarter they fill the quarterly one.
+- **D11. Reminders.** In-app reminders only. No SMS or WhatsApp now.
+- **D12. Mobile money.** The system makes no payments or money transactions of any kind. Recording that a gift came by mobile money, as the paper does, is not a transaction.
+- **D13. Approved advice to build.** One weekly treasurer entry feeds the monthly, quarterly and annual figures; automatic cross-checks; a photo of the deposit slip; digital sign-off per D3; a reference number and QR code on printed reports; offline filling that sends later; form requests inside the app; form versions; daily backups with tested restore; two-step sign-in for officers and the IT admin; clear rules for personal giving data.
+- **D14. Future, not now.** SMS and WhatsApp reminders (extra cost), mobile money, a Union view, and the separate multi-field app. Mention them in the docs as future work; build none of them.
+- **D15. Treasurer work comes last, its look comes early.** The church treasurer and Executive Treasurer logic is built after everything else (phase 11). Its screens are designed early (phase 3) and built with sample data so the owner can see how they will look.
+- **D16. OpenMRS look for forms.** The pastors' forms are rebuilt with input fields and buttons that look and behave like OpenMRS O3 (IBM Carbon). Glass (D5) may frame a form, but the inputs and buttons themselves follow the OpenMRS look.
+- **D17. Reference images.** The owner places them in the repo (the agent checks `docs/design-references/` and `docs/paper-forms/health/`, and asks where they are if not found). The owner will provide images of how the home pages, the form builder and the input fields should look. They go in `docs/design-references/`. They guide phases 3, 5 and 6; if they are missing when a phase starts, ask for them.
+- **D18. Lite and simple.** The app must stay small and fast on the cheapest Android phones, work with weak or no internet, and be easy for people who are not used to apps or the internet. See "Performance and simplicity".
+- **D19. Officers do not manage users.** Creating, approving, editing, suspending and resetting user accounts belongs to the IT admin only. Officers (President, Executive Secretary, Executive Treasurer) may see the list of staff (name, role, posting, contact) read-only, and cannot change anything the IT admin manages: accounts, roles, settings, forms in the builder, backups or security.
+- **D20. System owner portal.** The system owners (the people who own and maintain the platform, above the IT admin) get their own portal for logs, system information, debugging and fixes. See phase 10.
+- **D21. Officer routing.** `district_monthly` goes to the **President**. `secretary_stats_q` goes to the **Executive Secretary**. The paper "Monthly Report to the Office of the CUC President" also goes to the **President**. Check in phase 0 whether `district_monthly` is the digital version of that paper form or a different form, and report it; do not merge or split them without asking.
+  **Ownership (D27):** the Executive Secretary's office owns `secretary_stats_q`; the President's office owns the monthly report to the President (and `district_monthly` unless phase 0 shows it is a different form). The Executive Treasurer's report is built in phase 11 with the treasurer work, because it is more complex; until then her top card shows that it is coming.
+- **D22. Health forms.** The owner will send the Health department's paper forms. Each carries a Health title and is numbered 1, 2, 3 and so on, each with its own pages, as a set. They go in `docs/paper-forms/health/` when they arrive. Build them as definitions only when they are there, keeping their numbering and page order. The form definition must support a form made of several numbered pages.
+- **D23. Departments without forms.** Departments that have no forms today (Education/PARL, Ministerial & Family, and Health until D22 arrives) stay empty for now. Their forms will be added through the form builder after the app is done. Do not invent forms for them, and do not give them forms that belong to someone else. Their Home shows an empty state that says no forms are set up yet, until the IT admin creates a form for that department in the form builder (on the department's request, D4). From then on the department works like any other.
+- **D24. Associate pastors.** An associate pastor sees everything in the district that the district pastor sees: Home, statistics, churches, forms, drafts and reports. Both work on the same shared report, and either one may send it: when the district pastor has not sent it, or when they agree between themselves who fills and sends. The report shows who filled it, who sent it and when. No approval from the other is needed to send. An associate pastor is also attached to a specific church in the district, recorded in their posting and chosen at registration (D25), and can perform every role the district pastor performs, including treasury sign-off (D3) and approving treasurers (D37).
+- **D25. Account creation screens.** Self-registration and the IT admin's account creation use dropdowns, searchable select lists and checkboxes where needed, never long lists of every zone or district laid out on the page. Choices cascade: pick a role, then a zone or station, then only that zone's districts, then only that district's churches, showing only the fields that role needs. The stored position values match the code (fix the `associate` versus `associate_pastor` defect).
+- **D26. Editing after submission.** The district pastor and the associate may edit a report they submitted for **2 days (48 hours) after submission**. After that it is read-only, except through return and resubmission. Every edit keeps the same reference, is recorded in the report's history (who changed what, when, old and new value) and the recipients are told it changed. Officers and departmental directors view reports but never edit them. Fix the user guide's claim that officers can reopen reports. Pastors see all their past reports on their Reports page.
+- **D28. Code clean-up.** The agent may delete and rewrite code where that gives cleaner, better-quality code, following the official documentation of the tools in use (rule 11). This never covers other people's uncommitted or in-progress work, migrations already run in production, or data.
+- **D29. IT admin manages CUC's structure and reference data.** Everything on the phase 0 hard-coded list, and all related data, is managed by the IT admin in the console: add, edit, rename, move and retire zones, the station, districts and churches (with church type, location and contacts), departments, fund columns, currency, note denominations, logos, letterheads and wording. Removing means retiring (soft delete): past reports keep their original zone, district and church. Moving a church to another district applies from a chosen date; reports before that date stay with the old district. Every change is audited with before and after. Officers keep their right to edit church and district names and types (phase 8); the IT admin can do the same. Both are audited, and the history shows who made each change.
+- **D30. A submitted report looks like the hard copy.** Whenever anyone opens a submitted report (pastor, associate, departmental director, officer), it opens in the paper view by default: the same page as the hard-copy form, with the same letterhead, title, sections, numbering, table grid, columns and order, filled with the submitted answers, exactly matching its PDF. On a phone the page is shown whole and can be pinched to zoom and moved around, never reflowed into a different layout; landscape forms suggest turning the phone. The fill screen may differ for ease of entry, but the submitted view never does.
+- **D31. Postings stay flexible.** The usual pattern is one zone leader per zone, one station director, and one district pastor per district. Because of transfers and handovers, the system does not hard-block other cases (two holders for a short overlap, a vacant post, a zone leader who is not currently a district pastor). Instead it flags them: the IT admin console shows a "Postings to fix" list of every post with none or more than one holder, and a warning appears when a posting is saved that breaks the usual pattern. The IT admin can fix any posting with a transfer tool: end a posting on a date, start a new one, hand over drafts and pending reports to the new holder. Every posting has start and end dates, so past reports keep the person who held the post at the time. Every change is audited.
+- **D32. Givers list per church.** Each church keeps a list of its givers. When the treasurer fills the weekly cash book and starts typing a name, matching givers from that church appear; picking one adds a new row for this week's giving with the person's details already filled, so a person registered once is never typed in again. A name not on the list is added with a quick "new giver" step, which first warns about similar existing names to avoid duplicates. The list is personal data under D2. Which details are kept per giver, who can correct or merge duplicates, and what happens when a member moves church are Q36.
+- **D33. Send rules are IT admin settings.** The rules for when a report may be sent are not fixed in code. The code offers a fixed set of options and the IT admin picks one per cycle (monthly, quarterly, biannual, weekly, annual), with an optional override per form:
+  - send any time during the period;
+  - send only once the period has ended (the default for quarterly and biannual);
+  - send only after the period's monthly reports are submitted or waived (today's rule);
+  - both of the last two together.
+  Due-date and reminder rules work the same way: options in code, choices in settings (phase 2). A change applies from the next period, never to a period already open, shows the admin a preview of which reports it affects, and is audited.
+- **D34. Defaults for due dates and reminders.** The IT admin can set due dates and reminder timing (days before, frequency, days after, weekly reminder days) per cycle and per form. Until the admin changes them, the system uses the values in phase 1, which match how CUC works today. Answers Q9.
+- **D35. Edit window and unlocking are IT admin settings.** The length of the edit window in D26 is a setting (default 48 hours; the admin can change it per cycle or per form, or set it to zero). After the window, a pastor or associate who needs to correct a report taps "Ask to edit" on it and gives a reason. The IT admin sees the request (report name, district, period, reason; not the report's content) and can grant it for a set time. The report reopens under the same reference, every change goes into its history, and the recipients are told it was reopened and changed. Requests, grants and refusals are audited. This replaces "only the admin can reopen" with a request-and-grant flow.
+- **D36. Women's ministries form.** It becomes a district-level form filled by the district pastor (or associate, D24), like other district forms. The Women's Ministries director can view it per district and, by choosing a zone, see a zone summary that adds up that zone's districts. Report how many zone-level submissions exist today and ask how to keep them before changing the form's subject; they stay readable either way. Answers Q1.
+- **D37. Who approves whom.** The system owners create and approve IT admin accounts (answers Q2). The IT admin approves every other account (D19), with one exception: a **local church treasurer** is approved by the district pastor or an associate pastor of that church's district. They see pending treasurer registrations for their own district's churches only, and can approve or refuse them. The IT admin can still suspend, reset or correct a treasurer's account. Every approval and refusal is audited.
+- **D38. Station works like a zone.** The station is stored as a zone with type "station"; everything a zone has, the station has. The station director is the same role as a zone leader, posted to the station. The difference: a station director has no district of his own, so he has only the zone view (no district view, no filling), and sees the information of every district in his station. Zone or station is a choice the user makes when registering and in their posting: they first pick "Zone" or "Station", then the specific one (D25 cascade). In drill-downs and filters the station appears in the same list as the zones, labelled as a station. Answers Q5 and Q13.
+- **D39. Church treasurer accounts, screens and the Executive Treasurer.** Treasurers register themselves (choosing their zone or station, district and church) and are approved by the district pastor or associate (D37), because the pastor knows them. The agent designs the treasurer screens from what the weekly forms collect and what a treasurer needs to see and know, and shows the design to the owner (phase 3 sample screens) before building. Proposed starting point: Home (this week's status, totals by fund, reminders, sign-off status), This Sabbath (cash book entry with the givers list, D32), Cash declaration, Givers, History (past weeks and months in paper view), with Notifications and Profile in the top bar. The **Executive Treasurer** receives a read-only copy of every church's weekly report and can do with the data everything an auditor or a school bursar would: totals and ledgers by fund and by church, trust funds versus local funds, remittances due and received, reconciliation of cash book, declaration and deposit slips, the exceptions list (missing receipts, mismatches, late banking, unusual amounts), trends and comparisons, statements per church and period, and Excel and PDF exports. She never edits a church's records; corrections go back to the treasurer as findings, as in the auditor flow.
+- **D40. One departmentals group, no names in code.** There is a single "departmentals" audience (no separate field departmentals). Department heads change often, so a departmental is a posting to a department, held by whichever account the IT admin assigns, with start and end dates (D31 transfer tool). No person's name is stored in code, seed data or form definitions; reports, announcements and routing follow the post, not the person.
+- **D41. Department statistics are set in the form builder.** For any number field in a form, the IT admin can tick "Show on the department's Home" and choose how it shows (KPI card, line over time, bars by zone or district, donut), its label and its totals (sum, average, latest). So when a new form is created for a department, its Home statistics appear without code. For the existing forms, the agent proposes which fields to show for each department and the owner confirms. Answers most of Q8.
+- **D42. Church and district types are a list the IT admin manages.** Start with the types already in the code plus those on the paper forms (the Development form lists Organized church, Company and Sabbath School branch); report the combined list in phase 0. The IT admin can add, rename and retire types in the console (D29). Retired types stay on past records. Answers Q10.
+- **D43. Translations by the IT admin.** The IT admin enters and edits the Luganda for every app and form label in the app (phase 2 translation screen, and in the form builder per field).
+- **D44. Page size and orientation: the agent decides.** The agent looks at each paper form and at how much data it holds, and chooses the page layout that presents it best. Use A4 for every form (A4 is the standard paper in Uganda; the Letter size in some .docx files is a template default), portrait for forms that are mostly questions, landscape for wide tables (for example the 18-column President's grid and the cash book). Where a table is too wide or long, choose the smallest readable font, repeat headers on each page and split pages sensibly, never shrink text below a readable size. Record each choice and the reason in `INVENTORY.md` as a table; the page size stays a setting in the form builder.
+- **D45. Form changes never lose data.** Decided for the owner:
+  - A newly published version applies from the **next period** by default. Drafts and submissions for periods already open stay on the version they were started on and can be finished and sent as they are.
+  - Only if the form's owner marks a change as "applies to the current period" are open drafts moved to the new version: answers are copied to fields with the same key; answers to removed fields are kept in a saved copy of the old draft, visible in its history; new fields start empty and are highlighted; the person filling is told what changed.
+  - Before publishing, the builder shows how many drafts and reports each choice affects.
+  - Drafts saved offline on a phone are always accepted when they sync, on the version they were filled on. The server never rejects or discards an answer because the form changed.
+  - Nothing is ever deleted: every draft, every version and every answer stays recoverable.
+- **D46. Maximum security at no extra cost.** No paid service (no SMS codes, no paid identity provider). Follow OWASP ASVS level 2 and NIST SP 800-63B, using what Laravel, Sanctum and Expo document:
+  - **Sign-in name:** email or phone number. A phone number is only a username: no SMS is ever sent.
+  - **Passwords:** at least 12 characters, passphrases welcome, no forced periodic change, checked against breached and common passwords (Laravel's `Password` rule), hashed with Argon2id or bcrypt.
+  - **Second step:** free authenticator-app codes (TOTP, works offline, for example Google or Microsoft Authenticator), plus passkeys (fingerprint or face on the device) where the platform supports them, plus one-time recovery codes. Email codes only as a fallback, over the conference's existing email. Required for system owners, the IT admin, officers, the Executive Treasurer and anyone who can see giving by name (D2); offered to everyone else, and the IT admin can make it required for more roles.
+  - **Phones:** tokens kept in the secure store; the app locks when closed and reopens with fingerprint, face or a PIN; local drafts and the offline queue are encrypted on the device; a deactivated account's local data is wiped at the next sync.
+  - **Sessions (defaults, IT admin setting):** web signs out after 15 minutes idle for officers, admin and owners, 30 minutes for others, and after 12 hours in any case; phones stay signed in on a trusted device for up to 30 days with the app lock. Users see their devices and can sign any out; the IT admin can sign out any user.
+  - **Attacks:** rate limits and growing lockouts on sign-in and password reset, alerts in-app and by email on sign-in from a new device, every sign-in and failure audited, HTTPS only with HSTS (free certificates), strict security headers, encrypted per-member giving fields and encrypted backups, and `composer audit` and `npm audit` in every phase's checks.
+- **D47. Privacy of personal giving data (provisional, until the owner's legal advice arrives).** Build these as defaults the IT admin can change, so the final rules need no code change. Giving to a church can reveal a person's religion, which Uganda's Data Protection and Privacy Act, 2019 treats as specially protected, so be strict:
+  - **Collect the minimum:** only the giver details the paper uses (name, gender, age group) plus what the owner approves in Q36.
+  - **Notice and consent:** a short notice, in English and Luganda, explaining what is recorded, why, who sees it (D2) and how long it is kept; the treasurer records that the giver was informed and agreed when they are added to the givers list. The wording is a setting, to be replaced by the owner's approved text.
+  - **Retention:** a setting per record type. Proposed default: per-member giving rows kept for 7 years after the year they belong to, then anonymised (name removed, amounts kept in church totals); totals and reports kept permanently. Nothing is anonymised until the owner confirms the period.
+  - **Rights:** the IT admin can export everything held about one giver (access request) and correct it (correction request), both audited.
+  - **Breach:** a breach checklist in the system owner portal, including notifying the Personal Data Protection Office as the law requires, and a record of each incident.
+  - **Register:** remind the owner in the phase 11 report that the church may need to register as a data controller with the Personal Data Protection Office; the agent does not decide legal questions.
+- **D48. Where the system owner portal lives.** A separate web address (for example an `owner.` subdomain) served by the same Laravel backend, web only, never shipped inside the Android or iOS app:
+  - Its own sign-in guard and role, second step always required (D46), short sessions, every action audited, and an optional allow-list of IP addresses set by the owners.
+  - Built from free, official Laravel tools where they fit, checked against their docs for Laravel 12: Laravel Pulse for performance and health, Laravel Telescope for request, query, job and exception debugging (owners only, with sensitive fields hidden and old entries pruned), plus the custom pages in phase 10.
+  - A free external uptime check that emails the owners when the site is down, since the portal cannot report an outage of its own server.
+  - 2 or 3 named owner accounts (never shared), so one owner can always recover another.
+- **D49. Crash and error reporting: a hosted service.** Recommended: Sentry, because Expo's official docs describe how to set it up with `@sentry/react-native`, and it also has an official Laravel SDK for backend errors, so app and server errors are in one place. Firebase Crashlytics is the free alternative if Sentry's free plan is not enough. Before installing, check the current free plan limits and report them; never sign up for a paid plan without the owner's yes. Privacy rules: send no personal data (`sendDefaultPii` off), strip names, phone numbers, emails, form answers and giving amounts from every event and breadcrumb before it leaves the device or server, use user ids only, and upload source maps so errors are readable. Document this in the privacy notice (D47).
+- **D50. Edited badge, status kept.** Editing a submitted report (within the window or after a granted reopening) never changes its status: an on-time report stays on time, a late one stays late, and a report marked received stays received and is still editable within the window. The report gains an "Edited" badge with the date and who edited it, shown in lists, on the report, and in its PDF footer, with a link to the change history.
+- **D51. Church auditors.** Add the auditor role in phase 11 as described there. Auditors see everything for their assigned churches, including giving by name. The IT admin and the Executive Treasurer assign auditors to churches or districts and can change or end an assignment; the IT admin assigns without seeing giving data. Every view and finding is audited.
+- **D27. Form owner and "Seen by" ticks.** Every form has, in its settings in the IT admin's form builder:
+  - **Owner:** exactly one department or one officer's office (President, Executive Secretary, Executive Treasurer). The owner decides the form's content and approves changes (this extends D4 to officers).
+  - **Sent to:** who receives the report and sees it in their My Reports top cards (for example D21).
+  - **Seen by:** a tick list of every department and officer office, which may view the form's reports, read-only. The owner and the recipients are always ticked and cannot be unticked. Sections can have their own ticks, replacing today's `visible_to`.
+  - Officers keep their right to view all reports. Per-member giving is never shown to anyone outside D2, whatever is ticked.
+  - The IT admin changes the ticks only on the owner's request or approval, and every change is audited. A change applies to past reports too, so a newly ticked department sees the history.
 
-## R5a — admin suite & imports
 
-- **mysqldump credentials**: the password never goes on the command line (visible
-  in process lists on shared hosting) — a 0600 `--defaults-extra-file` is written
-  beside the dump and deleted in `finally`. Any mysqldump failure logs a warning
-  and falls back to the PHP dumper (`backup.mysqldump` config / `BACKUP_MYSQLDUMP`
-  env overrides the binary path).
-- **Officer assistants**: the `officer_assistant` role grant is the ceiling; each
-  `officer_assistants.permissions` JSON narrows it (union across granting
-  officers; null JSON = the role grant). Enforced by `User::hasPermissionTo`, so
-  middleware, `canView` and `/me` all agree — the app hides what the officer did
-  not grant.
-- **Section visibility (§10)**: `visible_to` tokens are matched against
-  'everyone', the viewer's role names, their department keys, 'every_departmental'
-  and 'officers'. Fillers and `reports.view.all` holders see everything; other
-  viewers (departmentals, zone leaders, delegated users) get the filtered set —
-  the spec defines sharing only for departmentals vs officers, so non-departmental
-  viewers behave like departmentals with no department keys ('everyone' sections
-  only). Answers for hidden sections are dropped from show/preview payloads and
-  `PaperData`, not just hidden in the UI. A `returned` report still counts as
-  unsubmitted for reminders (the author must resubmit).
-- **Departmentals and the monthly report**: `district_monthly` has
-  `owner_department = null`, so `view.owned_forms` alone could never reach it —
-  yet §10 is precisely about departmentals reading it. `ReportScope` therefore
-  grants departmental members view scope over `district_monthly`; `SectionVisibility`
-  does the narrowing.
-- **Admin posting moves** are additive: the pastor/associate role is assigned but
-  other roles (e.g. departmental) are kept; `syncRoles` is only used on account
-  creation. Ended postings stay with `status='ended'` + `ends_on` (the
-  `active_pastor_district` generated column keeps the one-pastor rule honest).
-- **Password resets** return the temporary password in the response body, shown
-  once in the app; `must_change_password` is enforced by `EnsureApproved`
-  (password_change_required 403) and the app forces `/change-password`.
-- **CSV church import** is gated by `settings.manage` (the register-correction
-  gate, same reasoning as `users.update` for single-row edits; documented
-  because the import bypasses ChurchController). Upsert key is
-  (district_id, church name); dry-run and commit share one parser/validator.
-- **Due-date rule**: `reporting.due_offset_days` (settings.manage) shifts the
-  due date for periods generated after the change; existing periods keep their
-  `due_on`. A per-form override `forms.due_rule.offset_days` (settable in the
-  builder) takes precedence at read time — `Form::dueOn($period)` returns
-  `period.ends_on + offset` when the override exists, else the generated
-  `period.due_on`. Periods are shared per cycle so the override cannot change
-  the stored row; every display/overdue site calls `Form::dueOn`.
-- **Form builder versioning**: a `form_versions` row with `published_at = null`
-  is the draft (one per form, enforced in `DesignController`). Publish stamps
-  `published_at` and swaps `forms.current_version_id`. New drafts are created
-  against `Form::versionForPeriod($period)` — the latest version published
-  before the period's `starts_on` (the version current when it opened), with a
-  fallback to the earliest published version. Submissions pin `form_version_id`
-  at draft creation, so open periods and submitted reports keep their version.
-- **Builder vs seeder**: seeder-created versions have `created_by = null`;
-  builder versions set it. `FormSeeder` skips any form whose current version
-  is builder-managed rather than clobbering it.
-- **Builder validation**: `PUT design/forms/{key}/draft` returns 422 with
-  `{path, message}` issues (JSON paths like `sections[2].rows[4].calc`) for
-  missing keys, unknown layouts/types and unparseable formulas; the full
-  `Definition` constructor still runs and surfaces any deeper error at path null.
-- **Builder ownership**: `forms.design.own` requires `form.department_id` to be
-  one of the user's department memberships; forms with no owner_department are
-  officer-only (`forms.design.any`).
-- **Support access**: `settings.platform.support_access_until` (ISO timestamp)
-  gates platform_owner in `ReportScope::submissionsQuery` — the owner sees no
-  report data unless a conference admin opened the window. Minimal by design;
-  the owner has no conference context of their own.
-- **Demo conference**: spec §17 is absent from the source document, so the demo
-  shape is a decision: `DemoConferenceSeeder` builds slug `demo` (is_demo) with
-  2 zones, 4 districts, 2 churches each, one account per role (shared throwaway
-  `Demo-Throwaway1`), and 4 submitted `district_monthly` reports so dashboards
-  show data. `demo:reset` deletes rows by `conference_id` only (asserted in
-  tests to never touch CUC) and reseeds.
+## Added 21 December 2026 (owner's message)
+
+- **D52. Pastoral Performance Evaluation form.** The paper form `PASTORAL PERFORMANCE EVALUATION FORM` (file name `3ASTORAL PERFORMANCE EVALUATION FORM.docx`) belongs to the **Ministerial** department and is filled **quarterly**. This gives Ministerial & Family its first form, so D23's "stays empty" no longer applies to that department. Who fills it and about whom (subject level) is open question P-Q1 in `docs/paper-forms/INVENTORY.md`.
+- **D53. No "late" on paper.** Printed reports, PDFs and Excel exports never show a late or on-time mark. Inside the app, lists and report screens show the submission status (submitted, on time or late, returned, not submitted). This narrows D50: the status is kept and shown in the app, and the PDF footer shows the "Edited" badge but never lateness.
+- **D54. Pull requests in the owner's name.** At the end of each piece of work the agent opens a fully described pull request authored by the owner's git identity (GitHub `ELVIS-KATO`). Commits and pull requests carry no AI co-author or "generated with" lines.
+- **D55. Quality bar.** Every change is responsive on phone, tablet and PC; follows core programming principles (single responsibility, no duplication, clear names, small units, tests); has no known vulnerabilities (OWASP ASVS L2, D46, `composer audit` and `npm audit` clean or reported); and stays fast over weak internet. The system is built to be deployed and maintained for about 20 years: prefer standard, documented, long-supported tools and plain data formats, keep dependencies few, and document every decision.
+- **D56. Health forms have arrived.** The Health department forms photographed in `docs/paper-forms/health/` (local church reporting form, medical/health camp report form, attachment of health workers) trigger D22. They are built as definitions once transcribed and confirmed, keeping their page numbering.

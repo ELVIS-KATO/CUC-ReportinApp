@@ -96,7 +96,7 @@ export type Answers = Record<string, any>;
 export type Submission = {
   id: number;
   reference_no: string | null;
-  form: { key: string; title: string };
+  form: { key: string; title: string; display_name?: string };
   form_key: string;
   period: { id: number; label: string; due_on: string } | null;
   district: string | null;

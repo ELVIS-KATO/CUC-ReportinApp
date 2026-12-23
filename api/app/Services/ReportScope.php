@@ -255,7 +255,7 @@ final class ReportScope
             ->when(! empty($filters['district']), fn (Builder $q) => $q->where('district_id', (int) $filters['district']))
             ->when(! empty($filters['status']), fn (Builder $q) => $q->where('status', $filters['status']))
             ->when(array_key_exists('late', $filters) && $filters['late'] !== null, fn (Builder $q) => $q->where('is_late', filter_var($filters['late'], FILTER_VALIDATE_BOOLEAN)))
-            ->orderByDesc('period_id')
-            ->orderBy('district_id');
+            ->when(($filters['sort'] ?? null) === 'recent', fn (Builder $q) => $q->orderByDesc('submitted_at')->orderByDesc('id'))
+            ->when(($filters['sort'] ?? null) !== 'recent', fn (Builder $q) => $q->orderByDesc('period_id')->orderBy('district_id'));
     }
 }

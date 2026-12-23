@@ -5,3 +5,7 @@ Thumbs.db
 
 # Build artifacts
 deploy/dist/
+
+# Local screenshots and probes (never committed)
+/tmp-shots/
+/design/

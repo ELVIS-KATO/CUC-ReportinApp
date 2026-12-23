@@ -48,3 +48,10 @@ Currently English copy in `lg.json`; needs a Luganda-speaking officer.
 - `auth.reset_request_new`
 - `auth.reset_success`
 - `fill.confirm_line` (reworded: no longer claims the associate is notified)
+
+## Phase 1 strings awaiting translation (English placeholders in `lg.json`)
+
+- `reports.receipts`, `reports.receipt_auto`, `reports.receipt_manual`
+- `fill.conflict_title`, `fill.conflict_hint`, `fill.conflict_theirs`, `fill.conflict_someone`, `fill.conflict_mine`, `fill.conflict_apply`
+- `admin.posting_warnings_title`, `admin.posting_confirm_anyway`, `admin.posting_warning.*`
+- `roles.it_admin`, `roles.system_owner`, `roles.church_treasurer`

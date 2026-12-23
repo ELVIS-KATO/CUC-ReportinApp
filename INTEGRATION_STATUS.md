@@ -24,6 +24,13 @@ Pest **302 passed** (1626 assertions, 1016 s) on `cuc_v3_testing` with `php arti
 - Luganda for the new strings.
 - Lead approvals: church_monthly v2 JSON and history file, `tools/verify_forms_exceptions.json` edit, new definition keys (`personal_data`, `member_name`, `applies_from`, `filler`, `requires_sign_off`, tokens `{qs}`/`{qe}`).
 
+### Frontend adaptation to phase 1 (app/)
+- Permission names, `it_admin`/`system_owner`/`church_treasurer` roles, removed `reports.reopen`, `/admin/support-access` and reopen action; Admin nav and screens guarded by the IT admin permissions (officers keep `targets.manage`, announcements and reminders through their own screens).
+- Report detail uses `submission.can.{return,receive}` (falls back to permissions) and lists per-unit `receipts`.
+- `409 draft_conflict` on draft save: a per-field "theirs or mine" dialog (`features/forms/ConflictModal.tsx`); the choice is re-sent with `resolved_paths` and a fresh `base_version`.
+- `409 posting_warnings` on zone-leader assignment: warnings dialog, then re-sent with `acknowledge_warnings`.
+- Gaps (later phases): screens for edits, edit requests, sign-off, interventions, postings, policies, audiences, treasurer registrations, staff list; the `review` action; creating a `church_treasurer` in the user form; `all_postings` and `recipient_forms` are not read yet; `draft.merged` notifications show as plain notifications; posting_warnings is not handled on the registration approve or users/posting screens (approve no longer refuses). Offline queue replay does not handle `draft_conflict` (the conflict dialog appears on the next online save). Luganda for new strings is English placeholder (see `docs/luganda-review.md`).
+
 ## Branch `p1/exports-and-defects` (stacked on PR #4) — ready for review
 
 ### Done

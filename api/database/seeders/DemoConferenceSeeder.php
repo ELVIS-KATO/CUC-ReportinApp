@@ -12,8 +12,8 @@ use App\Models\Period;
 use App\Models\Posting;
 use App\Models\Setting;
 use App\Models\Submission;
+use App\Models\User;
 use App\Models\Zone;
-use App\Models\ZoneLeader;
 use App\Services\PeriodService;
 use App\Support\Access;
 use App\Support\CurrentConference;
@@ -45,6 +45,10 @@ class DemoConferenceSeeder extends Seeder
             foreach (DatabaseSeeder::DEPARTMENTS as $key => $name) {
                 Department::query()->firstOrCreate(['key' => $key], ['name' => $name, 'sort' => ++$sort]);
             }
+            $sort = 100;
+            foreach (DatabaseSeeder::OFFICES as $key => $name) {
+                Department::query()->firstOrCreate(['key' => $key], ['name' => $name, 'kind' => Department::KIND_OFFICE, 'sort' => ++$sort]);
+            }
             Setting::query()->firstOrCreate(['key' => 'branding.display_name'], ['value' => 'Demo Conference']);
 
             $zoneSpecs = [
@@ -55,7 +59,8 @@ class DemoConferenceSeeder extends Seeder
             foreach ($zoneSpecs as $i => $spec) {
                 $zone = Zone::query()->firstOrCreate(['code' => $spec['code']], ['name' => $spec['name'], 'type' => $spec['type'], 'sort' => $i + 1]);
                 $leader = $this->account("Demo Zone {$spec['code']} Leader", "demo.zone.{$spec['code']}@example.test", Access::ZONE_LEADER, $conference->id);
-                ZoneLeader::query()->firstOrCreate(['zone_id' => $zone->id, 'user_id' => $leader->id], ['conference_id' => $conference->id, 'starts_on' => now()->toDateString()]);
+                Posting::query()->firstOrCreate(['user_id' => $leader->id, 'post_type' => Posting::TYPE_ZONE, 'zone_id' => $zone->id],
+                    ['conference_id' => $conference->id, 'position' => Posting::ZONE_LEADER, 'status' => 'active', 'starts_on' => now()->toDateString()]);
                 foreach ($spec['districts'] as $j => $districtName) {
                     $district = District::query()->firstOrCreate(['zone_id' => $zone->id, 'name' => $districtName]);
                     foreach (["{$districtName} Church", "{$districtName} Company"] as $k => $churchName) {
@@ -67,8 +72,10 @@ class DemoConferenceSeeder extends Seeder
                         ['conference_id' => $conference->id, 'position' => 'district_pastor', 'status' => 'active', 'starts_on' => now()->toDateString()]);
                 }
             }
-            $this->account('Demo Officer (Secretary)', 'demo.secretary@example.test', Access::EXECUTIVE_SECRETARY, $conference->id);
-            $this->account('Demo Admin', 'demo.admin@example.test', Access::CONFERENCE_ADMIN, $conference->id);
+            $secretary = $this->account('Demo Officer (Secretary)', 'demo.secretary@example.test', Access::EXECUTIVE_SECRETARY, $conference->id);
+            Posting::query()->firstOrCreate(['user_id' => $secretary->id, 'post_type' => Posting::TYPE_UNIT, 'department_id' => Department::query()->where('key', 'executive_secretary')->value('id')],
+                ['conference_id' => $conference->id, 'position' => Access::EXECUTIVE_SECRETARY, 'status' => 'active', 'starts_on' => now()->toDateString()]);
+            $this->account('Demo Admin', 'demo.admin@example.test', Access::IT_ADMIN, $conference->id);
             $this->account('Demo Departmental', 'demo.departmental@example.test', Access::DEPARTMENTAL_DIRECTOR, $conference->id);
         });
 
@@ -102,9 +109,9 @@ class DemoConferenceSeeder extends Seeder
         }
     }
 
-    private function account(string $name, string $email, string $role, int $conferenceId): \App\Models\User
+    private function account(string $name, string $email, string $role, int $conferenceId): User
     {
-        $user = \App\Models\User::query()->firstOrCreate(['email' => $email, 'conference_id' => $conferenceId], [
+        $user = User::query()->firstOrCreate(['email' => $email, 'conference_id' => $conferenceId], [
             'name' => $name, 'password' => self::PASSWORD, 'status' => 'approved',
         ]);
         $registrar = app(PermissionRegistrar::class);

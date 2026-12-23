@@ -14,29 +14,43 @@ use Illuminate\Support\Facades\DB;
  * Publishes every definition in database/forms/*.json for each conference. Idempotent: a form whose
  * definition is unchanged (same checksum) is left alone; a changed file adds a new version and leaves
  * old versions (and the submissions filled in them) untouched.
+ *
+ * database/forms/history/*.json hold earlier versions that still govern older periods (D70: the
+ * monthly President's report before the quarterly one). They are published first, and only into a
+ * form that has no version yet, so a fresh database gets the same version chain as production.
+ * A definition may carry `applies_from` (Y-m-d, the first period it governs); without it a version
+ * applies from the day after publishing. Cycle and subject level are stored on the version, and the
+ * form row follows the version that governs today (Form::syncGoverningShape).
  */
 class FormSeeder extends Seeder
 {
     public function run(): void
     {
+        $history = glob(database_path('forms/history/*.json')) ?: [];
+        sort($history);
         $files = glob(database_path('forms/*.json')) ?: [];
         sort($files);
 
         foreach (Conference::query()->get() as $conference) {
-            app(CurrentConference::class)->within($conference->id, function () use ($files) {
+            app(CurrentConference::class)->within($conference->id, function () use ($files, $history, $conference) {
+                foreach ($history as $file) {
+                    $this->publish(json_decode(file_get_contents($file), true, flags: JSON_THROW_ON_ERROR), true);
+                }
                 foreach ($files as $file) {
                     $this->publish(json_decode(file_get_contents($file), true, flags: JSON_THROW_ON_ERROR));
                 }
+                FormRoutingSeeder::apply($conference->id);
+                Form::query()->get()->each(fn (Form $f) => $f->syncGoverningShape());
             });
         }
     }
 
     /** @param array<string, mixed> $definition */
-    private function publish(array $definition): void
+    private function publish(array $definition, bool $historical = false): void
     {
         $checksum = hash('sha256', json_encode($definition, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
 
-        DB::transaction(function () use ($definition, $checksum) {
+        DB::transaction(function () use ($definition, $checksum, $historical) {
             $department = isset($definition['owner_department'])
                 ? Department::query()->where('key', $definition['owner_department'])->first()
                 : null;
@@ -52,7 +66,11 @@ class FormSeeder extends Seeder
             ]);
 
             $current = $form->currentVersion;
-            if ($current?->checksum === $checksum) {
+            if ($historical) {
+                if ($form->versions()->exists()) {
+                    return;
+                }
+            } elseif ($current?->checksum === $checksum) {
                 return;
             }
             // Never clobber a version published through the form builder (created_by is
@@ -68,10 +86,15 @@ class FormSeeder extends Seeder
                 'version' => ($current?->version ?? 0) + 1,
                 'definition' => $definition,
                 'checksum' => $checksum,
+                'cycle' => $definition['cycle'],
+                'subject_level' => $definition['subject_level'],
                 'published_at' => now(),
+                'applies_from' => $definition['applies_from'] ?? null,
             ]);
             $form->update([
                 'current_version_id' => $version->id,
+                'requires_sign_off' => (bool) ($definition['requires_sign_off'] ?? $form->requires_sign_off ?? false),
+                'filler' => $definition['filler'] ?? $form->filler ?? 'pastorate',
                 'name' => $definition['title']['en'],
                 'display_name' => $definition['display_name'] ?? $form->display_name,
             ]);

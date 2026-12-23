@@ -1,0 +1,374 @@
+{
+  "key": "church_monthly",
+  "display_name": "Quarterly Church Statistics (President's Office)",
+  "title": {
+    "en": "QUARTERLY REPORT TO THE OFFICE CUC PRESIDENT – REPORT REQUIRED FROM ALL DISTRICTS",
+    "lg": null
+  },
+  "instruction": {
+    "en": "Please complete the form below and ensure that the information provided is accurate and complete.",
+    "lg": null
+  },
+  "cycle": "quarterly",
+  "subject_level": "district",
+  "applies_from": "2027-01-01",
+  "owner_department": null,
+  "scope_switch": null,
+  "row_statuses": true,
+  "header": [
+    {
+      "key": "month_year",
+      "type": "auto",
+      "source": "period.label",
+      "label": {
+        "en": "QUARTER / YEAR"
+      }
+    },
+    {
+      "key": "submitted_at",
+      "type": "auto",
+      "source": "submission.date",
+      "label": {
+        "en": "Date of Submission"
+      }
+    }
+  ],
+  "sections": [
+    {
+      "id": "GRID",
+      "key": "stats",
+      "title": {
+        "en": "DISTRICT CHURCH STATISTICS"
+      },
+      "layout": "church_table",
+      "row_label_column": {
+        "key": "church_name",
+        "label": {
+          "en": "Church Name"
+        }
+      },
+      "column_groups": [
+        {
+          "label": {
+            "en": "Membership"
+          },
+          "columns": [
+            "memberships",
+            "ss_membership"
+          ]
+        },
+        {
+          "label": {
+            "en": "Money for the quarter; camp meeting for the year"
+          },
+          "columns": [
+            "tithe_ytd",
+            "offering_ytd",
+            "kireka_ytd",
+            "camp_offering_ytd",
+            "camp_expense_ytd"
+          ]
+        },
+        {
+          "label": {
+            "en": "Returners and small groups"
+          },
+          "columns": [
+            "tithe_returners",
+            "offering_returners",
+            "small_groups"
+          ]
+        },
+        {
+          "label": {
+            "en": "Baptisms and purchases"
+          },
+          "columns": [
+            "baptisms_ytd",
+            "lessons_next_qtr",
+            "devotions_bought"
+          ]
+        },
+        {
+          "label": {
+            "en": "Church locator and reports"
+          },
+          "columns": [
+            "stats_reports",
+            "dept_reports",
+            "congregations_locator"
+          ]
+        }
+      ],
+      "columns": [
+        {
+          "key": "memberships",
+          "label": {
+            "en": "Membership at the beginning of the quarter"
+          },
+          "label_source": "Memberships",
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "min": 0,
+          "total": "sum"
+        },
+        {
+          "key": "ss_membership",
+          "label": {
+            "en": "Total sabbath school membership"
+          },
+          "label_source": "Total sabbath school membership",
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "min": 0,
+          "total": "sum"
+        },
+        {
+          "key": "tithe_ytd",
+          "label": {
+            "en": "Tithe performance of the quarter"
+          },
+          "label_source": "Tithe performance Jan – Sept 2026",
+          "type": "currency",
+          "required": true,
+          "zero": "allowed",
+          "min": 0,
+          "total": "sum"
+        },
+        {
+          "key": "offering_ytd",
+          "label": {
+            "en": "Offering Performance (quarter period {qs} – {qe} {y})"
+          },
+          "label_source": "Offering Performance Jan – Sept 2026",
+          "type": "currency",
+          "required": true,
+          "zero": "allowed",
+          "min": 0,
+          "total": "sum"
+        },
+        {
+          "key": "kireka_ytd",
+          "label": {
+            "en": "Kireka Adventist Hospital {qs} – {qe} {y}"
+          },
+          "label_source": "Kireka Adventist Hospital Jan – Sept 2026",
+          "type": "currency",
+          "required": true,
+          "zero": "allowed",
+          "min": 0,
+          "total": "sum"
+        },
+        {
+          "key": "camp_offering_ytd",
+          "label": {
+            "en": "Camp meeting Offering {y}"
+          },
+          "label_source": "Camp meeting Offering 2026",
+          "type": "currency",
+          "required": true,
+          "zero": "allowed",
+          "min": 0,
+          "running_total": true,
+          "total": "sum"
+        },
+        {
+          "key": "camp_expense_ytd",
+          "label": {
+            "en": "Camp meeting Expense {y}"
+          },
+          "label_source": "Camp meeting Expense 2026",
+          "type": "currency",
+          "required": true,
+          "zero": "allowed",
+          "min": 0,
+          "running_total": true,
+          "total": "sum"
+        },
+        {
+          "key": "tithe_returners",
+          "label": {
+            "en": "No. of Tithe returners by {qe} {y}"
+          },
+          "label_source": "No. of Tithe returners by Sept 2026",
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "min": 0,
+          "total": "sum"
+        },
+        {
+          "key": "offering_returners",
+          "label": {
+            "en": "No. of Offering returners by {qe} {y}"
+          },
+          "label_source": "No. of Offering returners by Sept 2026",
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "min": 0,
+          "total": "sum"
+        },
+        {
+          "key": "small_groups",
+          "label": {
+            "en": "No. of Active Small Groups by {qe} {y}"
+          },
+          "label_source": "No. of Active Small Groups by Sept 2026",
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "min": 0,
+          "total": "sum"
+        },
+        {
+          "key": "baptisms_ytd",
+          "label": {
+            "en": "No of Baptisms {qs} – {qe} {y}"
+          },
+          "label_source": "No of Baptisms (Monthly) Jan – Sept",
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "min": 0,
+          "total": "sum"
+        },
+        {
+          "key": "lessons_next_qtr",
+          "label": {
+            "en": "No of Lesson bought Quarterly for {nq}, Qtr"
+          },
+          "label_source": "No of Lesson bought Quarterly for 4th, Qtr",
+          "type": "integer",
+          "required": false,
+          "zero": "allowed",
+          "min": 0,
+          "total": "sum"
+        },
+        {
+          "key": "devotions_bought",
+          "label": {
+            "en": "No of Morning Devotions bought Quarterly by {qe}"
+          },
+          "label_source": "No of Morning Devotions bought Quarterly by Sept",
+          "type": "integer",
+          "required": false,
+          "zero": "allowed",
+          "min": 0,
+          "total": "sum"
+        },
+        {
+          "key": "stats_reports",
+          "label": {
+            "en": "No of Quarterly Statistical reports Submitted by {qe}"
+          },
+          "label_source": "No of Quarterly Statistical reports Submitted by Sept",
+          "type": "integer",
+          "read_only": true,
+          "system_count": "stats_reports",
+          "calc": "church_stat_count()",
+          "total": "sum"
+        },
+        {
+          "key": "dept_reports",
+          "label": {
+            "en": "No of Departmental reports Submitted by {qe}"
+          },
+          "label_source": "No of Departmental reports Submitted by Sept",
+          "type": "integer",
+          "read_only": true,
+          "system_count": "dept_reports",
+          "calc": "dept_reports_count()"
+        },
+        {
+          "key": "congregations_locator",
+          "label": {
+            "en": "No of congregations uploaded on Church locator by {qe}"
+          },
+          "label_source": "No of congregations uploaded on Church locator by Sept",
+          "type": "integer",
+          "required": false,
+          "zero": "allowed",
+          "min": 0,
+          "total": "sum"
+        }
+      ],
+      "row_checks": [
+        {
+          "id": "cm-tithe-ret",
+          "severity": "error",
+          "expr": "$tithe_returners > $memberships",
+          "message": {
+            "en": "Tithe returners cannot exceed the church membership."
+          }
+        },
+        {
+          "id": "cm-offering-ret",
+          "severity": "error",
+          "expr": "$offering_returners > $memberships",
+          "message": {
+            "en": "Offering returners cannot exceed the church membership."
+          }
+        },
+        {
+          "id": "cm-ss-above-members",
+          "severity": "warning",
+          "expr": "$ss_membership > $memberships",
+          "message": {
+            "en": "Sabbath school membership exceeds church membership."
+          }
+        },
+        {
+          "id": "cm-bapt-above-members",
+          "severity": "warning",
+          "expr": "$baptisms_ytd > $memberships",
+          "message": {
+            "en": "Baptisms exceed church membership."
+          }
+        },
+        {
+          "id": "cm-rt-camp-offering",
+          "severity": "error",
+          "expr": "$camp_offering_ytd < prev_year($camp_offering_ytd)",
+          "message": {
+            "en": "A running total for the year cannot be lower than last quarter's."
+          }
+        },
+        {
+          "id": "cm-rt-camp-expense",
+          "severity": "error",
+          "expr": "$camp_expense_ytd < prev_year($camp_expense_ytd)",
+          "message": {
+            "en": "A running total for the year cannot be lower than last quarter's."
+          }
+        }
+      ]
+    },
+    {
+      "id": "DECL",
+      "key": "decl",
+      "title": {
+        "en": "DECLARATION"
+      },
+      "layout": "fields",
+      "fields": [
+        {
+          "key": "declaration",
+          "label": {
+            "en": "I certify that the information provided in this report is accurate and complete."
+          },
+          "type": "declaration",
+          "required": true
+        }
+      ]
+    }
+  ],
+  "checks": [],
+  "print": {
+    "paper": "A4",
+    "orientation": "landscape",
+    "template": "paper"
+  }
+}

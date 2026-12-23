@@ -135,3 +135,9 @@ Facts (main at `4d2c847`): `submissions` and `metrics` already store `district_i
 - **L36. Brand colours in `brand.json` are copies.** `app/brand.json` copies the splash and icon colours from the theme tokens; they change together (documented in `docs/deployment.md` 11a).
 - **L37. No client ETag.** The app fetches translations only when `translations_version` in `GET /config` changes; the browser does the HTTP caching. The server still answers `If-None-Match`.
 - **L38. `react-native-svg` advisory.** `npm audit --omit=dev` (23 Dec 2026) reports `domutils` (high) and `css-what` (moderate) through `react-native-svg` → `css-select`. They concern parsing untrusted SVG or HTML text; the app draws SVG from components and parses no SVG text it receives, and logo uploads no longer accept SVG. The only fix offered is a forced breaking downgrade, so it waits for a `react-native-svg` release; re-checked every phase.
+- **L39. Figure and export pickers read the form builder's list.** The IT admin holds `forms.design`, so the pickers use `GET /design/forms`; without it the field becomes a typed `section.field` box. A later contract may carry the forms and fields in the setting's options.
+- **L40. Fiscal year start is a month picker** (the one presentation special case on the settings screen).
+- **L41. Translation search and the missing filter run on the device** (about 900 app labels, fetched once, shown 40 at a time).
+- **L42. Each settings section saves on its own**; unsaved edits are dropped when the admin switches section.
+- **L43. Logo upload and removal take effect at once**, without the section's Save; the screen says so.
+- **L44. Prints default to English.** PDF and Excel downloads offer a language only when more than one is enabled, and default to English so prints stay as the paper originals.

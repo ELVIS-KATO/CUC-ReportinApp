@@ -4,10 +4,9 @@ use App\Models\AppNotification;
 use App\Models\District;
 use App\Models\Form;
 use App\Models\Period;
-use App\Models\Setting;
+use App\Models\ReportingPolicy;
 use App\Models\Submission;
 use App\Models\User;
-use App\Models\ZoneLeader;
 use App\Support\CurrentConference;
 use Illuminate\Support\Carbon;
 
@@ -39,9 +38,7 @@ function drReminders(User $user, string $key): int
 
 function drZoneLeader(User $user, District $district): void
 {
-    app(CurrentConference::class)->within($district->conference_id, fn () => ZoneLeader::query()->create([
-        'zone_id' => $district->zone_id, 'user_id' => $user->id, 'starts_on' => now()->toDateString(),
-    ]));
+    test()->postToZone($user, $district->zone_id);
 }
 
 test('a district missing a monthly report due in exactly 7 days is reminded once per day', function () {
@@ -68,20 +65,23 @@ test('a district missing a monthly report due in exactly 7 days is reminded once
     expect(AppNotification::count())->toBe($before);
 });
 
-test('no reminder a day before or after the configured offset', function () {
+test('reminders fire every day inside the default window and not outside it', function () {
     $district = $this->district('Makerere');
     $pastor = $this->makeUser('district_pastor', $district);
 
-    // Due in 6 and in 8 days — the default before-list is [7], so neither fires.
-    [$p6, $p8] = app(CurrentConference::class)->within($district->conference_id, fn () => [
+    // Default window (ReportingRules::DEFAULTS): 7 days before the due date to 5 days after, daily.
+    [$in6, $out8, $out6After] = app(CurrentConference::class)->within($district->conference_id, fn () => [
         drPeriod('monthly', 6, 2),
         drPeriod('monthly', 8, 3),
+        drPeriod('monthly', -6, 10),
     ]);
 
     $this->artisan('reports:notify-reminders')->assertSuccessful();
     $reminders = fn (Period $period) => AppNotification::query()->where('user_id', $pastor->id)
         ->where('type', 'report_reminder')->where('data->period_id', $period->id)->count();
-    expect($reminders($p6))->toBe(0)->and($reminders($p8))->toBe(0);
+    expect($reminders($in6))->toBeGreaterThan(0)
+        ->and($reminders($out8))->toBe(0)
+        ->and($reminders($out6After))->toBe(0);
 });
 
 test('a district with a submitted report gets no reminder', function () {
@@ -131,16 +131,19 @@ test('post-deadline reminder fires 5 days after due and does not collide with th
         ->where('data->key', $overdueKey)->count())->toBe(1);
 });
 
-test('configured offsets replace the defaults; an empty array disables reminders', function () {
+test('a stored reminders policy replaces the default window', function () {
     $district = $this->district('Makerere');
     $pastor = $this->makeUser('district_pastor', $district);
 
-    app(CurrentConference::class)->within($district->conference_id, function () use ($district) {
-        Setting::query()->create(['key' => 'reporting.reminder_days_before', 'value' => [3]]);
-        Setting::query()->create(['key' => 'reporting.reminder_days_after', 'value' => []]);
-        drPeriod('monthly', 7, 6);   // default offset — must NOT fire anymore
-        drPeriod('monthly', 3, 7);   // configured offset — must fire
-        drPeriod('monthly', -5, 8);  // default after-offset — disabled by empty array
+    app(CurrentConference::class)->within($district->conference_id, function () {
+        // Effective long before the crafted periods start, so it governs them (D33).
+        ReportingPolicy::query()->create([
+            'scope' => 'cycle', 'cycle' => 'monthly', 'key' => 'reminders', 'effective_from' => '2001-01-01',
+            'value' => ['start_days_before' => 3, 'every_days' => 1, 'continue_days_after' => 0, 'weekdays' => null],
+        ]);
+        drPeriod('monthly', 7, 6);   // inside the default window only — must NOT fire anymore
+        drPeriod('monthly', 3, 7);   // first day of the stored window — must fire
+        drPeriod('monthly', -5, 8);  // after the due date — the stored window stops on it
     });
 
     $this->artisan('reports:notify-reminders')->assertSuccessful();
@@ -150,7 +153,6 @@ test('configured offsets replace the defaults; an empty array disables reminders
     $p7 = Period::withoutGlobalScope('conference')->where('year', 2096)->where('cycle', 'monthly')->firstOrFail();
     $p3 = Period::withoutGlobalScope('conference')->where('year', 2097)->where('cycle', 'monthly')->firstOrFail();
     $p5 = Period::withoutGlobalScope('conference')->where('year', 2098)->where('cycle', 'monthly')->firstOrFail();
-
     expect(drReminders($pastor, drKey($form, $p7, 'district', $district->id)))->toBe(0);
     expect(drReminders($pastor, drKey($form, $p3, 'district', $district->id)))->toBe(1);
     expect(drReminders($pastor, drKey($form, $p5, 'district', $district->id)))->toBe(0);

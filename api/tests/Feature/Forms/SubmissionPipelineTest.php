@@ -3,6 +3,8 @@
 use App\Models\Form;
 use App\Models\Period;
 use App\Models\Submission;
+use App\Models\User;
+use Illuminate\Support\Facades\Auth;
 
 /**
  * End-to-end: a pastor drafts, saves and submits the Sabbath School quarterly form;
@@ -82,7 +84,8 @@ test('a pastor drafts, saves with server recalculation, submits, and metrics are
 
     // 6. a submitted report cannot be edited or resubmitted
     $this->putJson("/api/v1/submissions/{$id}", ['answers' => fullSabbathAnswers()], $headers)->assertStatus(422);
-    $this->postJson("/api/v1/submissions/{$id}/submit", [], $headers)->assertStatus(422);
+    $this->postJson("/api/v1/submissions/{$id}/submit", [], $headers)
+        ->assertStatus(409)->assertJsonPath('error.code', 'already_sent'); // D66 send lock
 });
 
 test('error checks block submission', function () {
@@ -111,7 +114,7 @@ test("another district's pastor cannot touch the submission", function () {
     $otherHeaders = $this->tokenHeaders($other);
     // The sanctum RequestGuard caches the first authenticated user of this app instance;
     // forget it so the second bearer token is actually checked.
-    \Illuminate\Support\Facades\Auth::forgetGuards();
+    Auth::forgetGuards();
     $this->putJson("/api/v1/submissions/{$id}", ['answers' => []], $otherHeaders)->assertForbidden();
     $this->postJson("/api/v1/submissions/{$id}/submit", [], $otherHeaders)->assertForbidden();
 });
@@ -157,6 +160,6 @@ test('one draft per district per period — repeated drafting returns the same r
 });
 
 test('pending users cannot reach the forms endpoints', function () {
-    $pending = \App\Models\User::factory()->create(['status' => 'pending', 'conference_id' => $this->cuc()->id]);
+    $pending = User::factory()->create(['status' => 'pending', 'conference_id' => $this->cuc()->id]);
     $this->getJson('/api/v1/forms', $this->tokenHeaders($pending))->assertForbidden();
 });

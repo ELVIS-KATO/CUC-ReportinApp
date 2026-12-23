@@ -3,9 +3,11 @@
 namespace Tests;
 
 use App\Models\Conference;
+use App\Models\Department;
 use App\Models\District;
 use App\Models\Posting;
 use App\Models\User;
+use App\Support\Access;
 use App\Support\CurrentConference;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Spatie\Permission\PermissionRegistrar;
@@ -41,12 +43,37 @@ abstract class TestCase extends BaseTestCase
 
         if ($district) {
             app(CurrentConference::class)->within($conference->id, fn () => Posting::query()->create([
-                'user_id' => $user->id, 'district_id' => $district->id, 'position' => $position,
-                'status' => 'active', 'starts_on' => now()->toDateString(),
+                'user_id' => $user->id, 'post_type' => Posting::TYPE_DISTRICT, 'district_id' => $district->id, 'position' => $position,
+                'status' => 'active', 'starts_on' => now()->subDay()->toDateString(),
             ]));
+        }
+        // Officers receive reports through their office (D27, D40): post them there, like production.
+        if (in_array($role, Access::OFFICERS, true)) {
+            $this->postToUnit($user, $role, 'holder');
         }
 
         return $user;
+    }
+
+    /** A current unit posting (department or office) for the user. */
+    public function postToUnit(User $user, string $unitKey, string $position = 'director'): Posting
+    {
+        $conference = $this->cuc();
+
+        return app(CurrentConference::class)->within($conference->id, fn () => Posting::query()->create([
+            'user_id' => $user->id, 'post_type' => Posting::TYPE_UNIT, 'position' => $position,
+            'department_id' => Department::query()->where('key', $unitKey)->value('id'),
+            'status' => 'active', 'starts_on' => now()->subDay()->toDateString(),
+        ]));
+    }
+
+    /** A current zone posting for the user. */
+    public function postToZone(User $user, int $zoneId): Posting
+    {
+        return app(CurrentConference::class)->within($this->cuc()->id, fn () => Posting::query()->create([
+            'user_id' => $user->id, 'post_type' => Posting::TYPE_ZONE, 'position' => Posting::ZONE_LEADER,
+            'zone_id' => $zoneId, 'status' => 'active', 'starts_on' => now()->subDay()->toDateString(),
+        ]));
     }
 
     /** @return array<string, string> */

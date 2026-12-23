@@ -1,17 +1,18 @@
 <?php
 
 use App\Models\Backup;
+use App\Models\Form;
 use App\Models\Period;
 use App\Models\Posting;
-use App\Models\Submission;
 use App\Models\User;
+use App\Services\SubmissionService;
 use App\Support\CurrentConference;
 use Illuminate\Support\Facades\Auth;
 
 use function Pest\Laravel\getJson;
 
 beforeEach(function () {
-    $this->admin = $this->makeUser('conference_admin');
+    $this->admin = $this->makeUser('it_admin');
     $this->pastor = $this->makeUser('district_pastor', $this->district('Bunga Central'));
     Auth::forgetGuards();
 });
@@ -28,7 +29,7 @@ it('returns every block with the seeded counts for an admin', function () {
     $res->assertJsonStructure([
         'attention' => [
             'pending_approvals', 'backup_never_downloaded', 'backup_days_since_download',
-            'returned_open', 'duplicate_pastor_districts',
+            'duplicate_pastor_districts',
         ],
         'users' => ['active', 'pending'],
         'teams' => ['departments', 'active_delegations'],
@@ -41,13 +42,13 @@ it('returns every block with the seeded counts for an admin', function () {
     expect($res->json('attention.pending_approvals'))->toBe(2)
         ->and($res->json('users.pending'))->toBe(2)
         ->and($res->json('users.active'))->toBeGreaterThanOrEqual(1)
-        ->and($res->json('attention.returned_open'))->toBe(0)
+        ->and($res->json('attention'))->not->toHaveKey('returned_open') // report status needs reports.view.all (D2, D62)
         ->and($res->json('attention.duplicate_pastor_districts'))->toBe([])
         ->and($res->json('teams.departments'))->toBeGreaterThan(0)
         ->and($res->json('forms.published'))->toBeGreaterThan(0);
 });
 
-it('counts backup age and returned submissions', function () {
+it('counts backup age and keeps report status out of the IT admin overview', function () {
     $conference = $this->cuc();
     app(CurrentConference::class)->within($conference->id, function () {
         Backup::query()->create([
@@ -55,9 +56,9 @@ it('counts backup age and returned submissions', function () {
             'downloaded_at' => now()->subDays(10),
         ]);
         $period = Period::query()->where('cycle', 'quarterly')->firstOrFail();
-        $submission = \App\Services\SubmissionService::draft(
+        $submission = SubmissionService::draft(
             $this->pastor,
-            \App\Models\Form::query()->where('key', 'secretary_stats_q')->firstOrFail(),
+            Form::query()->where('key', 'secretary_stats_q')->firstOrFail(),
             $period
         );
         $submission->update(['status' => 'returned']);
@@ -66,7 +67,7 @@ it('counts backup age and returned submissions', function () {
     $res = getJson('/api/v1/admin/overview', $this->tokenHeaders($this->admin))->assertOk();
     expect($res->json('attention.backup_days_since_download'))->toBe(10)
         ->and($res->json('attention.backup_never_downloaded'))->toBeFalse()
-        ->and($res->json('attention.returned_open'))->toBe(1);
+        ->and($res->json('attention'))->not->toHaveKey('returned_open');
 });
 
 it('flags districts where a pending pastor claim conflicts with the active pastor', function () {
@@ -101,8 +102,8 @@ it('gives an approval-holder the pending-approvals and received-reports tiles', 
     $tiles = collect($res->json('tiles'));
     expect($tiles->pluck('key'))->toContain('pending_approvals')
         ->toContain('last_sign_in');
-    // conference_admin also holds reports.view.all → reports_received tile.
-    expect($tiles->pluck('key'))->toContain('reports_received');
+    // The IT admin holds no reports.view.all (D62), so no reports_received tile.
+    expect($tiles->pluck('key'))->not->toContain('reports_received');
     $last = $tiles->firstWhere('key', 'last_sign_in');
     expect($last['value'])->toBeString();
 });

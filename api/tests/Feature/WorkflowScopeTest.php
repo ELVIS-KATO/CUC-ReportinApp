@@ -6,7 +6,6 @@ use App\Models\Church;
 use App\Models\Correction;
 use App\Models\Delegation;
 use App\Models\Department;
-use App\Models\DepartmentUser;
 use App\Models\District;
 use App\Models\DraftFieldEdit;
 use App\Models\Form;
@@ -15,7 +14,6 @@ use App\Models\Period;
 use App\Models\Submission;
 use App\Models\User;
 use App\Models\Zone;
-use App\Models\ZoneLeader;
 use App\Services\NotificationService;
 use App\Services\ReportScope;
 use App\Services\SubmissionService;
@@ -80,21 +78,16 @@ function submittedSabbath(District $district, User $pastor, ?Period $period = nu
     });
 }
 
+/** A current zone posting (D38, D40): how a zone leader leads a zone after p1. */
 function makeZoneLeader(User $user, District $district): void
 {
-    app(CurrentConference::class)->within($district->conference_id, fn () => ZoneLeader::query()->create([
-        'zone_id' => $district->zone_id, 'user_id' => $user->id, 'starts_on' => now()->toDateString(),
-    ]));
+    test()->postToZone($user, $district->zone_id);
 }
 
+/** A current unit posting (D40): how a director belongs to a department after p1. */
 function makeDepartmental(User $user, string $departmentKey): void
 {
-    app(CurrentConference::class)->within($user->conference_id, function () use ($user, $departmentKey) {
-        DepartmentUser::query()->create([
-            'department_id' => Department::query()->where('key', $departmentKey)->firstOrFail()->id,
-            'user_id' => $user->id,
-        ]);
-    });
+    test()->postToUnit($user, $departmentKey);
 }
 
 function makeDelegation(User $user, string $scopeType, ?int $scopeId, ?int $formId = null): void
@@ -108,7 +101,9 @@ function makeDelegation(User $user, string $scopeType, ?int $scopeId, ?int $form
 test('return → edit → resubmit keeps revisions, resolves the correction, keeps the reference', function () {
     $district = $this->district('Makerere');
     $pastor = $this->makeUser('district_pastor', $district);
-    $officer = $this->makeUser('executive_secretary');
+    // Only a recipient returns (D64): sabbath_school_q goes to Personal Ministry.
+    $officer = $this->makeUser('departmental_director');
+    makeDepartmental($officer, 'personal_ministry_amr_men');
     $submission = submittedSabbath($district, $pastor);
     $reference = $submission->reference_no;
     $metricCount = Metric::withoutGlobalScope('conference')->where('submission_id', $submission->id)->count();
@@ -199,26 +194,25 @@ test('preview returns recalculated answers and violations without changing state
         ->and(Submission::withoutGlobalScope('conference')->findOrFail($submission->id)->status)->toBe('draft');
 });
 
-test('received sets received_at; reopen returns a submitted report to draft', function () {
+test('received sets received_at for a recipient; reopen no longer exists (edit requests replace it)', function () {
     $district = $this->district('Makerere');
     $pastor = $this->makeUser('district_pastor', $district);
     $secretary = $this->makeUser('executive_secretary');
-    $admin = $this->makeUser('conference_admin');
+    $recipient = $this->makeUser('departmental_director');
+    makeDepartmental($recipient, 'personal_ministry_amr_men'); // receives sabbath_school_q
+    $admin = $this->makeUser('it_admin');
     $submission = submittedSabbath($district, $pastor);
 
     $this->postJson("/api/v1/submissions/{$submission->id}/received", [], be($pastor))->assertForbidden();
-    $received = $this->postJson("/api/v1/submissions/{$submission->id}/received", [], be($secretary))
+    // D64: officers who do not receive the form view it but do not mark it received.
+    $this->postJson("/api/v1/submissions/{$submission->id}/received", [], be($secretary))->assertForbidden();
+    $received = $this->postJson("/api/v1/submissions/{$submission->id}/received", [], be($recipient))
         ->assertOk()
         ->assertJsonPath('submission.status', 'submitted');
     expectSubmissionDetail($received);
     expect(Submission::withoutGlobalScope('conference')->findOrFail($submission->id)->received_at)->not->toBeNull();
 
-    $this->postJson("/api/v1/submissions/{$submission->id}/reopen", ['note' => 'Wrong period.'], be($secretary))->assertForbidden();
-    $reopened = $this->postJson("/api/v1/submissions/{$submission->id}/reopen", ['note' => 'Wrong period.'], be($admin))
-        ->assertOk()
-        ->assertJsonPath('submission.status', 'draft');
-    expectSubmissionDetail($reopened);
-    expect(AuditLog::withoutGlobalScope('conference')->where('action', 'submission.reopen')->where('subject_id', (string) $submission->id)->exists())->toBeTrue();
+    $this->postJson("/api/v1/submissions/{$submission->id}/reopen", ['note' => 'Wrong period.'], be($admin))->assertNotFound();
 });
 
 test('report scope: the list and show honour the data-scope table', function () {
@@ -250,7 +244,7 @@ test('report scope: the list and show honour the data-scope table', function () 
     $this->getJson("/api/v1/submissions/{$own->id}", be($zoneLeader))->assertOk();   // same zone
     $this->getJson("/api/v1/submissions/{$other->id}", be($zoneLeader))->assertForbidden();
     $this->getJson("/api/v1/submissions/{$other->id}", be($deptOwned))->assertOk();   // owned form
-    $this->getJson("/api/v1/submissions/{$other->id}", be($deptOther))->assertOk();   // departmentals read every department
+    $this->getJson("/api/v1/submissions/{$other->id}", be($deptOther))->assertForbidden(); // D27: only owned, received or Seen by
     $this->getJson("/api/v1/submissions/{$other->id}", be($officer))->assertOk();
     $this->getJson("/api/v1/submissions/{$other->id}", be($assistant))->assertOk();
     $this->getJson("/api/v1/submissions/{$other->id}", be($delegateIn))->assertOk();   // in delegation
@@ -269,11 +263,13 @@ test('report scope: the list and show honour the data-scope table', function () 
     expect($item['pastors'][0])->toHaveKeys(['name', 'phone', 'email']);
     expect($item['display_status'])->toBeIn(['submitted', 'late']);
 
-    // departmentals see every department's reports in the list
+    // a departmental lists only the forms their unit owns, receives or is shown (D27)
     $deptList = $this->getJson('/api/v1/submissions', be($deptOther));
-    expect(collect($deptList->json('data'))->pluck('id')->all())->toContain($own->id, $other->id);
+    expect(collect($deptList->json('data'))->pluck('id')->all())->not->toContain($own->id)->not->toContain($other->id);
+    $ownedList = $this->getJson('/api/v1/submissions', be($deptOwned));
+    expect(collect($ownedList->json('data'))->pluck('id')->all())->toContain($own->id, $other->id);
 
-    // departmental director returns only forms their department owns
+    // a departmental director returns only forms their unit receives (D64)
     $this->postJson("/api/v1/submissions/{$other->id}/return", ['note' => 'nope'], be($deptOther))->assertForbidden();
     $this->postJson("/api/v1/submissions/{$other->id}/return", ['note' => 'Please fix.'], be($deptOwned))->assertOk();
 });
@@ -459,7 +455,7 @@ test('dashboard: pastor sees district view with KPIs and peers; officer sees con
     expect($makerereRow['submitted'])->toBeGreaterThan(0);
 });
 
-test('church register: pastors maintain their district, users.update corrects any', function () {
+test('church register: pastors maintain their district, officers rename any, the IT admin retires', function () {
     $district = $this->district('Makerere');
     $other = $this->district('Masaka');
     $pastor = $this->makeUser('district_pastor', $district);
@@ -486,9 +482,13 @@ test('church register: pastors maintain their district, users.update corrects an
     $list = $this->getJson('/api/v1/churches', $headers);
     expect(collect($list->json('data'))->pluck('district_id')->unique()->all())->toBe([$district->id]);
 
-    // The executive secretary corrects any district.
-    $this->putJson("/api/v1/churches/{$id}", ['type' => 'company', 'active' => false], be($secretary))
-        ->assertOk()->assertJsonPath('church.type', 'company')->assertJsonPath('church.active', false);
+    // The executive secretary corrects names and types in any district (structure.rename) ...
+    $this->putJson("/api/v1/churches/{$id}", ['type' => 'company'], be($secretary))
+        ->assertOk()->assertJsonPath('church.type', 'company');
+    // ... but retiring a church is the IT admin's structure change (structure.manage).
+    $this->putJson("/api/v1/churches/{$id}", ['active' => false], be($secretary))->assertForbidden();
+    $this->putJson("/api/v1/churches/{$id}", ['active' => false], be($this->makeUser('it_admin')))
+        ->assertOk()->assertJsonPath('church.active', false);
 });
 
 test('notifications endpoints serve only the caller’s inbox', function () {
@@ -583,7 +583,7 @@ test('a changed_path absent from the payload removes the node (repeating row del
         ->and($answers['media'][0]['organisation'] ?? null)->toBe('Main Church');
 });
 
-test('submit notifies the owning department and report viewers, not fellow reporters', function () {
+test('submit notifies the recipient units only, not other viewers or fellow reporters', function () {
     $district = $this->district('Makerere');
     $pastor = $this->makeUser('district_pastor', $district);
     $fellow = $this->makeUser('associate_pastor', $district, 'associate_pastor');
@@ -598,9 +598,10 @@ test('submit notifies the owning department and report viewers, not fellow repor
 
     $has = fn (User $u) => AppNotification::query()
         ->where('user_id', $u->id)->where('type', 'report_submitted')->exists();
+    // Only the form's recipient units are notified (D64); officers read it in their lists.
     expect($has($deptMember))->toBeTrue()
-        ->and($has($officer))->toBeTrue()
-        ->and($has($assistant))->toBeTrue()
+        ->and($has($officer))->toBeFalse()
+        ->and($has($assistant))->toBeFalse()
         ->and($has($otherDept))->toBeFalse()
         ->and($has($fellow))->toBeFalse()
         ->and($has($pastor))->toBeFalse();

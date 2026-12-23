@@ -1,12 +1,11 @@
 <?php
 
+use App\Models\AuditLog;
 use App\Models\Church;
 use App\Models\User;
 use App\Support\CurrentConference;
 use Database\Seeders\ChurchRegisterSeeder;
 use Illuminate\Support\Facades\Auth;
-
-use function Pest\Laravel\assertDatabaseCount;
 
 function regBe(User $user): array
 {
@@ -74,10 +73,11 @@ test('church register seeder: unresolved rows abort with nothing written', funct
     expect(Church::withoutGlobalScope('conference')->count())->toBe($before);
 });
 
-test('church move: officers move a church between districts; pastors may not', function () {
+test('church move: the IT admin moves a church between districts; officers and pastors may not', function () {
     $from = $this->district('Makerere');
     $to = $this->district('Masaka');
-    $officer = $this->makeUser('executive_secretary');
+    $officer = $this->makeUser('it_admin'); // structure.manage (phase 1 grant table)
+    $secretary = $this->makeUser('executive_secretary'); // structure.rename only
     $pastor = $this->makeUser('district_pastor', $from);
 
     $church = app(CurrentConference::class)->within($from->conference_id, fn () => Church::query()->create([
@@ -86,14 +86,17 @@ test('church move: officers move a church between districts; pastors may not', f
 
     // A pastor sending district_id is refused outright.
     $this->putJson("/api/v1/churches/{$church->id}", ['district_id' => $to->id], regBe($pastor))->assertForbidden();
+    Auth::forgetGuards();
+    $this->putJson("/api/v1/churches/{$church->id}", ['district_id' => $to->id], regBe($secretary))->assertForbidden();
     expect($church->refresh()->district_id)->toBe($from->id);
+    Auth::forgetGuards();
 
-    // An officer moves it; name uniqueness is checked in the target district.
+    // The IT admin moves it; name uniqueness is checked in the target district.
     $res = $this->putJson("/api/v1/churches/{$church->id}", ['district_id' => $to->id], regBe($officer))->assertOk();
     expect($res->json('church.district_id'))->toBe($to->id)
         ->and($res->json('church.district'))->toBe('Masaka');
 
-    $move = \App\Models\AuditLog::query()->where('action', 'church.update')->latest('id')->first();
+    $move = AuditLog::query()->where('action', 'church.update')->latest('id')->first();
     expect($move->meta['from_district_id'] ?? null)->toBe($from->id)
         ->and($move->meta['to_district_id'] ?? null)->toBe($to->id);
 });
@@ -101,9 +104,9 @@ test('church move: officers move a church between districts; pastors may not', f
 test('church move: a name already used in the target district is rejected', function () {
     $from = $this->district('Makerere');
     $to = $this->district('Masaka');
-    $officer = $this->makeUser('executive_secretary');
+    $officer = $this->makeUser('it_admin');
 
-    app(CurrentConference::class)->within($from->conference_id, function () use ($from, $to) {
+    app(CurrentConference::class)->within($from->conference_id, function () use ($to) {
         Church::query()->create(['district_id' => $to->id, 'name' => 'Shared Name', 'type' => 'organised']);
     });
     $church = app(CurrentConference::class)->within($from->conference_id, fn () => Church::query()->create([

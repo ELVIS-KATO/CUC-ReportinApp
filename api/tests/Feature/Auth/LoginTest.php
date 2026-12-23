@@ -58,7 +58,7 @@ it('signs a token out after 2 hours idle', function () {
 });
 
 it('requires a temporary password to be changed before using the app', function () {
-    $secretary = $this->makeUser(Access::EXECUTIVE_SECRETARY, attributes: ['password' => 'Temp-pass1', 'must_change_password' => true]);
+    $secretary = $this->makeUser(Access::IT_ADMIN, attributes: ['password' => 'Temp-pass1', 'must_change_password' => true]);
     $headers = $this->tokenHeaders($secretary);
 
     $this->getJson('/api/v1/registrations', $headers)->assertStatus(403)->assertJsonPath('error.code', 'password_change_required');

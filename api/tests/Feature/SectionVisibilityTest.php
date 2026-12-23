@@ -1,7 +1,8 @@
 <?php
 
 use App\Models\Department;
-use App\Models\DepartmentUser;
+use App\Models\Form;
+use App\Models\Period;
 use App\Models\Submission;
 use Illuminate\Support\Facades\Auth;
 
@@ -15,8 +16,8 @@ use function Pest\Laravel\postJson;
 beforeEach(function () {
     $this->district = $this->district('Bunga Central');
     $this->pastor = $this->makeUser('district_pastor', $this->district);
-    $this->form = \App\Models\Form::withoutGlobalScope('conference')->where('key', 'district_monthly')->firstOrFail();
-    $this->period = \App\Models\Period::withoutGlobalScope('conference')->where('cycle', 'monthly')->where('starts_on', '<=', now())->orderByDesc('starts_on')->firstOrFail();
+    $this->form = Form::withoutGlobalScope('conference')->where('key', 'district_monthly')->firstOrFail();
+    $this->period = Period::withoutGlobalScope('conference')->where('cycle', 'monthly')->where('starts_on', '<=', now())->orderByDesc('starts_on')->firstOrFail();
 
     // Draft a real submission via the API so it exists in scope.
     postJson("/api/v1/forms/district_monthly/periods/{$this->period->id}/draft", [], $this->tokenHeaders($this->pastor))->assertOk();
@@ -37,16 +38,12 @@ it('shows fillers and officers every section but narrows a departmental viewer',
     // Departmental member of ministerial_family sees only sections named for it (+ everyone).
     Auth::forgetGuards();
     $dept = $this->makeUser('departmental_director');
-    DepartmentUser::create([
-        'conference_id' => $this->cuc()->id,
-        'department_id' => Department::withoutGlobalScope('conference')->where('key', 'ministerial_family')->value('id'),
-        'user_id' => $dept->id,
-    ]);
+    $this->postToUnit($dept, 'ministerial_family');
     Auth::forgetGuards();
     $payload = getJson("/api/v1/submissions/{$this->submission->id}", $this->tokenHeaders($dept))->assertOk()->json();
     $keys = sectionKeys($payload);
-    // a (everyone) + b (ministerial_family) + f (every_departmental)
-    expect($keys)->toBe(['a', 'b', 'f']);
+    // Sections routed to ministerial_family in database/data/form_routing.json (D74).
+    expect($keys)->toBe(['a', 'b', 'd', 'f', 'h', 'j', 'k', 'l', 'm', 'n']);
     expect(array_keys($payload['submission']['answers']))->each->toBeIn($keys);
 
     // Officer sees everything.
@@ -58,27 +55,24 @@ it('shows fillers and officers every section but narrows a departmental viewer',
 
 it('filters the preview payload for departmental viewers', function () {
     $dept = $this->makeUser('departmental_director');
-    DepartmentUser::create([
-        'conference_id' => $this->cuc()->id,
-        'department_id' => Department::withoutGlobalScope('conference')->where('key', 'ministerial_family')->value('id'),
-        'user_id' => $dept->id,
-    ]);
+    $this->postToUnit($dept, 'personal_ministry_amr_men');
     Auth::forgetGuards();
     $payload = postJson("/api/v1/submissions/{$this->submission->id}/preview", [], $this->tokenHeaders($dept))->assertOk()->json();
-    expect(array_keys($payload['answers']))->each->not->toBe('n'); // officers-only section
+    expect(array_keys($payload['answers']))->each->toBeIn(['a', 'c', 'f']);
 });
 
 it('limits the PDF export to the viewer sections', function () {
     $dept = $this->makeUser('departmental_director');
-    DepartmentUser::create([
-        'conference_id' => $this->cuc()->id,
-        'department_id' => Department::withoutGlobalScope('conference')->where('key', 'health_ministries')->value('id'),
-        'user_id' => $dept->id,
-    ]);
+    $this->postToUnit($dept, 'education_parl');
     Auth::forgetGuards();
     $res = $this->get("/api/v1/submissions/{$this->submission->id}/pdf", $this->tokenHeaders($dept))->assertOk();
     $pdf = $res->getContent();
     expect($pdf)->toContain('%PDF')
-        ->and($pdf)->not->toContain('DECLARATION AND APPROVAL'); // officers-only section N
+        ->and($pdf)->not->toContain('DECLARATION AND APPROVAL'); // section N is not routed to education_parl
 
+    // A department that is not a recipient of the form cannot open it at all (D64).
+    $other = $this->makeUser('departmental_director');
+    $this->postToUnit($other, 'health_ministries');
+    Auth::forgetGuards();
+    $this->get("/api/v1/submissions/{$this->submission->id}/pdf", $this->tokenHeaders($other))->assertForbidden();
 });

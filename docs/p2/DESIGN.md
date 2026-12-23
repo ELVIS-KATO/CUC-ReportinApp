@@ -107,3 +107,23 @@ Everyone: level, role and department names, the app name and money come from `GE
 - A grep check (a test) that no string from the D80 list remains in `api/app`, `api/resources/views` or `app/src`.
 - Every settings change is audited with before and after.
 - Phase checks: Pest (timeout), `tsc`, lint, Vitest, `composer audit`, `npm audit --omit=dev`, screenshots of the new screens at 1440 and 390 px in light and dark, PDF preview of a changed letterhead.
+
+## 10. Phase 2B: CUC's structure managed by the IT admin (D29, D31, D38, D42)
+
+Facts (main at `4d2c847`): `submissions` and `metrics` already store `district_id` and `zone_id` when a report is made, so past reports keep their district and zone. `churches.district_id` and `districts.zone_id` hold only the current placement. Church types are a constant `organised, company, branch` in `ChurchController`; districts have no type. The IT admin's `structure.manage` already allows moving a church; officers have `structure.rename` (name and type anywhere); pastors maintain their own district's church list.
+
+**L17. Dated placements.** New tenant tables `church_placements` (church, district, `from_date` inclusive, `to_date` exclusive or null) and `district_placements` (district, zone, same dates), backfilled with one open row per existing church and district starting at the earliest period start. `churches.district_id` and `districts.zone_id` stay as the current placement for fast reads. A move takes effect on its date: a move dated today or earlier updates the current placement at once; a future-dated move is applied by a scheduled command on its date (the existing scheduler, one cron line). Every place that needs "the churches of a district for a period" (church grids, rows from data, church-level subjects, dashboards by church) uses one helper that reads the placement valid on the period's start date.
+
+**L18. A move is never back-dated into sent reports.** The move date may not be earlier than the start of the church's earliest open period. Reports already sent keep the district they were sent under (they are never rewritten). Drafts of that church for periods starting on or after the date follow the church. Before saving, the admin sees a preview: which drafts move, which sent reports stay.
+
+**L19. Retire, not soft delete.** Zones, districts, churches and types get `retired_on` (date) and leave every list for new periods from that date; they stay visible on past reports, filters for past periods and history. Reason: a soft delete hides a row from every query, so past reports would lose their church, district or zone names; D29's intent is that past reports keep them. A retired item can be restored. Rows are never hard-deleted. Retiring a district or zone that still has active children is refused until the children are moved or retired.
+
+**L20. Types are a list.** New tenant table `structure_types` (`level` church or district, `key`, English name, sort, `retired_on`); Luganda names through translations (`term` namespace `church_type.<key>`, `district_type.<key>`). Seeded church types: the three in code, named from the paper Development form: Organized church (`organised`), Company (`company`), Sabbath School branch (`branch`); spelling per D9 follows the paper's own word, "Organized". No district types are seeded (none exist in code or on the papers); the column is optional. Retired types stay on past records (D42).
+
+**L21. History.** Every create, rename, type change, move, retire and restore is audited with before and after. The admin sees a per-item history (who, when, what changed). Officers' renames show in the same history (D29).
+
+**L22. Station.** The station is a zone of type `station` (D38). More than one station is allowed but warned, like other D31 soft rules.
+
+**Screens (2B).** Under Admin → Structure: a tree (zones and the station, then districts, then churches) with search; add, rename, change type, move (with date and preview), retire and restore; the types list; the history panel. Uses the D25 cascading pickers. Officers' existing rename screen (phase 8) is unchanged.
+
+**Acceptance (2B).** Pest: a church moved from a date appears in the new district's grid for periods from that date and in the old district's before; sent reports keep their district; drafts follow; back-dated moves are refused; retiring hides from new periods and keeps past reports readable; types retire without changing past records; every change audited with before and after; tenant scoping. Vitest for the tree and the move preview. Screenshots at 1440 and 390 px, light and dark.

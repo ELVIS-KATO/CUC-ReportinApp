@@ -79,7 +79,7 @@ export default function ReportsScreen() {
   // quarterly forms behind a tap, past reports under History. Officers and
   // departmentals keep the roster inbox. (A zone leader is also a district
   // pastor — they fill their district's reports here too.)
-  const officerLike = can('reports.view.all') || can('reports.view.owned_forms');
+  const officerLike = can('reports.view.all') || can('reports.view.seen_by');
   if (!officerLike && user?.postings?.length) {
     return (
       <Screen>
@@ -96,7 +96,7 @@ function GroupedReportsInbox() {
   const { t } = useTranslation();
   const { theme } = useTheme();
   const isOfficer = can('reports.view.all');
-  const isDeptUser = can('reports.view.owned_forms');
+  const isDeptUser = can('reports.view.seen_by');
   const canGroup = isOfficer || isDeptUser
     || can('reports.view.district') || can('reports.view.zone');
   const [view, setView] = useState<ReportView>(canGroup ? 'zone' : 'list');

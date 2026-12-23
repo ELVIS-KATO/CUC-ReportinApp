@@ -30,13 +30,11 @@ export default function ReportDetailScreen() {
   const action = useWorkflowAction;
 
   const [returnOpen, setReturnOpen] = useState(false);
-  const [reopenOpen, setReopenOpen] = useState(false);
   const [note, setNote] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
 
   const doReturn = action('return');
   const doReceived = action('received');
-  const doReopen = action('reopen');
 
   if (isLoading || !submission) {
     return (
@@ -50,9 +48,9 @@ export default function ReportDetailScreen() {
     );
   }
 
-  const canReturn = can('reports.return') && submission.status === 'submitted';
-  const canReceived = can('reports.mark_received') && submission.status === 'submitted';
-  const canReopen = can('reports.reopen') && submission.status === 'submitted';
+  // Phase 1: recipients act per unit; the server says what this caller may do (submission.can).
+  const canReturn = (submission.can?.return ?? can('reports.return')) && submission.status === 'submitted';
+  const canReceived = (submission.can?.receive ?? can('reports.mark_received')) && submission.status === 'submitted';
   const canExport = can('reports.export');
 
   const exportFile = async (format: 'pdf' | 'xlsx') => {
@@ -96,9 +94,20 @@ export default function ReportDetailScreen() {
         </GlassCard>
       ) : null}
 
+      {submission.receipts?.length ? (
+        <GlassCard style={{ marginBottom: 12 }}>
+          <Text style={[styles.actionsTitle, { color: theme.accent }]}>{t('reports.receipts')}</Text>
+          {submission.receipts.map((r, i) => (
+            <Text key={i} style={[styles.sub, { color: theme.text }]}>
+              {typeof r.unit === 'string' ? r.unit : r.unit.name ?? r.unit.key} · {t(r.source === 'auto' ? 'reports.receipt_auto' : 'reports.receipt_manual')} · {r.at}
+            </Text>
+          ))}
+        </GlassCard>
+      ) : null}
+
       {actionError ? <ErrorState message={actionError} /> : null}
 
-      {(canReturn || canReceived || canReopen || canExport) ? (
+      {(canReturn || canReceived || canExport) ? (
         <View style={styles.actions}>
           {canReturn ? <NeuButton title={t('reports.send_back')} variant="secondary" onPress={() => setReturnOpen(true)} /> : null}
           {canReceived ? (
@@ -108,7 +117,6 @@ export default function ReportDetailScreen() {
               onPress={() => run(doReceived, { id: numId })}
             />
           ) : null}
-          {canReopen ? <NeuButton title={t('reports.reopen')} variant="secondary" onPress={() => setReopenOpen(true)} /> : null}
           {canExport ? <NeuButton title={t('reports.download_pdf')} variant="secondary" onPress={() => void exportFile('pdf')} /> : null}
           {canExport ? <NeuButton title={t('reports.download_xlsx')} variant="secondary" onPress={() => void exportFile('xlsx')} /> : null}
         </View>
@@ -145,14 +153,6 @@ export default function ReportDetailScreen() {
           title={t('reports.send_back')}
           disabled={note.trim() === '' || doReturn.isPending}
           onPress={() => run(doReturn, { id: numId, note }, () => setReturnOpen(false))}
-        />
-      </Modal>
-
-      <Modal visible={reopenOpen} title={t('reports.reopen_title')} onClose={() => setReopenOpen(false)}>
-        <Text style={[styles.confirmText, { color: theme.text }]}>{t('reports.reopen_confirm')}</Text>
-        <NeuButton
-          title={t('reports.reopen')}
-          onPress={() => run(doReopen, { id: numId }, () => setReopenOpen(false))}
         />
       </Modal>
     </Screen>

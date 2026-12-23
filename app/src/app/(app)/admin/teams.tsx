@@ -8,7 +8,7 @@ import {
   useAdminMutation, useAssistants, useDelegations, useDepartmentMembers, useDepartments,
   useOrgDirectory, useZoneLeaders,
 } from '../../../features/admin/api';
-import { api } from '../../../lib/api';
+import { api, ApiError } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth';
 import { useTheme } from '../../../lib/theme';
 import { GlassCard } from '../../../ui/GlassCard';
@@ -29,9 +29,9 @@ export default function AdminTeams() {
     { value: 'delegations', label: t('admin.delegations') },
   ];
   const tabs = TABS.filter((tb) =>
-    tb.value === 'departments' ? can('departments.create')
+    tb.value === 'departments' ? can('departments.manage')
       : tb.value === 'delegations' ? can('delegations.manage')
-        : can('users.update'));
+        : can('users.manage'));
   const params = useLocalSearchParams<{ tab?: string }>();
   const [tab, setTab] = useState(() =>
     tabs.some((tb) => tb.value === params.tab) ? (params.tab as string) : (tabs[0]?.value ?? 'departments'));
@@ -108,14 +108,36 @@ function ZoneLeadersTab() {
   const [zoneId, setZoneId] = useState(0);
   const [userId, setUserId] = useState('');
   const [districtId, setDistrictId] = useState(0);
-  const assign = useAdminMutation((b: { zone_id: number; user_id: number; district_id?: number }) => api('admin/zone-leaders', { method: 'POST', body: b }), ['admin-zone-leaders']);
+  const assign = useAdminMutation((b: { zone_id: number; user_id: number; district_id?: number; acknowledge_warnings?: boolean }) => api('admin/zone-leaders', { method: 'POST', body: b }), ['admin-zone-leaders']);
   const end = useAdminMutation((id: number) => api(`admin/zone-leaders/${id}/end`, { method: 'POST' }), ['admin-zone-leaders']);
   const [err, setErr] = useState<string | null>(null);
+  // 409 posting_warnings: show the warnings, assign only after the admin confirms.
+  const [warn, setWarn] = useState<{ codes: string[]; body: { zone_id: number; user_id: number; district_id?: number } } | null>(null);
+
+  const doAssign = (body: { zone_id: number; user_id: number; district_id?: number }, acknowledge: boolean) => {
+    setErr(null);
+    assign.mutateAsync(acknowledge ? { ...body, acknowledge_warnings: true } : body)
+      .then(() => { setUserId(''); setDistrictId(0); setWarn(null); })
+      .catch((e) => {
+        if (e instanceof ApiError && e.status === 409 && e.code === 'posting_warnings') {
+          setWarn({ codes: (e.details as { warnings?: string[] } | undefined)?.warnings ?? [], body });
+        } else {
+          setWarn(null);
+          setErr(e.message);
+        }
+      });
+  };
 
   const inputStyle = [styles.input, { color: theme.text, backgroundColor: theme.inputBg, borderColor: theme.glassBorder }];
 
   return (
     <>
+      <Modal visible={warn !== null} title={t('admin.posting_warnings_title')} onClose={() => setWarn(null)}>
+        {(warn?.codes ?? []).map((c) => (
+          <Text key={c} style={[styles.meta, { color: theme.text, marginBottom: 6 }]}>• {t(`admin.posting_warning.${c}`, c.replace(/_/g, ' '))}</Text>
+        ))}
+        <NeuButton title={t('admin.posting_confirm_anyway')} onPress={() => warn && doAssign(warn.body, true)} />
+      </Modal>
       <Text style={[styles.section, { color: theme.text }]}>{t('admin.assign_zone_leader')}</Text>
       <View style={styles.chips}>
         {zones.map((z) => (
@@ -138,7 +160,7 @@ function ZoneLeadersTab() {
       ) : null}
       <View style={styles.inline}>
         <TextInput value={userId} onChangeText={setUserId} placeholder={t('admin.user_id')} placeholderTextColor={theme.textSoft} style={[inputStyle, { flex: 1 }]} keyboardType="number-pad" accessibilityLabel={t('admin.user_id')} />
-        <NeuButton title={t('common.assign')} disabled={!zoneId || !userId} onPress={() => { setErr(null); assign.mutateAsync({ zone_id: zoneId, user_id: Number(userId), district_id: districtId || undefined }).then(() => { setUserId(''); setDistrictId(0); }).catch((e) => setErr(e.message)); }} />
+        <NeuButton title={t('common.assign')} disabled={!zoneId || !userId} onPress={() => doAssign({ zone_id: zoneId, user_id: Number(userId), district_id: districtId || undefined }, false)} />
       </View>
       {err ? <Text style={styles.error}>{err}</Text> : null}
       <Text style={[styles.section, { color: theme.text }]}>{t('admin.current_past_leaders')}</Text>

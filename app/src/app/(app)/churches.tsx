@@ -20,7 +20,8 @@ export default function ChurchesScreen() {
   const { can, user } = useAuth();
   const { t } = useTranslation();
   const { theme } = useTheme();
-  const canPickDistrict = can('users.update');
+  const canPickDistrict = can('structure.manage') || can('reports.view.all');
+  const canMove = can('structure.manage');
   const [districtId, setDistrictId] = useState<number | undefined>(undefined);
   const { data, isLoading, error, refetch } = useChurches(districtId);
   const save = useSaveChurch();
@@ -45,7 +46,7 @@ export default function ChurchesScreen() {
   const submit = () => {
     setFormError(null);
     const current = editing === 'new' ? undefined : (editing as Church);
-    const moved = canPickDistrict && current && moveDistrictId && moveDistrictId !== current.district_id
+    const moved = canMove && current && moveDistrictId && moveDistrictId !== current.district_id
       ? moveDistrictId
       : undefined;
     save.mutate(
@@ -132,7 +133,7 @@ export default function ChurchesScreen() {
           value={type}
           onChange={setType}
         />
-        {canPickDistrict && editing !== 'new' && editing !== null ? (
+        {canMove && editing !== 'new' && editing !== null ? (
           <View>
             <Text style={[styles.hint, { color: theme.textSoft, marginBottom: 6 }]}>{t('churches_page.district_label')}</Text>
             <DistrictPicker districtId={moveDistrictId} onChange={setMoveDistrictId} initialDistrictId={editing.district_id} />

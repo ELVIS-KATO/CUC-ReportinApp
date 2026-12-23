@@ -33,7 +33,7 @@ export default function DesignForms() {
   const [form, setForm] = useState({ key: '', title: '', cycle: 'quarterly', template: 'starter_departmental_q' });
   const [error, setError] = useState<string | null>(null);
 
-  if (!can('forms.design.any') && !can('forms.design.own')) {
+  if (!can('forms.design')) {
     return (
       <Screen>
         <EmptyState title={t('admin.no_access')} hint={t('admin.builder_no_access_hint')} />

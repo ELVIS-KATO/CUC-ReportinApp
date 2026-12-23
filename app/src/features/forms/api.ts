@@ -92,6 +92,8 @@ export type SaveInput = {
   na_flags?: Record<string, unknown>;
   changed_paths?: string[];
   base_version?: number;
+  /** Paths re-sent after the user chose in a draft_conflict (D66). */
+  resolved_paths?: string[];
 };
 
 export function useSave() {
@@ -128,7 +130,7 @@ export function useSubmit() {
   });
 }
 
-export function useWorkflowAction(action: 'return' | 'received' | 'reopen') {
+export function useWorkflowAction(action: 'return' | 'received') {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, note }: { id: number; note?: string }) =>
@@ -147,7 +149,7 @@ export function useRevisions(id: number | null) {
   return useQuery({
     queryKey: ['revisions', id],
     enabled: id != null,
-    // Revision list changes externally (return/receive/reopen) — refetch on mount.
+    // Revision list changes externally (return/receive) — refetch on mount.
     staleTime: 0,
     queryFn: () =>
       api<{ data: { version: number; action: string; actor: { id: number; name: string } | null; note: string | null; created_at: string }[] }>(

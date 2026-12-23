@@ -15,7 +15,6 @@ import { NeuButton } from '../../../ui/NeuButton';
 import { Screen } from '../../../ui/Screen';
 import { SegmentedControl } from '../../../ui/SegmentedControl';
 import { SkeletonBlock } from '../../../ui/states';
-import { useQuery } from '@tanstack/react-query';
 
 export default function AdminSystem() {
   const { can } = useAuth();
@@ -24,9 +23,9 @@ export default function AdminSystem() {
   const TABS = [
     { value: 'audit', label: t('admin.audit_log'), perm: 'audit.view' },
     { value: 'import', label: t('admin.church_import'), perm: 'settings.manage' },
-    { value: 'support', label: t('admin.support_purge'), perm: 'data.purge' },
+    { value: 'support', label: t('admin.purge_title'), perm: 'data.purge' },
   ];
-  const tabs = TABS.filter((tb) => can(tb.perm) || (tb.value === 'support' && can('settings.manage')));
+  const tabs = TABS.filter((tb) => can(tb.perm));
   const params = useLocalSearchParams<{ tab?: string }>();
   const [tab, setTab] = useState(() =>
     tabs.some((tb) => tb.value === params.tab) ? (params.tab as string) : (tabs[0]?.value ?? 'audit'));
@@ -144,12 +143,6 @@ function SupportTab() {
   const { can } = useAuth();
   const { t } = useTranslation();
   const { theme } = useTheme();
-  const { data } = useQuery({
-    queryKey: ['support-access'],
-    queryFn: () => api<{ support_access: { active: boolean; until: string | null } }>('admin/support-access'),
-    select: (d) => d.support_access,
-  });
-  const [until, setUntil] = useState('');
   const [purge, setPurge] = useState<{ type: string; id: string } | null>(null);
   const [confirm, setConfirm] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
@@ -159,20 +152,6 @@ function SupportTab() {
 
   return (
     <>
-      {can('settings.manage') ? (
-        <GlassCard style={styles.card}>
-          <Text style={[styles.section, { color: theme.text }]}>{t('admin.support_access')}</Text>
-          <Text style={[styles.meta, { color: theme.textSoft }]}>
-            {data?.active ? t('admin.support_open_until', { date: data.until }) : t('admin.support_closed')}
-          </Text>
-          <TextInput value={until} onChangeText={setUntil} placeholder={t('admin.support_until_placeholder')} placeholderTextColor={theme.textSoft} style={inputStyle} accessibilityLabel={t('admin.support_until_placeholder')} />
-          <NeuButton title={t('common.update')} onPress={() => {
-            setErr(null);
-            api('admin/support-access', { method: 'PUT', body: { until: until || null } })
-              .then(() => setMsg(t('admin.support_updated'))).catch((e) => setErr(e.message));
-          }} />
-        </GlassCard>
-      ) : null}
       {can('data.purge') ? (
         <GlassCard style={styles.card}>
           <Text style={[styles.section, { color: theme.text }]}>{t('admin.purge_title')}</Text>

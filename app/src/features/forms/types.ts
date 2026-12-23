@@ -117,6 +117,10 @@ export type Submission = {
   last_edit?: { user_name: string | null; at: string } | null;
   attachments?: { id: number; field_key: string; mime: string; size: number }[];
   recipients?: { label: string; tag: string }[];
+  /** Phase 1: what the caller may do with this report (server-decided). */
+  can?: { edit?: boolean; request_edit?: boolean; return?: boolean; receive?: boolean; waive?: boolean; sign_off?: boolean; review?: boolean };
+  /** Phase 1: one receipt per recipient unit (D74, D75). */
+  receipts?: { unit: string | { id?: number; key?: string; name?: string }; source: 'manual' | 'auto'; at: string }[];
 };
 
 export type DisplayStatus =

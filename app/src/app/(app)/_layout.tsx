@@ -46,12 +46,12 @@ export default function AppLayout() {
   if (user.status !== 'approved') return <Redirect href="/login" />;
 
   const canFill = can('reports.fill.district') || can('reports.fill.zone') || user.roles.includes('delegated_user');
-  const adminPerms = ['users.update', 'users.reset_password', 'departments.create', 'delegations.manage', 'currencies.manage', 'settings.manage', 'targets.manage', 'announcements.send', 'reminders.send', 'audit.view', 'data.purge'];
+  const adminPerms = ['users.manage', 'departments.manage', 'delegations.manage', 'currencies.manage', 'settings.manage', 'targets.manage', 'audit.view', 'data.purge'];
   const items: NavItem[] = [
     { href: '/(app)/dashboard', labelKey: 'nav.home', show: true },
     { href: '/(app)/forms', labelKey: 'nav.my_forms', show: canFill },
     { href: '/(app)/reports', labelKey: 'nav.reports', show: true },
-    { href: '/(app)/churches', labelKey: 'nav.churches', show: can('reports.fill.district') || can('users.update') },
+    { href: '/(app)/churches', labelKey: 'nav.churches', show: can('reports.fill.district') || can('structure.rename') },
     { href: '/(app)/approvals', labelKey: 'nav.approvals', show: can('users.approve') },
     { href: '/(app)/announcements', labelKey: 'nav.announcements', show: can('announcements.send') || can('reminders.send') },
     { href: '/(app)/admin', labelKey: 'nav.admin', show: adminPerms.some((p) => can(p)) },

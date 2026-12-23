@@ -17,7 +17,8 @@ import { SegmentedControl } from '../../../ui/SegmentedControl';
 import { EmptyState, ErrorState, OfflineBanner, SkeletonBlock } from '../../../ui/states';
 
 const ROLES = [
-  'conference_admin', 'president', 'executive_secretary', 'executive_treasurer',
+  // it_admin and system_owner are not created here (it_admins.manage, D19).
+  'president', 'executive_secretary', 'executive_treasurer',
   'officer_assistant', 'departmental_director', 'zone_leader', 'district_pastor', 'associate_pastor',
 ];
 
@@ -38,7 +39,7 @@ export default function AdminUsers() {
     <Screen>
       <View style={styles.header}>
         <Text style={[styles.title, { color: theme.text }]}>{t('admin.users_title')}</Text>
-        {can('users.update') ? <NeuButton title={t('admin.new_account')} onPress={() => setCreating(true)} /> : null}
+        {can('users.manage') ? <NeuButton title={t('admin.new_account')} onPress={() => setCreating(true)} /> : null}
       </View>
       <TextInput
         value={search}
@@ -128,7 +129,7 @@ function UserDetail({ id, onClose, onNotice }: { id: number | null; onClose: () 
               <NeuButton title={t('admin.save_details')} onPress={() => run(actions.update.mutateAsync({ id: user.id, name, email }), t('common.saved'))} />
             </>
           ) : null}
-          {can('users.update') ? (
+          {can('users.manage') ? (
             <>
               <Text style={[styles.section, { color: theme.text }]}>{t('admin.change_posting')}</Text>
               <SegmentedControl
@@ -167,7 +168,7 @@ function UserDetail({ id, onClose, onNotice }: { id: number | null; onClose: () 
               </View>
             </>
           ) : null}
-          {can('users.reset_password') ? (
+          {can('users.manage') ? (
             <View style={styles.btnRow}>
               <NeuButton title={t('admin.reset_password')} onPress={() =>
                 run(actions.resetPassword.mutateAsync(user.id).then((r) => onNotice(t('admin.temp_password_for', { name: user.name, pw: r.temporary_password })) as unknown as void), '')} />

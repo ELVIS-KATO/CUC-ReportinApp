@@ -320,9 +320,6 @@
     "send_back_title": "Send back for correction",
     "note_placeholder": "Note to the author (required)",
     "mark_received": "Mark received",
-    "reopen": "Reopen",
-    "reopen_title": "Reopen submission",
-    "reopen_confirm": "This returns the report to draft status. Continue?",
     "history": "History",
     "view_grouped": "Grouped",
     "view_list": "List",
@@ -432,7 +429,10 @@
     "ago_hours_one": "{{count}} hour ago",
     "ago_hours_other": "{{count}} hours ago",
     "ago_days_one": "{{count}} day ago",
-    "ago_days_other": "{{count}} days ago"
+    "ago_days_other": "{{count}} days ago",
+    "receipts": "Received by",
+    "receipt_auto": "opened",
+    "receipt_manual": "marked received"
   },
   "notifications": {
     "title": "Notifications",
@@ -515,7 +515,7 @@
     "builder_title": "Form builder",
     "builder_hint": "Design and publish form versions",
     "system_title": "System",
-    "system_hint": "Audit log, church CSV import, support access, purge",
+    "system_hint": "Audit log, church CSV import, purge",
     "no_access": "No access",
     "builder_no_access_hint": "You need a form-design permission to use the builder.",
     "create_form_failed": "Could not create the form",
@@ -551,7 +551,6 @@
     "reminders_sent": "{{count}} reminders sent (already-reminded districts are skipped today).",
     "audit_log": "Audit log",
     "church_import": "Church import",
-    "support_purge": "Support & purge",
     "audit_filter_placeholder": "Filter action prefix (e.g. user.)",
     "system_actor": "system",
     "preview_failed": "Preview failed",
@@ -562,11 +561,6 @@
     "commit_rows": "Commit {{count}} valid rows",
     "csv_web_only": "CSV upload is available on the web build.",
     "import_failed": "Import failed",
-    "support_access": "Platform-owner support access",
-    "support_open_until": "Open until {{date}}",
-    "support_closed": "Closed — the platform owner sees no report data.",
-    "support_until_placeholder": "Open until (YYYY-MM-DD), blank closes",
-    "support_updated": "Support access updated.",
     "purge_title": "Permanent purge",
     "purge_hint": "Permanently deletes a soft-deleted record. Type PERMANENTLY DELETE to confirm — the action is audited.",
     "purge_users": "users",
@@ -744,7 +738,17 @@
     "also_station_director": "Also the director of {{zone}}?",
     "zone_leader_district_optional": "Their district as pastor (optional — only leaders who also pastor a district)",
     "zone_leader_title": "Zone leader",
-    "station_director": "Station director"
+    "station_director": "Station director",
+    "posting_warnings_title": "Check before saving",
+    "posting_confirm_anyway": "Confirm and save",
+    "posting_warning": {
+      "post_vacant": "This post would be left vacant.",
+      "post_over_filled": "This post already has the usual number of holders.",
+      "associate_without_church": "An associate pastor needs a church.",
+      "station_director_has_district": "A station director normally has no district.",
+      "zone_leader_without_pastorate": "A zone leader is normally also a district pastor in the zone.",
+      "church_outside_district": "The church is outside this district."
+    }
   },
   "states": {
     "offline_banner": "You are offline — showing the last saved data.",
@@ -812,10 +816,16 @@
     "recv_owner": "Owner",
     "recv_view": "View",
     "confirm_correct": "I confirm these figures are correct.",
-    "confirm_line": "Submitted by {{name}}, {{date}}. The people who receive this report will be notified when you submit."
+    "confirm_line": "Submitted by {{name}}, {{date}}. The people who receive this report will be notified when you submit.",
+    "conflict_title": "Both of you changed the same fields",
+    "conflict_hint": "Everything else you typed was saved. For each field below, choose whose value to keep.",
+    "conflict_theirs": "{{name}}'s value",
+    "conflict_someone": "Someone",
+    "conflict_mine": "Your value",
+    "conflict_apply": "Keep my choices"
   },
   "roles": {
-    "conference_admin": "conference admin",
+    "it_admin": "IT admin",
     "president": "president",
     "executive_secretary": "executive secretary",
     "executive_treasurer": "executive treasurer",
@@ -823,6 +833,8 @@
     "departmental_director": "departmental director",
     "zone_leader": "zone leader",
     "district_pastor": "district pastor",
-    "associate_pastor": "associate pastor"
+    "associate_pastor": "associate pastor",
+    "system_owner": "system owner",
+    "church_treasurer": "church treasurer"
   }
 }

@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Animated, Platform, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Polyline } from 'react-native-svg';
+import { useTranslation } from 'react-i18next';
 
-import { Colors, FontSize, Fonts } from '../constants/theme';
+import { Fonts, FontSize, Radius, Type, kpiTone, type KpiTone } from '../constants/theme';
 import { useReducedMotion } from '../hooks/use-reduced-motion';
 import { useTheme } from '../lib/theme';
-import { GlassCard } from './GlassCard';
+import { useBreakpoint } from './Screen';
 
 type Props = {
   label: string;
@@ -19,21 +20,26 @@ type Props = {
   delta?: string | null;
   /** Extra content under the footer row (e.g. a ProgressBar). */
   footer?: ReactNode;
+  /** Surface tint: colour carries meaning (blue neutral, green good, amber/red needs attention). */
+  tone?: KpiTone;
+  /** When set, an "open" arrow button appears top right. */
+  onOpen?: () => void;
 };
 
 /**
- * KPI tile (spec 7.5/7.6/7.7): count-up number, trend arrow, sparkline, and a
- * ≤8° pointer tilt with a moving gloss on web. All motion is transform/opacity
- * and stops under reduce-motion.
+ * KPI tile (home-dashboard-insights.png): tinted surface, label on top, a big
+ * number, an "open" arrow and a delta/sparkline footer. Count-up stops under
+ * reduce-motion.
  */
-export function KpiCard({ label, value, unit, previous, spark, delta, footer }: Props) {
-  const { theme, resolved } = useTheme();
+export function KpiCard({ label, value, unit, previous, spark, delta, footer, tone = 'blue', onOpen }: Props) {
+  const { t } = useTranslation();
+  const { theme } = useTheme();
+  const c = kpiTone(tone, theme);
+  const { phone } = useBreakpoint();
   const reduceMotion = useReducedMotion();
   const parsed = typeof value === 'number' ? value : value == null ? null : Number(value);
   const numeric = parsed != null && Number.isFinite(parsed) ? parsed : null;
   const [display, setDisplay] = useState(numeric ?? 0);
-  const [tiltX] = useState(() => new Animated.Value(0));
-  const [tiltY] = useState(() => new Animated.Value(0));
 
   // When the target changes, snap directly (render-phase adjustment) so a skipped
   // animation never leaves a stale number; the effect below animates the rest.
@@ -43,7 +49,6 @@ export function KpiCard({ label, value, unit, previous, spark, delta, footer }: 
     if (numeric == null || reduceMotion) setDisplay(numeric ?? 0);
   }
 
-  // Count-up (7.6) — skipped when the user asked for less motion.
   useEffect(() => {
     if (numeric == null || reduceMotion) return undefined;
     const anim = new Animated.Value(0);
@@ -52,29 +57,8 @@ export function KpiCard({ label, value, unit, previous, spark, delta, footer }: 
     return () => anim.removeListener(id);
   }, [numeric, reduceMotion]);
 
-  const onMove = Platform.OS === 'web' && !reduceMotion
-    ? (e: GestureResponderEvent) => {
-        const ne = e.nativeEvent as unknown as { offsetX?: number; offsetY?: number; currentTarget?: { offsetWidth?: number; offsetHeight?: number } };
-        const w = ne.currentTarget?.offsetWidth ?? 1;
-        const h = ne.currentTarget?.offsetHeight ?? 1;
-        const x = ((ne.offsetX ?? 0) / w - 0.5) * 2;
-        const y = ((ne.offsetY ?? 0) / h - 0.5) * 2;
-        tiltX.setValue(Math.max(-8, Math.min(8, -y * 8)));
-        tiltY.setValue(Math.max(-8, Math.min(8, x * 8)));
-      }
-    : undefined;
-  const onLeave = Platform.OS === 'web'
-    ? () => {
-        Animated.parallel([
-          Animated.spring(tiltX, { toValue: 0, useNativeDriver: true }),
-          Animated.spring(tiltY, { toValue: 0, useNativeDriver: true }),
-        ]).start();
-      }
-    : undefined;
-
-  const rotateX = tiltX.interpolate({ inputRange: [-8, 8], outputRange: ['-8deg', '8deg'] });
-  const rotateY = tiltY.interpolate({ inputRange: [-8, 8], outputRange: ['-8deg', '8deg'] });
   const up = numeric != null && previous != null && numeric >= Number(previous);
+  const trendColor = up ? c.fg : theme.danger;
 
   const sparkPoints = spark && spark.length > 1
     ? spark.map((v, i) => {
@@ -86,45 +70,61 @@ export function KpiCard({ label, value, unit, previous, spark, delta, footer }: 
     : null;
 
   return (
-    // RN Web maps onMouseMove/onMouseLeave to pointer handlers; RN types don't know them.
-    <View style={styles.wrap} {...({ onMouseMove: onMove, onMouseLeave: onLeave } as Record<string, unknown>)}>
-      <Animated.View style={Platform.OS === 'web' ? { transform: [{ perspective: 800 }, { rotateX }, { rotateY }] } : undefined}>
-        <GlassCard style={styles.card}>
-          <Text style={[styles.label, { color: theme.textSoft }]}>{label}</Text>
-          <Text style={[styles.value, { color: theme.text }]}>
-            {numeric == null ? (value ?? '—') : display.toLocaleString()}
-            {unit ? <Text style={styles.unit}> {unit}</Text> : null}
+    <View style={[styles.card, { backgroundColor: c.bg, borderColor: c.border }]}>
+      <View style={styles.top}>
+        <Text style={[styles.label, { color: c.fg }]} numberOfLines={2}>{label}</Text>
+        {onOpen ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${t('common.open')}: ${label}`}
+            onPress={onOpen}
+            style={[styles.arrow, { backgroundColor: theme.card, borderColor: c.border }]}
+          >
+            <Text style={[styles.arrowText, { color: theme.text }]}>↗</Text>
+          </Pressable>
+        ) : null}
+      </View>
+      <Text style={[styles.value, phone && styles.valuePhone, { color: c.fg }]}>
+        {numeric == null ? (value ?? '—') : display.toLocaleString()}
+        {unit ? <Text style={styles.unit}> {unit}</Text> : null}
+      </Text>
+      <View style={styles.footer}>
+        {delta ? (
+          <Text style={[styles.trend, { color: trendColor }]}>{delta}</Text>
+        ) : previous != null && numeric != null ? (
+          <Text style={[styles.trend, { color: trendColor }]}>
+            {up ? '▲' : '▼'} {t('dashboard.was', { value: Number(previous).toLocaleString() })}
           </Text>
-          <View style={styles.footer}>
-            {delta ? (
-              <Text style={[styles.trend, { color: up ? Colors.success : Colors.danger }]}>{delta}</Text>
-            ) : previous != null && numeric != null ? (
-              <Text style={[styles.trend, { color: up ? Colors.success : Colors.danger }]}>
-                {up ? '▲' : '▼'} was {Number(previous).toLocaleString()}
-              </Text>
-            ) : (
-              <View />
-            )}
-            {sparkPoints ? (
-              <Svg width={96} height={28}>
-                <Polyline points={sparkPoints} fill="none" stroke={resolved === 'dark' ? Colors.mist : Colors.teal} strokeWidth={2} />
-              </Svg>
-            ) : null}
-          </View>
-          {footer}
-        </GlassCard>
-      </Animated.View>
+        ) : (
+          <View />
+        )}
+        {sparkPoints ? (
+          <Svg width={96} height={28}>
+            <Polyline points={sparkPoints} fill="none" stroke={c.fg} strokeWidth={2} strokeLinecap="round" />
+          </Svg>
+        ) : null}
+      </View>
+      {footer}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  // The outer tilt wrapper carries the flex sizing so every card in a row is equal width.
-  wrap: { flexGrow: 1, flexBasis: 170, minWidth: 150 },
-  card: { flex: 1 },
-  label: { fontSize: FontSize.sm, fontFamily: Fonts.bodySemi, marginBottom: 4 },
-  value: { fontSize: FontSize.xl, fontFamily: Fonts.heading },
+  card: {
+    flexGrow: 1,
+    flexBasis: 170,
+    minWidth: 140,
+    borderRadius: Radius.tile,
+    borderWidth: 1,
+    padding: 16,
+  },
+  top: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
+  label: { flex: 1, fontSize: FontSize.base, fontFamily: Fonts.bodySemi, lineHeight: 22 },
+  arrow: { width: 36, height: 36, borderRadius: Radius.control, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  arrowText: { fontSize: 16, fontFamily: Fonts.bodySemi },
+  value: { fontSize: Type.kpi.fontSize, lineHeight: Type.kpi.lineHeight, fontFamily: Fonts.heading, marginTop: 2 },
+  valuePhone: { fontSize: 32, lineHeight: 38 },
   unit: { fontSize: FontSize.sm, fontFamily: Fonts.body },
-  footer: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: 8, minHeight: 28 },
-  trend: { fontSize: FontSize.xs, fontFamily: Fonts.bodySemi },
+  footer: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: 8, minHeight: 28, gap: 8 },
+  trend: { flexShrink: 1, fontSize: FontSize.xs, fontFamily: Fonts.bodySemi },
 });

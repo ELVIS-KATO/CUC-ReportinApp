@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { Colors, FontSize, Fonts } from '../../constants/theme';
+import { FontSize, Fonts, Radius } from '../../constants/theme';
 import { useDashboard } from '../../features/dashboards/api';
 import { useChurches } from '../../features/churches/api';
 import { useDraft, useMyForms } from '../../features/forms/api';
@@ -21,7 +21,9 @@ import { NeuButton } from '../../ui/NeuButton';
 import { ProgressBar } from '../../ui/ProgressBar';
 import { Screen } from '../../ui/Screen';
 import { SegmentedControl } from '../../ui/SegmentedControl';
-import { ErrorState, OfflineBanner, SkeletonBlock } from '../../ui/states';
+import { DashboardSkeleton, EmptyState, ErrorState, OfflineBanner } from '../../ui/states';
+import { FilterChip } from '../../ui/FilterChip';
+import { PageHeader } from '../../ui/PageHeader';
 
 /** "Q3 2026" → "Q3 '26"; anything else is passed through. */
 function shortQuarter(label: string): string {
@@ -103,6 +105,7 @@ export default function Dashboard() {
   };
 
   const trend6 = data?.trend ?? [];
+  const hasContent = (data?.kpis ?? []).length > 0 || !!status || trend6.length > 1;
   const trendLabels = trend6.map((p) => shortQuarter(p.label));
 
   // Tithe units adapt to the data: millions with 1 decimal once anything reaches 1M UGX.
@@ -119,7 +122,7 @@ export default function Dashboard() {
     <>
       {backup?.stale ? (
         <GlassCard style={styles.setup}>
-          <Text style={styles.setupTitle}>{t('dashboard.backup_overdue_title')}</Text>
+          <Text style={[styles.setupTitle, { color: theme.link }]}>{t('dashboard.backup_overdue_title')}</Text>
           <Text style={[styles.setupBody, { color: theme.textSoft }]}>
             {backup.empty ? t('dashboard.backup_overdue_empty') : t('dashboard.backup_overdue_stale')}
           </Text>
@@ -129,7 +132,7 @@ export default function Dashboard() {
 
       {noChurches ? (
         <GlassCard style={styles.setup}>
-          <Text style={styles.setupTitle}>{t('dashboard.setup_district_title')}</Text>
+          <Text style={[styles.setupTitle, { color: theme.link }]}>{t('dashboard.setup_district_title')}</Text>
           <Text style={[styles.setupBody, { color: theme.textSoft }]}>{t('dashboard.setup_district_body')}</Text>
           <NeuButton title={t('dashboard.add_churches')} onPress={() => router.push('/(app)/churches' as never)} />
         </GlassCard>
@@ -161,15 +164,15 @@ export default function Dashboard() {
     <View style={styles.kpiRow}>
       {membershipKpi ? (
         <KpiCard label={membershipKpi.label} value={membershipKpi.value} previous={membershipKpi.previous}
-          spark={membershipKpi.spark} delta={pctDelta(membershipKpi)} />
+          spark={membershipKpi.spark} delta={pctDelta(membershipKpi)} tone="blue" />
       ) : null}
       {baptismsKpi ? (
         <KpiCard label={baptismsKpi.label} value={baptismsKpi.value} previous={baptismsKpi.previous}
-          spark={baptismsKpi.spark} delta={absDelta(baptismsKpi)} />
+          spark={baptismsKpi.spark} delta={absDelta(baptismsKpi)} tone="green" />
       ) : null}
       {titheKpi ? (
         <KpiCard label={titheKpi.label} value={titheKpi.value} unit={titheKpi.unit}
-          previous={titheKpi.previous} spark={titheKpi.spark} delta={pctDelta(titheKpi)} />
+          previous={titheKpi.previous} spark={titheKpi.spark} delta={pctDelta(titheKpi)} tone="violet" />
       ) : null}
       {status ? (
         <KpiCard
@@ -177,6 +180,8 @@ export default function Dashboard() {
           value={`${submitted} / ${status.expected}`}
           previous={submitted}
           spark={status.spark}
+          tone={status.missing > 0 ? 'red' : 'green'}
+          onOpen={() => router.push('/(app)/reports' as never)}
           footer={(
             <View>
               <Text style={[styles.statusMeta, { color: theme.textSoft }]}>
@@ -197,7 +202,7 @@ export default function Dashboard() {
       labels={trendLabels}
       series={[
         { name: t('dashboard.legend_membership'), data: trend6.map((p) => p.membership) },
-        { name: t('dashboard.legend_baptisms'), color: Colors.warning, data: trend6.map((p) => p.baptisms) },
+        { name: t('dashboard.legend_baptisms'), color: theme.warn, data: trend6.map((p) => p.baptisms) },
       ]}
     />
   ) : null;
@@ -212,8 +217,8 @@ export default function Dashboard() {
             <View key={`zring-${z.zone_id}`} style={styles.zoneRingItem}>
               <MiniRing
                 pct={z.expected > 0 ? (zSub / z.expected) * 100 : 0}
-                color={Colors.teal}
-                track={theme.inputBg}
+                color={theme.link}
+                track={theme.skeleton}
               />
               <Text style={[styles.zoneRingCode, { color: theme.text }]}>{z.code}</Text>
               <Text style={[styles.zoneRingMeta, { color: theme.textSoft }]}>{zSub}/{z.expected}</Text>
@@ -253,9 +258,9 @@ export default function Dashboard() {
       centerLabel={`${submitted}/${status.expected}`}
       centerSub={t('dashboard.submitted').toLowerCase()}
       data={[
-        { label: t('dashboard.on_time'), value: status.on_time, color: Colors.success },
-        { label: t('dashboard.late'), value: status.late, color: Colors.warning },
-        { label: t('dashboard.missing'), value: status.missing, color: Colors.danger },
+        { label: t('dashboard.on_time'), value: status.on_time, color: theme.good },
+        { label: t('dashboard.late'), value: status.late, color: theme.warn },
+        { label: t('dashboard.missing'), value: status.missing, color: theme.bad },
       ]}
       footer={footer}
     />
@@ -277,6 +282,7 @@ export default function Dashboard() {
     <>
       {kpiRow}
 
+      <View style={styles.grid}>
       {trendChart}
 
       {statusCard(zoneRings)}
@@ -302,6 +308,7 @@ export default function Dashboard() {
           data={data!.membership_by_zone!.filter((z) => z.membership > 0).map((z) => ({ label: z.code, value: z.membership }))}
         />
       ) : null}
+      </View>
 
       {thisPeriod}
 
@@ -332,9 +339,9 @@ export default function Dashboard() {
       {dueNow ? (
         <GlassCard style={styles.dueCard}>
           <View style={styles.dueRow}>
-            <MiniRing pct={dueNow.completeness_pct} size={64} color={Colors.teal} track={theme.inputBg} />
+            <MiniRing pct={dueNow.completeness_pct} size={64} color={theme.link} track={theme.skeleton} />
             <View style={{ flex: 1, marginLeft: 12 }}>
-              <Text style={[styles.dueWhen, { color: Colors.warning }]}>
+              <Text style={[styles.dueWhen, { color: theme.warn }]}>
                 {t('dashboard.due_now', { date: dueNow.period.due_on })}
               </Text>
               <Text style={[styles.dueTitle, { color: theme.text }]} numberOfLines={2}>
@@ -351,6 +358,7 @@ export default function Dashboard() {
 
       {kpiRow}
 
+      <View style={styles.grid}>
       {trendChart}
 
       {statusCard(formRows)}
@@ -374,6 +382,7 @@ export default function Dashboard() {
           data={data!.membership_by_church!.filter((c) => c.membership > 0).map((c) => ({ label: trunc(c.name), value: c.membership }))}
         />
       ) : null}
+      </View>
 
       {thisPeriod}
     </>
@@ -434,46 +443,39 @@ export default function Dashboard() {
           {posting.district.name} · {posting.zone.name}
         </Text>
       ) : null}
-      <View style={styles.headerRow}>
-        <View style={{ flex: 1 }}>
-          <Text style={[styles.greeting, { color: theme.text }]}>{t('dashboard.welcome', { name: user?.name })}</Text>
-          <Text style={[styles.sub, { color: theme.textSoft }]}>
-            {wide
-              ? `${ctx?.zone ? ctx.zone.name : user?.conference?.name ?? ''} · ${ctx?.period?.label ?? ''}`
-              : user?.conference?.name}
-          </Text>
+      <PageHeader
+        title={t('dashboard.welcome', { name: user?.name })}
+        description={wide
+          ? `${ctx?.zone ? ctx.zone.name : user?.conference?.name ?? ''} · ${ctx?.period?.label ?? ''}`
+          : user?.conference?.name}
+      />
+      {wide || view === 'district' ? (
+        <View style={styles.filters}>
+          <FilterChip
+            label={ctx?.period?.label ?? t('common.period')}
+            accessibilityLabel={t('dashboard.pick_period')}
+            onPress={() => setPicker('period')}
+          />
+          {view === 'conference' || view === 'department' ? (
+            <FilterChip
+              label={ctx?.zone?.code ?? t('dashboard.all_zones')}
+              accessibilityLabel={t('dashboard.pick_zone')}
+              onPress={() => setPicker('zone')}
+            />
+          ) : null}
         </View>
-        {wide || view === 'district' ? (
-          <View style={styles.chips}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('dashboard.pick_period')}
-              onPress={() => setPicker('period')}
-              style={[styles.chip, { borderColor: theme.glassBorder }]}
-            >
-              <Text style={[styles.chipText, { color: theme.text }]}>{ctx?.period?.label ?? t('common.period')}</Text>
-            </Pressable>
-            {view === 'conference' || view === 'department' ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('dashboard.pick_zone')}
-                onPress={() => setPicker('zone')}
-                style={[styles.chip, { borderColor: theme.glassBorder }]}
-              >
-                <Text style={[styles.chipText, { color: theme.text }]}>{ctx?.zone?.code ?? t('dashboard.all_zones')}</Text>
-              </Pressable>
-            ) : null}
-          </View>
-        ) : null}
-      </View>
+      ) : null}
 
       {error instanceof ApiError && error.status === 0 ? <OfflineBanner /> : null}
-      {isLoading ? <SkeletonBlock lines={4} /> : null}
+      {isLoading ? <DashboardSkeleton /> : null}
       {error && !(error instanceof ApiError && error.status === 0) ? (
         <ErrorState message={error.message} onRetry={() => void refetch()} />
       ) : null}
 
       {banners}
+      {!isLoading && !error && data && !hasContent ? (
+        <EmptyState title={t('dashboard.empty_title')} hint={t('dashboard.empty_hint')} />
+      ) : null}
       {wide ? wideBody : view === 'district' ? districtBody : legacyBody}
 
       <Modal visible={picker === 'period'} title={t('dashboard.pick_period')} onClose={() => setPicker(null)}>
@@ -484,7 +486,7 @@ export default function Dashboard() {
             onPress={() => { setPeriodId(p.id === ctx?.period?.id ? undefined : p.id); setPicker(null); }}
             style={styles.pickRow}
           >
-            <Text style={[styles.pickText, { color: p.id === ctx?.period?.id ? Colors.teal : theme.text }]}>{p.label}</Text>
+            <Text style={[styles.pickText, { color: p.id === ctx?.period?.id ? theme.link : theme.text }]}>{p.label}</Text>
           </Pressable>
         ))}
       </Modal>
@@ -494,7 +496,7 @@ export default function Dashboard() {
           onPress={() => { setZoneId(undefined); setPicker(null); }}
           style={styles.pickRow}
         >
-          <Text style={[styles.pickText, { color: !ctx?.zone ? Colors.teal : theme.text }]}>{t('dashboard.all_zones')}</Text>
+          <Text style={[styles.pickText, { color: !ctx?.zone ? theme.link : theme.text }]}>{t('dashboard.all_zones')}</Text>
         </Pressable>
         {(ctx?.zones ?? []).map((z, i) => (
           <Pressable
@@ -503,7 +505,7 @@ export default function Dashboard() {
             onPress={() => { setZoneId(z.id === ctx?.zone?.id ? undefined : z.id); setPicker(null); }}
             style={styles.pickRow}
           >
-            <Text style={[styles.pickText, { color: z.id === ctx?.zone?.id ? Colors.teal : theme.text }]}>
+            <Text style={[styles.pickText, { color: z.id === ctx?.zone?.id ? theme.link : theme.text }]}>
               {z.code} — {z.name}
             </Text>
           </Pressable>
@@ -516,18 +518,14 @@ export default function Dashboard() {
 const styles = StyleSheet.create({
   scopeLine: { fontSize: FontSize.sm, fontFamily: Fonts.bodySemi, marginBottom: 4 },
   scopeSwitch: { marginBottom: 10 },
-  headerRow: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 16 },
-  greeting: { fontSize: FontSize.xl, fontFamily: Fonts.heading },
-  sub: { fontSize: FontSize.sm, fontFamily: Fonts.body, marginTop: 2 },
-  chips: { flexDirection: 'row', gap: 8 },
-  chip: { minHeight: 34, paddingHorizontal: 12, borderRadius: 17, borderWidth: 1, justifyContent: 'center' },
-  chipText: { fontSize: FontSize.sm, fontFamily: Fonts.bodySemi },
-  pickRow: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 },
+  filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, marginBottom: 16, alignItems: 'stretch' },
+  pickRow: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 8, borderRadius: Radius.control },
   pickText: { fontSize: FontSize.base, fontFamily: Fonts.body },
-  setup: { borderColor: 'rgba(0,148,148,0.5)', marginBottom: 14 },
-  setupTitle: { fontFamily: Fonts.heading, color: Colors.teal, marginBottom: 4 },
+  setup: { marginBottom: 16 },
+  setupTitle: { fontFamily: Fonts.heading, marginBottom: 4 },
   setupBody: { fontSize: FontSize.sm, fontFamily: Fonts.body, marginBottom: 10, lineHeight: 20 },
-  kpiRow: { flexDirection: 'row', gap: 10, flexWrap: 'wrap', marginBottom: 14 },
+  kpiRow: { flexDirection: 'row', gap: 12, flexWrap: 'wrap', marginBottom: 16 },
   cardHeading: { fontSize: FontSize.base, fontFamily: Fonts.heading, marginBottom: 10 },
   statusMeta: { fontSize: FontSize.xs, fontFamily: Fonts.body, marginBottom: 4 },
   zoneRingTitle: { fontSize: FontSize.xs, fontFamily: Fonts.bodySemi, marginTop: 8, marginBottom: 6, textTransform: 'uppercase' },

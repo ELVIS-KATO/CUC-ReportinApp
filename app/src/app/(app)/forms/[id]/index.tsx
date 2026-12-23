@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { Colors, FontSize } from '../../../../constants/theme';
 import { useTheme } from '../../../../lib/theme';
 import { pollSubmission, useDraft, useRevisions, useSave, useSubmission } from '../../../../features/forms/api';
+import { ConflictModal, type ConflictChoice, type DraftConflict } from '../../../../features/forms/ConflictModal';
 import { recalculate } from '../../../../features/forms/calc';
 import { diffPaths, readPath, removePath, writePath } from '../../../../features/forms/paths';
 import { FormRenderer } from '../../../../features/forms/renderer/FormRenderer';
@@ -60,6 +61,8 @@ export default function FillScreen() {
   const [updatedBy, setUpdatedBy] = useState<string | null>(null);
   const [now] = useState(() => Date.now()); // fixed at mount so the "days left" pill is stable
   const etagRef = useRef<string | null>(null);
+  const [conflicts, setConflicts] = useState<DraftConflict[] | null>(null);
+  const resolvedRef = useRef<string[]>([]); // paths re-sent after a draft_conflict choice (D66)
 
   const submission: Submission | undefined = draft.data?.submission ?? fetched;
   const definition = submission?.definition;
@@ -111,9 +114,10 @@ export default function FillScreen() {
     const paths = [...new Set(changedRef.current)];
     setSync('saving');
     save.mutate(
-      { id, answers: current, na_flags: naFlagsRef.current, changed_paths: paths, base_version: versionRef.current },
+      { id, answers: current, na_flags: naFlagsRef.current, changed_paths: paths, base_version: versionRef.current, resolved_paths: resolvedRef.current.length ? resolvedRef.current : undefined },
       {
         onSuccess: (d) => {
+          resolvedRef.current = [];
           const server = d.submission.answers ?? {};
           baselineRef.current = server;
           versionRef.current = d.submission.answers_version ?? versionRef.current + 1;
@@ -154,6 +158,27 @@ export default function FillScreen() {
             void enqueue(id, { paths, values, na_flags: naFlagsRef.current, base_version: versionRef.current })
               .then((q) => setPendingCount(collapseQueue(q).paths.length));
             setSync('offline');
+          } else if (e instanceof ApiError && e.status === 409 && e.code === 'draft_conflict' && id) {
+            // D66: the server kept every other path; the user chooses theirs or mine for these.
+            const d = e.details as { paths?: DraftConflict[]; answers_version?: number } | undefined;
+            const list = d?.paths ?? [];
+            const conflictPaths = list.map((c) => c.path);
+            if (d?.answers_version) versionRef.current = d.answers_version;
+            changedRef.current = changedRef.current.filter((p) => conflictPaths.includes(p));
+            void pollSubmission(id, null).then((res) => {
+              if (res.notModified) return;
+              etagRef.current = res.etag;
+              const remote = res.submission.answers ?? {};
+              baselineRef.current = remote;
+              versionRef.current = res.submission.answers_version ?? versionRef.current;
+              setDraftAnswers((cur) => {
+                const merged = cur ? mergeRemoteAnswers(cur, remote, conflictPaths).merged : remote;
+                answersRef.current = merged;
+                return merged;
+              });
+            }).catch(() => undefined);
+            setConflicts(list);
+            setSync('failed');
           } else {
             setSync('failed');
           }
@@ -211,6 +236,24 @@ export default function FillScreen() {
       if (typeof window !== 'undefined') window.removeEventListener('focus', onFocus);
     };
   }, [poll]);
+
+  const resolveConflicts = (choices: Record<string, ConflictChoice>) => {
+    const list = conflicts ?? [];
+    const next: Answers = JSON.parse(JSON.stringify(answersRef.current ?? {}));
+    for (const c of list) {
+      if (choices[c.path] === 'theirs') {
+        if (c.theirs === null || c.theirs === undefined) removePath(next, c.path);
+        else writePath(next, c.path, c.theirs);
+      }
+    }
+    answersRef.current = next;
+    setDraftAnswers(next);
+    changedRef.current = list.map((c) => c.path);
+    resolvedRef.current = list.map((c) => c.path);
+    setConflicts(null);
+    setSync('idle');
+    flush();
+  };
 
   const onChange = useCallback(
     (path: string, value: unknown) => {
@@ -334,6 +377,7 @@ export default function FillScreen() {
 
   return (
     <Screen>
+      <ConflictModal conflicts={conflicts} onResolve={resolveConflicts} onClose={() => setConflicts(null)} />
       <View style={styles.topRow}>
         <Pressable accessibilityRole="button" onPress={() => router.push('/(app)/forms' as never)}>
           <Text style={[styles.backLink, { color: theme.textSoft }]}>‹ {t('forms.title')}</Text>

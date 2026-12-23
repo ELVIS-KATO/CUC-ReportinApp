@@ -57,6 +57,7 @@ export class ApiError extends Error {
     public code: string,
     message: string,
     public fields?: Record<string, string[]>,
+    public details?: unknown,
   ) {
     super(message);
   }
@@ -119,6 +120,8 @@ export async function api<T = unknown>(path: string, options: Options = {}): Pro
       response.status,
       String(err.code ?? 'error'),
       String(err.message ?? 'Something went wrong. Please try again.'),
+      undefined,
+      err.details,
     );
   }
   return payload as T;

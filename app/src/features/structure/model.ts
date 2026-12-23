@@ -1,0 +1,326 @@
+import type {
+  HistoryEntry, Kind, MovePreview, RefList, RetirePreview, SentRef, StructureChurch, StructureTree, TreeDistrict, TreeZone,
+} from './api';
+
+/** The shape of `ApiError` (lib/api.ts), checked by its fields so this module stays free of React Native imports and runs in node tests. */
+type ApiErrorLike = { status: number; code: string; details?: unknown };
+function isApiError(e: unknown): e is ApiErrorLike {
+  return typeof e === 'object' && e !== null && typeof (e as ApiErrorLike).status === 'number' && typeof (e as ApiErrorLike).code === 'string';
+}
+
+/** Pure helpers of the structure console (tree rows, search, move preview, warnings, history). Unit-tested in node. */
+
+export type NodeRef = { kind: Kind; id: number };
+export const refKey = (r: NodeRef) => `${r.kind}:${r.id}`;
+export const sameRef = (a: NodeRef | null, b: NodeRef | null) => !!a && !!b && a.kind === b.kind && a.id === b.id;
+
+export type TreeRow = {
+  key: string;
+  ref: NodeRef;
+  depth: number;
+  name: string;
+  /** Short second line: code, type, parent. */
+  sub: string;
+  station: boolean;
+  retired: boolean;
+  pendingMove: boolean;
+  unplaced: boolean;
+  childCount: number;
+  expanded: boolean;
+};
+
+type AnyNode = TreeZone | TreeDistrict | StructureChurch;
+
+function zoneRow(z: TreeZone, expanded: boolean): TreeRow {
+  return {
+    key: `zone:${z.id}`, ref: { kind: 'zone', id: z.id }, depth: 0, name: z.name, sub: z.code,
+    station: z.type === 'station', retired: !!z.retired_on, pendingMove: false, unplaced: false,
+    childCount: z.districts.length, expanded,
+  };
+}
+
+function districtRow(d: { id: number; name: string; type_name: string | null; type: string | null; retired_on: string | null; pending_move: unknown }, depth: number, children: number, expanded: boolean, unplaced: boolean): TreeRow {
+  return {
+    key: `district:${d.id}`, ref: { kind: 'district', id: d.id }, depth, name: d.name, sub: d.type_name ?? d.type ?? '',
+    station: false, retired: !!d.retired_on, pendingMove: !!d.pending_move, unplaced, childCount: children, expanded,
+  };
+}
+
+function churchRow(c: StructureChurch, depth: number, unplaced: boolean): TreeRow {
+  return {
+    key: `church:${c.id}`, ref: { kind: 'church', id: c.id }, depth, name: c.name, sub: c.type_name ?? c.type,
+    station: false, retired: !!c.retired_on, pendingMove: !!c.pending_move, unplaced, childCount: 0, expanded: false,
+  };
+}
+
+/** Zones and the station whose districts are shown by default (everything is closed except the first level). */
+export function defaultExpanded(): Set<string> {
+  return new Set();
+}
+
+export function toggleKey(set: Set<string>, key: string): Set<string> {
+  const next = new Set(set);
+  if (next.has(key)) next.delete(key);
+  else next.add(key);
+  return next;
+}
+
+/**
+ * The visible rows of the tree on a wide screen. While searching, the API already keeps only matches with their parents,
+ * so every branch is shown open; otherwise the admin's open branches decide.
+ */
+export function flattenTree(tree: StructureTree | undefined, open: Set<string>, searching: boolean): TreeRow[] {
+  if (!tree) return [];
+  const rows: TreeRow[] = [];
+  for (const z of tree.zones) {
+    const zOpen = searching || open.has(`zone:${z.id}`);
+    rows.push(zoneRow(z, zOpen));
+    if (!zOpen) continue;
+    for (const d of z.districts) {
+      const dOpen = searching || open.has(`district:${d.id}`);
+      rows.push(districtRow(d, 1, d.churches.length, dOpen, false));
+      if (!dOpen) continue;
+      for (const c of d.churches) rows.push(churchRow(c, 2, false));
+    }
+  }
+  for (const d of tree.unplaced.districts) rows.push(districtRow(d, 0, 0, false, true));
+  for (const c of tree.unplaced.churches) rows.push(churchRow(c, 0, true));
+  return rows;
+}
+
+export function findZone(tree: StructureTree | undefined, id: number): TreeZone | undefined {
+  return tree?.zones.find((z) => z.id === id);
+}
+
+export function findDistrict(tree: StructureTree | undefined, id: number): TreeDistrict | undefined {
+  for (const z of tree?.zones ?? []) {
+    const d = z.districts.find((x) => x.id === id);
+    if (d) return d;
+  }
+  const loose = tree?.unplaced.districts.find((x) => x.id === id);
+  return loose ? { ...loose, churches: [] } : undefined;
+}
+
+export function findChurch(tree: StructureTree | undefined, id: number): StructureChurch | undefined {
+  for (const z of tree?.zones ?? []) {
+    for (const d of z.districts) {
+      const c = d.churches.find((x) => x.id === id);
+      if (c) return c;
+    }
+  }
+  return tree?.unplaced.churches.find((x) => x.id === id);
+}
+
+export function findNode(tree: StructureTree | undefined, ref: NodeRef): AnyNode | undefined {
+  return ref.kind === 'zone' ? findZone(tree, ref.id) : ref.kind === 'district' ? findDistrict(tree, ref.id) : findChurch(tree, ref.id);
+}
+
+/** The parent of a node in the current tree (a district's zone, a church's district), for the phone's drill-down path. */
+export function parentRef(tree: StructureTree | undefined, ref: NodeRef): NodeRef | null {
+  if (!tree) return null;
+  if (ref.kind === 'zone') return null;
+  for (const z of tree.zones) {
+    for (const d of z.districts) {
+      if (ref.kind === 'district' && d.id === ref.id) return { kind: 'zone', id: z.id };
+      if (ref.kind === 'church' && d.churches.some((c) => c.id === ref.id)) return { kind: 'district', id: d.id };
+    }
+  }
+  return null;
+}
+
+/** Rows shown at one level of the phone's drill-down list: the zones at the top, then a zone's districts, then a district's churches. */
+export function levelRows(tree: StructureTree | undefined, parent: NodeRef | null): TreeRow[] {
+  if (!tree) return [];
+  if (!parent) {
+    const rows = tree.zones.map((z) => zoneRow(z, false));
+    for (const d of tree.unplaced.districts) rows.push(districtRow(d, 0, 0, false, true));
+    for (const c of tree.unplaced.churches) rows.push(churchRow(c, 0, true));
+    return rows;
+  }
+  if (parent.kind === 'zone') {
+    return (findZone(tree, parent.id)?.districts ?? []).map((d) => districtRow(d, 0, d.churches.length, false, false));
+  }
+  if (parent.kind === 'district') {
+    return (findDistrict(tree, parent.id)?.churches ?? []).map((c) => churchRow(c, 0, false));
+  }
+  return [];
+}
+
+/** Breadcrumb from the top to a node, parents first. */
+export function pathTo(tree: StructureTree | undefined, ref: NodeRef): NodeRef[] {
+  const out: NodeRef[] = [];
+  let cur: NodeRef | null = ref;
+  while (cur) {
+    out.unshift(cur);
+    cur = parentRef(tree, cur);
+  }
+  return out;
+}
+
+/** Zones (and the station) a move may target, never a retired one. */
+export function moveZones(tree: StructureTree | undefined): { id: number; name: string; station: boolean }[] {
+  return (tree?.zones ?? []).filter((z) => !z.retired_on).map((z) => ({ id: z.id, name: z.name, station: z.type === 'station' }));
+}
+
+export function moveDistricts(tree: StructureTree | undefined, zoneId: number | null): { id: number; name: string }[] {
+  if (zoneId === null) return [];
+  return (findZone(tree, zoneId)?.districts ?? []).filter((d) => !d.retired_on).map((d) => ({ id: d.id, name: d.name }));
+}
+
+/** The zone that holds a district today (for pre-selecting the cascade). */
+export function zoneOfDistrict(tree: StructureTree | undefined, districtId: number): number | null {
+  const ref = parentRef(tree, { kind: 'district', id: districtId });
+  return ref ? ref.id : null;
+}
+
+/** Search on the device for the unfiltered offline case: names and codes, case-insensitive, literal. */
+export function matches(text: string, needle: string): boolean {
+  const n = needle.trim().toLowerCase();
+  return n === '' || text.toLowerCase().includes(n);
+}
+
+// ---- dates ----
+
+export const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+export function isIsoDate(value: string): boolean {
+  if (!ISO_DATE.test(value)) return false;
+  const d = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
+}
+
+/** Today as `Y-m-d` in a given time zone (the conference's), by the device clock. */
+export function todayIn(timeZone: string, now: Date = new Date()): string {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+    if (ISO_DATE.test(parts)) return parts;
+  } catch {
+    // unknown zone: fall through to UTC
+  }
+  return now.toISOString().slice(0, 10);
+}
+
+// ---- move and retire previews ----
+
+export type PreviewGroup = { key: 'moves' | 'stays_sent' | 'stays_earlier' | 'blocked'; tone: 'info' | 'ok' | 'warn'; list: RefList };
+
+const asList = (items: SentRef[]): RefList => ({ count: items.length, items });
+
+/** The groups the admin reads before confirming: what moves, what stays, what blocks the date. Empty groups are left out. */
+export function movePreviewGroups(p: MovePreview): PreviewGroup[] {
+  const groups: PreviewGroup[] = [
+    { key: 'moves', tone: 'info', list: p.moves.drafts },
+    { key: 'stays_sent', tone: 'ok', list: p.stays.sent },
+    { key: 'stays_earlier', tone: 'ok', list: p.stays.earlier_drafts },
+    { key: 'blocked', tone: 'warn', list: asList(p.blocked_by) },
+  ];
+  return groups.filter((g) => g.list.count > 0 || g.list.items.length > 0);
+}
+
+export function retirePreviewGroups(p: RetirePreview): PreviewGroup[] {
+  const groups: PreviewGroup[] = [
+    { key: 'moves', tone: 'info', list: p.drafts },
+    { key: 'blocked', tone: 'warn', list: asList(p.blocked_by) },
+  ];
+  return groups.filter((g) => g.list.count > 0 || g.list.items.length > 0);
+}
+
+/** Moving is possible only when the API allows the date and the chosen target differs from the current parent. */
+export function canConfirmMove(p: MovePreview | null, busy: boolean): boolean {
+  return !!p && p.allowed && p.blocked_by.length === 0 && !busy;
+}
+
+export function canConfirmRetire(p: RetirePreview | null, busy: boolean): boolean {
+  return !!p && p.allowed && p.blocked_by.length === 0 && p.active_children.count === 0 && !busy;
+}
+
+/** How many items the list hides when it shows at most 10 of `count`. */
+export function hiddenCount(list: RefList): number {
+  return Math.max(0, list.count - list.items.length);
+}
+
+// ---- errors and warnings ----
+
+/** Codes of a `409 structure_warnings` answer (also accepts D31's `posting_warnings`), else null. */
+export function structureWarnings(error: unknown): string[] | null {
+  if (!isApiError(error) || error.status !== 409) return null;
+  if (error.code !== 'structure_warnings' && error.code !== 'posting_warnings') return null;
+  const w = (error.details as { warnings?: unknown } | undefined)?.warnings;
+  return Array.isArray(w) ? w.map(String) : [];
+}
+
+/** Details of `422 date_too_early`: the earliest date and the sent reports in the way. */
+export function dateTooEarly(error: unknown): { minDate: string; blockedBy: SentRef[] } | null {
+  if (!isApiError(error) || error.status !== 422 || error.code !== 'date_too_early') return null;
+  const d = (error.details ?? {}) as { min_date?: string; blocked_by?: SentRef[] };
+  return d.min_date ? { minDate: d.min_date, blockedBy: d.blocked_by ?? [] } : null;
+}
+
+/** Codes of the structure rules the screen words itself; anything else shows the API's own message. */
+export const KNOWN_ERRORS = [
+  'same_parent', 'parent_retired', 'item_retired', 'already_retired', 'not_retired', 'has_active_children', 'type_retired',
+  'type_key_taken', 'zone_code_taken', 'district_name_taken', 'church_name_taken', 'date_too_early', 'invalid_phone',
+] as const;
+
+export function errorCode(error: unknown): string | null {
+  return isApiError(error) ? error.code : null;
+}
+
+export function knownError(error: unknown): (typeof KNOWN_ERRORS)[number] | null {
+  const code = errorCode(error);
+  return code && (KNOWN_ERRORS as readonly string[]).includes(code) ? (code as (typeof KNOWN_ERRORS)[number]) : null;
+}
+
+// ---- history ----
+
+export type Change = { field: string; from: string; to: string };
+
+const show = (v: unknown): string => (v === null || v === undefined || v === '' ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v));
+
+/** `before` → `after` per changed field; entries written before 2B carry neither, so they list no changes. */
+export function describeChanges(entry: Pick<HistoryEntry, 'before' | 'after'>): Change[] {
+  const before = entry.before ?? {};
+  const after = entry.after ?? {};
+  const fields = [...new Set([...Object.keys(before), ...Object.keys(after)])];
+  return fields.map((field) => ({ field, from: show(before[field]), to: show(after[field]) })).filter((c) => c.from !== c.to);
+}
+
+/** `church.move_applied` -> `move_applied` for the label lookup. */
+export function actionKey(action: string): string {
+  return action.split('.').slice(1).join('.') || action;
+}
+
+// ---- types ----
+
+export type TypeLike = { key: string; name: string; retired_on: string | null };
+
+/** Choices for a type field: active types, plus the record's own retired type so an edit keeps it (the API allows that). */
+export function typeChoices(types: TypeLike[], current: string | null | undefined): { value: string; label: string }[] {
+  const out = types.filter((t) => !t.retired_on).map((t) => ({ value: t.key, label: t.name }));
+  if (current && !out.some((o) => o.value === current)) {
+    const own = types.find((t) => t.key === current);
+    out.push({ value: current, label: own ? own.name : current });
+  }
+  return out;
+}
+
+/** Church type keys known from the terms (`church_type.<key>`), for screens that may not call the admin types route. */
+export function typeKeysFromTerms(terms: Record<string, string> | undefined, level: 'church' | 'district'): string[] {
+  const prefix = `${level}_type.`;
+  return Object.keys(terms ?? {}).filter((k) => k.startsWith(prefix)).map((k) => k.slice(prefix.length));
+}
+
+/** Validates the key of a new type the way the API does (`/^[a-z][a-z0-9_]{0,15}$/`). */
+export function isTypeKey(key: string): boolean {
+  return /^[a-z][a-z0-9_]{0,15}$/.test(key);
+}
+
+/** Suggests a key from an English name: lower-case words joined with underscores, at most 16 characters. */
+export function suggestTypeKey(name: string): string {
+  const key = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').replace(/^[0-9_]+/, '').slice(0, 16).replace(/_+$/, '');
+  return key;
+}
+
+export function isZoneCode(code: string): boolean {
+  return /^[A-Z0-9]{1,16}$/.test(code.trim().toUpperCase());
+}

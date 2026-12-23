@@ -56,6 +56,12 @@ export function termsRevision(): number {
   return revision;
 }
 
+/** Keys of the terms with a prefix (`church_type.`), from the English terms and the bundled defaults, in order. */
+export function termKeys(prefix: string): string[] {
+  const keys = new Set<string>([...Object.keys(BUNDLED_TERMS), ...Object.keys(current.en ?? {})]);
+  return [...keys].filter((k) => k.startsWith(prefix));
+}
+
 const plural = new Intl.PluralRules('en');
 
 /** Humanise an unknown key: "role.church_treasurer" -> "Church treasurer". */

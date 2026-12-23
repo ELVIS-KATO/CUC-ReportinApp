@@ -4,8 +4,9 @@ import { useTranslation } from 'react-i18next';
 
 import { Colors, FontSize, Fonts, Radius } from '../../constants/theme';
 import { useOrgDirectory } from '../../features/admin/api';
-import { useChurches, useSaveChurch, type Church } from '../../features/churches/api';
+import { useChurches, useChurchTypes, useSaveChurch, type Church } from '../../features/churches/api';
 import { ApiError } from '../../lib/api';
+import { useTerms } from '../../i18n/useTerms';
 import { useAuth } from '../../lib/auth';
 import { useTheme } from '../../lib/theme';
 import { GlassCard } from '../../ui/GlassCard';
@@ -14,6 +15,7 @@ import { NeuButton } from '../../ui/NeuButton';
 import { Chip } from '../../ui/Chip';
 import { PageHeader } from '../../ui/PageHeader';
 import { Screen } from '../../ui/Screen';
+import { NeuSelect } from '../../ui/NeuSelect';
 import { SegmentedControl } from '../../ui/SegmentedControl';
 import { EmptyState, ErrorState, OfflineBanner, SkeletonBlock } from '../../ui/states';
 
@@ -22,15 +24,17 @@ export default function ChurchesScreen() {
   const { can, user } = useAuth();
   const { t } = useTranslation();
   const { theme } = useTheme();
+  const terms = useTerms();
   const canPickDistrict = can('structure.manage') || can('reports.view.all');
   const canMove = can('structure.manage');
   const [districtId, setDistrictId] = useState<number | undefined>(undefined);
   const { data, isLoading, error, refetch } = useChurches(districtId);
   const save = useSaveChurch();
+  const churchTypes = useChurchTypes();
 
   const [editing, setEditing] = useState<Church | 'new' | null>(null);
   const [name, setName] = useState('');
-  const [type, setType] = useState('organised');
+  const [type, setType] = useState('');
   const [active, setActive] = useState(true);
   const [formError, setFormError] = useState<string | null>(null);
   const [moveDistrictId, setMoveDistrictId] = useState<number | undefined>(undefined);
@@ -39,7 +43,7 @@ export default function ChurchesScreen() {
   const openEditor = (church: Church | 'new') => {
     setEditing(church);
     setName(church === 'new' ? '' : church.name);
-    setType(church === 'new' ? 'organised' : church.type);
+    setType(church === 'new' ? (churchTypes[0]?.value ?? '') : church.type);
     setActive(church === 'new' ? true : church.active);
     setMoveDistrictId(church === 'new' ? undefined : church.district_id);
     setFormError(null);
@@ -66,6 +70,8 @@ export default function ChurchesScreen() {
     );
   };
 
+  // The record's own type stays choosable when it was retired afterwards (the API allows keeping it).
+  const typeOptions = type && !churchTypes.some((o) => o.value === type) ? [...churchTypes, { value: type, label: terms.typeName('church', type) }] : churchTypes;
   const needle = query.trim().toLowerCase();
   const filtered = (data ?? []).filter((c) => !needle || c.name.toLowerCase().includes(needle));
 
@@ -110,7 +116,7 @@ export default function ChurchesScreen() {
           <GlassCard style={styles.row}>
             <View style={{ flex: 1 }}>
               <Text style={[styles.name, { color: theme.text }]}>{c.name}</Text>
-              <Text style={[styles.meta, { color: theme.textSoft }]}>{c.type}{c.district ? ` · ${c.district}` : ''}</Text>
+              <Text style={[styles.meta, { color: theme.textSoft }]}>{c.type_name ?? terms.typeName('church', c.type)}{c.district ? ` · ${c.district}` : ''}{c.retired_on ? ` · ${t('structure.retired_on', { date: c.retired_on })}` : ''}</Text>
             </View>
             <Text style={[styles.state, { color: theme.textSoft }, c.active && styles.stateActive]}>
               {c.active ? t('churches_page.active') : t('churches_page.inactive')}
@@ -127,14 +133,12 @@ export default function ChurchesScreen() {
           placeholderTextColor={theme.textSoft}
           style={[styles.input, { backgroundColor: theme.inputBg, color: theme.text }]}
         />
-        <SegmentedControl
-          options={[
-            { value: 'organised', label: t('churches_page.organised') },
-            { value: 'company', label: t('churches_page.company') },
-            { value: 'branch', label: t('churches_page.branch') },
-          ]}
-          value={type}
+        <NeuSelect
+          label={t('churches_page.type_label')}
+          value={type || null}
+          options={typeOptions}
           onChange={setType}
+          placeholder={t('churches_page.type_label')}
         />
         {canMove && editing !== 'new' && editing !== null ? (
           <View>
@@ -153,7 +157,7 @@ export default function ChurchesScreen() {
         />
         {formError ? <Text style={styles.formError}>{formError}</Text> : null}
         <View style={{ height: 14 }} />
-        <NeuButton title={save.isPending ? t('churches_page.saving') : t('common.save')} disabled={name.trim() === '' || save.isPending} onPress={submit} />
+        <NeuButton title={save.isPending ? t('churches_page.saving') : t('common.save')} disabled={name.trim() === '' || !type || save.isPending} onPress={submit} />
       </Modal>
     </Screen>
   );

@@ -108,6 +108,15 @@ export default function AdminIndex() {
       ],
     },
     {
+      key: 'structure', glyph: '🌳', title: t('structure.card_title'), hint: t('structure.card_hint'),
+      stat: null,
+      show: can('structure.manage'),
+      chips: [
+        { label: t('structure.chip_tree'), href: '/(app)/admin/structure' },
+        { label: t('structure.chip_types'), href: '/(app)/admin/structure?tab=types' },
+      ],
+    },
+    {
       key: 'settings', glyph: '⚙', title: t('settings.card_title'), hint: t('settings.card_hint'),
       stat: null,
       show: can('settings.manage'),

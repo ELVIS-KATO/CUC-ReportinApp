@@ -93,7 +93,7 @@ function GroupedReportsInbox() {
   const [crumbs, setCrumbs] = useState<string[]>([]);
 
   const forms = usePublishedForms();
-  const zones = useOrgDirectory();
+  const zones = useOrgDirectory({ includeRetired: true });
 
   // Null until the user first touches a filter: until then the defaults apply
   // (officers: statistics report; departmentals: their first form — both at

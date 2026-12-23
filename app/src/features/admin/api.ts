@@ -94,13 +94,23 @@ export function useUserAction() {
   };
 }
 
-export type OrgZone = { id: number; code: string; name: string; type?: string; districts: { id: number; name: string }[] };
+export type OrgDistrict = { id: number; name: string; type?: string | null; retired_on?: string | null; status?: string };
+export type OrgZone = { id: number; code: string; name: string; type?: string; retired_on?: string | null; status?: string; districts: OrgDistrict[] };
 
-export function useOrgDirectory() {
+/**
+ * Zones and districts for pickers. `GET /directory/org` lists retired ones too (past reports keep them), so they are left out
+ * unless the screen filters past periods (`includeRetired`): a retired item is never offered for a new choice (D29).
+ */
+export function withoutRetired(zones: OrgZone[]): OrgZone[] {
+  return zones.filter((z) => !z.retired_on).map((z) => ({ ...z, districts: z.districts.filter((d) => !d.retired_on) }));
+}
+
+export function useOrgDirectory(options: { includeRetired?: boolean } = {}) {
+  const includeRetired = options.includeRetired ?? false;
   return useQuery({
     queryKey: ['directory-org'],
     queryFn: () => api<{ zones: OrgZone[] }>('directory/org'),
-    select: (d) => d.zones,
+    select: (d) => (includeRetired ? d.zones : withoutRetired(d.zones)),
     staleTime: 300_000,
   });
 }

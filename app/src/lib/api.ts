@@ -114,7 +114,7 @@ export async function api<T = unknown>(path: string, options: Options = {}): Pro
         }
       }
     }
-    throw new ApiError(422, String(err.code ?? 'validation'), String(err.message ?? 'Please check the highlighted fields.'), fields);
+    throw new ApiError(422, String(err.code ?? 'validation'), String(err.message ?? 'Please check the highlighted fields.'), fields, err.details);
   }
   if (!response.ok) {
     // D76: a temporary password is in force; the auth provider sends the user to "Choose a new password".

@@ -117,7 +117,7 @@ function UserDetail({ id, onClose, onNotice, onIssued }: { id: number | null; on
   const [districtId, setDistrictId] = useState<number | undefined>();
   const [churchId, setChurchId] = useState<number | undefined>();
   const [position, setPosition] = useState('district_pastor');
-  const { data: districtChurches } = useChurches(position === 'associate_pastor' ? districtId : undefined);
+  const { data: districtChurches } = useChurches(position === 'associate_pastor' ? districtId : undefined, { activeOnly: true });
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [err, setErr] = useState<string | null>(null);
@@ -234,7 +234,7 @@ function CreateAccount({ visible, onClose, onCreated }: { visible: boolean; onCl
   const zones = useOrgDirectory().data ?? [];
   const { data: departments } = useDepartments();
   const [form, setForm] = useState({ name: '', email: '', phone: '', password: '', role: 'departmental_director', department_id: 0, district_id: 0, zone_id: 0, position: 'district_pastor', church_id: 0, zone_leader: false });
-  const { data: createChurches } = useChurches(form.role === 'associate_pastor' && form.district_id ? form.district_id : undefined);
+  const { data: createChurches } = useChurches(form.role === 'associate_pastor' && form.district_id ? form.district_id : undefined, { activeOnly: true });
   const [err, setErr] = useState<string | null>(null);
   const set = (k: string, v: string | number | boolean) => setForm((f) => ({ ...f, [k]: v }));
   const districts = zones.flatMap((z) => z.districts);

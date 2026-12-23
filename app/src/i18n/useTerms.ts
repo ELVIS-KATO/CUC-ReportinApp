@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { subscribeTerms, termFor, termsRevision } from './terms';
+import { subscribeTerms, termFor, termKeys, termsRevision } from './terms';
 
 /** Role, level and department names from the organisation's terminology, in the active language. */
 export function useTerms() {
@@ -19,6 +19,10 @@ export function useTerms() {
       level: (level: 'zone' | 'station' | 'district' | 'church', count?: number) => term(`level.${level}`, count),
       role: (role: string) => term(`role.${role}`, undefined, role.replace(/_/g, ' ')),
       department: (key: string, fallbackName?: string) => term(`department.${key}`, undefined, fallbackName),
+      /** Church or district type name from the terms (`church_type.<key>`), English or the active language. */
+      typeName: (level: 'church' | 'district', key: string, fallbackName?: string) => term(`${level}_type.${key}`, undefined, fallbackName),
+      /** Type keys known from the terms (retired ones included), for screens that may not read the admin list. */
+      typeKeys: (level: 'church' | 'district') => termKeys(`${level}_type.`).map((k) => k.slice(level.length + 6)),
     }),
     [term],
   );

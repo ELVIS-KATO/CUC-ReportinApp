@@ -2,6 +2,45 @@
 
 Two parts: **today** (phase 0, read from `api/app/Support/Access.php`) and **target** (from `DECISIONS.md`). Phase 1 turns the target into code; this file is updated in the same commit.
 
+## Change log
+
+| Date | Phase | Change | D-numbers |
+|---|---|---|---|
+| 2026-12-22 | p1 | Grant table below implemented in `api/app/Support/Access.php`; roles `platform_owner` → `system_owner`, `conference_admin` → `it_admin`, new `church_treasurer`; grants are synced (removals now reach the database). Recipient actions need the permission **and** a current posting in a recipient unit of the form (`RecipientResolver`). Officers lose every user-management and admin right and the audit log (N9, one constant `Access::OFFICERS_READ_AUDIT_LOG`). `data.purge` stays with the IT admin (N14, one line in `Access::IT_ADMIN_GRANTS`). | D2, D3, D19, D24, D35, D37, D62, D64, D74 |
+
+## Phase 1 grant table (implemented)
+
+SO system owner · IT it admin · Off President, Executive Secretary, Executive Treasurer (identical) · OA officer assistant · DD departmental director · ZL zone leader / station director · Pa district pastor and associate · Tr church treasurer and assistant. "Rec" = also requires being a recipient of the form.
+
+| Permission | SO | IT | Off | OA | DD | ZL | Pa | Tr |
+|---|---|---|---|---|---|---|---|---|
+| reports.fill.district | | | | | | | ✓ | |
+| reports.fill.zone | | | | | | ✓ | | |
+| reports.fill.church | | | | | | | ✓ | ✓ |
+| reports.view.district | | | | | | | ✓ | |
+| reports.view.zone | | | | | | ✓ | | |
+| reports.view.church | | | | | | | | ✓ |
+| reports.view.seen_by | | | | | ✓ | | | |
+| reports.view.all | | | ✓ | ✓ | | | | |
+| reports.export | | | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| reports.edit_submitted, reports.request_edit, reports.sign_off | | | | | | | ✓ | ✓ |
+| reports.return | | | Rec | | Rec | | treasury forms, own district | |
+| reports.mark_received, reports.waive, interventions.decide | | | Rec | | Rec | | | |
+| giving.view | | | ✓ | | | | ✓ | ✓ |
+| treasurers.approve | | | | | | | ✓ | |
+| staff.view | | ✓ | ✓ | | | | | |
+| structure.rename | | ✓ | ✓ | | | | ✓ (own district) | |
+| structure.manage, users.manage, users.approve, postings.manage, departments.manage, forms.design, form_audiences.manage, delegations.manage, edit_requests.decide, settings.manage, reporting_policies.manage, currencies.manage, backups.manage, data.purge | | ✓ | | | | | | |
+| forms.request | | | ✓ | | ✓ | | | |
+| announcements.send | | ✓ | ✓ | | ✓ | | | |
+| reminders.send | | ✓ | ✓ | | | | | |
+| targets.manage | | | ✓ | | | | | |
+| audit.view | ✓ | ✓ | | | | | | |
+| interventions.request | ✓ | ✓ | | | | | | |
+| it_admins.manage, conferences.manage, demo.manage, system.portal | ✓ | | | | | | | |
+
+Per-member giving is further limited by `ChurchPolicy::viewGiving` (current church posting at that church, current pastorate of its district, or an officer); every allowed read is audited (`giving.view`).
+
 ## Today (phase 0)
 
 Legend: ✓ granted. "Officers" = President and Executive Treasurer (identical); Executive Secretary = Officers + two extra.

@@ -12,6 +12,74 @@ The agreed contract between `api/` and `app/`. The backend engineer documents ev
 | 2026-12-21 | p1 | `POST /auth/forgot-password`, `POST /auth/reset-password` | New, public: self-service password reset by email (no SMS). See "Authentication". | D46, D61 |
 | 2026-12-21 | p1 | all throttled routes | A 429 from a route throttle now uses the standard error envelope, code `too_many_requests`, with a `Retry-After` header (before: Laravel's bare `{"message"}`). | D46 |
 | 2026-12-21 | p1 | `POST /auth/forgot-password`, `POST /auth/reset-password` | Timing: every answer takes at least 1 s (outer timebox around the whole request work, audit write included), so response time does not reveal whether an account exists or a token is valid; only a completed reset may answer sooner. No change to bodies or codes. | D46, D61 |
+| 2026-12-22 | p1 | many (see "Phase 1: data model and permissions") | New permission and role names; recipient-based return/received/waive/review with per-unit receipts and auto-receipt on open; edits, changes, edit requests, sign-off, interventions, postings, treasurer registrations, staff list, reporting policies, form audiences; announcement audiences and hide/edit/delete; `already_sent`, `draft_conflict`, `send_gate_closed`, `posting_warnings`; removed `POST /submissions/{id}/reopen` and `/admin/support-access`. | D2, D3, D19, D24, D26, D27, D31, D33–D40, D50, D62–D75 |
+
+## Phase 1: data model and permissions (2026-12-22)
+
+Permission names changed (see `RBAC_MATRIX.md`): `users.update` and `users.reset_password` → `users.manage`; `departments.create` → `departments.manage`; `forms.design.any` → `forms.design` (`forms.design.own` removed); `reports.view.owned_forms` → `reports.view.seen_by`; `reports.reopen` removed. Role keys: `platform_owner` → `system_owner`, `conference_admin` → `it_admin`; new `church_treasurer`. Every route guard below uses the new names.
+
+New error codes: `409 already_sent {sent_by, sent_at}`, `409 draft_conflict {paths:[{path, theirs, mine, by, at}]}`, `409 posting_warnings {warnings:[code]}`, `422 send_gate_closed {gate, opens_on?, missing?}`, `422 edit_window_closed`, `409 edit_request_pending`, `409 intervention_pending`.
+
+### `GET /me` (changed)
+Adds `postings[]` for every current posting: `{id, post_type: district|church|zone|unit, position, district?, zone?, church?, unit?: {id, key, name, kind}, starts_on, ends_on}` (unit postings replace department memberships; zone postings replace `zone_leaderships`, which stays as a mirror of zone postings for one release). Adds `recipient_forms[]` (form keys the caller receives).
+
+### Submissions (changed)
+- Payload adds: `subject: {type, district?, zone?, church?}`, `contributors[] {id, name}`, `first_sent {by, at} | null`, `sent {by, at} | null`, `edited {count, at, by} | null`, `edit_window_ends_at`, `sign_off {treasurer, pastor, finalised_at}` (each side `{by, at} | null`), `receipts[] {unit, source, at}`, `can {edit, request_edit, return, receive, waive, sign_off, review}`.
+- Visibility: officers and officer assistants see every report; a departmental director sees a form's reports only when their unit is the form's owner, a recipient or a viewer (Seen by); section routing trims the sections they see. The IT admin and system owners see no report content (only `GET /admin/report-index` metadata and approved interventions). Per-member giving sections (`personal_data: "giving"`) are dropped for everyone outside D2 and every allowed read writes one `giving.view` audit entry.
+- `PUT /submissions/{id}` with `base_version`: paths another user changed after `base_version` are not written and come back as `409 draft_conflict`; the client re-sends the paths it wants to keep (with a newer `base_version`). Paths only one person changed merge silently. After a merge with another person's changes, or a resolved conflict, both people get `draft.merged` (`data.paths[] {path, by, at}`).
+- `POST /submissions/{id}/submit`: row-locked; `409 already_sent` when it is already submitted; `422 send_gate_closed` when the reporting policy's send gate is closed (`gate` = `after_period_end` | `after_monthlies` | `after_period_end_and_monthlies`; `missing_monthly_reports` is still returned for the monthlies gate). Sets the edit window (`edit_window_ends_at = now + edit_window_hours`, snapshotted) on submit and resubmit.
+- `POST /submissions/{id}/return {note}`: a recipient of the form (any recipient unit, D74), or for treasury forms the district's pastor/associate. Returns the whole report.
+- `POST /submissions/{id}/received`: a recipient; records a `submission_receipts` row for the caller's unit (`source = manual`). The submission's own `received_at` is set when the owner unit (or the only recipient unit) receives it. A member of a recipient unit opening the report (`GET /submissions/{id}`) records an `auto` receipt for that unit (D75; config `reporting.auto_receipt_on_open`, default true). Officers and viewers outside a recipient unit and interventions never trigger it.
+- `POST /submissions/{id}/review {note}` (new): a recipient asks the filler to review; adds a revision `review` and notifies the filler; no status change.
+- `POST /submissions/{id}/reopen`: **removed** (replaced by edit requests).
+- `POST /submissions/{id}/edits {answers, changed_paths, note?, base_version?, acknowledged_warnings?}` (new): edit a submitted report inside the edit window or a live edit grant (`reports.edit_submitted` + fill rights). Re-evaluated like a submit; keeps status, lateness and receipt (D50); writes `submission_changes`, a revision `edit`, rewrites metrics, notifies recipients (`report_edited`). `422 edit_window_closed` otherwise.
+- `GET /submissions/{id}/changes` (new): `{data: [{field_path, old_value, new_value, user {id, name}, reason, at}]}`; giving paths masked for viewers outside D2.
+- `POST /submissions/{id}/edit-requests {reason}` (new): only after the window closed; one pending per report (`409 edit_request_pending`).
+- `POST /submissions/{id}/sign-off` (new): pastor or associate of the subject's district confirms a treasury report (`forms.requires_sign_off`). `finalised_at` is set when the treasurer and pastor sides are both present.
+
+### Waivers (changed)
+`POST /waivers {form_id, period_id, subject_type: district|zone|church, subject_id, reason}` (old body `{district_id, form_id, period_id, reason}` still accepted): recipients of the form only. `DELETE /waivers/{id}`: same rule. Waived subjects are skipped by reminders, the overdue sweep and the send gate.
+
+### Edit requests (`edit_requests.decide`, IT admin)
+`GET /admin/edit-requests?status=` → `{data: [{id, status, form, period, subject, requester {id, name}, reason, requested_at, decided_at, grant_ends_at}]}` (no answers). `POST /admin/edit-requests/{id}/grant {hours 1–168}`, `POST /admin/edit-requests/{id}/refuse {note}`. All audited; recipients are told when a report is reopened.
+
+### Interventions (D62, D69)
+- `GET /admin/report-index?reference=&form=&period=&district=` (`interventions.request`): `{data: [{id, reference_no, form, period, subject, status}]}`, metadata only.
+- `POST /interventions {submission_id, reason}` (`interventions.request`): one open request per report and requester (`409 intervention_pending`); notifies the form's recipients.
+- `GET /interventions?pending=1`: the caller's own requests, or those awaiting the caller's decision.
+- `POST /interventions/{id}/approve {hours 1–72, default 24}`, `POST /interventions/{id}/refuse {note}`, `POST /interventions/{id}/revoke`: a recipient of the form (`interventions.decide`).
+- `GET /interventions/{id}/report`: the requester only, while approved and not expired; read-only `{submission}`; member names in giving sections replaced by `"•••"`. Every call audited `intervention.view`.
+- `GET/PUT /admin/support-access`: **removed**.
+
+### Postings (`postings.manage`, IT admin)
+- `GET /admin/postings?user_id=&post_type=&current=1`.
+- `POST /admin/postings {user_id, post_type, position, district_id?, church_id?, zone_id?, department_id?, starts_on?, ends_on?, acknowledge_warnings?}` → 201 `{posting, warnings}`; `409 posting_warnings` when the post breaks the usual pattern and `acknowledge_warnings` is not true.
+- `POST /admin/postings/{id}/end {ends_on?, reason?}`.
+- `POST /admin/postings/transfer {posting_id, ends_on, to_user_id, starts_on, position?, church_id?, acknowledge_warnings?}`: ends one posting, opens the new one with `handover_from_id`, moves the old holder's open edit requests.
+- `GET /admin/postings/to-fix` → `{data: [{post_type, target {id, name}, position, holders, expected, code}]}`, codes `post_vacant`, `post_over_filled`, `associate_without_church`, `expired_but_active`.
+- Warning codes: `post_vacant`, `post_over_filled`, `associate_without_church`, `station_director_has_district`, `zone_leader_without_pastorate`, `church_outside_district`.
+- `/admin/zone-leaders*` and `/admin/departments/{id}/members*` stay, as wrappers over postings; assigning a zone leader no longer ends the current one (warning instead).
+
+### Treasurer registrations (D37, `treasurers.approve`)
+`GET /treasurer-registrations` (pending treasurer postings of the caller's district churches), `POST /treasurer-registrations/{user}/approve`, `POST /treasurer-registrations/{user}/reject {reason?}`. `POST /auth/register` accepts `position: church_treasurer|assistant_treasurer` with `church_id`.
+
+### Staff list (`staff.view`)
+`GET /staff?search=` → `{data: [{id, name, roles, postings, phone, email}]}`, read-only.
+
+### Reporting policies (`reporting_policies.manage`)
+`GET /admin/reporting-policies` → `{data: [{id, scope, cycle, form, key, value, effective_from}]}`; `PUT /admin/reporting-policies {scope, cycle?, form_key?, key, value, note?}` (effective from the first period of the cycle that starts after today; audited before/after); `POST /admin/reporting-policies/preview {same}` → `{effective_from, periods: [{id, label}], forms: [key], subjects}`. Keys: `send_gate`, `send_gate_monthly_forms`, `due_rule`, `reminders`, `edit_window_hours`.
+
+### Form audiences (`form_audiences.manage`)
+`GET /admin/forms/{key}/audiences` → `{owner, recipients: [...], viewers: [...]}`; `PUT /admin/forms/{key}/audiences {recipients: [{unit_key?, audience?, section_key?}], viewers: [...]}` (owner and recipients are always viewers; audited).
+
+### Announcements (changed)
+`POST /admin/announcements` takes `audience_kind: everyone|departmentals|pastors|officers` (the old `audience` JSON stays accepted as `legacy`). `GET /announcements` lists only announcements addressed to the caller and not hidden. New: `PUT /admin/announcements/{id} {title?, body?}`, `POST /admin/announcements/{id}/hide`, `POST /admin/announcements/{id}/unhide`, `DELETE /admin/announcements/{id}` (author, or the IT admin).
+
+### Admin routes moved to the IT admin only
+`/admin/users*`, `/registrations*`, `/admin/departments*`, `/admin/zone-leaders*`, `/admin/assistants*`, `/admin/delegations*` and `/design/*` require the IT admin permissions (`users.manage`, `users.approve`, `departments.manage`, `postings.manage`, `delegations.manage`, `forms.design`); officers get 403. `/admin/audit-logs` requires `audit.view` (no longer held by officers, N9).
+
+### Notifications (new types)
+`draft.merged`, `report_edited`, `report_reopened`, `report_review_requested`, `edit_request_decided`, `intervention_requested`, `intervention_decided`.
 
 ## Baseline (phase 0)
 

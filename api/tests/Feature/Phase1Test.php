@@ -383,8 +383,11 @@ test('editing inside the window keeps status, lateness and receipt and records e
         ->and($after->is_late)->toBe($before->is_late)
         ->and($after->received_at?->toIso8601String())->toBe($before->received_at?->toIso8601String())
         ->and($after->answers['a']['a1'])->toBe(6);
-    $change = SubmissionChange::query()->where('submission_id', $submission->id)->sole();
-    expect($change->field_path)->toBe('a.a1')->and($change->old_value)->toBe(2)->and($change->new_value)->toBe(6);
+    // DESIGN 6.2: one row per changed path — the named field and the total it feeds (a4 = a1 + a2 + a3).
+    $changes = SubmissionChange::query()->where('submission_id', $submission->id)->orderBy('id')->get();
+    expect($changes->pluck('field_path')->all())->toBe(['a.a1', 'a.a4'])
+        ->and($changes[0]->old_value)->toBe(2)->and($changes[0]->new_value)->toBe(6)
+        ->and((float) $changes[1]->new_value - (float) $changes[1]->old_value)->toBe(4.0);
     expect(AppNotification::query()->where('user_id', $recipient->id)->where('type', 'report_edited')->exists())->toBeTrue();
     $history = $this->getJson("/api/v1/submissions/{$submission->id}/changes", p1h($recipient))->assertOk()->json('data');
     expect($history[0]['field_path'])->toBe('a.a1');

@@ -1,8 +1,10 @@
+import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { Colors, FontSize, Fonts, Radius } from '../../../constants/theme';
 import { useTheme } from '../../../lib/theme';
+import { fieldBox } from '../../../ui/field';
 import { SegmentedControl } from '../../../ui/SegmentedControl';
 import { label, type FieldDef } from '../types';
 
@@ -24,6 +26,7 @@ const NUMERIC = new Set(['integer', 'decimal', 'percent', 'currency']);
 export function FieldControl({ field, value, onChange, onToggleNa, na, locked, readOnly, error, compact }: ControlProps) {
   const { t } = useTranslation();
   const { theme } = useTheme();
+  const [focused, setFocused] = useState(false);
   const type = field.type ?? 'text';
   const disabled = readOnly || locked || na === true;
   const isCalculated = Boolean(field.calc) || type === 'auto' || field.read_only === true;
@@ -43,7 +46,7 @@ export function FieldControl({ field, value, onChange, onToggleNa, na, locked, r
           onChange={(v) => onChange(v === 'yes')}
         />
         {naPill(field, na, onToggleNa)}
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {error ? <Text accessibilityRole="alert" style={[styles.error, { color: theme.danger }]}>{error}</Text> : null}
       </View>
     );
   }
@@ -56,7 +59,7 @@ export function FieldControl({ field, value, onChange, onToggleNa, na, locked, r
         <Text style={[styles.attachHint, { color: theme.textSoft }]}>
           {showValue ? t('forms.photo_attached') : t('forms.attach_hint')}
         </Text>
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {error ? <Text accessibilityRole="alert" style={[styles.error, { color: theme.danger }]}>{error}</Text> : null}
       </View>
     );
   }
@@ -67,7 +70,7 @@ export function FieldControl({ field, value, onChange, onToggleNa, na, locked, r
       <View style={styles.wrap}>
         <SegmentedControl options={options} value={showValue || null} disabled={disabled} onChange={(v) => onChange(v)} />
         {naPill(field, na, onToggleNa)}
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {error ? <Text accessibilityRole="alert" style={[styles.error, { color: theme.danger }]}>{error}</Text> : null}
       </View>
     );
   }
@@ -75,7 +78,7 @@ export function FieldControl({ field, value, onChange, onToggleNa, na, locked, r
   if (isCalculated || readOnly) {
     return (
       <View style={styles.wrap}>
-        <View style={[styles.input, styles.readonly, compact && styles.compact]}>
+        <View style={[fieldBox(theme, {}), styles.input, styles.readonly, { backgroundColor: theme.hover, borderColor: theme.border }, compact && styles.compact]}>
           <Text style={[styles.readonlyText, { color: theme.text }]}>
             {showValue === '' ? '—' : formatDisplay(type, showValue)}
           </Text>
@@ -97,19 +100,20 @@ export function FieldControl({ field, value, onChange, onToggleNa, na, locked, r
           placeholder={type === 'date' ? 'YYYY-MM-DD' : ''}
           placeholderTextColor={theme.textSoft}
           accessibilityLabel={label(field.label) || field.key}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           style={[
+            fieldBox(theme, { focused, error: !!error, disabled }),
             styles.input,
-            { backgroundColor: theme.inputBg, color: theme.text },
+            { color: theme.text },
             compact && styles.compact,
             type === 'long_text' && styles.longText,
-            error ? styles.inputError : null,
-            disabled && styles.disabled,
           ]}
         />
         {naPill(field, na, onToggleNa)}
       </View>
       {locked ? <Text style={[styles.lockHint, { color: theme.textSoft }]}>{t('forms.read_only')}</Text> : null}
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {error ? <Text accessibilityRole="alert" style={[styles.error, { color: theme.danger }]}>{error}</Text> : null}
     </View>
   );
 }
@@ -153,32 +157,26 @@ const styles = StyleSheet.create({
     // (flexbox min-width:auto), so inside narrow grid cells it overflowed and
     // neighbouring cells hit-tested on top of it — taps never reached the input.
     minWidth: 0,
-    borderRadius: Radius.control,
-    borderWidth: 1,
-    borderColor: 'rgba(0, 51, 101, 0.18)',
-    paddingHorizontal: 12,
-    fontSize: FontSize.sm,
+    fontSize: FontSize.base,
     fontFamily: Fonts.body,
   },
   compact: { minHeight: 40, paddingHorizontal: 8 },
   longText: { minHeight: 88, textAlignVertical: 'top', paddingTop: 10 },
-  inputError: { borderColor: Colors.danger },
-  disabled: { opacity: 0.6 },
-  readonly: { justifyContent: 'center', backgroundColor: 'rgba(0,51,101,0.04)' },
+  readonly: { justifyContent: 'center' },
   readonlyText: { fontSize: FontSize.sm, fontFamily: Fonts.bodySemi },
-  error: { color: Colors.danger, fontSize: FontSize.xs, marginTop: 2, fontFamily: Fonts.body },
+  error: { fontSize: FontSize.xs, marginTop: 4, fontFamily: Fonts.bodySemi },
   attachHint: { fontSize: FontSize.xs, fontStyle: 'italic', paddingVertical: 8, fontFamily: Fonts.body },
   lockHint: { fontSize: FontSize.xs, marginTop: 2, fontStyle: 'italic', fontFamily: Fonts.body },
   naPill: {
-    minHeight: 36,
+    minHeight: 44,
     paddingHorizontal: 12,
     borderRadius: Radius.pill,
     borderWidth: 1,
-    borderColor: 'rgba(0,51,101,0.2)',
+    borderColor: '#7d8aa3',
     alignItems: 'center',
     justifyContent: 'center',
   },
   naPillActive: { backgroundColor: Colors.teal, borderColor: Colors.teal },
-  naText: { color: Colors.inkSoft, fontSize: FontSize.xs, fontFamily: Fonts.bodySemi },
+  naText: { color: '#3d5166', fontSize: FontSize.xs, fontFamily: Fonts.bodySemi },
   naTextActive: { color: Colors.white },
 });

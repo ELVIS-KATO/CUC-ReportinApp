@@ -6,6 +6,7 @@ import { Colors, FontSize, Fonts, Radius } from '../../constants/theme';
 import { api, ApiError } from '../../lib/api';
 import { useTheme } from '../../lib/theme';
 import { GlassCard } from '../../ui/GlassCard';
+import { PageHeader } from '../../ui/PageHeader';
 import { Screen } from '../../ui/Screen';
 
 type PendingRegistration = {
@@ -67,7 +68,7 @@ export default function Approvals() {
   return (
     <Screen>
       <View style={styles.page}>
-        <Text style={[styles.heading, { color: theme.text }]}>{t('approvals.heading')}</Text>
+        <PageHeader title={t('approvals.heading')} description={t('approvals.description')} />
         {error ? <Text style={styles.errorBanner}>{error}</Text> : null}
         {rows.length === 0 && !error ? (
           <GlassCard>
@@ -119,16 +120,15 @@ export default function Approvals() {
 }
 
 const styles = StyleSheet.create({
-  page: { width: '100%', maxWidth: 720, alignSelf: 'center' },
-  heading: { fontSize: FontSize.xl, fontFamily: Fonts.heading, marginBottom: 16 },
+  page: { width: '100%', maxWidth: 880, alignSelf: 'center' },
   card: { marginBottom: 14 },
   rowTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
   name: { fontSize: FontSize.base, fontFamily: Fonts.bodySemi },
   conflictBadge: {
     fontSize: FontSize.xs,
     fontWeight: '700',
-    color: Colors.warning,
-    backgroundColor: 'rgba(178, 106, 0, 0.12)',
+    color: '#7a4800',
+    backgroundColor: '#fdebc8',
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 999,
@@ -139,9 +139,10 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', gap: 10, marginTop: 12 },
   actionButton: {
     borderRadius: Radius.control,
-    paddingVertical: 10,
+    minHeight: 44,
+    justifyContent: 'center',
     paddingHorizontal: 18,
-    minWidth: 100,
+    minWidth: 110,
     alignItems: 'center',
   },
   approveButton: { backgroundColor: Colors.success },

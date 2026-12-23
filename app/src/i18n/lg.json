@@ -82,7 +82,8 @@
     "min": "Min",
     "max": "Max",
     "submitting": "Submitting…",
-    "uploading": "Uploading…"
+    "uploading": "Uploading…",
+    "open": "Open"
   },
   "nav": {
     "home": "Home",
@@ -94,7 +95,10 @@
     "admin": "Admin",
     "backups": "Backups",
     "notifications": "Notifications",
-    "profile": "Profile"
+    "profile": "Profile",
+    "more": "More",
+    "collapse": "Collapse menu",
+    "expand": "Expand menu"
   },
   "auth": {
     "login_title": "Sign in to CUC Reporting",
@@ -205,7 +209,10 @@
     "tithe_church_title_plain": "Tithe received and remitted by church (UGX)",
     "membership_church_title": "Membership share by church",
     "scope_my_district": "Disitulikiti yange",
-    "scope_my_zone": "Ekitundu kyange"
+    "scope_my_zone": "Ekitundu kyange",
+    "was": "was {{value}}",
+    "empty_title": "Nothing to show yet",
+    "empty_hint": "Figures and charts appear here once reports are submitted for this period."
   },
   "profile": {
     "title": "Profile",
@@ -457,6 +464,7 @@
     "filter_unread": "Showing unread only — tap for all",
     "filter_all": "Showing all — tap for unread only",
     "mark_all_read": "Mark all read",
+    "description": "Updates about your reports, approvals and reminders.",
     "delegation_granted_title": "Delegation granted in your name",
     "delegation_granted_body": "{{name}} can fill the reports of {{district}} ({{form}}) until {{until}}."
   },
@@ -466,7 +474,8 @@
     "office": "Office",
     "inbox": "Inbox",
     "new": "New",
-    "sent": "Sent"
+    "sent": "Sent",
+    "description": "Send messages and reminders to pastors across the conference."
   },
   "approvals": {
     "title": "Approvals",
@@ -480,7 +489,8 @@
     "reject": "Reject",
     "claims_zone_leader": "Yeebuza n'obukulembeze bw'ekitundu",
     "claims_station_director": "Yeebuza n'obudirigi bw'esitishoni",
-    "leadership_conflict": "OBUKULEMBEZE BUTWADDWANGA"
+    "leadership_conflict": "OBUKULEMBEZE BUTWADDWANGA",
+    "description": "Review and decide on new pastor registrations."
   },
   "churches_page": {
     "title": "Amakanisa",
@@ -500,7 +510,8 @@
     "search_placeholder": "Search churches…",
     "count_one": "{{count}} church",
     "count_other": "{{count}} churches",
-    "district_label": "District"
+    "district_label": "District",
+    "description": "Add, edit and manage the churches in your district."
   },
   "backups": {
     "title": "Backups",
@@ -810,7 +821,11 @@
     "pending": "Pending",
     "approved": "Approved",
     "rejected": "Rejected",
-    "deactivated": "Deactivated"
+    "deactivated": "Deactivated",
+    "received": "Received",
+    "on_time": "On time",
+    "not_submitted": "Not submitted",
+    "edited": "Edited"
   },
   "fill": {
     "start_failed": "Could not start the report.",

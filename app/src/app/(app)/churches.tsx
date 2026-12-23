@@ -11,6 +11,8 @@ import { useTheme } from '../../lib/theme';
 import { GlassCard } from '../../ui/GlassCard';
 import { Modal } from '../../ui/Modal';
 import { NeuButton } from '../../ui/NeuButton';
+import { Chip } from '../../ui/Chip';
+import { PageHeader } from '../../ui/PageHeader';
 import { Screen } from '../../ui/Screen';
 import { SegmentedControl } from '../../ui/SegmentedControl';
 import { EmptyState, ErrorState, OfflineBanner, SkeletonBlock } from '../../ui/states';
@@ -69,10 +71,11 @@ export default function ChurchesScreen() {
 
   return (
     <Screen>
-      <View style={styles.header}>
-        <Text style={[styles.title, { color: theme.text }]}>{t('churches_page.title')}</Text>
-        <NeuButton title={t('churches_page.add')} onPress={() => openEditor('new')} />
-      </View>
+      <PageHeader
+        title={t('churches_page.title')}
+        description={t('churches_page.description')}
+        actions={<NeuButton title={t('churches_page.add')} onPress={() => openEditor('new')} />}
+      />
       {canPickDistrict ? (
         <DistrictPicker districtId={districtId} onChange={setDistrictId} />
       ) : (
@@ -173,17 +176,13 @@ function DistrictPicker({ districtId, onChange, initialDistrictId }: { districtI
     <View style={{ marginBottom: 10 }}>
       <View style={styles.pickRow}>
         {zones.map((z) => (
-          <Pressable key={z.id} onPress={() => { setPickedZoneId(z.id); onChange(undefined); }} style={[styles.chip, zoneId === z.id && styles.chipOn]} accessibilityRole="button">
-            <Text style={[styles.chipText, { color: zoneId === z.id ? Colors.white : theme.textSoft }]}>{z.name}</Text>
-          </Pressable>
+          <Chip key={z.id} label={z.name} selected={zoneId === z.id} onPress={() => { setPickedZoneId(z.id); onChange(undefined); }} />
         ))}
       </View>
       {zoneId ? (
         <View style={[styles.pickRow, { marginTop: 6 }]}>
           {districts.map((d) => (
-            <Pressable key={d.id} onPress={() => onChange(d.id)} style={[styles.chip, districtId === d.id && styles.chipOn]} accessibilityRole="button">
-              <Text style={[styles.chipText, { color: districtId === d.id ? Colors.white : theme.textSoft }]}>{d.name}</Text>
-            </Pressable>
+            <Chip key={d.id} label={d.name} selected={districtId === d.id} onPress={() => onChange(d.id)} />
           ))}
         </View>
       ) : null}
@@ -194,23 +193,18 @@ function DistrictPicker({ districtId, onChange, initialDistrictId }: { districtI
 
 const styles = StyleSheet.create({
   pickRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  chip: { borderWidth: 1, borderColor: 'rgba(0,51,101,0.18)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6, minHeight: 32 },
-  chipOn: { backgroundColor: Colors.navy },
-  chipText: { fontSize: FontSize.xs, fontWeight: '600' },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
-  title: { fontSize: FontSize.xl, fontFamily: Fonts.headingExtra },
   hint: { fontSize: FontSize.sm, fontFamily: Fonts.body, marginBottom: 12 },
   districtInput: {
-    minHeight: 44, borderRadius: Radius.control, borderWidth: 1, borderColor: 'rgba(0,51,101,0.18)',
+    minHeight: 44, borderRadius: Radius.control, borderWidth: 1, borderColor: '#7d8aa3',
     paddingHorizontal: 12, fontSize: FontSize.sm, fontFamily: Fonts.body, marginBottom: 12,
   },
   row: { flexDirection: 'row', alignItems: 'center', marginBottom: 10, padding: 14 },
   name: { fontFamily: Fonts.bodySemi, fontSize: FontSize.base },
   meta: { fontSize: FontSize.xs, fontFamily: Fonts.body, marginTop: 2 },
   state: { fontSize: FontSize.xs, fontFamily: Fonts.bodySemi },
-  stateActive: { color: Colors.success },
+  stateActive: { color: '#1e7f5c' },
   input: {
-    minHeight: 44, borderRadius: Radius.control, borderWidth: 1, borderColor: 'rgba(0,51,101,0.18)',
+    minHeight: 44, borderRadius: Radius.control, borderWidth: 1, borderColor: '#7d8aa3',
     paddingHorizontal: 12, fontSize: FontSize.sm, fontFamily: Fonts.body, marginBottom: 10,
   },
   formError: { color: Colors.danger, fontSize: FontSize.sm, marginTop: 8 },

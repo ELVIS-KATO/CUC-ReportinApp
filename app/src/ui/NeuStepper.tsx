@@ -24,7 +24,7 @@ export function NeuStepper({ label, value, onChange, min = 0, max = 999, step = 
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
       onPress={() => onChange(clamp(value + delta))}
-      style={[styles.button, { backgroundColor: theme.inputBg, borderColor: theme.glassBorder }, disabled && styles.dim]}
+      style={[styles.button, { backgroundColor: theme.inputBg, borderColor: theme.borderStrong }, disabled && styles.dim]}
     >
       <Text style={[styles.glyph, { color: theme.text }]}>{glyph}</Text>
     </Pressable>
@@ -34,7 +34,7 @@ export function NeuStepper({ label, value, onChange, min = 0, max = 999, step = 
       <Text style={[styles.label, { color: theme.textSoft }]}>{label}</Text>
       <View style={styles.row}>
         {button(-step, '−', 'decrease')}
-        <View style={[styles.well, { backgroundColor: theme.inputBg, borderColor: theme.glassBorder }]}>
+        <View style={[styles.well, { backgroundColor: theme.inputBg, borderColor: theme.borderStrong }]}>
           <Text style={[styles.value, { color: theme.text }]}>{value}</Text>
         </View>
         {button(step, '+', 'increase')}

@@ -59,7 +59,7 @@ export default function ForgotPassword() {
             <NeuButton title={t('auth.forgot_submit')} onPress={() => void submit()} loading={busy} disabled={!email.includes('@')} />
           </>
         )}
-        <Link href={'/login' as never} style={styles.link} accessibilityRole="link">
+        <Link href={'/login' as never} style={[styles.link, { color: theme.link }]} accessibilityRole="link">
           {t('auth.forgot_back')}
         </Link>
       </GlassCard>

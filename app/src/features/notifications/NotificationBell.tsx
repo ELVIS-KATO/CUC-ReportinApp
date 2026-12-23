@@ -2,18 +2,21 @@ import { Link } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { Colors, Radius } from '../../constants/theme';
+import { Fonts } from '../../constants/theme';
+import { useTheme } from '../../lib/theme';
+import { Icon } from '../../ui/Icon';
 import { useUnreadCount } from './api';
 
 /** Top-bar bell: unread badge, polls unread-count every 60s and on window focus. */
 export function NotificationBell() {
   const { t } = useTranslation();
+  const { theme } = useTheme();
   const { data: unread } = useUnreadCount();
   const label = (unread ?? 0) > 0 ? `${t('nav.notifications')} (${unread})` : t('nav.notifications');
   return (
     <Link href={'/(app)/notifications' as never} asChild>
       <Pressable accessibilityRole="button" accessibilityLabel={label} style={styles.bell}>
-        <Text style={styles.icon}>🔔</Text>
+        <Icon name="bell" size={22} color={theme.text} />
         {(unread ?? 0) > 0 ? (
           <View style={styles.badge}>
             <Text style={styles.badgeText}>{unread! > 99 ? '99+' : unread}</Text>
@@ -26,18 +29,17 @@ export function NotificationBell() {
 
 const styles = StyleSheet.create({
   bell: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  icon: { fontSize: 20 },
   badge: {
     position: 'absolute',
     top: 2,
     right: 0,
     minWidth: 18,
     height: 18,
-    borderRadius: Radius.pill,
-    backgroundColor: Colors.danger,
+    borderRadius: 9,
+    backgroundColor: '#c8102e',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 4,
   },
-  badgeText: { color: Colors.white, fontSize: 10, fontWeight: '800' },
+  badgeText: { color: '#ffffff', fontSize: 10, fontFamily: Fonts.bodyBold },
 });

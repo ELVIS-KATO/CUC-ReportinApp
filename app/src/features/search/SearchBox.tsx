@@ -71,11 +71,11 @@ export function SearchBox() {
         onChangeText={setQ}
         onFocus={() => hits.length > 0 && setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
-        style={[styles.input, { backgroundColor: theme.inputBg, color: theme.text, borderColor: theme.glassBorder }]}
+        style={[styles.input, { backgroundColor: theme.inputBg, color: theme.text, borderColor: theme.borderStrong }]}
         returnKeyType="search"
       />
       {open && q.trim().length > 0 ? (
-        <View style={[styles.dropdown, { backgroundColor: theme.surface, borderColor: theme.glassBorder }]}>
+        <View style={[styles.dropdown, { backgroundColor: theme.surface, borderColor: theme.borderStrong }]}>
           {q.trim().length < 2 ? (
             <Text style={[styles.empty, { color: theme.textSoft }]}>{t('search_results.min_chars')}</Text>
           ) : hits.length === 0 && !loading ? (
@@ -106,8 +106,8 @@ export function SearchBox() {
 const styles = StyleSheet.create({
   wrap: { position: 'relative', width: 280, marginRight: 8 },
   input: {
-    height: 38,
-    borderRadius: Radius.pill,
+    height: 44,
+    borderRadius: Radius.control,
     borderWidth: 1,
     paddingHorizontal: 16,
     fontSize: FontSize.sm,

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { Colors, FontSize, Fonts } from '../../constants/theme';
+import { FontSize, Fonts } from '../../constants/theme';
 import { AnnouncementInbox } from '../../features/announcements/Inbox';
 import { notificationHref, useMarkAllRead, useMarkRead, useNotifications, type AppNotification } from '../../features/notifications/api';
 import { ApiError } from '../../lib/api';
@@ -11,6 +11,8 @@ import { formatDateTime } from '../../lib/format';
 import { useTheme } from '../../lib/theme';
 import { GlassCard } from '../../ui/GlassCard';
 import { NeuButton } from '../../ui/NeuButton';
+import { Chip } from '../../ui/Chip';
+import { PageHeader } from '../../ui/PageHeader';
 import { Screen } from '../../ui/Screen';
 import { SegmentedControl } from '../../ui/SegmentedControl';
 import { EmptyState, ErrorState, OfflineBanner, SkeletonBlock } from '../../ui/states';
@@ -44,10 +46,11 @@ export default function NotificationsScreen() {
 
   return (
     <Screen>
-      <View style={styles.header}>
-        <Text style={[styles.title, { color: theme.text }]}>{t('notifications.title')}</Text>
-        {tab === 'notifications' ? <NeuButton title={t('notifications.mark_all_read')} variant="secondary" onPress={() => markAll.mutate()} /> : null}
-      </View>
+      <PageHeader
+        title={t('notifications.title')}
+        description={t('notifications.description')}
+        actions={tab === 'notifications' ? <NeuButton title={t('notifications.mark_all_read')} variant="secondary" onPress={() => markAll.mutate()} /> : undefined}
+      />
       <SegmentedControl
         options={[
           { value: 'notifications', label: t('notifications.title') },
@@ -60,13 +63,9 @@ export default function NotificationsScreen() {
       {tab === 'announcements' ? <AnnouncementInbox /> : null}
       {tab === 'announcements' ? null : (
       <>
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => setUnreadOnly((v) => !v)}
-        style={styles.filterRow}
-      >
-        <Text style={styles.filterText}>{unreadOnly ? t('notifications.filter_unread') : t('notifications.filter_all')}</Text>
-      </Pressable>
+      <View style={styles.filterRow}>
+        <Chip label={unreadOnly ? t('notifications.filter_unread') : t('notifications.filter_all')} selected={unreadOnly} onPress={() => setUnreadOnly((v) => !v)} />
+      </View>
 
       {error instanceof ApiError && error.status === 0 ? <OfflineBanner /> : null}
       {isLoading ? <SkeletonBlock lines={4} /> : null}
@@ -81,11 +80,11 @@ export default function NotificationsScreen() {
         const shown = text(n);
         return (
         <Pressable key={n.id} onPress={() => open(n)} accessibilityRole="button">
-          <GlassCard style={[styles.item, !n.read_at && styles.unread]}>
+          <GlassCard style={[styles.item, !n.read_at && { borderLeftWidth: 4, borderLeftColor: theme.link, backgroundColor: theme.hover }]}>
             <View style={styles.itemRow}>
-              {!n.read_at ? <View style={styles.dot} /> : <View style={styles.dotSpace} />}
+              {!n.read_at ? <View style={[styles.dot, { backgroundColor: theme.link }]} /> : <View style={styles.dotSpace} />}
               <View style={{ flex: 1 }}>
-                <Text style={[styles.itemTitle, { color: !n.read_at ? theme.accent : theme.text }, !n.read_at && styles.itemTitleUnread]}>{shown.title}</Text>
+                <Text style={[styles.itemTitle, { color: theme.text }, !n.read_at && styles.itemTitleUnread]}>{shown.title}</Text>
                 {shown.body ? <Text style={[styles.itemBody, { color: theme.textSoft }]}>{shown.body}</Text> : null}
                 <Text style={[styles.itemTime, { color: theme.textSoft }]}>{formatDateTime(n.created_at, i18n.language)}</Text>
               </View>
@@ -101,14 +100,10 @@ export default function NotificationsScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
-  title: { fontSize: FontSize.xl, fontFamily: Fonts.headingExtra },
-  filterRow: { marginBottom: 12 },
-  filterText: { fontSize: FontSize.xs, color: Colors.teal, fontFamily: Fonts.bodySemi },
+  filterRow: { marginBottom: 12, alignSelf: 'flex-start' },
   item: { marginBottom: 10, padding: 14 },
-  unread: { borderLeftWidth: 3, borderLeftColor: Colors.teal },
   itemRow: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.teal, marginTop: 5 },
+  dot: { width: 8, height: 8, borderRadius: 4, marginTop: 5 },
   dotSpace: { width: 8 },
   itemTitle: { fontSize: FontSize.base, fontFamily: Fonts.bodySemi },
   itemTitleUnread: { fontFamily: Fonts.bodyBold },

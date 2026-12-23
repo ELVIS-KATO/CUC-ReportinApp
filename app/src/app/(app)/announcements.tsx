@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { Colors, FontSize, Fonts } from '../../constants/theme';
+import { FontSize } from '../../constants/theme';
 import { useAdminAnnouncements, useAdminMutation, useOrgDirectory } from '../../features/admin/api';
 import { AnnouncementInbox } from '../../features/announcements/Inbox';
 import { api } from '../../lib/api';
@@ -11,6 +11,8 @@ import { useAuth } from '../../lib/auth';
 import { useTheme } from '../../lib/theme';
 import { GlassCard } from '../../ui/GlassCard';
 import { NeuButton } from '../../ui/NeuButton';
+import { Chip } from '../../ui/Chip';
+import { PageHeader } from '../../ui/PageHeader';
 import { Screen } from '../../ui/Screen';
 import { SegmentedControl } from '../../ui/SegmentedControl';
 import { SkeletonBlock } from '../../ui/states';
@@ -19,7 +21,6 @@ import { SkeletonBlock } from '../../ui/states';
 export default function AnnouncementsScreen() {
   const { can } = useAuth();
   const { t } = useTranslation();
-  const { theme } = useTheme();
   const tabs = [
     { value: 'inbox', label: t('announcements.inbox'), show: true },
     { value: 'new', label: t('announcements.new'), show: can('announcements.send') },
@@ -32,7 +33,7 @@ export default function AnnouncementsScreen() {
 
   return (
     <Screen>
-      <Text style={[styles.title, { color: theme.text }]}>{t('announcements.title')}</Text>
+      <PageHeader title={t('announcements.title')} description={t('announcements.description')} />
       {tabs.length > 1 ? (
         <>
           <SegmentedControl options={tabs} value={tab} onChange={setTab} />
@@ -60,7 +61,7 @@ function ComposeTab() {
   const audience = form.audience === 'all' ? {} : form.audience === 'pastors'
     ? { roles: ['district_pastor', 'associate_pastor'] } : { zone_ids: zoneIds };
 
-  const inputStyle = [styles.input, { color: theme.text, backgroundColor: theme.inputBg, borderColor: theme.glassBorder }];
+  const inputStyle = [styles.input, { color: theme.text, backgroundColor: theme.inputBg, borderColor: theme.borderStrong }];
 
   return (
     <GlassCard style={styles.card}>
@@ -74,9 +75,7 @@ function ComposeTab() {
       {form.audience === 'zones' ? (
         <View style={[styles.chips, { marginTop: 8 }]}>
           {zones.map((z) => (
-            <Pressable key={z.id} onPress={() => setZoneIds((c) => (c.includes(z.id) ? c.filter((x) => x !== z.id) : [...c, z.id]))} style={[styles.chip, { borderColor: theme.glassBorder }, zoneIds.includes(z.id) && styles.chipOn]} accessibilityRole="button" accessibilityState={{ selected: zoneIds.includes(z.id) }}>
-              <Text style={[styles.chipText, { color: theme.textSoft }, zoneIds.includes(z.id) && styles.chipTextOn]}>{z.name}</Text>
-            </Pressable>
+            <Chip key={z.id} label={z.name} selected={zoneIds.includes(z.id)} onPress={() => setZoneIds((c) => (c.includes(z.id) ? c.filter((x) => x !== z.id) : [...c, z.id]))} />
           ))}
         </View>
       ) : null}
@@ -130,7 +129,7 @@ function RemindersTab() {
   const [result, setResult] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
-  const inputStyle = [styles.input, { color: theme.text, backgroundColor: theme.inputBg, borderColor: theme.glassBorder }];
+  const inputStyle = [styles.input, { color: theme.text, backgroundColor: theme.inputBg, borderColor: theme.borderStrong }];
 
   return (
     <GlassCard style={styles.card}>
@@ -150,21 +149,16 @@ function RemindersTab() {
 }
 
 const styles = StyleSheet.create({
-  title: { fontSize: FontSize.xl, fontFamily: Fonts.headingExtra, marginBottom: 10 },
   section: { fontWeight: '800', marginBottom: 8 },
   card: { padding: 14, marginBottom: 12 },
   input: {
-    borderWidth: 1, borderRadius: 12, paddingHorizontal: 12,
-    paddingVertical: 10, marginBottom: 8,
+    borderWidth: 1, borderRadius: 8, paddingHorizontal: 12,
+    paddingVertical: 10, marginBottom: 10, minHeight: 48,
   },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  chip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6, minHeight: 32 },
-  chipOn: { backgroundColor: Colors.navy },
-  chipText: { fontSize: FontSize.xs, fontWeight: '600' },
-  chipTextOn: { color: Colors.white },
   row: { marginBottom: 8, flexDirection: 'row', alignItems: 'center' },
   name: { fontWeight: '700' },
   meta: { fontSize: FontSize.sm, marginTop: 2 },
-  ok: { color: Colors.teal, fontWeight: '700', marginTop: 8 },
-  error: { color: Colors.danger, marginTop: 8 },
+  ok: { color: '#1e7f5c', fontWeight: '700', marginTop: 8 },
+  error: { color: '#b3261e', marginTop: 8 },
 });

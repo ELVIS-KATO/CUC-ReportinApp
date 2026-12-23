@@ -93,9 +93,9 @@ function Field({
   return (
     <View style={styles.field}>
       {fieldLabel ? (
-        <Text style={[styles.fieldLabel, { color: theme.textSoft }]}>
+        <Text style={[styles.fieldLabel, { color: theme.text }]}>
           {(field.no ? `${field.no}. ` : '') + fieldLabel}
-          {required ? <Text style={styles.required}> *</Text> : null}
+          {required ? <Text style={[styles.required, { color: theme.danger }]}> *</Text> : null}
         </Text>
       ) : null}
       <FieldControl
@@ -217,9 +217,9 @@ function TableRow({ row, data, set, prefix, section, ...props }: { row: RowDef; 
   return (
     <View style={styles.tableRow}>
       <View style={styles.tableRowLabel}>
-        <Text style={[styles.fieldLabel, { color: theme.textSoft }]}>
+        <Text style={[styles.fieldLabel, { color: theme.text }]}>
           {(row.no ? `${row.no}. ` : '') + label(row.label)}
-          {row.required ? <Text style={styles.required}> *</Text> : null}
+          {row.required ? <Text style={[styles.required, { color: theme.danger }]}> *</Text> : null}
         </Text>
       </View>
       <View style={styles.tableRowControl}>
@@ -460,9 +460,9 @@ function ChurchTable({ section, data, prefix, ...props }: { section: SectionDef;
         const cellPath = `${prefix}.${activeRow}.${c.key}`;
         return (
           <View key={c.key} style={styles.field}>
-            <Text style={[styles.fieldLabel, { color: theme.textSoft }]}>
+            <Text style={[styles.fieldLabel, { color: theme.text }]}>
               {(c.no ? `${c.no}. ` : '') + label(c.label)}
-              {c.required ? <Text style={styles.required}> *</Text> : null}
+              {c.required ? <Text style={[styles.required, { color: theme.danger }]}> *</Text> : null}
             </Text>
             <FieldControl
               field={c}
@@ -632,7 +632,7 @@ function BlockBody({ section, block, prefix, ...props }: { section: SectionDef; 
 
 const styles = StyleSheet.create({
   section: { marginBottom: 28 },
-  sectionTitle: { fontSize: FontSize.lg, fontWeight: '800', color: Colors.navy, marginBottom: 4, textTransform: 'uppercase' },
+  sectionTitle: { fontSize: FontSize.lg, fontWeight: '800', color: Colors.navy, marginBottom: 4 },
   instructions: { fontSize: FontSize.xs, color: Colors.inkSoft, marginBottom: 10, fontStyle: 'italic' },
   field: { marginBottom: 10 },
   fieldLabel: { fontSize: FontSize.sm, fontWeight: '600', color: Colors.inkSoft, marginBottom: 4 },

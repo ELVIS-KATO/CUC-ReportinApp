@@ -58,6 +58,10 @@ Currently English copy in `lg.json`; needs a Luganda-speaking officer.
 - `admin.delegation_requested_by`, `admin.delegation_district`, `admin.delegation_expires`, `admin.delegation_error.*`
 - `admin.reminder_window_hint`, `admin.reminder_days_before_placeholder`, `admin.reminder_days_after_placeholder`
 - `admin.cycle_weekly`, `admin.cycle_annual`
+- `common.open`, `dashboard.was`, `dashboard.empty_title`, `dashboard.empty_hint`
+- `nav.more`, `nav.collapse`, `nav.expand`
+- `status.received`, `status.on_time`, `status.not_submitted`, `status.edited`
+- `churches_page.description`, `announcements.description`, `notifications.description`, `approvals.description`
 
 ## Needs translation: temporary passwords (D76, 23 Dec 2026)
 

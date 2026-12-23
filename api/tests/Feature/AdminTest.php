@@ -5,7 +5,6 @@ use App\Models\Church;
 use App\Models\Department;
 use App\Models\District;
 use App\Models\Posting;
-use App\Models\Setting;
 use App\Models\User;
 use App\Models\Zone;
 use App\Support\CurrentConference;
@@ -148,9 +147,10 @@ it('narrows an officer assistant by the permissions JSON, role grant as ceiling'
 
 it('creates and revokes delegations with the delegated_user role granted', function () {
     $res = postJson('/api/v1/admin/delegations', [
-        'user_id' => $this->pastor->id, 'scope_type' => 'district',
+        'user_id' => $this->pastor->id, 'requested_by' => $this->officer->id, 'scope_type' => 'district',
         'scope_id' => $this->district('Makerere')->id, 'expires_on' => now()->addDays(10)->toDateString(),
-    ], $this->tokenHeaders($this->admin))->assertCreated();
+    ], $this->tokenHeaders($this->admin))->assertCreated()
+        ->assertJsonPath('delegation.requested_by', $this->officer->id);
     expect($this->pastor->fresh()->hasRole('delegated_user'))->toBeTrue();
 
     postJson("/api/v1/admin/delegations/{$res->json('delegation.id')}/revoke", [], $this->tokenHeaders($this->admin))->assertOk();
@@ -171,8 +171,11 @@ it('keeps one default currency and deactivates instead of deleting', function ()
 
 it('updates settings and the due-date offset for new periods only', function () {
     putJson('/api/v1/admin/settings', ['name' => 'Renamed Conference', 'due_offset_days' => 9], $this->tokenHeaders($this->admin))->assertOk();
-    expect($this->cuc()->fresh()->name)->toBe('Renamed Conference')
-        ->and(Setting::where('key', 'reporting.due_offset_days')->value('value'))->toBe(9);
+    expect($this->cuc()->fresh()->name)->toBe('Renamed Conference');
+    // F2: the offset is written as cycle due_rule policies, not as a Setting row.
+    $rule = DB::table('reporting_policies')->where('scope', 'cycle')->where('cycle', 'monthly')
+        ->where('key', 'due_rule')->orderByDesc('effective_from')->value('value');
+    expect(json_decode($rule, true)['days'])->toBe(9);
 
     Auth::forgetGuards();
     putJson('/api/v1/admin/settings', ['name' => 'Nope'], $this->tokenHeaders($this->officer))->assertForbidden();

@@ -93,8 +93,7 @@ class FormSeeder extends Seeder
             ]);
             $form->update([
                 'current_version_id' => $version->id,
-                'requires_sign_off' => (bool) ($definition['requires_sign_off'] ?? $form->requires_sign_off ?? false),
-                'filler' => $definition['filler'] ?? $form->filler ?? 'pastorate',
+                ...$form->attributesFromDefinition($definition),
                 'name' => $definition['title']['en'],
                 'display_name' => $definition['display_name'] ?? $form->display_name,
             ]);

@@ -54,7 +54,10 @@ class PostingAdminController extends Controller
         $input = $request->validate(['ends_on' => ['nullable', 'date'], 'reason' => ['nullable', 'string', 'max:200']]);
         $posting = PostingService::end($posting, $input['ends_on'] ?? null, $request->user(), $input['reason'] ?? null);
 
-        return response()->json(['posting' => self::present($posting->load(['user', 'district', 'church', 'zone', 'unit']))]);
+        return response()->json([
+            'posting' => self::present($posting->load(['user', 'district', 'church', 'zone', 'unit'])),
+            'warnings' => $posting->warnings,
+        ]);
     }
 
     public function transfer(Request $request): JsonResponse

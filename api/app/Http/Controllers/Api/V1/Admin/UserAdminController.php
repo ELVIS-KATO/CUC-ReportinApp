@@ -85,7 +85,8 @@ class UserAdminController extends Controller
         $conferenceId = $request->user()->conference_id;
         $temporary = $input['password'] ?? ('Tmp-'.Str::random(10).'1');
 
-        $user = DB::transaction(function () use ($input, $conferenceId, $temporary, $request) {
+        $warnings = [];
+        $user = DB::transaction(function () use ($input, $conferenceId, $temporary, $request, &$warnings) {
             $user = User::create([
                 'conference_id' => $conferenceId,
                 'name' => $input['name'],
@@ -99,8 +100,14 @@ class UserAdminController extends Controller
             ]);
             $this->assignRole($user, $input['role']);
 
-            // Every post is a posting (D31, D40); overlaps are warnings returned to the caller.
-            $open = fn (array $a) => PostingService::open(['conference_id' => $conferenceId, 'user_id' => $user->id] + $a, $request->user(), true);
+            // Every post is a posting (D31, D40); a new account is saved even when its post breaks the
+            // usual pattern, and the warnings come back in the response (and on the to-fix list).
+            $open = function (array $a) use ($conferenceId, $user, $request, &$warnings) {
+                $posting = PostingService::open(['conference_id' => $conferenceId, 'user_id' => $user->id] + $a, $request->user(), true);
+                $warnings = [...$warnings, ...$posting->warnings];
+
+                return $posting;
+            };
             if (in_array($input['role'], [Access::DISTRICT_PASTOR, Access::ASSOCIATE_PASTOR], true)) {
                 $position = $input['position'] ?? ($input['role'] === Access::DISTRICT_PASTOR ? 'district_pastor' : 'associate_pastor');
                 $districtId = (int) ($input['district_id'] ?? throw AppException::invalid('district_required', 'district_id'));
@@ -141,7 +148,11 @@ class UserAdminController extends Controller
             return $user;
         });
 
-        return response()->json(['user' => $this->detail($user->fresh(['roles', 'postings.district.zone', 'postings.church'])), 'temporary_password' => $temporary], 201);
+        return response()->json([
+            'user' => $this->detail($user->fresh(['roles', 'postings.district.zone', 'postings.church'])),
+            'temporary_password' => $temporary,
+            'warnings' => array_values(array_unique($warnings)),
+        ], 201);
     }
 
     public function update(Request $request, User $user): JsonResponse
@@ -170,28 +181,29 @@ class UserAdminController extends Controller
             'starts_on' => ['nullable', 'date'],
         ]);
 
-        DB::transaction(function () use ($user, $input, $request) {
-            // Only the district pastorate moves; zone, church and unit postings stay.
+        $posting = DB::transaction(function () use ($user, $input, $request) {
+            // Only the district pastorate moves; zone, church and unit postings stay. The old posting
+            // ends through the postings service, so roles stay in step (D31).
             $endsOn = $input['starts_on'] ?? now('Africa/Kampala')->toDateString();
             $user->postings()->activePastorate()->get()
-                ->each(fn (Posting $p) => $p->forceFill(['status' => 'ended', 'ends_on' => $endsOn, 'ended_by' => $request->user()->id, 'end_reason' => 'moved'])->save());
+                ->each(fn (Posting $p) => PostingService::end($p, $endsOn, $request->user(), 'moved'));
             $this->assertChurchInDistrict($input['church_id'] ?? null, (int) $input['district_id']);
-            PostingService::open([
+            $posting = PostingService::open([
                 'conference_id' => $user->conference_id, 'user_id' => $user->id, 'post_type' => Posting::TYPE_DISTRICT,
                 'district_id' => (int) $input['district_id'], 'position' => $input['position'],
                 'church_id' => $input['church_id'] ?? null, 'starts_on' => $input['starts_on'] ?? null,
             ], $request->user(), true);
-            // Additive: a posting change must not strip a second role (e.g. departmental).
-            $role = $input['position'] === 'district_pastor' ? Access::DISTRICT_PASTOR : Access::ASSOCIATE_PASTOR;
-            if (! $user->hasRole($role)) {
-                $this->assignRole($user, [$role]);
-            }
             AuditLogger::record('user.posting', $user->conference_id, $request->user()->id, 'user', $user->id, [
-                'district_id' => $input['district_id'], 'position' => $input['position'],
+                'district_id' => $input['district_id'], 'position' => $input['position'], 'warnings' => $posting->warnings,
             ]);
+
+            return $posting;
         });
 
-        return response()->json(['user' => $this->detail($user->fresh(['roles', 'postings.district.zone', 'postings.church']))]);
+        return response()->json([
+            'user' => $this->detail($user->fresh(['roles', 'postings.district.zone', 'postings.church'])),
+            'warnings' => $posting->warnings,
+        ]);
     }
 
     public function deactivate(Request $request, User $user): JsonResponse

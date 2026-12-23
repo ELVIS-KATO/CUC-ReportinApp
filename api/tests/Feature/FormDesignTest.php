@@ -5,6 +5,8 @@ use App\Models\Department;
 use App\Models\Form;
 use App\Models\Period;
 use App\Models\Submission;
+use App\Services\ReportingRules;
+use App\Support\CurrentConference;
 use Database\Seeders\FormSeeder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -178,11 +180,20 @@ it('does not let the seeder clobber a builder-published version', function () {
 
 // ---------- per-form due rule ----------
 
-it('lets a form override the global due offset via due_rule', function () {
+it('lets a form override the cycle due rule with a form-scope policy', function () {
     $form = Form::withoutGlobalScope('conference')->where('key', 'sabbath_school_q')->firstOrFail();
     $period = Period::withoutGlobalScope('conference')->where('cycle', $form->cycle)->firstOrFail();
-    expect($form->dueOn($period)->toDateString())->toBe($period->due_on->toDateString());
-    $form->update(['due_rule' => ['offset_days' => 10]]);
-    expect($form->fresh()->dueOn($period)->toDateString())
-        ->toBe($period->ends_on->copy()->addDays(10)->toDateString());
+    $dueOn = fn () => app(CurrentConference::class)->within($form->conference_id, fn () => $form->fresh()->dueOn($period)->toDateString());
+    expect($dueOn())->toBe($period->due_on->toDateString());
+    // F2: forms.due_rule is no longer read; the form-scope reporting policy is the one source.
+    $form->update(['due_rule' => ['offset_days' => 30]]);
+    app()->forgetInstance(ReportingRules::class);
+    expect($dueOn())->toBe($period->due_on->toDateString());
+    DB::table('reporting_policies')->insert([
+        'conference_id' => $form->conference_id, 'scope' => 'form', 'cycle' => null, 'form_id' => $form->id,
+        'key' => 'due_rule', 'value' => json_encode(['type' => 'days_after_end', 'days' => 10]),
+        'effective_from' => '2000-01-01', 'created_at' => now(), 'updated_at' => now(),
+    ]);
+    app()->forgetInstance(ReportingRules::class);
+    expect($dueOn())->toBe($period->ends_on->copy()->addDays(10)->toDateString());
 });

@@ -41,6 +41,9 @@ class NotifyReminders extends Command
 
     private int $sent = 0;
 
+    /** @var array<string, true> reminder keys already sent (today's keys carry today's date) */
+    private array $sentKeys = [];
+
     public function handle(): int
     {
         Conference::query()->each(function (Conference $conference) {
@@ -63,6 +66,11 @@ class NotifyReminders extends Command
         if ($periods->isEmpty()) {
             return;
         }
+
+        // One query for the keys already sent, instead of a JSON-path scan per subject (no index on data).
+        $this->sentKeys = AppNotification::query()->where('type', 'report_reminder')
+            ->where('created_at', '>=', now()->subDays(2))->get(['data'])
+            ->map(fn (AppNotification $n) => $n->data['key'] ?? null)->filter()->flip()->map(fn () => true)->all();
 
         $forms = Form::query()->where('status', 'published')->with('versions')->get();
         $districts = District::query()->where('status', 'active')->get();
@@ -108,10 +116,13 @@ class NotifyReminders extends Command
      * Inside [due - start_days_before, due + continue_days_after], on every every_days-th day counted
      * from the window's first day, and on a listed weekday when weekdays is set.
      *
-     * @param  array{start_days_before?: int, every_days?: int, continue_days_after?: int, weekdays?: list<string>|null}  $rule
+     * @param  array{start_days_before?: int, every_days?: int, continue_days_after?: int, weekdays?: list<string>|null, enabled?: bool}  $rule
      */
     public static function firesToday(array $rule, CarbonInterface $due, CarbonInterface $today): bool
     {
+        if (! ReportingRules::remindersEnabled($rule)) {
+            return false;
+        }
         $due = $due->copy()->startOfDay();
         $start = $due->copy()->subDays((int) ($rule['start_days_before'] ?? 7));
         $end = $due->copy()->addDays((int) ($rule['continue_days_after'] ?? 5));
@@ -130,7 +141,7 @@ class NotifyReminders extends Command
     private function remind(Conference $conference, Form $form, Period $period, array $subject, string $subjectKey, Carbon $due, Carbon $today): void
     {
         $key = "autoremind:{$form->key}:{$period->id}:{$subject['type']}:{$subject['id']}:{$today->toDateString()}";
-        if (AppNotification::query()->where('type', 'report_reminder')->where('data->key', $key)->exists()) {
+        if (isset($this->sentKeys[$key])) {
             return;
         }
 
@@ -149,6 +160,7 @@ class NotifyReminders extends Command
         NotificationService::notify($recipients, $conference->id, 'report_reminder',
             ['form' => $form->name, 'subject' => $subject['name'], 'period' => $period->label, 'due' => $due->toDateString()],
             ['key' => $key, 'form' => $form->key, 'period_id' => $period->id, 'subject_key' => $subjectKey]);
+        $this->sentKeys[$key] = true;
         $this->sent += $recipients->count();
     }
 }

@@ -6,9 +6,10 @@ use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Starting reporting-policy rows (D33, D34, docs/p1/DESIGN.md 5.1). Idempotent and additive; query
- * builder only, so the p1 migration can call it. Values not stored here come from the code defaults
- * in App\Services\ReportingRules::DEFAULTS.
+ * Starting reporting-policy rows (D33, D34, docs/p1/DESIGN.md 5.1) for fresh installs and new
+ * conferences. Idempotent and additive; query builder only. Migration 000013 keeps its own frozen copy
+ * of these rules, so this seeder may evolve. Values not stored here come from the code defaults in
+ * App\Services\ReportingRules::DEFAULTS.
  */
 class ReportingPolicySeeder extends Seeder
 {
@@ -41,11 +42,19 @@ class ReportingPolicySeeder extends Seeder
         $before = $setting('reporting.reminder_days_before');
         $after = $setting('reporting.reminder_days_after');
         if (is_array($before) || is_array($after)) {
+            // An emptied list meant "no reminders of that kind": that side becomes 0, both emptied
+            // switch reminders off, so nothing the admin turned off comes back.
+            $side = fn (mixed $list, int $default) => match (true) {
+                ! is_array($list) => $default,
+                $list === [] => 0,
+                default => max(array_map('intval', $list)),
+            };
             $value = [
-                'start_days_before' => is_array($before) && $before !== [] ? max(array_map('intval', $before)) : 7,
+                'start_days_before' => $side($before, 7),
                 'every_days' => 1,
-                'continue_days_after' => is_array($after) && $after !== [] ? max(array_map('intval', $after)) : 5,
+                'continue_days_after' => $side($after, 5),
                 'weekdays' => null,
+                'enabled' => ! ($before === [] && $after === []),
             ];
             foreach (['monthly', 'quarterly', 'biannual'] as $cycle) {
                 $this->put($conferenceId, 'cycle', $cycle, null, 'reminders', $value, self::LEGACY_FROM, 'Copied from reporting.reminder_days_*');

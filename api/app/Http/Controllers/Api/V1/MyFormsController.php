@@ -5,8 +5,8 @@ namespace App\Http\Controllers\Api\V1;
 use App\Exceptions\AppException;
 use App\Http\Controllers\Controller;
 use App\Models\Period;
-use App\Models\Setting;
 use App\Models\Submission;
+use App\Services\ReportingRules;
 use App\Services\ReportScope;
 use App\Services\SubmissionService;
 use Illuminate\Http\JsonResponse;
@@ -89,22 +89,11 @@ class MyFormsController extends Controller
 
         return response()->json([
             'data' => $items,
-            'meta' => [
-                'reminder_days_before' => $this->reminderDays('reporting.reminder_days_before', [7]),
-                'reminder_days_after' => $this->reminderDays('reporting.reminder_days_after', [5]),
-            ],
+            // The reminder window in force today (monthly cycle policy, D34), in the old list shape.
+            'meta' => array_intersect_key(
+                ReportingRules::legacySettings((int) $user->conference_id, now('Africa/Kampala')->toDateString()),
+                array_flip(['reminder_days_before', 'reminder_days_after']),
+            ),
         ]);
-    }
-
-    /** Mirrors ReferenceAdminController::reminderDays — an empty stored array stays empty (disabled). */
-    private function reminderDays(string $key, array $default): array
-    {
-        $raw = Setting::query()->where('key', $key)->value('value');
-        if ($raw === null) {
-            return $default;
-        }
-        $decoded = is_array($raw) ? $raw : json_decode((string) $raw, true);
-
-        return is_array($decoded) ? array_values(array_map('intval', $decoded)) : $default;
     }
 }

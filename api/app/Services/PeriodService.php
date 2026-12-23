@@ -6,11 +6,16 @@ use App\Models\Period;
 use Carbon\CarbonImmutable;
 
 /**
- * Creates reporting periods one year ahead (spec section 10):
- *  - monthly:   due the 5th day after the month ends
- *  - quarterly: calendar quarters, due the 5th day after the quarter ends
- *  - biannual:  January–June due 5 July, July–December due 5 January
- * Idempotent: re-running never duplicates (the unique key is conference+cycle+year+number).
+ * Creates reporting periods one year ahead (spec section 10, DESIGN 4.2, D59):
+ *  - weekly:    one per Sabbath, number 1–53 = the Sabbath's index in its year, Sunday to Sabbath
+ *               (the week start becomes a setting in phase 2), label "Sabbath 2 Jan 2027"
+ *  - monthly:   calendar months
+ *  - quarterly: calendar quarters
+ *  - biannual:  January–June and July–December
+ *  - annual:    1 January to 31 December (the fiscal year start becomes a setting in phase 2)
+ * Each period's due_on is its end plus the cycle's `due_rule` reporting policy effective at the
+ * period's start (D33, D34; code default 5 days). Idempotent: re-running never duplicates (the unique
+ * key is conference+cycle+year+number) and never changes a period that exists.
  */
 final class PeriodService
 {
@@ -19,43 +24,45 @@ final class PeriodService
         $now = CarbonImmutable::now();
         $throughYear ??= $now->year + 1;
         $created = 0;
-        // Due-date rule (settings.manage): offset in days after period end; applies to periods
-        // generated now — already-created periods keep their due_on.
-        $offset = (int) (\App\Models\Setting::withoutGlobalScope('conference')
-            ->where('conference_id', $conferenceId)->where('key', 'reporting.due_offset_days')
-            ->value('value') ?? 5);
+        $make = function (string $cycle, int $year, int $number, CarbonImmutable $start, CarbonImmutable $end, string $label) use ($conferenceId, &$created) {
+            $days = (int) (ReportingRules::cycleValue($conferenceId, $cycle, $start->toDateString(), 'due_rule')['days'] ?? 5);
+            $created += self::make($conferenceId, $cycle, $year, $number, $start, $end, $end->addDays($days), $label);
+        };
 
         for ($year = $now->year; $year <= $throughYear; $year++) {
+            foreach (self::sabbaths($year) as $index => $sabbath) {
+                $make('weekly', $year, $index + 1, $sabbath->subDays(6), $sabbath, 'Sabbath '.$sabbath->format('j M Y'));
+            }
             for ($month = 1; $month <= 12; $month++) {
-                $created += self::make(
-                    $conferenceId, 'monthly', $year, $month,
-                    CarbonImmutable::create($year, $month, 1),
-                    CarbonImmutable::create($year, $month, 1)->endOfMonth(),
-                    CarbonImmutable::create($year, $month, 1)->endOfMonth()->addDays($offset),
-                    CarbonImmutable::create($year, $month, 1)->format('F Y'),
-                );
+                $start = CarbonImmutable::create($year, $month, 1);
+                $make('monthly', $year, $month, $start, $start->endOfMonth()->startOfDay(), $start->format('F Y'));
             }
             for ($quarter = 1; $quarter <= 4; $quarter++) {
-                $startMonth = ($quarter - 1) * 3 + 1;
-                $start = CarbonImmutable::create($year, $startMonth, 1);
-                $end = $start->addMonths(2)->endOfMonth();
-                $created += self::make(
-                    $conferenceId, 'quarterly', $year, $quarter,
-                    $start, $end, $end->addDays($offset),
-                    "Q{$quarter} {$year}",
-                );
+                $start = CarbonImmutable::create($year, ($quarter - 1) * 3 + 1, 1);
+                $make('quarterly', $year, $quarter, $start, $start->addMonths(2)->endOfMonth()->startOfDay(), "Q{$quarter} {$year}");
             }
             foreach ([1 => [1, 6, 'January – June'], 2 => [7, 12, 'July – December']] as $half => [$startMonth, $endMonth, $name]) {
                 $start = CarbonImmutable::create($year, $startMonth, 1);
-                $end = CarbonImmutable::create($year, $endMonth, 1)->endOfMonth();
-                $due = $half === 1
-                    ? CarbonImmutable::create($year, 7, $offset)
-                    : CarbonImmutable::create($year + 1, 1, $offset);
-                $created += self::make($conferenceId, 'biannual', $year, $half, $start, $end, $due, "{$name} {$year}");
+                $make('biannual', $year, $half, $start, CarbonImmutable::create($year, $endMonth, 1)->endOfMonth()->startOfDay(), "{$name} {$year}");
             }
+            $make('annual', $year, 1, CarbonImmutable::create($year, 1, 1), CarbonImmutable::create($year, 12, 31), "Year {$year}");
         }
 
         return $created;
+    }
+
+    /** Every Saturday (the Sabbath) of a calendar year: 52, or 53 in some years. @return list<CarbonImmutable> */
+    public static function sabbaths(int $year): array
+    {
+        $day = CarbonImmutable::create($year, 1, 1);
+        $day = $day->addDays((6 - $day->dayOfWeek + 7) % 7); // dayOfWeek: 0 Sunday … 6 Saturday
+        $out = [];
+        while ($day->year === $year) {
+            $out[] = $day;
+            $day = $day->addWeek();
+        }
+
+        return $out;
     }
 
     private static function make(

@@ -7,6 +7,8 @@ use App\Models\Department;
 use App\Models\District;
 use App\Models\Posting;
 use App\Models\Zone;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -30,11 +32,18 @@ final class PostingRules
 
     public const EXPIRED_BUT_ACTIVE = 'expired_but_active';
 
-    /** @return list<string> warning codes for a posting about to be saved (not yet stored) */
+    /**
+     * Warning codes for a posting about to be saved (not yet stored). Other holders are counted over
+     * the draft's own dates (D31): an active posting whose [starts_on, ends_on] overlaps the draft's
+     * (an open end meaning "until further notice"), so a handover dated end-of-January / first of
+     * February is not an overlap, and a future-dated duplicate is.
+     *
+     * @return list<string>
+     */
     public static function warningsFor(Posting $draft): array
     {
         $warnings = [];
-        $others = fn () => Posting::query()->current()->where('post_type', $draft->post_type)
+        $others = fn () => self::overlapping($draft)->where('post_type', $draft->post_type)
             ->where('position', $draft->position)->where('user_id', '!=', $draft->user_id)
             ->when($draft->exists, fn ($q) => $q->whereKeyNot($draft->id));
 
@@ -84,6 +93,39 @@ final class PostingRules
         }
 
         return array_values(array_unique($warnings));
+    }
+
+    /**
+     * True when, after a posting ends on $endsOn, no other active posting holds the same post (same
+     * type, target and position) on the following day: the post is left vacant.
+     */
+    public static function vacantAfter(Posting $ended, string $endsOn): bool
+    {
+        $column = match ($ended->post_type) {
+            Posting::TYPE_DISTRICT => 'district_id',
+            Posting::TYPE_CHURCH => 'church_id',
+            Posting::TYPE_ZONE => 'zone_id',
+            default => 'department_id',
+        };
+        $day = Carbon::parse($endsOn)->addDay()->toDateString();
+
+        return ! Posting::query()->where('status', 'active')->whereKeyNot($ended->id)
+            ->where('post_type', $ended->post_type)->where('position', $ended->position)
+            ->where($column, $ended->{$column})
+            ->where(fn (Builder $q) => $q->whereNull('starts_on')->orWhere('starts_on', '<=', $day))
+            ->where(fn (Builder $q) => $q->whereNull('ends_on')->orWhere('ends_on', '>=', $day))
+            ->exists();
+    }
+
+    /** Active postings whose dates overlap the draft's [starts_on, ends_on] (null = open). */
+    private static function overlapping(Posting $draft): Builder
+    {
+        $start = $draft->starts_on?->toDateString() ?? now('Africa/Kampala')->toDateString();
+        $end = $draft->ends_on?->toDateString();
+
+        return Posting::query()->where('status', 'active')
+            ->where(fn (Builder $q) => $q->whereNull('ends_on')->orWhere('ends_on', '>=', $start))
+            ->when($end !== null, fn (Builder $q) => $q->where(fn (Builder $w) => $w->whereNull('starts_on')->orWhere('starts_on', '<=', $end)));
     }
 
     /**

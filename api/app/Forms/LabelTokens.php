@@ -40,7 +40,7 @@ final class LabelTokens
         return [
             '{qs}' => Carbon::create(2000, $quarterStart, 1)->format('M'),
             '{qe}' => Carbon::create(2000, $quarterStart + 2, 1)->format('M'),
-            '{m}' => Carbon::create()->month($month)->format('M'),
+            '{m}' => Carbon::create(2000, $month, 1)->format('M'),
             '{y}' => (string) $period->year,
             '{nq}' => self::ordinal($nextQuarter),
         ];

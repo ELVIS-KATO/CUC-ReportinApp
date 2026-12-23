@@ -23,6 +23,7 @@ class Form extends Model
     {
         return [
             'due_rule' => 'array',
+            'requires_sign_off' => 'boolean',
         ];
     }
 
@@ -53,9 +54,11 @@ class Form extends Model
     }
 
     /**
-     * Effective due date for this form in a period. Periods are shared per cycle, so a
-     * per-form override (due_rule.offset_days) is applied at read time on top of the
-     * period end; otherwise the generated periods.due_on stands.
+     * Effective due date for this form in a period (D33, D34): the period end plus the `due_rule`
+     * reporting policy in force at the period's start, the form's own row first, then the cycle's;
+     * with no stored row, the generated periods.due_on (which uses the code default). The old
+     * forms.due_rule column is no longer read: migration 000013 copied it into form policy rows and
+     * the form builder now writes policy rows, so a change is effective-dated like any other.
      *
      * Anchored in Africa/Kampala: deadlines mean "end of that day in Kampala", so callers
      * doing ->endOfDay()->isPast() compare against the right absolute moment regardless of
@@ -63,15 +66,30 @@ class Form extends Model
      */
     public function dueOn(Period $period): Carbon
     {
-        // Order (D33): the form's own due_rule, a stored reporting-policy row (form, then cycle),
-        // else the generated periods.due_on (which already uses the code default).
-        $offset = $this->due_rule['offset_days'] ?? null;
-        if ($offset === null && $this->exists && ReportingRules::instance()->hasStored($this, $period, 'due_rule')) {
-            $offset = ReportingRules::value($this, $period, 'due_rule')['days'] ?? null;
-        }
+        $rules = ReportingRules::instance();
+        $offset = $this->exists && $rules->hasStored($this, $period, 'due_rule')
+            ? ($rules->resolve($this, $period, 'due_rule')['days'] ?? null)
+            : null;
         $date = $offset === null ? $period->due_on : $period->ends_on->copy()->addDays((int) $offset);
 
         return Carbon::parse($date->toDateString(), 'Africa/Kampala');
+    }
+
+    /**
+     * Form-row columns a published definition decides. Shared by FormSeeder and the form builder so
+     * both publishing paths set them the same way.
+     *
+     * @param  array<string, mixed>  $definition
+     * @return array{requires_sign_off: bool, filler: string}
+     */
+    public function attributesFromDefinition(array $definition): array
+    {
+        $filler = $definition['filler'] ?? null;
+
+        return [
+            'requires_sign_off' => (bool) ($definition['requires_sign_off'] ?? $this->requires_sign_off ?? false),
+            'filler' => in_array($filler, ['pastorate', 'treasury'], true) ? $filler : ($this->filler ?? 'pastorate'),
+        ];
     }
 
     /**

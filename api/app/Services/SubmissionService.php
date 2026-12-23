@@ -65,12 +65,7 @@ final class SubmissionService
 
         if ($level === 'zone') {
             $zoneId = $user->currentZoneIds()->first()
-                ?? $user->delegations()
-                    ->where(fn ($q) => $q->where('form_id', $form->id)->orWhereNull('form_id'))
-                    ->whereNull('revoked_at')
-                    ->where(fn ($q) => $q->whereNull('expires_on')->orWhere('expires_on', '>=', now()->toDateString()))
-                    ->where('scope_type', 'zone')
-                    ->value('scope_id');
+                ?? self::delegatedScope($user, $form, 'zone');
             if (! $zoneId) {
                 throw AppException::forbidden('not_a_zone_reporter');
             }
@@ -80,12 +75,7 @@ final class SubmissionService
 
         $posting = $user->postings()->activePastorate()->with('district')->first();
         if (! $posting) {
-            $districtId = $user->delegations()
-                ->where(fn ($q) => $q->where('form_id', $form->id)->orWhereNull('form_id'))
-                ->whereNull('revoked_at')
-                ->where(fn ($q) => $q->whereNull('expires_on')->orWhere('expires_on', '>=', now()->toDateString()))
-                ->where('scope_type', 'district')
-                ->value('scope_id');
+            $districtId = self::delegatedScope($user, $form, 'district');
             $district = $districtId
                 ? District::withoutGlobalScope('conference')->find($districtId)
                 : null;
@@ -97,6 +87,16 @@ final class SubmissionService
         }
 
         return ['subject_type' => 'district', 'district_id' => $posting->district_id, 'zone_id' => $posting->district->zone_id, 'church_id' => null];
+    }
+
+    /** The scope id of the user's live delegation of this type for the form (ReportScope's rules, D62). */
+    private static function delegatedScope(User $user, Form $form, string $type): ?int
+    {
+        $id = ReportScope::activeDelegations($user)
+            ->first(fn ($d) => $d->scope_type === $type && ($d->form_id === null || (int) $d->form_id === (int) $form->id))
+            ?->scope_id;
+
+        return $id === null ? null : (int) $id;
     }
 
     /**
@@ -1058,9 +1058,17 @@ final class SubmissionService
             $extras['prev_year_answers'] = $previous->answers ?? [];
         }
 
-        // The two system-counted columns only exist on church_monthly.
+        // The two system-counted columns only exist on church_monthly. From the quarterly version
+        // (D70, D72: every column covers the reporting quarter) they count reports of periods inside
+        // the report's quarter; the 2026 monthly version keeps counting the calendar year.
         if ($submission->form->key === 'church_monthly' && $submission->district_id) {
-            $year = $submission->period->year;
+            $period = $submission->period;
+            $year = $period->year;
+            $quarterly = $period->cycle === 'quarterly';
+            $inWindow = fn ($q, string $table) => $quarterly
+                ? $q->where("{$table}.starts_on", '>=', $period->starts_on->toDateString())
+                    ->where("{$table}.ends_on", '<=', $period->ends_on->toDateString())
+                : $q->where("{$table}.year", $year);
             $statsForm = Form::withoutGlobalScope('conference')
                 ->where('conference_id', $submission->conference_id)
                 ->where('key', 'secretary_stats_q')->first();
@@ -1074,7 +1082,7 @@ final class SubmissionService
                     ->join('periods', 'periods.id', '=', 'metrics.period_id')
                     ->where('submissions.status', 'submitted')
                     ->whereNull('submissions.deleted_at')
-                    ->where('periods.year', $year)
+                    ->where(fn ($q) => $inWindow($q, 'periods'))
                     ->selectRaw('metrics.church_id, count(distinct metrics.submission_id) as n')
                     ->groupBy('metrics.church_id')
                     ->pluck('n', 'metrics.church_id')
@@ -1084,9 +1092,13 @@ final class SubmissionService
                 ->where('submissions.district_id', $submission->district_id)
                 ->where('submissions.status', 'submitted')
                 ->whereNull('submissions.deleted_at')
-                ->whereHas('form', fn ($q) => $q->withoutGlobalScope('conference')->whereNotNull('department_id'))
-                ->whereHas('period', fn ($q) => $q->withoutGlobalScope('conference')
-                    ->where('conference_id', $submission->conference_id)->where('year', $year))
+                // "Departmental" reports: forms owned by a department, never an officer's office
+                // (DESIGN 2.1: counts filter kind = department), so church_monthly, district_monthly
+                // and secretary_stats_q are not counted.
+                ->whereHas('form', fn ($q) => $q->withoutGlobalScope('conference')
+                    ->whereHas('department', fn ($d) => $d->withoutGlobalScopes()->departmentsOnly()))
+                ->whereHas('period', fn ($q) => $inWindow($q->withoutGlobalScope('conference')
+                    ->where('conference_id', $submission->conference_id), 'periods'))
                 ->count();
         }
 

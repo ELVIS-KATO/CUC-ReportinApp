@@ -22,6 +22,15 @@ final class AnnouncementAudience
 {
     public const KINDS = ['everyone', 'departmentals', 'pastors', 'officers'];
 
+    /** Role keys renamed in phase 1; legacy audiences may still name the old ones. */
+    private const RENAMED_ROLES = ['conference_admin' => 'it_admin', 'platform_owner' => 'system_owner'];
+
+    /** @param list<string> $roles @return list<string> the roles with renamed keys mapped to today's */
+    public static function currentRoleNames(array $roles): array
+    {
+        return array_values(array_unique(array_map(fn ($r) => self::RENAMED_ROLES[$r] ?? $r, $roles)));
+    }
+
     /** @return Collection<int, User> */
     public static function users(Announcement $a): Collection
     {
@@ -68,7 +77,7 @@ final class AnnouncementAudience
             return true;
         }
         if (! empty($audience['roles'])) {
-            return $user->hasAnyRole($audience['roles']);
+            return $user->hasAnyRole(self::currentRoleNames($audience['roles']));
         }
         if (! empty($audience['district_ids'])) {
             return $user->currentDistrictIds()->intersect($audience['district_ids'])->isNotEmpty();
@@ -99,7 +108,7 @@ final class AnnouncementAudience
     private static function legacyUsers(Builder $base, array $audience): Collection
     {
         if (! empty($audience['roles'])) {
-            return (clone $base)->whereHas('roles', fn ($q) => $q->whereIn('name', $audience['roles']))->get();
+            return (clone $base)->whereHas('roles', fn ($q) => $q->whereIn('name', self::currentRoleNames($audience['roles'])))->get();
         }
         if (! empty($audience['district_ids'])) {
             return (clone $base)->whereHas('postings', fn ($q) => $q->activePastorate()->whereIn('district_id', $audience['district_ids']))->get();

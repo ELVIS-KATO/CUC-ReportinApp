@@ -7,6 +7,7 @@ use App\Models\Form;
 use App\Models\Period;
 use App\Models\ReportingPolicy;
 use App\Models\User;
+use App\Support\CurrentConference;
 use Illuminate\Support\Carbon;
 
 /**
@@ -48,6 +49,36 @@ final class ReportingRules
 
     public function resolve(Form $form, Period $period, string $key): mixed
     {
+        return $this->lookup($form, $period, $key)[0];
+    }
+
+    /** True when a stored row (form or cycle) decides the key, false when it is the code default. */
+    public function hasStored(Form $form, Period $period, string $key): bool
+    {
+        return $this->lookup($form, $period, $key)[1];
+    }
+
+    /**
+     * The value of a cycle-level rule (no form override) effective on $date, for one conference.
+     * Used where no form is involved: generating periods, the legacy settings screen.
+     */
+    public static function cycleValue(int $conferenceId, string $cycle, string $date, string $key): mixed
+    {
+        $row = ReportingPolicy::withoutGlobalScope('conference')->where('conference_id', $conferenceId)
+            ->where('scope', 'cycle')->where('cycle', $cycle)->where('key', $key)->where('effective_from', '<=', $date)
+            ->orderByDesc('effective_from')->orderByDesc('id')->first();
+
+        return $row !== null ? $row->value : self::default($key, $cycle);
+    }
+
+    /**
+     * Memoised per request: [value, stored?]. One lookup serves both resolve() and hasStored(), so
+     * Form::dueOn costs no query after the first row of a list (no N+1).
+     *
+     * @return array{0: mixed, 1: bool}
+     */
+    private function lookup(Form $form, Period $period, string $key): array
+    {
         $memoKey = "{$form->id}:{$period->id}:{$key}";
         if (array_key_exists($memoKey, $this->memo)) {
             return $this->memo[$memoKey];
@@ -56,16 +87,7 @@ final class ReportingRules
         $row = $this->latest(fn ($q) => $q->where('scope', 'form')->where('form_id', $form->id), $key, $start)
             ?? $this->latest(fn ($q) => $q->where('scope', 'cycle')->where('cycle', $period->cycle), $key, $start);
 
-        return $this->memo[$memoKey] = $row !== null ? $row->value : self::default($key, $period->cycle);
-    }
-
-    /** True when a stored row (form or cycle) decides the key, false when it is the code default. */
-    public function hasStored(Form $form, Period $period, string $key): bool
-    {
-        $start = self::startOf($period);
-
-        return ($this->latest(fn ($q) => $q->where('scope', 'form')->where('form_id', $form->id), $key, $start)
-            ?? $this->latest(fn ($q) => $q->where('scope', 'cycle')->where('cycle', $period->cycle), $key, $start)) !== null;
+        return $this->memo[$memoKey] = $row !== null ? [$row->value, true] : [self::default($key, $period->cycle), false];
     }
 
     /** The date a period's rules are read at; an unsaved period without a start uses its end. */
@@ -96,13 +118,15 @@ final class ReportingRules
     }
 
     /**
-     * Store a policy value from the next period on (D33) and audit before/after.
+     * Store a policy value from the next period on (D33) and audit before/after. $from overrides the
+     * date only for a form that has no reports yet (a new form's own rule applies at once). A cycle
+     * due rule also moves the due_on of the periods it governs (they have not started, D33).
      */
-    public static function put(User $actor, string $scope, ?string $cycle, ?Form $form, string $key, mixed $value, ?string $note = null): ReportingPolicy
+    public static function put(User $actor, string $scope, ?string $cycle, ?Form $form, string $key, mixed $value, ?string $note = null, ?string $from = null): ReportingPolicy
     {
         self::assertValid($key, $value);
         $cycle = $scope === 'form' ? $form->cycle : $cycle;
-        $from = self::nextEffectiveFrom($cycle);
+        $from ??= self::nextEffectiveFrom($cycle);
         $before = ReportingPolicy::query()->where('scope', $scope)->where('cycle', $scope === 'cycle' ? $cycle : null)
             ->where('form_id', $form?->id)->where('key', $key)->where('effective_from', '<=', $from)
             ->orderByDesc('effective_from')->value('value');
@@ -115,9 +139,78 @@ final class ReportingRules
             'scope' => $scope, 'cycle' => $cycle, 'form' => $form?->key, 'key' => $key,
             'before' => $before, 'after' => $value, 'effective_from' => $from,
         ]);
-        app()->forgetScopedInstances();
+        if ($scope === 'cycle' && $key === 'due_rule') {
+            self::recomputeDueDates($cycle, $from);
+        }
+        // Drop only this request's memo: forgetting every scoped instance would also drop the
+        // CurrentConference context, and a second put() in the same request would then lose it.
+        app()->forgetInstance(self::class);
 
         return $row;
+    }
+
+    /** DESIGN 5.1: future periods' due_on follows the cycle due rule in force at their start. */
+    private static function recomputeDueDates(string $cycle, string $from): void
+    {
+        $conferenceId = app(CurrentConference::class)->id();
+        if ($conferenceId === null) {
+            return;
+        }
+        foreach (Period::query()->where('cycle', $cycle)->where('starts_on', '>=', $from)->get() as $period) {
+            $days = (int) (self::cycleValue($conferenceId, $cycle, $period->starts_on->toDateString(), 'due_rule')['days'] ?? 5);
+            $period->update(['due_on' => $period->ends_on->copy()->addDays($days)->toDateString()]);
+        }
+    }
+
+    /** Cycles the old single settings (due offset, reminder days) applied to. */
+    public const LEGACY_CYCLES = ['monthly', 'quarterly', 'biannual'];
+
+    /**
+     * The old settings screen's fields (GET/PUT /admin/settings, GET /my/forms meta) read from one
+     * cycle's rules (monthly by default) on $date: the due offset, and the reminder window as one-element lists
+     * (an empty list = no reminders on that side of the due date).
+     *
+     * @return array{due_offset_days: int, reminder_days_before: list<int>, reminder_days_after: list<int>}
+     */
+    public static function legacySettings(int $conferenceId, string $date, string $cycle = 'monthly'): array
+    {
+        $due = self::cycleValue($conferenceId, $cycle, $date, 'due_rule');
+        $reminders = self::cycleValue($conferenceId, $cycle, $date, 'reminders');
+        $on = self::remindersEnabled($reminders);
+        $before = (int) ($reminders['start_days_before'] ?? 0);
+        $after = (int) ($reminders['continue_days_after'] ?? 0);
+
+        return [
+            'due_offset_days' => (int) ($due['days'] ?? 5),
+            'reminder_days_before' => $on && $before > 0 ? [$before] : [],
+            'reminder_days_after' => $on && $after > 0 ? [$after] : [],
+        ];
+    }
+
+    /**
+     * A reminders rule from the old lists of days before and after the due date. The window runs
+     * from the largest "before" to the largest "after"; an empty list means none on that side, and
+     * both empty switch reminders off (the old meaning of an empty setting). Frequency and weekdays
+     * are kept from $current.
+     *
+     * @param  list<int>  $before
+     * @param  list<int>  $after
+     */
+    public static function remindersFromLegacy(array $before, array $after, array $current): array
+    {
+        return [
+            'start_days_before' => $before === [] ? 0 : max(array_map('intval', $before)),
+            'every_days' => max(1, (int) ($current['every_days'] ?? 1)),
+            'continue_days_after' => $after === [] ? 0 : max(array_map('intval', $after)),
+            'weekdays' => $current['weekdays'] ?? null,
+            'enabled' => $before !== [] || $after !== [],
+        ];
+    }
+
+    /** Reminders switched off by the rule (`enabled: false`), e.g. copied from an emptied legacy setting. */
+    public static function remindersEnabled(array $rule): bool
+    {
+        return ($rule['enabled'] ?? true) !== false;
     }
 
     public static function assertValid(string $key, mixed $value): void
@@ -128,7 +221,9 @@ final class ReportingRules
             'due_rule' => is_array($value) && ($value['type'] ?? null) === 'days_after_end' && is_int($value['days'] ?? null) && $value['days'] >= 0 && $value['days'] <= 120,
             'reminders' => is_array($value) && is_int($value['start_days_before'] ?? null) && is_int($value['every_days'] ?? null)
                 && $value['every_days'] >= 1 && is_int($value['continue_days_after'] ?? null)
-                && (! isset($value['weekdays']) || (is_array($value['weekdays']) && array_diff($value['weekdays'], ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']) === [])),
+                && $value['start_days_before'] >= 0 && $value['continue_days_after'] >= 0
+                && (! isset($value['weekdays']) || (is_array($value['weekdays']) && array_diff($value['weekdays'], ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']) === []))
+                && (! array_key_exists('enabled', $value) || is_bool($value['enabled'])),
             'edit_window_hours' => is_int($value) && $value >= 0 && $value <= 24 * 30,
             default => false,
         };

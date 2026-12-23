@@ -19,8 +19,17 @@ return new class extends Migration
         });
 
         $officers = ['executive_secretary', 'executive_treasurer', 'president'];
+        // Role keys renamed by 000001: legacy audiences that named them keep reaching the same people.
+        $renamed = ['conference_admin' => 'it_admin', 'platform_owner' => 'system_owner'];
         foreach (DB::table('announcements')->get(['id', 'audience']) as $row) {
             $audience = json_decode((string) $row->audience, true);
+            if (is_array($audience) && ! empty($audience['roles']) && is_array($audience['roles'])) {
+                $mapped = array_values(array_unique(array_map(fn ($r) => $renamed[$r] ?? $r, $audience['roles'])));
+                if ($mapped !== $audience['roles']) {
+                    $audience['roles'] = $mapped;
+                    DB::table('announcements')->where('id', $row->id)->update(['audience' => json_encode($audience)]);
+                }
+            }
             $kind = 'legacy';
             if (! is_array($audience) || array_filter($audience) === []) {
                 $kind = 'everyone';

@@ -2,6 +2,7 @@
 
 namespace App\Services\Export;
 
+use App\Forms\LabelTokens;
 use App\Models\Submission;
 use App\Models\SubmissionRevision;
 use App\Models\User;
@@ -29,6 +30,8 @@ final class PaperData
                 GivingAccess::record($viewer, $submission, 'export');
             }
         }
+        // D30, D72: the print shows the period's real months and year, exactly like the paper view.
+        $definition = LabelTokens::apply($definition, $submission->period);
 
         $sections = [];
         foreach ($definition['sections'] ?? [] as $section) {

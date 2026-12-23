@@ -106,33 +106,16 @@ export default function AppLayout() {
             {expanded ? <Text style={styles.brand} numberOfLines={1}>{t('common.app_name')}</Text> : null}
           </View>
           <View style={styles.sideNav}>
-            {visible.map((i) => {
-              const active = isActive(i.href);
-              return (
-                <Link key={i.href} href={i.href as never} asChild>
-                  <Pressable
-                    style={(state) => [
-                      styles.sideItem,
-                      !expanded && styles.sideItemSlim,
-                      (active || (state as { hovered?: boolean }).hovered) && styles.sideItemOn,
-                    ]}
-                    accessibilityRole="link"
-                    accessibilityLabel={i.href === '/(app)/notifications' && unreadCount > 0 ? `${t(i.labelKey)} (${unreadCount})` : t(i.labelKey)}
-                    accessibilityState={{ selected: active }}
-                  >
-                    {active ? <View style={styles.activeBar} /> : null}
-                    <View>
-                      <Icon name={i.icon} size={22} color={active ? '#ffffff' : '#d6dcf2'} />
-                      {i.href === '/(app)/notifications' && !expanded ? badge(unreadCount) : null}
-                    </View>
-                    {expanded ? (
-                      <Text style={[styles.sideText, active && styles.sideTextOn]} numberOfLines={1}>{t(i.labelKey)}</Text>
-                    ) : null}
-                    {expanded && i.href === '/(app)/notifications' ? <View style={{ marginLeft: 'auto' }}>{badge(unreadCount)}</View> : null}
-                  </Pressable>
-                </Link>
-              );
-            })}
+            {visible.map((i) => (
+              <SideLink
+                key={i.href}
+                item={i}
+                label={t(i.labelKey)}
+                active={isActive(i.href)}
+                expanded={expanded}
+                badgeCount={i.href === '/(app)/notifications' ? unreadCount : 0}
+              />
+            ))}
           </View>
           <View style={{ flex: 1 }} />
           <Pressable
@@ -169,7 +152,7 @@ export default function AppLayout() {
             </View>
           )}
           <View style={{ flex: 1 }} />
-          {wide ? <SearchBox /> : null}
+          {width >= Breakpoint.desktop ? <SearchBox /> : null}
           {wide && context ? (
             <View style={[styles.contextChip, { borderColor: theme.border, backgroundColor: theme.hover }]}>
               <Text style={[styles.contextText, { color: theme.text }]} numberOfLines={1}>{context}</Text>
@@ -254,6 +237,35 @@ export default function AppLayout() {
   );
 }
 
+/** One sidebar entry: icon, label (when expanded) and an optional unread badge. Hover tint on web. */
+function SideLink({ item, label, active, expanded, badgeCount }: { item: NavItem; label: string; active: boolean; expanded: boolean; badgeCount: number }) {
+  const { t } = useTranslation();
+  const [hover, setHover] = useState(false);
+  const badge = badgeCount > 0 ? (
+    <View style={styles.badge}><Text style={styles.badgeText}>{badgeCount > 99 ? '99+' : badgeCount}</Text></View>
+  ) : null;
+  return (
+    <Link href={item.href as never} asChild>
+      <Pressable
+        onHoverIn={() => setHover(true)}
+        onHoverOut={() => setHover(false)}
+        style={StyleSheet.flatten([styles.sideItem, !expanded && styles.sideItemSlim, (active || hover) && styles.sideItemOn])}
+        accessibilityRole="link"
+        accessibilityLabel={badgeCount > 0 ? `${label} (${badgeCount}) ${t('common.unread', 'unread')}`.trim() : label}
+        accessibilityState={{ selected: active }}
+      >
+        {active ? <View style={styles.activeBar} /> : null}
+        <View>
+          <Icon name={item.icon} size={22} color={active ? '#ffffff' : '#d6dcf2'} />
+          {!expanded ? badge : null}
+        </View>
+        {expanded ? <Text style={[styles.sideText, active && styles.sideTextOn]} numberOfLines={1}>{label}</Text> : null}
+        {expanded ? <View style={{ marginLeft: 'auto' }}>{badge ? <View style={[styles.badge, styles.badgeInline]}><Text style={styles.badgeText}>{badgeCount > 99 ? '99+' : badgeCount}</Text></View> : null}</View> : null}
+      </Pressable>
+    </Link>
+  );
+}
+
 const styles = StyleSheet.create({
   root: { flex: 1, flexDirection: 'row' },
   sidebar: { paddingTop: 12, paddingHorizontal: 10, paddingBottom: 12 },
@@ -304,6 +316,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  badgeInline: { position: 'relative', top: 0, right: 0 },
   badgeText: { color: '#ffffff', fontSize: 10, fontFamily: Fonts.bodyBold },
   offlineWrap: { paddingHorizontal: 16, paddingTop: 8 },
   sheetBackdrop: { flex: 1, backgroundColor: 'rgba(3,16,31,0.5)', justifyContent: 'flex-end' },

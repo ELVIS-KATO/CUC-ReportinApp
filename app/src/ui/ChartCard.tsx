@@ -178,14 +178,14 @@ export function ChartCard({ title, kind, data = [], series = [], labels = [], pr
         );
       }
       case 'donut': {
-        const r = Math.min(height, W) / 2 - 14;
-        const cx = W / 2;
+        const r = height / 2 - 14;
+        const cx = height / 2;
         const cy = height / 2;
         const circ = 2 * Math.PI * r;
         let offset = 0;
         return (
           <View style={styles.donutWrap}>
-            <Svg width="100%" height={height} viewBox={`0 0 ${W} ${height}`}>
+            <Svg width={height} height={height} viewBox={`0 0 ${height} ${height}`}>
               <Circle cx={cx} cy={cy} r={r} fill="none" stroke={theme.inputBg} strokeWidth={22} />
               {data.map((d, i) => {
                 const len = (d.value / total) * circ;
@@ -302,13 +302,13 @@ export function ChartCard({ title, kind, data = [], series = [], labels = [], pr
         );
       }
       case 'pie': {
-        const r = Math.min(height, W) / 2 - 14;
-        const cx = W / 2;
+        const r = height / 2 - 14;
+        const cx = height / 2;
         const cy = height / 2;
         let angle = -Math.PI / 2;
         return (
           <View style={styles.donutWrap}>
-            <Svg width="100%" height={height} viewBox={`0 0 ${W} ${height}`}>
+            <Svg width={height} height={height} viewBox={`0 0 ${height} ${height}`}>
               {data.map((d, i) => {
                 const a0 = angle;
                 const a1 = angle + (d.value / total) * Math.PI * 2;
@@ -407,13 +407,13 @@ export function ChartCard({ title, kind, data = [], series = [], labels = [], pr
 
 const styles = StyleSheet.create({
   card: { flexGrow: 1, flexShrink: 1, flexBasis: 440, minWidth: 280 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
-  title: { fontSize: FontSize.lg, lineHeight: 24, fontFamily: Fonts.heading, flex: 1 },
+  header: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 },
+  title: { fontSize: FontSize.lg, lineHeight: 24, fontFamily: Fonts.heading, flex: 1, minWidth: 180 },
   tableBtn: { minHeight: 44, paddingHorizontal: 10, borderRadius: Radius.control, borderWidth: 1, justifyContent: 'center', flexShrink: 0 },
   subtitle: { fontSize: FontSize.sm, fontFamily: Fonts.body, marginTop: -2, marginBottom: 10 },
   tableBtnText: { fontSize: FontSize.xs, fontFamily: Fonts.bodySemi },
-  donutWrap: { flexDirection: 'row', alignItems: 'center' },
-  legend: { flexShrink: 1, minWidth: 110, marginLeft: 8, gap: 4 },
+  donutWrap: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  legend: { flex: 1, minWidth: 130, marginLeft: 8, gap: 6 },
   legendBottom: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 6 },
   legendRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   swatch: { width: 10, height: 10, borderRadius: 3 },

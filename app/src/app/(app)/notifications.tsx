@@ -84,7 +84,7 @@ export default function NotificationsScreen() {
 }
 
 const styles = StyleSheet.create({
-  filterRow: { marginBottom: 12 },
+  filterRow: { marginBottom: 12, alignSelf: 'flex-start' },
   item: { marginBottom: 10, padding: 14 },
   itemRow: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
   dot: { width: 8, height: 8, borderRadius: 4, marginTop: 5 },

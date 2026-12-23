@@ -9,7 +9,7 @@ export type IconName =
 export function Icon({ name, size = 22, color = '#000' }: { name: IconName; size?: number; color?: string }) {
   const p = { stroke: color, strokeWidth: 1.75, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, fill: 'none' };
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" accessibilityElementsHidden importantForAccessibility="no">
+    <Svg width={size} height={size} viewBox="0 0 24 24" pointerEvents="none">
       {name === 'home' && <Path d="M3 11.5 12 4l9 7.5M5.5 10v9.5h13V10M10 19.5v-5h4v5" {...p} />}
       {name === 'forms' && <><Path d="M7 3h7l5 5v13H7z" {...p} /><Path d="M14 3v5h5M10 13h6M10 17h6" {...p} /></>}
       {name === 'reports' && <Path d="M4 20V10M10 20V4M16 20v-7M21 20H3" {...p} />}

@@ -15,7 +15,8 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * High-risk operations: the audit trail view, permanent purge of soft-deleted rows
- * (confirmation phrase + audit first, in a transaction), and the platform-owner support window.
+ * (confirmation phrase + audit first, in a transaction). The platform-owner support window was
+ * removed in phase 1 (D62: report content only through recipient-approved interventions).
  */
 class OpsAdminController extends Controller
 {

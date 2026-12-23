@@ -14,7 +14,7 @@ class ReportingPolicy extends Model
 
     protected $table = 'reporting_policies';
 
-    protected $guarded = ['id', 'alive_key', 'created_at', 'updated_at', 'deleted_at'];
+    protected $guarded = ['id', 'alive_key', 'policy_key', 'created_at', 'updated_at', 'deleted_at'];
 
     protected function casts(): array
     {

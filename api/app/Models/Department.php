@@ -29,12 +29,6 @@ class Department extends Model
         $query->where('kind', self::KIND_DEPARTMENT);
     }
 
-    /** Legacy membership rows (frozen after p1; read postings instead). */
-    public function members(): HasMany
-    {
-        return $this->hasMany(DepartmentUser::class);
-    }
-
     public function postings(): HasMany
     {
         return $this->hasMany(Posting::class, 'department_id')->where('post_type', Posting::TYPE_UNIT);

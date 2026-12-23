@@ -28,6 +28,12 @@ final class ReceiptService
         }
 
         return DB::transaction(function () use ($submission, $actor, $source, $units) {
+            // Row lock first: two opens at once (two devices, a prefetch) must not both insert the
+            // same unit's receipt or the same revision number.
+            $submission = Submission::withoutGlobalScope('conference')->lockForUpdate()->findOrFail($submission->id);
+            if ($submission->status !== 'submitted') {
+                throw AppException::invalid('not_submitted', 'submission');
+            }
             $new = self::record($submission, $units->all(), $source === 'manual' ? $actor->id : null, $source);
             if ($new === []) {
                 return $submission;

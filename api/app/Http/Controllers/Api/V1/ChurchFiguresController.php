@@ -99,7 +99,6 @@ class ChurchFiguresController extends Controller
      */
     private function mayView(User $user, District $district, Period $period, ?int $statsFormId): bool
     {
-        ReportScope::submissionsQuery($user); // aborts for the platform owner outside a support window
         $stats = $statsFormId ? Submission::query()
             ->where('form_id', $statsFormId)
             ->where('period_id', $period->id)

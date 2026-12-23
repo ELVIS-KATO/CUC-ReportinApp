@@ -22,7 +22,7 @@ class FormAudience extends Model
 
     protected $table = 'form_audiences';
 
-    protected $guarded = ['id', 'alive_key', 'created_at', 'updated_at', 'deleted_at'];
+    protected $guarded = ['id', 'alive_key', 'audience_key', 'created_at', 'updated_at', 'deleted_at'];
 
     public function form(): BelongsTo
     {

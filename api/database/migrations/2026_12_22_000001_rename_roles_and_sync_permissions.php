@@ -1,6 +1,5 @@
 <?php
 
-use App\Support\Access;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\PermissionRegistrar;
@@ -11,10 +10,99 @@ use Spatie\Permission\PermissionRegistrar;
  * the obsolete permissions and SYNCS every role to the grant table: the old additive seeder never
  * removed a grant, so removals finally reach the database. Officer-assistant JSON is cut to the new
  * ceiling. Reversible: down() restores the old names and the frozen pre-p1 grant table.
+ *
+ * Every name and grant is frozen in this file (D55): later edits to App\Support\Access change what
+ * DatabaseSeeder::seedRoles syncs, never what this one-time migration did.
  */
 return new class extends Migration
 {
     private const ROLE_RENAMES = ['platform_owner' => 'system_owner', 'conference_admin' => 'it_admin'];
+
+    private const CHURCH_TREASURER = 'church_treasurer';
+
+    /** Permission renames applied by this migration (frozen copy of Access::RENAMED_PERMISSIONS at p1). */
+    private const RENAMED_PERMISSIONS = [
+        'users.update' => 'users.manage',
+        'departments.create' => 'departments.manage',
+        'forms.design.any' => 'forms.design',
+        'reports.view.owned_forms' => 'reports.view.seen_by',
+    ];
+
+    /** Permissions removed by this migration (frozen copy of Access::REMOVED_PERMISSIONS at p1). */
+    private const REMOVED_PERMISSIONS = [
+        'users.reset_password', 'forms.design.own', 'reports.reopen',
+    ];
+
+    /** The permission catalogue after phase 1 (frozen copy of Access::PERMISSIONS). */
+    private const PERMISSIONS = [
+        'reports.fill.district', 'reports.fill.zone', 'reports.fill.church', 'reports.view.district',
+        'reports.view.zone', 'reports.view.church', 'reports.view.seen_by', 'reports.view.all',
+        'reports.export', 'reports.edit_submitted', 'reports.request_edit', 'reports.return',
+        'reports.mark_received', 'reports.waive', 'reports.sign_off', 'giving.view', 'treasurers.approve',
+        'staff.view', 'structure.rename', 'structure.manage', 'users.manage', 'users.approve',
+        'postings.manage', 'departments.manage', 'it_admins.manage', 'forms.design', 'forms.request',
+        'form_audiences.manage', 'announcements.send', 'reminders.send', 'delegations.manage',
+        'targets.manage', 'audit.view', 'edit_requests.decide', 'interventions.request',
+        'interventions.decide', 'settings.manage', 'reporting_policies.manage', 'currencies.manage',
+        'backups.manage', 'data.purge', 'conferences.manage', 'demo.manage', 'system.portal',
+    ];
+
+    /** The grant table after phase 1 (frozen copy of Access::grants(), N9 and N14 as recommended). */
+    private const GRANTS = [
+        'system_owner' => [
+            'it_admins.manage', 'interventions.request', 'audit.view', 'conferences.manage', 'demo.manage',
+            'system.portal',
+        ],
+        'it_admin' => [
+            'staff.view', 'structure.rename', 'structure.manage', 'users.manage', 'users.approve',
+            'postings.manage', 'departments.manage', 'forms.design', 'form_audiences.manage',
+            'announcements.send', 'reminders.send', 'delegations.manage', 'audit.view',
+            'edit_requests.decide', 'interventions.request', 'settings.manage', 'reporting_policies.manage',
+            'currencies.manage', 'backups.manage', 'data.purge',
+        ],
+        'president' => [
+            'reports.view.all', 'reports.export', 'reports.return', 'reports.mark_received', 'reports.waive',
+            'giving.view', 'staff.view', 'structure.rename', 'forms.request', 'announcements.send',
+            'reminders.send', 'targets.manage', 'interventions.decide',
+        ],
+        'executive_secretary' => [
+            'reports.view.all', 'reports.export', 'reports.return', 'reports.mark_received', 'reports.waive',
+            'giving.view', 'staff.view', 'structure.rename', 'forms.request', 'announcements.send',
+            'reminders.send', 'targets.manage', 'interventions.decide',
+        ],
+        'executive_treasurer' => [
+            'reports.view.all', 'reports.export', 'reports.return', 'reports.mark_received', 'reports.waive',
+            'giving.view', 'staff.view', 'structure.rename', 'forms.request', 'announcements.send',
+            'reminders.send', 'targets.manage', 'interventions.decide',
+        ],
+        'officer_assistant' => [
+            'reports.view.all', 'reports.export',
+        ],
+        'departmental_director' => [
+            'reports.view.seen_by', 'reports.export', 'reports.return', 'reports.mark_received',
+            'reports.waive', 'forms.request', 'announcements.send', 'interventions.decide',
+        ],
+        'zone_leader' => [
+            'reports.fill.zone', 'reports.view.zone', 'reports.export',
+        ],
+        'district_pastor' => [
+            'reports.fill.district', 'reports.fill.church', 'reports.view.district', 'reports.export',
+            'reports.edit_submitted', 'reports.request_edit', 'reports.return', 'reports.sign_off',
+            'giving.view', 'treasurers.approve', 'structure.rename',
+        ],
+        'associate_pastor' => [
+            'reports.fill.district', 'reports.fill.church', 'reports.view.district', 'reports.export',
+            'reports.edit_submitted', 'reports.request_edit', 'reports.return', 'reports.sign_off',
+            'giving.view', 'treasurers.approve', 'structure.rename',
+        ],
+        'church_treasurer' => [
+            'reports.fill.church', 'reports.view.church', 'reports.export', 'reports.edit_submitted',
+            'reports.request_edit', 'reports.sign_off', 'giving.view',
+        ],
+        'delegated_user' => [
+
+        ],
+    ];
 
     /** The grant table as it was before p1 (frozen copy of the old Access::grants()). */
     private const OLD_GRANTS = [
@@ -49,16 +137,16 @@ return new class extends Migration
             foreach (self::ROLE_RENAMES as $old => $new) {
                 DB::table('roles')->where('name', $old)->update(['name' => $new, 'updated_at' => now()]);
             }
-            foreach (Access::RENAMED_PERMISSIONS as $old => $new) {
+            foreach (self::RENAMED_PERMISSIONS as $old => $new) {
                 if (! DB::table('permissions')->where('name', $new)->exists()) {
                     DB::table('permissions')->where('name', $old)->update(['name' => $new, 'updated_at' => now()]);
                 }
             }
-            $this->ensurePermissions(Access::PERMISSIONS);
-            DB::table('permissions')->whereIn('name', Access::REMOVED_PERMISSIONS)->delete();
-            $this->ensureRole(Access::CHURCH_TREASURER);
-            $this->syncAll(Access::grants());
-            $this->filterAssistants(Access::RENAMED_PERMISSIONS, Access::grants()[Access::OFFICER_ASSISTANT]);
+            $this->ensurePermissions(self::PERMISSIONS);
+            DB::table('permissions')->whereIn('name', self::REMOVED_PERMISSIONS)->delete();
+            $this->ensureRole(self::CHURCH_TREASURER);
+            $this->syncAll(self::GRANTS);
+            $this->filterAssistants(self::RENAMED_PERMISSIONS, self::GRANTS['officer_assistant']);
         });
         app(PermissionRegistrar::class)->forgetCachedPermissions();
     }
@@ -66,7 +154,7 @@ return new class extends Migration
     public function down(): void
     {
         DB::transaction(function () {
-            foreach (Access::RENAMED_PERMISSIONS as $old => $new) {
+            foreach (self::RENAMED_PERMISSIONS as $old => $new) {
                 DB::table('permissions')->where('name', $new)->update(['name' => $old, 'updated_at' => now()]);
             }
             foreach (self::ROLE_RENAMES as $old => $new) {
@@ -76,9 +164,9 @@ return new class extends Migration
             $this->ensurePermissions($oldNames);
             $this->syncAll(self::OLD_GRANTS);
             DB::table('permissions')->whereNotIn('name', $oldNames)->delete();
-            $this->filterAssistants(array_flip(Access::RENAMED_PERMISSIONS), self::OLD_GRANTS['officer_assistant']);
+            $this->filterAssistants(array_flip(self::RENAMED_PERMISSIONS), self::OLD_GRANTS['officer_assistant']);
             // The church_treasurer role is left in place when someone holds it; empty ones go.
-            $empty = DB::table('roles')->where('name', Access::CHURCH_TREASURER)
+            $empty = DB::table('roles')->where('name', self::CHURCH_TREASURER)
                 ->whereNotIn('id', DB::table('model_has_roles')->select('role_id'))->pluck('id');
             DB::table('roles')->whereIn('id', $empty)->delete();
         });

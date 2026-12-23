@@ -11,19 +11,20 @@ use App\Models\Posting;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\Postings\PostingService;
+use App\Services\TemporaryPasswordService;
 use App\Support\Access;
+use App\Support\Rules\PasswordRule;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
-use Illuminate\Validation\Rules\Password;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
- * Account administration (section 11.4): officers and the admin create accounts (including
- * departmental ones), edit details, move postings keeping history, retire = deactivate, and
- * reset passwords to a temporary one (no email — shown once).
+ * Account administration (section 11.4): the IT admin creates accounts (including departmental
+ * ones), edits details, moves postings keeping history, retires = deactivates, and resets
+ * passwords. Every password set here is temporary (D76): shown once to the IT admin, who tells the
+ * user; the user must replace it at the first sign-in; it expires unused after 72 hours.
  */
 class UserAdminController extends Controller
 {
@@ -66,7 +67,7 @@ class UserAdminController extends Controller
     }
 
     /** Direct account creation by an officer/admin — no registration step needed. */
-    public function store(Request $request): JsonResponse
+    public function store(Request $request, TemporaryPasswordService $passwords): JsonResponse
     {
         $input = $request->validate([
             'name' => ['required', 'string', 'max:200'],
@@ -83,22 +84,21 @@ class UserAdminController extends Controller
             'zone_leader' => ['sometimes', 'boolean'],
             'zone_id' => ['nullable', 'integer', 'exists:zones,id'],
             'department_id' => ['nullable', 'integer', 'exists:departments,id'],
-            'password' => ['nullable', 'string', Password::min(8)->letters()->numbers()],
+            'password' => ['nullable', 'string', new PasswordRule],
         ]);
 
         $conferenceId = $request->user()->conference_id;
-        $temporary = $input['password'] ?? ('Tmp-'.Str::random(10).'1');
+        $temporary = $input['password'] ?? TemporaryPasswordService::generate();
 
         $warnings = [];
-        $user = DB::transaction(function () use ($input, $conferenceId, $temporary, $request, &$warnings) {
+        $user = DB::transaction(function () use ($input, $conferenceId, $temporary, $request, $passwords, &$warnings) {
             $user = User::create([
                 'conference_id' => $conferenceId,
                 'name' => $input['name'],
                 'email' => strtolower($input['email']),
                 'phone' => $input['phone'] ?? null,
-                'password' => $temporary,
+                ...TemporaryPasswordService::attributes($temporary),
                 'status' => 'approved',
-                'must_change_password' => true,
                 'decided_by' => $request->user()->id,
                 'decided_at' => now(),
             ]);
@@ -148,6 +148,7 @@ class UserAdminController extends Controller
             }
 
             AuditLogger::record('user.create', $conferenceId, $request->user()->id, 'user', $user->id, ['role' => $input['role']]);
+            $passwords->announce($user, $request->user(), 'create');
 
             return $user;
         });
@@ -155,6 +156,7 @@ class UserAdminController extends Controller
         return response()->json([
             'user' => $this->detail($user->fresh(['roles', 'postings.district.zone', 'postings.church'])),
             'temporary_password' => $temporary,
+            'temporary_password_expires_at' => $user->password_temporary_until?->toIso8601String(),
             'warnings' => array_values(array_unique($warnings)),
         ], 201);
     }
@@ -230,16 +232,26 @@ class UserAdminController extends Controller
         return response()->json(['user' => $this->row($user->fresh(['roles', 'postings.district.zone', 'postings.church']))]);
     }
 
-    /** Temporary password shown ONCE to the officer; the user must change it at next login. */
-    public function resetPassword(Request $request, User $user): JsonResponse
+    /**
+     * A temporary password (D76), chosen by the IT admin or generated, shown ONCE; the user must
+     * replace it at the next sign-in, and every device is signed out now.
+     */
+    public function resetPassword(Request $request, User $user, TemporaryPasswordService $passwords): JsonResponse
     {
         $this->ownConference($request, $user);
-        $temporary = 'Tmp-'.Str::random(10).'1';
-        $user->update(['password' => $temporary, 'must_change_password' => true]);
-        $user->tokens()->delete();
-        AuditLogger::record('user.reset_password', $user->conference_id, $request->user()->id, 'user', $user->id);
+        $input = $request->validate([
+            'password' => ['nullable', 'string', new PasswordRule],
+        ]);
+        $temporary = $input['password'] ?? TemporaryPasswordService::generate();
+        DB::transaction(function () use ($user, $temporary, $request, $passwords) {
+            $passwords->reset($user, $temporary, $request->user());
+            AuditLogger::record('user.reset_password', $user->conference_id, $request->user()->id, 'user', $user->id);
+        });
 
-        return response()->json(['temporary_password' => $temporary]);
+        return response()->json([
+            'temporary_password' => $temporary,
+            'temporary_password_expires_at' => $user->password_temporary_until?->toIso8601String(),
+        ]);
     }
 
     /** An attached church must sit inside the posting's district. */
@@ -297,6 +309,7 @@ class UserAdminController extends Controller
             'departments' => $u->postings()->current()->where('post_type', Posting::TYPE_UNIT)->with('unit')->get()
                 ->map(fn ($m) => ['key' => $m->unit?->key, 'name' => $m->unit?->name])->values(),
             'must_change_password' => $u->must_change_password,
+            'password_temporary_until' => $u->password_temporary_until?->toIso8601String(),
         ];
     }
 }

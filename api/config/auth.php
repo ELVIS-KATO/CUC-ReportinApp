@@ -114,4 +114,17 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Temporary Passwords (D76)
+    |--------------------------------------------------------------------------
+    |
+    | A password the IT admin sets (new account or reset) is temporary: the
+    | user must replace it at the first sign-in, and it stops working after
+    | this many hours if it has not been used.
+    |
+    */
+
+    'temporary_password_hours' => (int) env('AUTH_TEMPORARY_PASSWORD_HOURS', 72),
+
 ];

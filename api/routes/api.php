@@ -34,13 +34,15 @@ Route::post('auth/forgot-password', [PasswordResetController::class, 'forgot'])-
 Route::post('auth/reset-password', [PasswordResetController::class, 'reset'])->middleware('throttle:password-reset');
 
 Route::middleware(['auth:sanctum', 'conference'])->group(function () {
+    // D76: only me (minimal), logout and the password change are open while a temporary password
+    // is in force; every other signed-in route carries `password.changed` (a test checks this).
     Route::get('me', [AuthController::class, 'me']);
-    Route::get('me/summary', [MeSummaryController::class, 'show']);
-    Route::patch('me/preferences', [AuthController::class, 'updatePreferences']);
+    Route::get('me/summary', [MeSummaryController::class, 'show'])->middleware('password.changed');
+    Route::patch('me/preferences', [AuthController::class, 'updatePreferences'])->middleware('password.changed');
     Route::post('auth/logout', [AuthController::class, 'logout']);
-    Route::post('auth/password', [AuthController::class, 'changePassword']);
+    Route::post('auth/password', [AuthController::class, 'changePassword'])->middleware('throttle:password-change');
 
-    Route::middleware('approved')->group(function () {
+    Route::middleware(['password.changed', 'approved'])->group(function () {
         Route::middleware('permission:users.approve')->group(function () {
             Route::get('registrations', [RegistrationController::class, 'index']);
             Route::post('registrations/{user}/approve', [RegistrationController::class, 'approve'])->whereNumber('user');

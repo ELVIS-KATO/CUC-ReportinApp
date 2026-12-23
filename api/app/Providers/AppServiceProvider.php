@@ -31,5 +31,7 @@ class AppServiceProvider extends ServiceProvider
 
         // Forgot and reset password share one budget: 5 requests a minute per IP address (D46).
         RateLimiter::for('password-reset', fn (Request $request) => Limit::perMinute(5)->by('password-reset:'.$request->ip()));
+        // Changing a password checks the current one: 6 tries a minute per account (D46, D76).
+        RateLimiter::for('password-change', fn (Request $request) => Limit::perMinute(6)->by('password-change:'.($request->user()?->id ?? $request->ip())));
     }
 }

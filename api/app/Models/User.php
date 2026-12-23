@@ -44,6 +44,7 @@ class User extends Authenticatable
             'password' => 'hashed',
             'lite_look' => 'boolean',
             'must_change_password' => 'boolean',
+            'password_temporary_until' => 'datetime',
             'policy_accepted_at' => 'datetime',
             'last_login_at' => 'datetime',
             'decided_at' => 'datetime',

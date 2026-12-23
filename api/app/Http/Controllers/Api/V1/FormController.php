@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
-use App\Models\DepartmentUser;
 use App\Models\Form;
 use App\Models\Period;
 use Illuminate\Http\JsonResponse;
@@ -20,7 +19,7 @@ class FormController extends Controller
             ->orderBy('key')
             ->get();
         // Departments the caller belongs to: their forms are flagged `owned` (Reports defaults).
-        $ownedDepartments = DepartmentUser::query()->where('user_id', $request->user()->id)->pluck('department_id');
+        $ownedDepartments = $request->user()->currentUnitIds();
 
         $data = $forms->map(fn (Form $f) => [
             'key' => $f->key,
@@ -49,7 +48,8 @@ class FormController extends Controller
     /** The current published definition plus recent periods of its cycle. */
     public function show(Request $request, Form $form): JsonResponse
     {
-        $version = $form->currentVersion;
+        // The version governing today (a published version may apply only from a later period, D70).
+        $version = $form->governingVersion() ?? $form->currentVersion;
         abort_if(! $version, 404);
 
         // ?started=1 (Reports filters): the last periods that have begun, so a monthly

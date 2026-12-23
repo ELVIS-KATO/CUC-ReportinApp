@@ -4,11 +4,10 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Exceptions\AppException;
 use App\Http\Controllers\Controller;
-use App\Models\DepartmentUser;
-use App\Models\Form;
 use App\Models\Period;
 use App\Models\Submission;
 use App\Models\User;
+use App\Services\RecipientResolver;
 use App\Services\ReportScope;
 use App\Services\SubmissionService;
 use Illuminate\Http\JsonResponse;
@@ -34,7 +33,7 @@ class MeSummaryController extends Controller
             ];
         }
 
-        if ($user->can('reports.view.all') || $user->can('reports.view.owned_forms')) {
+        if ($user->can('reports.view.all') || $user->can('reports.view.seen_by')) {
             $tiles[] = [
                 'key' => 'reports_received',
                 'value' => self::reportsReceivedThisQuarter($user),
@@ -85,8 +84,8 @@ class MeSummaryController extends Controller
 
         $q = Submission::query()->where('status', 'submitted')->where('period_id', $period->id);
         if (! $user->can('reports.view.all')) {
-            $departmentIds = DepartmentUser::query()->where('user_id', $user->id)->pluck('department_id');
-            $formIds = Form::query()->whereIn('department_id', $departmentIds)->pluck('id');
+            $visible = RecipientResolver::visibleFormIdsQuery($user);
+            $formIds = $visible ? $visible->pluck('id') : collect();
 
             return $q->whereIn('form_id', $formIds)->count();
         }

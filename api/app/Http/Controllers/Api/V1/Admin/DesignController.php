@@ -21,9 +21,8 @@ use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 /**
- * Form builder. Officers (forms.design.any) edit every form; departmentals
- * (forms.design.own) only forms whose owner_department matches one of their
- * department memberships. A form has at most one unpublished draft version.
+ * Form builder (forms.design: the IT admin, D19; N12, recommended: directors no longer design their
+ * own forms, they request changes). A form has at most one unpublished draft version.
  */
 class DesignController extends Controller
 {
@@ -54,11 +53,8 @@ class DesignController extends Controller
             ? Department::query()->where('key', $input['owner_department'])->first()
             : null;
 
-        // Departmental designers may only create forms for their own department.
-        if (! $user->hasPermissionTo('forms.design.any')) {
-            if (! $department || ! $user->departmentMemberships()->where('department_id', $department->id)->exists()) {
-                throw AppException::forbidden('forms.design.own requires the form to belong to your department');
-            }
+        if (! $user->hasPermissionTo('forms.design')) {
+            throw AppException::forbidden();
         }
 
         $definition = $this->baseDefinition($input, $department?->key, $input['template'] ?? null);
@@ -157,16 +153,22 @@ class DesignController extends Controller
             $department = isset($def['owner_department'])
                 ? Department::query()->where('key', $def['owner_department'])->first()
                 : null;
-            $draft->update(['published_at' => now()]);
+            // D65, D70: the version carries its cycle and subject level and the date it applies
+            // from; the form row follows the version that governs today.
+            $draft->update([
+                'published_at' => now(),
+                'cycle' => $def['cycle'] ?? $form->cycle,
+                'subject_level' => $def['subject_level'] ?? $form->subject_level,
+                'applies_from' => $def['applies_from'] ?? null,
+            ]);
             $form->update([
                 'current_version_id' => $draft->id,
                 'name' => $def['title']['en'] ?? $form->name,
-                'cycle' => $def['cycle'] ?? $form->cycle,
-                'subject_level' => $def['subject_level'] ?? $form->subject_level,
                 'department_id' => $department?->id ?? $form->department_id,
                 'due_rule' => $def['due_rule'] ?? $form->due_rule,
                 'status' => 'published',
             ]);
+            $form->syncGoverningShape();
             AuditLogger::record('form.publish', $form->conference_id, $user->id, 'form', $form->id,
                 ['version' => $draft->version] + $diff);
         });
@@ -235,14 +237,7 @@ class DesignController extends Controller
 
     private function canDesign(User $user, Form $form): bool
     {
-        if ($user->hasPermissionTo('forms.design.any')) {
-            return true;
-        }
-        if (! $form->department_id || ! $user->hasPermissionTo('forms.design.own')) {
-            return false;
-        }
-
-        return $user->departmentMemberships()->where('department_id', $form->department_id)->exists();
+        return $user->hasPermissionTo('forms.design');
     }
 
     /** @return array<string, mixed> */

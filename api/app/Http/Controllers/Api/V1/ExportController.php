@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Api\V1;
 
-use App\Exports\SubmissionXlsxExport;
 use App\Exports\SubmissionsListExport;
+use App\Exports\SubmissionXlsxExport;
 use App\Http\Controllers\Controller;
 use App\Models\Form;
 use App\Models\Period;
@@ -12,11 +12,12 @@ use App\Services\Export\AssembledWomens;
 use App\Services\Export\PaperData;
 use App\Services\ReportScope;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Maatwebsite\Excel\Concerns\FromView;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
-use Symfony\Component\HttpFoundation\Response;
 
 /** PDF/Excel exports — perm reports.export plus the same visibility scope as viewing. */
 class ExportController extends Controller
@@ -70,7 +71,7 @@ class ExportController extends Controller
     public function assembledWomens(Request $request, Period $period, string $format)
     {
         Gate::forUser($request->user())->authorize('reports.export');
-        abort_unless($request->user()->hasPermissionTo('reports.view.all') || $request->user()->hasPermissionTo('reports.view.owned_forms'), 403);
+        abort_unless($request->user()->hasPermissionTo('reports.view.all') || $request->user()->hasPermissionTo('reports.view.seen_by'), 403);
 
         $form = Form::query()->where('key', 'womens_ministries_q')->firstOrFail();
         $data = AssembledWomens::build($form, $period);
@@ -82,9 +83,11 @@ class ExportController extends Controller
         }
 
         return Excel::download(
-            new class($data) implements \Maatwebsite\Excel\Concerns\FromView {
+            new class($data) implements FromView
+            {
                 public function __construct(private array $data) {}
-                public function view(): \Illuminate\Contracts\View\View
+
+                public function view(): View
                 {
                     return view('reports.submission-xlsx', $this->data);
                 }

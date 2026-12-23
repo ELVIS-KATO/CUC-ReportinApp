@@ -8,7 +8,9 @@ use App\Models\Posting;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\LoginService;
+use App\Services\RecipientResolver;
 use App\Services\RegistrationService;
+use App\Support\CurrentConference;
 use App\Support\Rules\PasswordRule;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -29,6 +31,8 @@ class AuthController extends Controller
             'zone_id' => ['required', 'integer'],
             'district_id' => ['required', 'integer'],
             'position' => ['required', Rule::in(Posting::REGISTRABLE_POSITIONS)],
+            // D37: a treasurer registers for one church of the district.
+            'church_id' => [Rule::requiredIf(in_array($request->input('position'), Posting::TREASURER_POSITIONS, true)), 'nullable', 'integer'],
             'claims_zone_leadership' => ['sometimes', 'boolean'],
             'accept_policy' => ['accepted'],
         ]);
@@ -102,14 +106,14 @@ class AuthController extends Controller
         $user->unsetRelation('roles')->unsetRelation('permissions');
         // Tenant scope is unset on the unauthenticated login request, so wrap the
         // query in the user's own conference or postings come back empty there.
-        $postings = app(\App\Support\CurrentConference::class)->within(
+        [$postings, $recipientForms] = app(CurrentConference::class)->within(
             $user->conference_id,
-            fn () => $user->postings()->where('status', 'active')->with(['district.zone', 'church'])->get(),
+            fn () => [
+                $user->postings()->current()->with(['district.zone', 'church', 'zone', 'unit'])->get(),
+                RecipientResolver::recipientFormKeys($user),
+            ],
         );
-        $leaderships = app(\App\Support\CurrentConference::class)->within(
-            $user->conference_id,
-            fn () => $user->zoneLeaderships()->whereNull('ends_on')->with('zone')->get(),
-        );
+        $leaderships = $postings->where('post_type', Posting::TYPE_ZONE)->filter(fn ($p) => $p->zone !== null);
 
         return [
             'id' => $user->id,
@@ -129,15 +133,36 @@ class AuthController extends Controller
             ] : null,
             'roles' => $user->getRoleNames()->values(),
             'permissions' => $user->effectivePermissions(),
-            'postings' => $postings->map(fn ($p) => [
+            // District postings keep the old key and shape (clients read postings[0].district);
+            // every current posting of any type is in all_postings (D40).
+            'postings' => $postings->where('post_type', Posting::TYPE_DISTRICT)->filter(fn ($p) => $p->district !== null)->map(fn ($p) => [
+                'id' => $p->id,
+                'post_type' => $p->post_type,
                 'position' => $p->position,
                 'district' => ['id' => $p->district->id, 'name' => $p->district->name],
                 'zone' => ['id' => $p->district->zone->id, 'name' => $p->district->zone->name],
                 'church' => $p->church ? ['id' => $p->church->id, 'name' => $p->church->name] : null,
-            ]),
+            ])->values(),
+            'all_postings' => $postings->map(function ($p) {
+                $zone = $p->zone ?? $p->district?->zone;
+
+                return [
+                    'id' => $p->id,
+                    'post_type' => $p->post_type,
+                    'position' => $p->position,
+                    'district' => $p->district ? ['id' => $p->district->id, 'name' => $p->district->name] : null,
+                    'zone' => $zone ? ['id' => $zone->id, 'name' => $zone->name] : null,
+                    'church' => $p->church ? ['id' => $p->church->id, 'name' => $p->church->name] : null,
+                    'unit' => $p->unit ? ['id' => $p->unit->id, 'key' => $p->unit->key, 'name' => $p->unit->name, 'kind' => $p->unit->kind] : null,
+                    'starts_on' => $p->starts_on?->toDateString(),
+                    'ends_on' => $p->ends_on?->toDateString(),
+                ];
+            })->values(),
+            // Mirror of the zone postings for one release (old clients read this).
             'zone_leaderships' => $leaderships->map(fn ($l) => [
                 'zone' => ['id' => $l->zone->id, 'code' => $l->zone->code, 'name' => $l->zone->name],
             ])->values(),
+            'recipient_forms' => $recipientForms,
         ];
     }
 }

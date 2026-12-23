@@ -51,6 +51,7 @@ class MyFormsController extends Controller
                 ->where('subject_type', $subject['subject_type'])
                 ->where('district_id', $subject['district_id'])
                 ->where('zone_id', $subject['zone_id'])
+                ->where('church_id', $subject['church_id'] ?? null)
                 ->whereIn('period_id', $periods->pluck('id'))
                 ->with('period')
                 ->get()

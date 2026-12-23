@@ -12,9 +12,12 @@ use App\Models\District;
 use App\Models\Form;
 use App\Models\Period;
 use App\Models\PeriodWaiver;
+use App\Models\Posting;
 use App\Models\Submission;
 use App\Models\SubmissionRow;
+use App\Models\Zone;
 use App\Services\AuditLogger;
+use App\Services\RecipientResolver;
 use App\Services\ReportScope;
 use App\Services\SubmissionService;
 use Carbon\Carbon;
@@ -47,8 +50,8 @@ class DistrictReportsController extends Controller
                 ->whereIn('church_id', $churches->pluck('id'))->count()
             : 0;
 
-        $pastors = \App\Models\Posting::query()->where('district_id', $district->id)
-            ->where('status', 'active')->with('user:id,name')->get()
+        $pastors = Posting::query()->activePastorate()->where('district_id', $district->id)
+            ->with('user:id,name')->get()
             ->map(fn ($p) => ['name' => $p->user?->name, 'position' => $p->position])->values();
 
         $today = Carbon::now('Africa/Kampala')->startOfDay();
@@ -59,7 +62,7 @@ class DistrictReportsController extends Controller
         $months = [];
         $periods = Period::query()
             ->where('cycle', 'monthly')->where('year', $year)->orderBy('number')->get()->keyBy('number');
-        $waivers = PeriodWaiver::query()
+        $waivers = PeriodWaiver::query()->where('subject_type', 'district')
             ->where('district_id', $district->id)->where('form_id', $form->id)
             ->whereIn('period_id', $periods->pluck('id'))->get()->keyBy('period_id');
         $subs = Submission::query()
@@ -106,7 +109,7 @@ class DistrictReportsController extends Controller
             'months' => $months,
             'quarter' => ['number' => $quarterNumber, 'year' => $year, 'label' => "Q{$quarterNumber} {$year}", 'submitted' => $quarter['submitted'], 'total' => $quarter['total']],
             'can_fill' => $this->canFillDistrict($request, $district, $form),
-            'can_waive' => $this->canWaive($request),
+            'can_waive' => $this->canWaive($request, $form),
             'can_remind' => $request->user()->hasPermissionTo('reminders.send'),
         ]);
     }
@@ -129,7 +132,7 @@ class DistrictReportsController extends Controller
             ->where('submission_id', $submission->id)->get()->keyBy('church_id') : collect();
         $answers = $submission?->answers ?? [];
 
-        $list = $this->activeChurches($district)->map(function (Church $church) use ($section, $answers, $rows, $submission) {
+        $list = $this->activeChurches($district)->map(function (Church $church) use ($section, $answers, $rows) {
             $answerRow = $section ? ($answers[$section['key']]['church_'.$church->id] ?? []) : [];
             $row = $rows->get($church->id);
 
@@ -325,31 +328,48 @@ class DistrictReportsController extends Controller
         return response()->json($data);
     }
 
-    /** Officers/admins waive a district's month; the quarter-end rule counts it done. */
+    /**
+     * A recipient of the form waives one subject's period (D64); reminders, the overdue sweep and
+     * the send gate then skip it. Body {form_id, period_id, subject_type, subject_id, reason}; the
+     * old body {district_id, form_id, period_id, reason} is still accepted.
+     */
     public function storeWaiver(Request $request): JsonResponse
     {
-        abort_unless($this->canWaive($request), 403);
-
         $input = $request->validate([
-            'district_id' => ['required', 'integer', 'exists:districts,id'],
             'form_id' => ['required', 'integer', 'exists:forms,id'],
             'period_id' => ['required', 'integer', 'exists:periods,id'],
+            'subject_type' => ['nullable', 'string', 'in:district,zone,church'],
+            'subject_id' => ['required_with:subject_type', 'nullable', 'integer'],
+            'district_id' => ['required_without:subject_type', 'nullable', 'integer'],
             'reason' => ['required', 'string', 'min:3', 'max:500'],
         ]);
+        $form = Form::query()->findOrFail($input['form_id']);
+        abort_unless($this->canWaive($request, $form), 403);
 
-        $waiver = PeriodWaiver::query()->create($input + [
+        $type = $input['subject_type'] ?? 'district';
+        $subjectId = (int) ($input['subject_id'] ?? $input['district_id']);
+        $columns = match ($type) {
+            'church' => ($c = Church::query()->findOrFail($subjectId)) ? ['church_id' => $c->id, 'district_id' => $c->district_id] : [],
+            'zone' => ['zone_id' => Zone::query()->findOrFail($subjectId)->id],
+            default => ['district_id' => District::query()->findOrFail($subjectId)->id],
+        };
+
+        $waiver = PeriodWaiver::query()->create([
+            'form_id' => $form->id, 'period_id' => (int) $input['period_id'], 'subject_type' => $type,
+            'reason' => $input['reason'],
             'conference_id' => $request->user()->conference_id,
             'granted_by' => $request->user()->id,
             'granted_at' => now(),
-        ]);
-        AuditLogger::record('waiver.grant', $waiver->conference_id, $request->user()->id, 'period_waiver', $waiver->id, $input);
+        ] + $columns);
+        AuditLogger::record('waiver.grant', $waiver->conference_id, $request->user()->id, 'period_waiver', $waiver->id,
+            ['form_id' => $form->id, 'period_id' => $waiver->period_id, 'subject_type' => $type, 'subject_id' => $subjectId]);
 
         return response()->json(['waiver' => $waiver], 201);
     }
 
     public function destroyWaiver(Request $request, PeriodWaiver $waiver): JsonResponse
     {
-        abort_unless($this->canWaive($request), 403);
+        abort_unless($this->canWaive($request, $waiver->form), 403);
         AuditLogger::record('waiver.revoke', $waiver->conference_id, $request->user()->id, 'period_waiver', $waiver->id);
         $waiver->delete();
 
@@ -374,7 +394,7 @@ class DistrictReportsController extends Controller
             ->where('form_id', $form->id)->where('period_id', $period->id)
             ->whereIn('district_id', (clone $query)->pluck('id'))
             ->get()->keyBy('district_id') : collect();
-        $waivers = $period ? PeriodWaiver::query()
+        $waivers = $period ? PeriodWaiver::query()->where('subject_type', 'district')
             ->where('form_id', $form->id)->where('period_id', $period->id)
             ->whereIn('district_id', (clone $query)->pluck('id'))->get()->keyBy('district_id') : collect();
 
@@ -427,9 +447,23 @@ class DistrictReportsController extends Controller
         return [(int) $now->year, (int) $now->month];
     }
 
+    /**
+     * The period the President's report is filled in for this month: the month itself while the
+     * monthly version governs, the quarter containing it once the quarterly version does (D70).
+     */
     private function monthPeriod(int $year, int $month): ?Period
     {
-        return Period::query()->where('cycle', 'monthly')->where('year', $year)->where('number', $month)->first();
+        $monthly = Period::query()->where('cycle', 'monthly')->where('year', $year)->where('number', $month)->first();
+        $form = Form::query()->where('key', self::MONTHLY_KEY)->first();
+        if ($form && $monthly && ! $form->appliesToPeriod($monthly)) {
+            $quarterly = Period::query()->where('cycle', 'quarterly')->where('year', $year)
+                ->where('number', intdiv($month - 1, 3) + 1)->first();
+            if ($quarterly && $form->appliesToPeriod($quarterly)) {
+                return $quarterly;
+            }
+        }
+
+        return $monthly;
     }
 
     private function submissionFor(Form $form, Period $period, District $district): ?Submission
@@ -464,11 +498,11 @@ class DistrictReportsController extends Controller
         }
     }
 
-    /** Officers and the admin (view.all + return together exclude departmentals/assistants). */
-    private function canWaive(Request $request): bool
+    /** Recipients of the form with reports.waive (D64): the receiving unit decides on its reports. */
+    private function canWaive(Request $request, ?Form $form): bool
     {
-        return $request->user()->hasPermissionTo('reports.view.all')
-            && $request->user()->hasPermissionTo('reports.return');
+        return $form !== null && $request->user()->hasPermissionTo('reports.waive')
+            && RecipientResolver::isRecipient($request->user(), $form);
     }
 
     /**

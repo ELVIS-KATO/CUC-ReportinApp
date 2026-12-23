@@ -2,21 +2,22 @@
 
 namespace App\Http\Controllers\Api\V1\Admin;
 
-use App\Exceptions\AppException;
 use App\Http\Controllers\Controller;
 use App\Models\Announcement;
 use App\Models\AppNotification;
 use App\Models\District;
 use App\Models\Form;
 use App\Models\Period;
+use App\Models\Posting;
 use App\Models\Submission;
 use App\Models\User;
+use App\Models\Zone;
+use App\Services\AnnouncementAudience;
 use App\Services\AuditLogger;
 use App\Services\NotificationService;
+use App\Support\Access;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Announcements (publish → in-app notification + push to the resolved audience) and manual
@@ -37,7 +38,9 @@ class CommsAdminController extends Controller
         $input = $request->validate([
             'title' => ['required', 'string', 'max:200'],
             'body' => ['required', 'string', 'max:5000'],
-            'audience' => ['required', 'array'],
+            // D40: the audience is a kind; the old JSON spec stays accepted and is stored as `legacy`.
+            'audience_kind' => ['required_without:audience', 'nullable', 'string', 'in:'.implode(',', AnnouncementAudience::KINDS)],
+            'audience' => ['required_without:audience_kind', 'nullable', 'array'],
             'audience.roles' => ['nullable', 'array'],
             'audience.roles.*' => ['string', 'max:40'],
             'audience.zone_ids' => ['nullable', 'array'],
@@ -57,7 +60,8 @@ class CommsAdminController extends Controller
             'author_id' => $request->user()->id,
             'title' => $input['title'],
             'body' => $input['body'],
-            'audience' => $input['audience'],
+            'audience' => $input['audience'] ?? [],
+            'audience_kind' => $input['audience_kind'] ?? (array_filter($input['audience'] ?? []) === [] ? 'everyone' : 'legacy'),
             'attachment_path' => $path,
             'published_at' => ($input['publish'] ?? true) ? now() : null,
         ]);
@@ -82,35 +86,62 @@ class CommsAdminController extends Controller
         return response()->json(['announcement' => $announcement->only('id', 'title', 'published_at')]);
     }
 
-    /** Resolve the audience spec into user rows and notify them (in-app + push). */
+    /** Edit title or body (author, or the IT admin: N15). */
+    public function updateAnnouncement(Request $request, Announcement $announcement): JsonResponse
+    {
+        $this->mayManage($request, $announcement);
+        $input = $request->validate([
+            'title' => ['sometimes', 'required', 'string', 'max:200'],
+            'body' => ['sometimes', 'required', 'string', 'max:5000'],
+        ]);
+        $announcement->update($input + ['edited_at' => now(), 'edited_by' => $request->user()->id]);
+        AuditLogger::record('announcement.update', $announcement->conference_id, $request->user()->id, 'announcement', $announcement->id, ['fields' => array_keys($input)]);
+
+        return response()->json(['announcement' => $announcement->only('id', 'title', 'body', 'published_at', 'edited_at')]);
+    }
+
+    public function hideAnnouncement(Request $request, Announcement $announcement): JsonResponse
+    {
+        $this->mayManage($request, $announcement);
+        $announcement->update(['hidden_at' => now(), 'hidden_by' => $request->user()->id]);
+        AuditLogger::record('announcement.hide', $announcement->conference_id, $request->user()->id, 'announcement', $announcement->id);
+
+        return response()->json(['ok' => true]);
+    }
+
+    public function unhideAnnouncement(Request $request, Announcement $announcement): JsonResponse
+    {
+        $this->mayManage($request, $announcement);
+        $announcement->update(['hidden_at' => null, 'hidden_by' => null]);
+        AuditLogger::record('announcement.unhide', $announcement->conference_id, $request->user()->id, 'announcement', $announcement->id);
+
+        return response()->json(['ok' => true]);
+    }
+
+    /** Soft delete (author, or the IT admin: N15). */
+    public function destroyAnnouncement(Request $request, Announcement $announcement): JsonResponse
+    {
+        $this->mayManage($request, $announcement);
+        $announcement->delete();
+        AuditLogger::record('announcement.delete', $announcement->conference_id, $request->user()->id, 'announcement', $announcement->id);
+
+        return response()->json(['ok' => true]);
+    }
+
+    /** N15 (recommended, unconfirmed): the author, or the IT admin, may edit, hide or delete. */
+    private function mayManage(Request $request, Announcement $announcement): void
+    {
+        $user = $request->user();
+        abort_unless($announcement->author_id === $user->id || $user->hasRole(Access::IT_ADMIN), 403);
+    }
+
+    /** Resolve the audience into user rows and notify them (in-app + push). */
     private function deliver(Announcement $announcement): void
     {
-        $audience = $announcement->audience ?? [];
-        $users = $this->audienceUsers($announcement->conference_id, $audience);
+        $users = AnnouncementAudience::users($announcement);
         NotificationService::notify($users, $announcement->conference_id, 'announcement',
             ['title' => $announcement->title, 'body' => $announcement->body],
             ['announcement_id' => $announcement->id]);
-    }
-
-    /** @return Collection<int, User> */
-    private function audienceUsers(int $conferenceId, array $audience): Collection
-    {
-        $base = User::query()->where('conference_id', $conferenceId)->where('status', 'approved');
-        if (! empty($audience['roles'])) {
-            return (clone $base)->whereHas('roles', fn ($q) => $q->whereIn('name', $audience['roles']))->get();
-        }
-        if (! empty($audience['district_ids'])) {
-            return (clone $base)->whereHas('postings', fn ($q) => $q->where('status', 'active')->whereIn('district_id', $audience['district_ids']))->get();
-        }
-        if (! empty($audience['zone_ids'])) {
-            $districtIds = District::query()->whereIn('zone_id', $audience['zone_ids'])->pluck('id');
-            $posted = (clone $base)->whereHas('postings', fn ($q) => $q->where('status', 'active')->whereIn('district_id', $districtIds))->get();
-            $leaders = (clone $base)->whereHas('zoneLeaderships', fn ($q) => $q->whereNull('ends_on')->whereIn('zone_id', $audience['zone_ids']))->get();
-
-            return $posted->merge($leaders)->unique('id')->values();
-        }
-
-        return $base->get();
     }
 
     /**
@@ -128,7 +159,7 @@ class CommsAdminController extends Controller
         $period = Period::findOrFail($input['period_id']);
 
         $subjects = $form->subject_level === 'zone'
-            ? \App\Models\Zone::query()->get()->map(fn ($z) => ['type' => 'zone', 'id' => $z->id, 'name' => $z->name])
+            ? Zone::query()->get()->map(fn ($z) => ['type' => 'zone', 'id' => $z->id, 'name' => $z->name])
             : District::query()->where('status', 'active')->get()->map(fn ($d) => ['type' => 'district', 'id' => $d->id, 'name' => $d->name]);
 
         $sent = 0;
@@ -145,8 +176,8 @@ class CommsAdminController extends Controller
                 continue;
             }
             $recipients = $subject['type'] === 'district'
-                ? User::query()->where('status', 'approved')->whereHas('postings', fn ($q) => $q->where('status', 'active')->where('district_id', $subject['id']))->get()
-                : User::query()->where('status', 'approved')->whereHas('zoneLeaderships', fn ($q) => $q->whereNull('ends_on')->where('zone_id', $subject['id']))->get();
+                ? User::query()->where('status', 'approved')->whereHas('postings', fn ($q) => $q->activePastorate()->where('district_id', $subject['id']))->get()
+                : User::query()->where('status', 'approved')->whereHas('postings', fn ($q) => $q->current()->where('post_type', Posting::TYPE_ZONE)->where('zone_id', $subject['id']))->get();
             NotificationService::notify($recipients, $conference->id, 'report_reminder',
                 ['form' => $form->name, 'subject' => $subject['name'], 'period' => $period->label, 'due' => $form->dueOn($period)->toDateString()],
                 ['key' => $key, 'form' => $form->key, 'period_id' => $period->id]);

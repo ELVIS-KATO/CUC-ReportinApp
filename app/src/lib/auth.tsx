@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 
 import { api, ApiError } from './api';
 import { registerForPush } from './push';
+import { onPasswordChangeRequired } from './session';
 import { clearToken, getToken, setToken } from './storage';
 
 export type User = {
@@ -11,6 +12,8 @@ export type User = {
   phone: string;
   status: 'pending' | 'approved' | 'rejected' | 'deactivated';
   must_change_password: boolean;
+  /** When the temporary password set by the IT admin stops working (D76); null otherwise. */
+  password_temporary_until?: string | null;
   language: 'en' | 'lg';
   theme: 'light' | 'dark' | 'system';
   lite_look: boolean;
@@ -45,7 +48,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       const data = await api<{ user: User }>('me');
       setUser(data.user);
-      if (data.user.status === 'approved') void registerForPush();
+      if (data.user.status === 'approved' && !data.user.must_change_password) void registerForPush();
     } catch (error) {
       if (error instanceof ApiError && (error.status === 401 || error.status === 0)) setUser(null);
     }
@@ -56,6 +59,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     refresh().finally(() => setLoading(false));
   }, [refresh]);
 
+  // D76: any call answering 403 password_change_required flags the session; the entry screens
+  // and the signed-in shell then route to "Choose a new password".
+  useEffect(
+    () =>
+      onPasswordChangeRequired(() =>
+        setUser((current) => (current && !current.must_change_password ? { ...current, must_change_password: true } : current)),
+      ),
+    [],
+  );
+
   const signIn = useCallback(async (identifier: string, password: string) => {
     const data = await api<{ token: string; user: User }>('auth/login', {
       method: 'POST',
@@ -64,7 +77,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     await setToken(data.token);
     setUser(data.user);
-    if (data.user.status === 'approved') void registerForPush();
+    if (data.user.status === 'approved' && !data.user.must_change_password) void registerForPush();
     return data.user;
   }, []);
 

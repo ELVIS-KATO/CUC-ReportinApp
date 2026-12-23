@@ -68,7 +68,8 @@ export default function RootLayout() {
             <Stack.Screen name="forgot-password" />
             <Stack.Screen name="reset-password" />
             <Stack.Screen name="pending" />
-            <Stack.Screen name="change-password" />
+            {/* D76: cannot be swiped away; the only way out is a new password or signing out. */}
+            <Stack.Screen name="change-password" options={{ gestureEnabled: false }} />
             <Stack.Screen name="(app)" />
           </Stack>
         </ThemeProvider>

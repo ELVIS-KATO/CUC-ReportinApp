@@ -58,3 +58,12 @@ Currently English copy in `lg.json`; needs a Luganda-speaking officer.
 - `admin.delegation_requested_by`, `admin.delegation_district`, `admin.delegation_expires`, `admin.delegation_error.*`
 - `admin.reminder_window_hint`, `admin.reminder_days_before_placeholder`, `admin.reminder_days_after_placeholder`
 - `admin.cycle_weekly`, `admin.cycle_annual`
+
+## Needs translation: temporary passwords (D76, 23 Dec 2026)
+
+English copy in `lg.json` (the "Choose a new password" screen and the sign-in message); needs a Luganda-speaking officer.
+
+- `auth.change_password_title`, `auth.change_password_body`, `auth.change_password_submit` (reworded; also used on the profile screen)
+- `auth.change_password_current`, `auth.change_password_signed_in_as`, `auth.change_password_expires`, `auth.change_password_rule`
+- `auth.change_password_error.current_password_wrong`, `auth.change_password_error.password_unchanged`, `auth.change_password_error.too_many_requests`
+- `auth.temporary_password_expired`

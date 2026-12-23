@@ -3,6 +3,7 @@ import { ActivityIndicator, View } from 'react-native';
 
 import { Colors } from '../constants/theme';
 import { useAuth } from '../lib/auth';
+import { homeFor } from '../lib/session';
 
 /** Entry point: send the user to the right place for their sign-in state. */
 export default function Index() {
@@ -15,9 +16,5 @@ export default function Index() {
       </View>
     );
   }
-  if (!user) return <Redirect href="/login" />;
-  if (user.must_change_password) return <Redirect href={"/change-password" as never} />;
-  if (user.status === 'pending') return <Redirect href="/pending" />;
-  if (user.status !== 'approved') return <Redirect href="/login" />;
-  return <Redirect href="/(app)/dashboard" />;
+  return <Redirect href={homeFor(user) as never} />;
 }

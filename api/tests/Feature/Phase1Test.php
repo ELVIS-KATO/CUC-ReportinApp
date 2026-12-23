@@ -540,7 +540,7 @@ test('a treasurer registers for a church and the district pastor approves', func
     $otherPastor = $this->makeUser('district_pastor', $this->district('Masaka'));
 
     $this->postJson('/api/v1/auth/register', [
-        'name' => 'Grace Treasurer', 'phone' => '+256701234999', 'email' => 'grace.treasurer@example.test', 'password' => 'Treasurer-2026x',
+        'name' => 'Grace Treasurer', 'phone' => '+256701234999', 'email' => 'grace.treasurer@example.test', 'password' => 'Treasurer-26',
         'zone_id' => $district->zone_id, 'district_id' => $district->id, 'position' => 'church_treasurer', 'church_id' => $church->id,
         'accept_policy' => true,
     ])->assertCreated();

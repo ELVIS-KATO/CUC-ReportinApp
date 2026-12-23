@@ -3,6 +3,7 @@
 use App\Console\Commands\NotifyReminders;
 use App\Forms\LabelTokens;
 use App\Models\Announcement;
+use App\Models\AppNotification;
 use App\Models\Attachment;
 use App\Models\AuditLog;
 use App\Models\Church;
@@ -152,6 +153,31 @@ test('the IT admin cannot delegate to themselves or another admin; grants are di
         ->and(AuditLog::withoutGlobalScope('conference')->where('action', 'delegation.create')->where('meta->requested_by', $president->id)->exists())->toBeTrue();
     $row = collect($this->getJson('/api/v1/admin/delegations', rfh($admin))->assertOk()->json('data'))->firstWhere('id', $id);
     expect($row['requested_by']['id'])->toBe($president->id);
+});
+
+test('the officer named in requested_by must hold an approved account', function (string $status) {
+    $admin = $this->makeUser('it_admin');
+    $treasurer = $this->makeUser('executive_treasurer', attributes: ['status' => $status]);
+    $delegate = $this->makeUser('district_pastor', $this->district('Masaka'));
+    $body = ['user_id' => $delegate->id, 'scope_type' => 'district', 'scope_id' => $this->district('Makerere')->id,
+        'expires_on' => now()->addDays(10)->toDateString(), 'requested_by' => $treasurer->id];
+
+    $this->postJson('/api/v1/admin/delegations', $body, rfh($admin))
+        ->assertStatus(422)->assertJsonPath('error.code', 'requested_by_not_active')
+        ->assertJsonPath('error.details.field', 'requested_by');
+    expect(DB::table('delegations')->where('user_id', $delegate->id)->exists())->toBeFalse();
+})->with(['pending', 'rejected', 'deactivated']);
+
+test('a grant for all forms tells the officer so in the notification', function () {
+    $admin = $this->makeUser('it_admin');
+    $president = $this->makeUser('president');
+    $delegate = $this->makeUser('district_pastor', $this->district('Masaka'));
+
+    $this->postJson('/api/v1/admin/delegations', ['user_id' => $delegate->id, 'scope_type' => 'district', 'scope_id' => $this->district('Makerere')->id,
+        'expires_on' => now()->addDays(10)->toDateString(), 'requested_by' => $president->id], rfh($admin))->assertCreated();
+
+    $note = AppNotification::query()->where('user_id', $president->id)->where('type', 'delegation_granted')->sole();
+    expect($note->body)->toContain('may fill '.__('cuc.delegation.all_forms').' for Makerere');
 });
 
 test('a delegation never opens report content to an IT admin, whenever it was granted', function () {

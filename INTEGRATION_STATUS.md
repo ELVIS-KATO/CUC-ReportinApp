@@ -2,6 +2,25 @@
 
 What is done, in progress and open. Every agent updates this at the end of its work. Newest first.
 
+## Branch `p1/data-model`: password rule and temporary-password follow-ups (D77, D78, D79) — ready for review
+
+### Done
+- **D79 password rule** (`App\Support\Rules\PasswordRule`): 8 to 12 characters (characters, not bytes; 72-byte bcrypt ceiling kept), at least one letter and one number, on every endpoint that sets a password (`POST /auth/register`, `POST /auth/reset-password`, `POST /auth/password`, `POST /admin/users`, `POST /admin/users/{id}/reset-password`). Limits in config `auth.password_min_length` / `auth.password_max_length` (env `AUTH_PASSWORD_MIN_LENGTH` / `AUTH_PASSWORD_MAX_LENGTH`, defaults 8 / 12). Each `422 validation_failed` message states the whole rule (exact texts in `API_CONTRACT.md` "Password rule (D79)"). Sign-in applies no rule: longer passwords set before D79 keep working.
+- **Generated temporary passwords**: 12 characters from letters and digits without `0 O o 1 l I`, at least one of each, from PHP's `Random\Randomizer` (CSPRNG); no more `Tmp-` prefix.
+- **D77**: data migration `2026_12_23_100002_expire_pre_d76_temporary_passwords.php` sets `password_temporary_until = now + auth.temporary_password_hours` for flagged accounts with no expiry (soft-deleted included; `down()` no-op).
+- **D78**: already the behaviour (expiry fixed when the IT admin sets the password); now asserted by a test.
+- **Review nits**: `API_CONTRACT.md` admin table row for `POST /admin/delegations` matches the detailed section; `POST /admin/delegations` refuses a `requested_by` officer whose account is not approved (`422 requested_by_not_active`, field `requested_by`); the "all forms" wording in the `delegation_granted` notification is the lang key `cuc.delegation.all_forms`.
+
+### For the app (app/)
+- Client-side checks should follow 8 to 12 characters with a letter and a number (register, reset, change, admin create/reset); show the server `error.message` as is. Sign-in must not check length.
+- Handle `422 requested_by_not_active` on the delegation form (field `requested_by`).
+
+### Tests
+`tests/Feature/Auth/PasswordRuleTest.php` (new), `TemporaryPasswordTest.php` (D77, D78), `Phase1ReviewFixesTest.php` (delegation officer status, all-forms wording), updated passwords in `AdminTest.php`, `PasswordResetTest.php`, `RegistrationTest.php`.
+
+### Open
+- The seeders' throwaway passwords (`Phase1-Throwaway1`, 17 characters) are set directly, not through the rule; they still sign in, but a user cannot choose such a password again. Left as they are; the Lead may want them shortened (the seeder prints the password it sets).
+
 ## Branch `p1/temp-passwords` (stacked on `p1/data-model`) — ready for review
 
 ### Done (D76)
@@ -12,8 +31,8 @@ What is done, in progress and open. Every agent updates this at the end of its w
 See the branch report: `tests/Feature/Auth/TemporaryPasswordTest.php` (Pest) and `app/tests/session.test.ts` (Vitest).
 
 ### Open
-- Accounts flagged with `must_change_password` before D76 have no expiry (`password_temporary_until` null) and keep working until changed; the Lead may want them given a 72 h window at deploy (a data change, needs the owner's yes).
-- The expiry runs from when the temporary password was set, not from the first sign-in: a user who signs in within 72 h but does not change it must change it in that session or ask for a new one. Confirm with the owner if "unused" should mean otherwise.
+- ~~Accounts flagged with `must_change_password` before D76 have no expiry~~: resolved by D77 (migration `2026_12_23_100002`).
+- ~~The expiry runs from when the temporary password was set~~: confirmed by D78.
 - The admin app screens (`features/admin`) do not yet show `temporary_password_expires_at` or offer a chosen password on reset; the API accepts both.
 
 ## Branch `p1/data-model` (phase 1: data model and permissions) — ready for review

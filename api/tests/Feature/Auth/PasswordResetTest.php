@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Timebox;
 
-const RESET_NEW_PASSWORD = 'Fresh-passphrase-42';
+const RESET_NEW_PASSWORD = 'Fresh-pass42';
 
 /** Records every outer-timebox call (budget, early return, the sleep it would take) without sleeping. */
 final class RecordingTimebox extends Timebox
@@ -142,7 +142,7 @@ it('resets the password with a valid token, revokes every token and audits it', 
     $this->postJson('/api/v1/auth/login', ['identifier' => 'pastor@example.test', 'password' => RESET_NEW_PASSWORD])->assertOk();
     $this->postJson('/api/v1/auth/reset-password', [
         'email' => 'pastor@example.test', 'token' => $token,
-        'password' => 'Another-passphrase-7', 'password_confirmation' => 'Another-passphrase-7',
+        'password' => 'Another-pw7', 'password_confirmation' => 'Another-pw7',
     ])->assertStatus(422)->assertJsonPath('error.code', 'invalid_reset_token');
 });
 
@@ -180,6 +180,7 @@ it('applies the password rule and the confirmation', function (array $input, str
     expect(collect($response->json('error.details'))->pluck('field'))->toContain($field);
 })->with([
     'too short' => [['password' => 'short1', 'password_confirmation' => 'short1'], 'password'],
+    'too long (D79)' => [['password' => 'Thirteen-ch13', 'password_confirmation' => 'Thirteen-ch13'], 'password'],
     'mismatch' => [['password' => RESET_NEW_PASSWORD, 'password_confirmation' => 'Other-passphrase-9'], 'password'],
 ]);
 

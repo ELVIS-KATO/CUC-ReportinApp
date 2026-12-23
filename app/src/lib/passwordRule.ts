@@ -9,9 +9,12 @@ export type PasswordProblem = 'length' | 'letter' | 'number';
 /** Returns what is wrong with a new password (empty array = fine). */
 export function passwordProblems(pw: string): PasswordProblem[] {
   const out: PasswordProblem[] = [];
-  if (pw.length < PASSWORD_MIN || pw.length > PASSWORD_MAX) out.push('length');
-  if (!/\p{L}/u.test(pw)) out.push('letter');
-  if (!/\p{N}/u.test(pw)) out.push('number');
+  // Count characters (code points) as the server does, not UTF-16 units.
+  const len = Array.from(pw).length;
+  if (len < PASSWORD_MIN || len > PASSWORD_MAX) out.push('length');
+  // Same classes as the server's PasswordRule: plain A-Z/a-z and 0-9.
+  if (!/[A-Za-z]/.test(pw)) out.push('letter');
+  if (!/[0-9]/.test(pw)) out.push('number');
   return out;
 }
 

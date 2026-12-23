@@ -8,6 +8,7 @@ import { api, ApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { formatDateTime } from '../lib/format';
 import { homeFor } from '../lib/session';
+import { isValidPassword, passwordErrorText, passwordRuleText } from '../lib/passwordRule';
 import { useTheme } from '../lib/theme';
 import { BrandLogo } from '../ui/BrandLogo';
 import { GlassCard } from '../ui/GlassCard';
@@ -41,7 +42,7 @@ export default function ChangePasswordScreen() {
   if (!user || !user.must_change_password) return <Redirect href={homeFor(user) as never} />;
 
   const mismatch = confirm !== '' && next !== confirm;
-  const canSubmit = !busy && current !== '' && next !== '' && next === confirm;
+  const canSubmit = !busy && current !== '' && isValidPassword(next) && next === confirm;
 
   const submit = async () => {
     if (!canSubmit) return;
@@ -108,9 +109,10 @@ export default function ChangePasswordScreen() {
           autoCapitalize="none"
           value={next}
           onChangeText={setNext}
-          error={fieldErrors.password?.[0]}
+          error={fieldErrors.password?.[0] ?? passwordErrorText(next, t)}
+          hint={passwordRuleText(t)}
         />
-        <Text style={[styles.hint, { color: theme.textSoft }]}>{t('auth.change_password_rule')}</Text>
+        <Text style={[styles.hint, { color: theme.textSoft }]}>{t('auth.change_password_different')}</Text>
         <NeuInput
           label={t('common.confirm_password')}
           accessibilityLabel={t('common.confirm_password')}

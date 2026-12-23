@@ -6,10 +6,12 @@ import { useTheme } from '../lib/theme';
 type Props = TextInputProps & {
   label: string;
   error?: string;
+  /** Helper text under the input, hidden while there is an error. */
+  hint?: string;
 };
 
 /** Inset neumorphic input (spec 7.4) with visible border, label and error text. */
-export function NeuInput({ label, error, ...inputProps }: Props) {
+export function NeuInput({ label, error, hint, ...inputProps }: Props) {
   const { theme } = useTheme();
   return (
     <View style={styles.wrap}>
@@ -19,7 +21,7 @@ export function NeuInput({ label, error, ...inputProps }: Props) {
         style={[styles.input, { backgroundColor: theme.inputBg, color: theme.text }, error ? styles.inputError : null]}
         {...inputProps}
       />
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {error ? <Text style={styles.error}>{error}</Text> : hint ? <Text style={[styles.hint, { color: theme.textSoft }]}>{hint}</Text> : null}
     </View>
   );
 }
@@ -41,5 +43,6 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.body,
   },
   inputError: { borderColor: Colors.danger },
+  hint: { fontSize: FontSize.xs, marginTop: 4, fontFamily: Fonts.body },
   error: { color: Colors.danger, fontSize: FontSize.xs, marginTop: 4, fontFamily: Fonts.body },
 });

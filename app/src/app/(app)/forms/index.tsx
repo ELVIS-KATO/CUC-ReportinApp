@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { Colors, FontSize, Fonts, Radius } from '../../../constants/theme';
 import { useDraft, useMyForms, useMyFormsMeta } from '../../../features/forms/api';
 import type { MyFormItem } from '../../../features/forms/types';
+import { CYCLES } from '../../../features/reports/periods';
 import { ApiError } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth';
 import { useTheme } from '../../../lib/theme';
@@ -20,7 +21,6 @@ import { EmptyState, ErrorState, OfflineBanner, SkeletonBlock } from '../../../u
 
 const WIDE = 900;
 const DAY = 86_400_000;
-const CYCLES = ['monthly', 'quarterly', 'biannual'] as const;
 
 function daysLeft(dueOn: string): number {
   return Math.max(0, Math.ceil((new Date(`${dueOn}T00:00:00`).getTime() - Date.now()) / DAY));

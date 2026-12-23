@@ -5,9 +5,10 @@ import { useTranslation } from 'react-i18next';
 
 import { Colors, FontSize } from '../../../constants/theme';
 import {
-  useAdminMutation, useAdminUsers, useAssistants, useDelegations, useDepartmentMembers, useDepartments,
+  useAdminMutation, useAllAdminUsers, useAssistants, useDelegations, useDepartmentMembers, useDepartments,
   useOrgDirectory, useZoneLeaders,
 } from '../../../features/admin/api';
+import { UserPicker, type PickedUser } from '../../../features/admin/UserPicker';
 import { api, ApiError } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth';
 import { useTheme } from '../../../lib/theme';
@@ -245,11 +246,12 @@ function DelegationsTab() {
   const { data, isLoading } = useDelegations();
   const zones = useOrgDirectory().data ?? [];
   const districts = zones.flatMap((z) => z.districts);
-  const presidents = useAdminUsers({ role: 'president' }).data?.data ?? [];
-  const secretaries = useAdminUsers({ role: 'executive_secretary' }).data?.data ?? [];
-  const treasurers = useAdminUsers({ role: 'executive_treasurer' }).data?.data ?? [];
-  const officers = [...presidents, ...secretaries, ...treasurers].filter((u, i, all) => all.findIndex((x) => x.id === u.id) === i);
-  const [userId, setUserId] = useState('');
+  // Only approved (active) officers, every page of each role.
+  const presidents = useAllAdminUsers({ role: 'president', status: 'approved' }).data ?? [];
+  const secretaries = useAllAdminUsers({ role: 'executive_secretary', status: 'approved' }).data ?? [];
+  const treasurers = useAllAdminUsers({ role: 'executive_treasurer', status: 'approved' }).data ?? [];
+  const officers = [...presidents, ...secretaries, ...treasurers].filter((u, i, all) => u.status === 'approved' && all.findIndex((x) => x.id === u.id) === i);
+  const [delegate, setDelegate] = useState<PickedUser | null>(null);
   const [requestedBy, setRequestedBy] = useState(0);
   const [scopeId, setScopeId] = useState(0);
   const [expires, setExpires] = useState('');
@@ -264,7 +266,7 @@ function DelegationsTab() {
   return (
     <>
       <Text style={[styles.section, { color: theme.text }]}>{t('admin.new_delegation')}</Text>
-      <TextInput value={userId} onChangeText={setUserId} placeholder={t('admin.user_id')} placeholderTextColor={theme.textSoft} style={inputStyle} keyboardType="number-pad" accessibilityLabel={t('admin.user_id')} />
+      <UserPicker label={t('admin.delegation_delegate')} value={delegate} onChange={setDelegate} />
       <Text style={[styles.meta, { color: theme.textSoft, marginTop: 8 }]}>{t('admin.delegation_requested_by')}</Text>
       <View style={styles.chips}>
         {officers.map((o) => (
@@ -283,10 +285,10 @@ function DelegationsTab() {
       </View>
       <TextInput value={formKey} onChangeText={setFormKey} placeholder={t('admin.delegation_form_key')} placeholderTextColor={theme.textSoft} style={[inputStyle, { marginTop: 8 }]} autoCapitalize="none" accessibilityLabel={t('admin.delegation_form_key')} />
       <TextInput value={expires} onChangeText={setExpires} placeholder={t('admin.delegation_expires')} placeholderTextColor={theme.textSoft} style={[inputStyle, { marginTop: 8 }]} accessibilityLabel={t('admin.delegation_expires')} />
-      <NeuButton title={t('common.grant')} disabled={!userId || !requestedBy || !scopeId || !expiresOk} onPress={() => {
+      <NeuButton title={t('common.grant')} disabled={!delegate || !requestedBy || !scopeId || !expiresOk} onPress={() => {
         setErr(null);
-        create.mutateAsync({ user_id: Number(userId), requested_by: requestedBy, scope_type: 'district', scope_id: scopeId, form_key: formKey || undefined, expires_on: expires })
-          .then(() => { setUserId(''); setFormKey(''); setExpires(''); setRequestedBy(0); setScopeId(0); }).catch((e) => setErr(delegationError(e, t)));
+        create.mutateAsync({ user_id: delegate!.id, requested_by: requestedBy, scope_type: 'district', scope_id: scopeId, form_key: formKey || undefined, expires_on: expires })
+          .then(() => { setDelegate(null); setFormKey(''); setExpires(''); setRequestedBy(0); setScopeId(0); }).catch((e) => setErr(delegationError(e, t)));
       }} />
       {err ? <Text style={styles.error}>{err}</Text> : null}
       <Text style={[styles.section, { color: theme.text }]}>{t('admin.delegations')}</Text>

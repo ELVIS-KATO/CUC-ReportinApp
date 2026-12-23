@@ -11,10 +11,10 @@ import {
   useGroupedSubmissions,
   usePublishedForms,
   useSubmissions,
-  type FormPeriod,
   type PublishedForm,
   type ReportFilters,
 } from '../../../features/reports/api';
+import { periodLabelKey, periodShort } from '../../../features/reports/periods';
 import { downloadExport } from '../../../features/reports/download';
 import { GroupedReports } from '../../../features/reports/GroupedReports';
 import { PastorReports } from '../../../features/reports/PastorReports';
@@ -50,21 +50,6 @@ function toListFilters(filters: ReportFilters): ReportFilters {
     default:
       return filters;
   }
-}
-
-/** Short period name for the period dropdown: Q4, H1, Mar… (year has its own dropdown). */
-function periodShort(cycle: string | undefined, period: FormPeriod): string {
-  if (cycle === 'quarterly') return `Q${period.number}`;
-  if (cycle === 'biannual') return `H${period.number}`;
-  if (cycle === 'monthly') return new Date(period.year, period.number - 1, 1).toLocaleDateString('en-GB', { month: 'short' });
-  return period.label;
-}
-
-function periodLabelKey(cycle: string | undefined): string {
-  if (cycle === 'quarterly') return 'reports.filter_quarter';
-  if (cycle === 'monthly') return 'reports.filter_month';
-  if (cycle === 'biannual') return 'reports.filter_half';
-  return 'reports.filter_period';
 }
 
 /**
@@ -177,7 +162,7 @@ function GroupedReportsInbox() {
   const contextLine = [
     selectedForm?.name,
     filters.year ?? chosenPeriod?.year,
-    chosenPeriod ? periodShort(selectedForm?.cycle, chosenPeriod) : null,
+    chosenPeriod && selectedForm?.cycle !== 'annual' ? periodShort(selectedForm?.cycle, chosenPeriod) : null,
     zoneFilterName ?? t('reports.all_zones'),
   ].filter(Boolean).join(' · ');
   const drillCrumbs = isGrouped && crumbs.length ? ` › ${crumbs.join(' › ')}` : '';

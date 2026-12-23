@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Colors, FontSize, Fonts } from '../constants/theme';
 import { api, ApiError } from '../lib/api';
+import { isValidPassword, passwordErrorText, passwordRuleText } from '../lib/passwordRule';
 import { useTheme } from '../lib/theme';
 import { GlassCard } from '../ui/GlassCard';
 import { NeuButton } from '../ui/NeuButton';
@@ -72,7 +73,8 @@ export default function ResetPassword() {
               autoComplete="new-password"
               value={password}
               onChangeText={setPassword}
-              error={fieldErrors.password?.[0]}
+              error={fieldErrors.password?.[0] ?? passwordErrorText(password, t)}
+              hint={passwordRuleText(t)}
             />
             <NeuInput
               label={t('common.confirm_password')}
@@ -82,13 +84,13 @@ export default function ResetPassword() {
               value={confirm}
               onChangeText={setConfirm}
               error={confirm && password !== confirm ? t('auth.passwords_mismatch') : fieldErrors.password_confirmation?.[0]}
-              onSubmitEditing={() => password && password === confirm && void submit()}
+              onSubmitEditing={() => isValidPassword(password) && password === confirm && void submit()}
             />
             <NeuButton
               title={t('auth.reset_submit')}
               onPress={() => void submit()}
               loading={busy}
-              disabled={!password || password !== confirm}
+              disabled={!isValidPassword(password) || password !== confirm}
             />
           </>
         ) : (

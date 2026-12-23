@@ -78,7 +78,7 @@ async function settle(page: Page, ms = 900): Promise<void> {
 async function login(page: Page, role: Role): Promise<void> {
   const { id, pw } = USERS[role];
   const oldToken = await page
-    .evaluate(() => window.localStorage.getItem('cuc.auth.token'))
+    .evaluate(() => window.localStorage.getItem('auth.token'))
     .catch(() => null);
   await page.goto('/login');
   await settle(page, 1500);
@@ -93,7 +93,7 @@ async function login(page: Page, role: Role): Promise<void> {
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.waitForFunction(
     (prev) => {
-      const t = window.localStorage.getItem('cuc.auth.token');
+      const t = window.localStorage.getItem('auth.token');
       return t && t !== prev;
     },
     oldToken,
@@ -110,7 +110,7 @@ async function apiGet(request: APIRequestContext, token: string, path: string) {
 }
 
 async function tokenOf(page: Page): Promise<string> {
-  const token = await page.evaluate(() => window.localStorage.getItem('cuc.auth.token'));
+  const token = await page.evaluate(() => window.localStorage.getItem('auth.token'));
   if (!token) throw new Error('no auth token');
   return token;
 }

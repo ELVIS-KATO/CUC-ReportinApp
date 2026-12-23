@@ -28,7 +28,7 @@ final class PostingService
     public static function open(array $attributes, ?User $actor, bool $acknowledge = false): Posting
     {
         $posting = new Posting(self::normalise($attributes));
-        self::validate($posting);
+        self::validate($posting, $actor);
         $warnings = PostingRules::warningsFor($posting);
         if ($warnings !== [] && ! $acknowledge) {
             throw new AppException(409, 'posting_warnings', details: ['warnings' => $warnings]);
@@ -51,7 +51,11 @@ final class PostingService
         });
     }
 
-    /** End a posting on a date (kept as history). Ending on or before today ends it now. */
+    /**
+     * End a posting on a date (kept as history). Ending on or before today ends it now. When no one
+     * else holds the post after that date, the returned posting carries the `post_vacant` warning
+     * (D31: a warning, never a block).
+     */
     public static function end(Posting $posting, ?string $endsOn, ?User $actor, ?string $reason = null): Posting
     {
         $endsOn ??= now('Africa/Kampala')->toDateString();
@@ -67,8 +71,9 @@ final class PostingService
             if ($posting->status === 'ended') {
                 self::dropRoleIfLast($posting);
             }
+            $posting->warnings = PostingRules::vacantAfter($posting, $endsOn) ? [PostingRules::POST_VACANT] : [];
             AuditLogger::record('posting.end', $posting->conference_id, $actor?->id, 'posting', $posting->id, [
-                'user_id' => $posting->user_id, 'ends_on' => $endsOn, 'reason' => $reason,
+                'user_id' => $posting->user_id, 'ends_on' => $endsOn, 'reason' => $reason, 'warnings' => $posting->warnings,
             ]);
 
             return $posting;
@@ -202,7 +207,12 @@ final class PostingService
         ]));
     }
 
-    private static function validate(Posting $p): void
+    /**
+     * The shape of a posting, plus D19: an IT admin or system owner never holds a reporting post
+     * (DESIGN 1.1; it would give report content and giving outside an intervention, D2, D62), and
+     * nobody changes their own postings. Departments take a director or members; offices a holder.
+     */
+    private static function validate(Posting $p, ?User $actor): void
     {
         $allowed = Posting::POSITIONS[$p->post_type] ?? null;
         if ($allowed === null) {
@@ -223,6 +233,19 @@ final class PostingService
         $user = User::query()->find($p->user_id);
         if (! $user || $user->conference_id !== (app(CurrentConference::class)->id() ?? $user->conference_id)) {
             throw AppException::notFound();
+        }
+        if ($p->post_type === Posting::TYPE_UNIT) {
+            $unit = Department::withoutGlobalScope('conference')->where('conference_id', $user->conference_id)->find($p->department_id)
+                ?? throw AppException::notFound();
+            if (! in_array($p->position, $unit->isOffice() ? Posting::OFFICE_POSITIONS : Posting::DEPARTMENT_POSITIONS, true)) {
+                throw AppException::invalid('invalid_position', 'position');
+            }
+        }
+        if ($actor !== null && $actor->id === $user->id) {
+            throw AppException::invalid('posting_self', 'user_id');
+        }
+        if ($user->holdsAdminRole() && in_array(self::roleFor($p), Access::NOT_WITH_IT_ADMIN, true)) {
+            throw AppException::invalid('it_admin_role_conflict', 'user_id');
         }
         $p->conference_id ??= $user->conference_id;
     }

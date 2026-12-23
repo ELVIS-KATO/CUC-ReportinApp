@@ -84,9 +84,14 @@ final class SubmissionEditService
             foreach ($changedPaths as $path) {
                 $old = self::read($before, $path);
                 $new = self::read($after, $path);
-                if ($old !== $new) {
+                if (! self::same($old, $new)) {
                     $changes[] = ['path' => $path, 'old' => $old, 'new' => $new];
                 }
+            }
+            if ($changes === []) {
+                // None of the named fields differs: no revision, no Edited badge, no sign-off cleared,
+                // nobody notified (DESIGN 6.2: one history row per changed path).
+                throw AppException::invalid('no_changes', 'answers');
             }
 
             $revision = SubmissionRevision::create([
@@ -133,29 +138,42 @@ final class SubmissionEditService
         });
     }
 
-    /** History of field changes, with giving fields masked for viewers outside D2. */
+    /**
+     * History of field changes, trimmed to the sections this viewer may see. SectionVisibility already
+     * drops giving sections for anyone outside D2 (and routing-hidden sections), so their rows are
+     * absent, not masked; masking stays only as a second guard. A history that shows giving rows is a
+     * read of giving by name: one `giving.view` audit entry (context `history`, D2).
+     */
     public static function changes(Submission $submission, User $viewer): Collection
     {
-        $giving = GivingAccess::givingSections($submission->formVersion->definition);
-        $masked = $giving !== [] && ! GivingAccess::canViewSubmission($viewer, $submission);
-        [$visibleDefinition] = SectionVisibility::filter($submission->formVersion->definition, [], $viewer, $submission);
+        $definition = $submission->formVersion->definition;
+        $giving = GivingAccess::givingSections($definition);
+        $mayViewGiving = $giving === [] || GivingAccess::canViewSubmission($viewer, $submission);
+        [$visibleDefinition] = SectionVisibility::filter($definition, [], $viewer, $submission);
         $visible = array_column($visibleDefinition['sections'] ?? [], 'key');
+        $sectionOf = fn (SubmissionChange $c) => explode('.', $c->field_path)[0];
 
-        return SubmissionChange::query()->with('user:id,name')->where('submission_id', $submission->id)->orderBy('id')->get()
-            ->filter(fn (SubmissionChange $c) => in_array(explode('.', $c->field_path)[0], $visible, true)
-                || ($masked && in_array(explode('.', $c->field_path)[0], $giving, true)))
-            ->map(function (SubmissionChange $c) use ($giving, $masked) {
-                $hide = $masked && in_array(explode('.', $c->field_path)[0], $giving, true);
+        $rows = SubmissionChange::query()->with('user:id,name')->where('submission_id', $submission->id)->orderBy('id')->get()
+            ->filter(fn (SubmissionChange $c) => in_array($sectionOf($c), $visible, true))
+            ->values();
 
-                return [
-                    'field_path' => $c->field_path,
-                    'old_value' => $hide ? GivingAccess::MASK : $c->old_value,
-                    'new_value' => $hide ? GivingAccess::MASK : $c->new_value,
-                    'user' => $c->user ? ['id' => $c->user->id, 'name' => $c->user->name] : null,
-                    'reason' => $c->reason,
-                    'at' => $c->created_at?->toIso8601String(),
-                ];
-            })->values();
+        $givingRows = $rows->filter(fn (SubmissionChange $c) => in_array($sectionOf($c), $giving, true));
+        if ($givingRows->isNotEmpty() && $mayViewGiving) {
+            GivingAccess::record($viewer, $submission, 'history', $givingRows->count());
+        }
+
+        return $rows->map(function (SubmissionChange $c) use ($giving, $mayViewGiving, $sectionOf) {
+            $hide = ! $mayViewGiving && in_array($sectionOf($c), $giving, true);
+
+            return [
+                'field_path' => $c->field_path,
+                'old_value' => $hide ? GivingAccess::MASK : $c->old_value,
+                'new_value' => $hide ? GivingAccess::MASK : $c->new_value,
+                'user' => $c->user ? ['id' => $c->user->id, 'name' => $c->user->name] : null,
+                'reason' => $c->reason,
+                'at' => $c->created_at?->toIso8601String(),
+            ];
+        })->values();
     }
 
     public static function requestEdit(Submission $submission, User $user, string $reason): EditRequest
@@ -218,6 +236,16 @@ final class SubmissionEditService
 
             return $request->refresh();
         });
+    }
+
+    /** Equal values, with numbers compared by value (5, 5.0 and "5" are the same answer). */
+    private static function same(mixed $a, mixed $b): bool
+    {
+        if (is_numeric($a) && is_numeric($b) && ! is_bool($a) && ! is_bool($b)) {
+            return (float) $a === (float) $b;
+        }
+
+        return $a === $b;
     }
 
     private static function read(array $data, string $path): mixed

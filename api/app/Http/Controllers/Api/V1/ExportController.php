@@ -10,6 +10,7 @@ use App\Models\Period;
 use App\Models\Submission;
 use App\Services\Export\AssembledWomens;
 use App\Services\Export\PaperData;
+use App\Services\RecipientResolver;
 use App\Services\ReportScope;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Contracts\View\View;
@@ -70,10 +71,15 @@ class ExportController extends Controller
     /** Department-assembled womens_ministries_q print/export (spec 10.6). */
     public function assembledWomens(Request $request, Period $period, string $format)
     {
-        Gate::forUser($request->user())->authorize('reports.export');
-        abort_unless($request->user()->hasPermissionTo('reports.view.all') || $request->user()->hasPermissionTo('reports.view.seen_by'), 403);
-
+        $user = $request->user();
+        Gate::forUser($user)->authorize('reports.export');
         $form = Form::query()->where('key', 'womens_ministries_q')->firstOrFail();
+        // D27: the same Seen-by narrowing as GET /submissions — officers, or a unit that owns,
+        // receives or is ticked to see the form.
+        abort_unless($user->hasPermissionTo('reports.view.all')
+            || ($user->hasPermissionTo('reports.view.seen_by')
+                && RecipientResolver::viewerUnitIds($form)->intersect($user->currentUnitIds())->isNotEmpty()), 403);
+
         $data = AssembledWomens::build($form, $period);
 
         if ($format === 'pdf') {

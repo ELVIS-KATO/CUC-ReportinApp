@@ -111,6 +111,11 @@ class SubmissionController extends Controller
                 fn ($m) => ! collect($hidden)->contains(fn ($s) => str_starts_with((string) $m, $s.'.')),
             ));
         }
+        // D2: a preview that returns members' giving is a read, audited once.
+        if (GivingAccess::givingSections($submission->formVersion->definition) !== []
+            && GivingAccess::canViewSubmission($request->user(), $submission)) {
+            GivingAccess::record($request->user(), $submission, 'preview');
+        }
 
         return response()->json($result);
     }
@@ -563,7 +568,7 @@ class SubmissionController extends Controller
     {
         $subject = $request->user()->postings()->activePastorate()->first();
         $query = Submission::query()
-            ->with(['form.department', 'period'])
+            ->with(['form.department', 'period', 'district.zone', 'zone', 'church', 'lastEditor:id,name'])
             ->orderByDesc('updated_at')
             ->limit(100);
         if ($subject) {
@@ -716,12 +721,15 @@ class SubmissionController extends Controller
                 $s->formVersion->definition, $s->answers ?? [], request()->user(), $s);
             $out['answers'] = $answers;
             $out['definition'] = LabelTokens::apply($definition, $s->period);
-            $out['attachments'] = $s->attachments->map(fn ($a) => [
-                'id' => $a->id,
-                'field_key' => $a->field_key,
-                'mime' => $a->mime,
-                'size' => $a->size,
-            ])->values()->all();
+            $visibleKeys = array_column($definition['sections'] ?? [], 'key');
+            $out['attachments'] = $s->attachments
+                ->filter(fn ($a) => SectionVisibility::canSeeAttachment(request()->user(), $s, (string) $a->field_key, $visibleKeys))
+                ->map(fn ($a) => [
+                    'id' => $a->id,
+                    'field_key' => $a->field_key,
+                    'mime' => $a->mime,
+                    'size' => $a->size,
+                ])->values()->all();
             $user = request()->user();
             $person = fn (?User $u, $at) => $u ? ['by' => ['id' => $u->id, 'name' => $u->name], 'at' => $at?->toIso8601String()] : null;
             $out['first_sent'] = $person($s->firstSubmitter, $s->first_submitted_at);

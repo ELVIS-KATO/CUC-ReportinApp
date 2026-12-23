@@ -57,10 +57,18 @@ final class Access
     /** May approve or reject registrations, except church treasurers (D19, D37). */
     public const APPROVERS = [self::IT_ADMIN];
 
-    /** Roles that cannot be combined with the IT admin account (D19); reported, never changed. */
+    /** The platform's administrators: no report content and no giving outside an intervention (D2, D62). */
+    public const ADMIN_ROLES = [self::IT_ADMIN, self::SYSTEM_OWNER];
+
+    /**
+     * Roles that cannot be combined with the IT admin account (D19, DESIGN 1.1). New combinations are
+     * refused (postings, assistants, delegations); combinations made before phase 1 are only reported
+     * by access:report-conflicts, never changed.
+     */
     public const NOT_WITH_IT_ADMIN = [
         self::PRESIDENT, self::EXECUTIVE_SECRETARY, self::EXECUTIVE_TREASURER, self::DEPARTMENTAL_DIRECTOR,
         self::DISTRICT_PASTOR, self::ASSOCIATE_PASTOR, self::ZONE_LEADER, self::CHURCH_TREASURER,
+        self::OFFICER_ASSISTANT, self::DELEGATED_USER,
     ];
 
     /**

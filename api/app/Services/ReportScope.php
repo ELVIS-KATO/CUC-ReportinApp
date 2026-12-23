@@ -219,13 +219,18 @@ final class ReportScope
             ->values();
     }
 
-    /** Non-revoked, non-expired delegations of this user. */
+    /**
+     * Non-revoked, non-expired delegations of this user. A delegation never opens report content to
+     * an IT admin or system owner (D62): theirs are ignored, whenever they were granted.
+     */
     public static function activeDelegations(User $user): Collection
     {
-        return $user->delegations()
+        $delegations = $user->delegations()
             ->whereNull('revoked_at')
             ->where(fn ($q) => $q->whereNull('expires_on')->orWhere('expires_on', '>=', now()->toDateString()))
             ->get();
+
+        return $delegations->isNotEmpty() && $user->holdsAdminRole() ? collect() : $delegations;
     }
 
     /**
@@ -265,7 +270,7 @@ final class ReportScope
     public static function filteredSubmissionsQuery(User $user, array $filters): Builder
     {
         return self::submissionsQuery($user)
-            ->with(['form.department', 'form.audiences', 'period', 'district.zone', 'zone', 'church'])
+            ->with(['form.department', 'form.audiences', 'period', 'district.zone', 'zone', 'church', 'lastEditor:id,name'])
             ->when(! empty($filters['form']), fn (Builder $q) => $q->whereHas('form', fn (Builder $f) => $f->where('key', $filters['form'])))
             ->when(! empty($filters['period']), fn (Builder $q) => $q->where('period_id', (int) $filters['period']))
             ->when(! empty($filters['year']), fn (Builder $q) => $q->whereHas('period', fn (Builder $p) => $p->where('year', (int) $filters['year'])))

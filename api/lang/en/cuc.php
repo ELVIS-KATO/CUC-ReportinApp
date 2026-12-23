@@ -57,6 +57,16 @@ return [
         'invalid_policy_value' => 'That value is not valid for this rule.',
         'not_a_treasury_form' => 'Only treasury reports are confirmed.',
         'church_required' => 'Choose the church this report is for.',
+        'it_admin_role_conflict' => 'An IT admin or system owner account cannot also hold a reporting role, an assistant seat or a delegation.',
+        'posting_self' => 'You cannot change your own postings.',
+        'assistant_self' => 'Choose someone other than yourself or the officer as the assistant.',
+        'delegation_to_self' => 'You cannot grant a delegation to yourself.',
+        'user_not_approved' => 'This account is not approved.',
+        'requested_by_not_officer' => 'Name the officer who asked for this delegation.',
+        'district_required' => 'Choose the district.',
+        'unknown_form' => 'Unknown form.',
+        'no_changes' => 'Nothing was changed.',
+        'invalid_applies_from' => 'The date a version applies from must be a real date (YYYY-MM-DD), no earlier than the current period.',
     ],
 
     'password_reset' => [
@@ -109,9 +119,12 @@ return [
             'title' => 'Reminder: :form for :subject',
             'body' => 'Please submit the :period report for :subject (due :due).',
         ],
-        'draft.merged' => [
-            'title' => 'Shared draft merged: :form',
-            'body' => 'Your changes to the :form draft for :subject were merged with :name\'s. :resolved',
+        // Type `draft.merged`: nested so the dot-path lookup cuc.notifications.draft.merged.* resolves.
+        'draft' => [
+            'merged' => [
+                'title' => 'Shared draft merged: :form',
+                'body' => 'Your changes to the :form draft for :subject were merged with :name\'s. :resolved',
+            ],
         ],
         'report_edited' => [
             'title' => ':form edited for :subject',

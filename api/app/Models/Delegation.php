@@ -38,4 +38,10 @@ class Delegation extends Model
     {
         return $this->belongsTo(User::class, 'granted_by');
     }
+
+    /** The officer who asked for the grant (D67); null on grants made before phase 1. */
+    public function requestedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'requested_by');
+    }
 }

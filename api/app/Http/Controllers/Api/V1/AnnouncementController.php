@@ -39,7 +39,7 @@ class AnnouncementController extends Controller
 
     public function read(Request $request, Announcement $announcement): JsonResponse
     {
-        abort_unless($announcement->hidden_at === null && AnnouncementAudience::isAddressedTo($request->user(), $announcement), 404);
+        abort_unless($this->visibleTo($request, $announcement), 404);
         AnnouncementRead::query()->firstOrCreate([
             'conference_id' => $request->user()->conference_id,
             'announcement_id' => $announcement->id,
@@ -51,9 +51,19 @@ class AnnouncementController extends Controller
 
     public function attachment(Request $request, Announcement $announcement)
     {
-        abort_unless($announcement->hidden_at === null && AnnouncementAudience::isAddressedTo($request->user(), $announcement), 404);
+        abort_unless($this->visibleTo($request, $announcement), 404);
         abort_unless($announcement->attachment_path && Storage::disk('local')->exists($announcement->attachment_path), 404);
 
         return Storage::disk('local')->response($announcement->attachment_path);
+    }
+
+    /** Published (or the caller's own draft), not hidden, and addressed to the caller — the inbox rule. */
+    private function visibleTo(Request $request, Announcement $announcement): bool
+    {
+        $user = $request->user();
+
+        return $announcement->hidden_at === null
+            && ($announcement->published_at !== null || $announcement->author_id === $user->id)
+            && AnnouncementAudience::isAddressedTo($user, $announcement);
     }
 }

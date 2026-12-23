@@ -93,6 +93,13 @@ final class ApprovalService
     {
         return DB::transaction(function () use ($approver, $targetId, $reason) {
             $target = $this->lockPending($approver, $targetId);
+            // D37: a church treasurer's registration is decided by the district pastorate only
+            // (rejectTreasurer); the IT admin may suspend or correct the account, not refuse it.
+            $treasurerClaim = Posting::query()->where('user_id', $target->id)->where('status', 'pending')
+                ->where('post_type', Posting::TYPE_CHURCH)->exists();
+            if ($treasurerClaim) {
+                throw AppException::notFound();
+            }
 
             return $this->rejectLocked($approver, $target, $reason);
         });

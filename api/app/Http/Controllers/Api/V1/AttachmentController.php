@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\Attachment;
 use App\Models\Submission;
+use App\Services\GivingAccess;
 use App\Services\ReportScope;
+use App\Services\SectionVisibility;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -48,8 +50,14 @@ class AttachmentController extends Controller
     public function show(Request $request, Attachment $attachment): StreamedResponse
     {
         $submission = $attachment->submission;
-        abort_unless($submission && ReportScope::canView($request->user(), $submission), 403);
+        $user = $request->user();
+        abort_unless($submission && ReportScope::canView($user, $submission), 403);
+        // Routing and giving apply to files as to answers (D2, D68).
+        abort_unless(SectionVisibility::canSeeAttachment($user, $submission, (string) $attachment->field_key), 403);
         abort_unless(Storage::exists($attachment->path), 404);
+        if (SectionVisibility::attachmentShowsGiving($submission, (string) $attachment->field_key)) {
+            GivingAccess::record($user, $submission, 'attachment');
+        }
 
         return Storage::download($attachment->path, basename($attachment->path), [
             'Content-Type' => $attachment->mime,

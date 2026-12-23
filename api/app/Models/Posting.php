@@ -47,12 +47,17 @@ class Posting extends Model
 
     public const TREASURER_POSITIONS = [self::CHURCH_TREASURER, self::ASSISTANT_TREASURER];
 
-    /** post_type => allowed positions. */
+    /** Unit positions by unit kind (DESIGN 3.1): a department has a director and members, an office a holder. */
+    public const DEPARTMENT_POSITIONS = ['director', 'member'];
+
+    public const OFFICE_POSITIONS = ['holder'];
+
+    /** post_type => allowed positions (unit positions are narrowed by the unit's kind). */
     public const POSITIONS = [
         self::TYPE_DISTRICT => self::PASTOR_POSITIONS,
         self::TYPE_CHURCH => self::TREASURER_POSITIONS,
         self::TYPE_ZONE => [self::ZONE_LEADER],
-        self::TYPE_UNIT => ['director', 'member', 'holder'],
+        self::TYPE_UNIT => [...self::DEPARTMENT_POSITIONS, ...self::OFFICE_POSITIONS],
     ];
 
     /** Positions a person can claim at self-registration, plus the legacy `associate` alias. */

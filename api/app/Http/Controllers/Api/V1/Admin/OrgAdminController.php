@@ -176,10 +176,10 @@ class OrgAdminController extends Controller
     {
         abort_unless($posting->post_type === Posting::TYPE_ZONE, 404);
         $input = $request->validate(['ends_on' => ['nullable', 'date']]);
-        PostingService::end($posting, $input['ends_on'] ?? null, $request->user());
+        $posting = PostingService::end($posting, $input['ends_on'] ?? null, $request->user());
         AuditLogger::record('zone_leader.end', $posting->conference_id, $request->user()->id, 'zone', $posting->zone_id, ['user_id' => $posting->user_id]);
 
-        return response()->json(['ok' => true]);
+        return response()->json(['ok' => true, 'warnings' => $posting->warnings]);
     }
 
     // ---- Officer assistants ----
@@ -212,6 +212,14 @@ class OrgAdminController extends Controller
         // The IT admin sets assistants up on an officer's behalf (D19); the officer is named.
         $officer = User::findOrFail($input['officer_user_id'] ?? $request->user()->id);
         abort_unless($officer->conference_id === $request->user()->conference_id && $officer->hasAnyRole(Access::OFFICERS), 422, 'officer_user_id must be an officer.');
+        // The assistant role reads every report: never the caller, never the officer, never an
+        // administrator account (D19, D62: the IT admin opens content only through an intervention).
+        if ($user->id === $request->user()->id || $user->id === $officer->id) {
+            throw AppException::invalid('assistant_self', 'user_id');
+        }
+        if ($user->holdsAdminRole()) {
+            throw AppException::invalid('it_admin_role_conflict', 'user_id');
+        }
 
         // The role grant is the ceiling — a JSON entry outside it is meaningless.
         $ceiling = Access::grants()[Access::OFFICER_ASSISTANT];
@@ -244,7 +252,7 @@ class OrgAdminController extends Controller
     public function delegations(Request $request): JsonResponse
     {
         $rows = Delegation::query()
-            ->with(['user:id,name,email', 'form:id,key,name', 'grantedBy:id,name'])
+            ->with(['user:id,name,email', 'form:id,key,name', 'grantedBy:id,name', 'requestedBy:id,name'])
             ->orderByDesc('created_at')->get()
             ->map(fn (Delegation $d) => [
                 'id' => $d->id,
@@ -254,40 +262,70 @@ class OrgAdminController extends Controller
                 'expires_on' => $d->expires_on?->toDateString(),
                 'revoked' => $d->revoked_at !== null,
                 'granted_by' => $d->grantedBy?->name,
+                'requested_by' => $d->requestedBy ? ['id' => $d->requestedBy->id, 'name' => $d->requestedBy->name] : null,
                 'live' => $d->revoked_at === null && ($d->expires_on === null || $d->expires_on->gte(now())),
             ])->values();
 
         return response()->json(['data' => $rows]);
     }
 
+    /**
+     * D67: a time-limited right to fill one district's reports while its pastor is away. The IT admin
+     * grants it when an officer asks; the grant names who asked, who is granted, the district and the
+     * end date. Never to the caller or to an administrator account (D19, D62).
+     */
     public function storeDelegation(Request $request): JsonResponse
     {
         $input = $request->validate([
             'user_id' => ['required', 'integer', 'exists:users,id'],
-            'form_key' => ['nullable', 'string', 'exists:forms,key'],
-            'scope_type' => ['required', 'string', 'in:zone,district,conference'],
-            'scope_id' => ['nullable', 'integer'],
-            'expires_on' => ['nullable', 'date', 'after:today'],
+            'requested_by' => ['required', 'integer', 'exists:users,id'],
+            'form_key' => ['nullable', 'string', 'max:64'],
+            'scope_type' => ['required', 'string', 'in:district'],
+            'scope_id' => ['required', 'integer'],
+            'expires_on' => ['required', 'date', 'after:today'],
         ]);
+        $caller = $request->user();
         $user = User::findOrFail($input['user_id']);
-        abort_unless($user->conference_id === $request->user()->conference_id, 404);
+        abort_unless($user->conference_id === $caller->conference_id, 404);
+        if ($user->id === $caller->id) {
+            throw AppException::invalid('delegation_to_self', 'user_id');
+        }
+        if ($user->holdsAdminRole()) {
+            throw AppException::invalid('it_admin_role_conflict', 'user_id');
+        }
+        if (! $user->isApproved()) {
+            throw AppException::invalid('user_not_approved', 'user_id');
+        }
+        $officer = User::query()->where('conference_id', $caller->conference_id)->find($input['requested_by']);
+        if (! $officer || ! $officer->hasAnyRole(Access::OFFICERS)) {
+            throw AppException::invalid('requested_by_not_officer', 'requested_by');
+        }
+        $district = District::query()->find($input['scope_id']) ?? throw AppException::invalid('district_required', 'scope_id');
+        $formId = null;
+        if (isset($input['form_key'])) {
+            $formId = Form::query()->where('key', $input['form_key'])->value('id') ?? throw AppException::invalid('unknown_form', 'form_key');
+        }
 
         $delegation = Delegation::create([
-            'conference_id' => $request->user()->conference_id,
+            'conference_id' => $caller->conference_id,
             'user_id' => $user->id,
-            'form_id' => isset($input['form_key']) ? Form::where('key', $input['form_key'])->value('id') : null,
-            'scope_type' => $input['scope_type'],
-            'scope_id' => $input['scope_id'] ?? null,
-            'expires_on' => $input['expires_on'] ?? null,
-            'granted_by' => $request->user()->id,
+            'form_id' => $formId,
+            'scope_type' => 'district',
+            'scope_id' => $district->id,
+            'expires_on' => $input['expires_on'],
+            'granted_by' => $caller->id,
+            'requested_by' => $officer->id,
         ]);
         $this->ensureRole($user, Access::DELEGATED_USER);
-        AuditLogger::record('delegation.create', $delegation->conference_id, $request->user()->id, 'user', $user->id, [
-            'form' => $input['form_key'] ?? 'all', 'scope' => $input['scope_type'].':'.($input['scope_id'] ?? 'all'),
-            'expires_on' => $delegation->expires_on?->toDateString(),
+        AuditLogger::record('delegation.create', $delegation->conference_id, $caller->id, 'user', $user->id, [
+            'form' => $input['form_key'] ?? 'all', 'scope' => 'district:'.$district->id,
+            'expires_on' => $delegation->expires_on?->toDateString(), 'requested_by' => $officer->id,
         ]);
 
-        return response()->json(['delegation' => ['id' => $delegation->id, 'user_id' => $user->id, 'expires_on' => $delegation->expires_on?->toDateString()]], 201);
+        return response()->json(['delegation' => [
+            'id' => $delegation->id, 'user_id' => $user->id, 'requested_by' => $officer->id,
+            'scope_type' => 'district', 'scope_id' => $district->id, 'expires_on' => $delegation->expires_on?->toDateString(),
+        ]], 201);
     }
 
     public function revokeDelegation(Request $request, Delegation $delegation): JsonResponse

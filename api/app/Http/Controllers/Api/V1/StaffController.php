@@ -16,9 +16,11 @@ class StaffController extends Controller
         $input = $request->validate(['search' => ['nullable', 'string', 'max:100']]);
         $search = $input['search'] ?? null;
 
-        $users = User::query()->where('status', 'approved')
-            ->when($search, fn ($q) => $q->where(fn ($q) => $q->where('name', 'like', '%'.$search.'%')
-                ->orWhere('email', 'like', '%'.$search.'%')->orWhere('phone', 'like', '%'.$search.'%')))
+        // Users have no tenant global scope: the list is the caller's own conference only.
+        $term = $search === null ? null : '%'.str_replace(['%', '_'], '', $search).'%';
+        $users = User::query()->where('conference_id', $request->user()->conference_id)->where('status', 'approved')
+            ->when($term, fn ($q) => $q->where(fn ($q) => $q->where('name', 'like', $term)
+                ->orWhere('email', 'like', $term)->orWhere('phone', 'like', $term)))
             ->with(['roles', 'postings' => fn ($q) => $q->current()->with(['district', 'church', 'zone', 'unit'])])
             ->orderBy('name')->limit(500)->get();
 

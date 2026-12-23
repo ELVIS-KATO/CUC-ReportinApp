@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\RoutesNotifications;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\HasApiTokens;
 use Spatie\Permission\Contracts\Permission;
 use Spatie\Permission\Traits\HasRoles;
@@ -59,12 +60,6 @@ class User extends Authenticatable
         return $this->hasMany(Posting::class);
     }
 
-    /** Legacy rows, frozen after p1 (copied into postings); read zonePostings() instead. */
-    public function zoneLeaderships(): HasMany
-    {
-        return $this->hasMany(ZoneLeader::class);
-    }
-
     /** Current postings of one type (district, church, zone, unit). */
     public function currentPostings(string $type): HasMany
     {
@@ -100,15 +95,22 @@ class User extends Authenticatable
         return $this->hasMany(Delegation::class);
     }
 
-    public function departmentMemberships(): HasMany
-    {
-        return $this->hasMany(DepartmentUser::class);
-    }
-
     /** Laravel's password broker calls this; the queued email links to the web app (D61). */
     public function sendPasswordResetNotification(#[\SensitiveParameter] $token): void
     {
         $this->notify(new ResetPasswordNotification($token));
+    }
+
+    /**
+     * Does this account hold the IT admin or system owner role, in any team? Read straight from
+     * model_has_roles so the answer does not depend on the team id currently set (system owners are
+     * global). Such accounts never take a report role, a delegation or an assistant seat (D19, D62).
+     */
+    public function holdsAdminRole(): bool
+    {
+        return DB::table('model_has_roles')->join('roles', 'roles.id', '=', 'model_has_roles.role_id')
+            ->where('model_has_roles.model_type', self::class)->where('model_has_roles.model_id', $this->id)
+            ->whereIn('roles.name', Access::ADMIN_ROLES)->exists();
     }
 
     public function isApproved(): bool

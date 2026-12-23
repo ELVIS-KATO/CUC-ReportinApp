@@ -4,23 +4,31 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { Colors, FontSize } from '../../../constants/theme';
-import { useAdminUser, useAdminUsers, useDepartments, useOrgDirectory, useUserAction } from '../../../features/admin/api';
+import { useAdminUser, useAdminUsers, useDepartments, useOrgDirectory, useUserAction, type TemporaryPassword } from '../../../features/admin/api';
 import { useChurches } from '../../../features/churches/api';
+import { copyText } from '../../../lib/copy';
+import { formatDateTime } from '../../../lib/format';
+import { isValidPassword, passwordErrorText, passwordRuleText } from '../../../lib/passwordRule';
 import { ApiError } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth';
 import { useTheme } from '../../../lib/theme';
 import { GlassCard } from '../../../ui/GlassCard';
 import { Modal } from '../../../ui/Modal';
 import { NeuButton } from '../../../ui/NeuButton';
+import { NeuInput } from '../../../ui/NeuInput';
+import { NeuSelect } from '../../../ui/NeuSelect';
 import { Screen } from '../../../ui/Screen';
 import { SegmentedControl } from '../../../ui/SegmentedControl';
 import { EmptyState, ErrorState, OfflineBanner, SkeletonBlock } from '../../../ui/states';
 
+// Roles an account can be created with. The API refuses it_admin and system_owner (D19),
+// officer_assistant (seats come from Teams > assistants) and delegated_user (Teams > delegations).
 const ROLES = [
-  // it_admin and system_owner are not created here (it_admins.manage, D19).
   'president', 'executive_secretary', 'executive_treasurer',
-  'officer_assistant', 'departmental_director', 'zone_leader', 'district_pastor', 'associate_pastor',
+  'departmental_director', 'zone_leader', 'district_pastor', 'associate_pastor',
 ];
+// Every role can still be used to filter the list.
+const FILTER_ROLES = [...ROLES, 'officer_assistant', 'delegated_user', 'system_owner', 'it_admin'];
 
 /** Users admin: list/search/filter, detail with postings history + account actions. */
 export default function AdminUsers() {
@@ -29,11 +37,14 @@ export default function AdminUsers() {
   const { theme } = useTheme();
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
-  const { data, isLoading, error, refetch } = useAdminUsers({ search, status: status || undefined });
+  const [role, setRole] = useState('');
+  const { data, isLoading, error, refetch } = useAdminUsers({ search, status: status || undefined, role: role || undefined });
   const [selected, setSelected] = useState<number | null>(null);
   const params = useLocalSearchParams<{ new?: string }>();
   const [creating, setCreating] = useState(params.new === '1');
   const [notice, setNotice] = useState<string | null>(null);
+  // The temporary password (D76) is shown once, here, and then dropped.
+  const [issued, setIssued] = useState<{ name: string; result: TemporaryPassword } | null>(null);
 
   return (
     <Screen>
@@ -59,6 +70,12 @@ export default function AdminUsers() {
         value={status}
         onChange={setStatus}
       />
+      <NeuSelect
+        label={t('common.role')}
+        value={role}
+        options={[{ value: '', label: t('common.all') }, ...FILTER_ROLES.map((r) => ({ value: r, label: t(`roles.${r}`, r.replace(/_/g, ' ')) }))]}
+        onChange={setRole}
+      />
       <View style={{ height: 10 }} />
 
       {error instanceof ApiError && error.status === 0 ? <OfflineBanner /> : null}
@@ -79,17 +96,19 @@ export default function AdminUsers() {
         </Pressable>
       ))}
 
-      <UserDetail id={selected} onClose={() => setSelected(null)} onNotice={setNotice} />
-      <CreateAccount visible={creating} onClose={() => setCreating(false)} onCreated={(pw) => { setCreating(false); setNotice(t('admin.account_created_pw', { pw })); }} />
+      <UserDetail id={selected} onClose={() => setSelected(null)} onNotice={setNotice} onIssued={(name, result) => setIssued({ name, result })} />
+      <CreateAccount visible={creating} onClose={() => setCreating(false)} onCreated={(name, result) => { setCreating(false); setIssued({ name, result }); }} />
+      <TemporaryPasswordModal issued={issued} onClose={() => setIssued(null)} />
     </Screen>
   );
 }
 
-function UserDetail({ id, onClose, onNotice }: { id: number | null; onClose: () => void; onNotice: (m: string) => void }) {
+function UserDetail({ id, onClose, onNotice, onIssued }: { id: number | null; onClose: () => void; onNotice: (m: string) => void; onIssued: (name: string, r: TemporaryPassword) => void }) {
   const { can } = useAuth();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { theme } = useTheme();
   const { data: user } = useAdminUser(id);
+  const [chosenPw, setChosenPw] = useState('');
   const zones = useOrgDirectory().data ?? [];
   const actions = useUserAction();
   const [districtId, setDistrictId] = useState<number | undefined>();
@@ -116,6 +135,9 @@ function UserDetail({ id, onClose, onNotice }: { id: number | null; onClose: () 
           <Text style={[styles.meta, { color: theme.textSoft }]}>{user.email}{user.phone ? ` · ${user.phone}` : ''}</Text>
           <Text style={[styles.meta, { color: theme.textSoft }]}>{t('admin.roles_line', { roles: user.roles.join(', ') || '—' })}</Text>
           {user.departments?.length ? <Text style={[styles.meta, { color: theme.textSoft }]}>{t('admin.departments_line', { list: user.departments.map((d) => d.name).join(', ') })}</Text> : null}
+          {user.password_temporary_until ? (
+            <Text style={[styles.meta, { color: theme.textSoft }]}>{t('admin.password_temporary_until', { date: formatDateTime(user.password_temporary_until, i18n.language) })}</Text>
+          ) : null}
           <Text style={[styles.section, { color: theme.text }]}>{t('admin.postings')}</Text>
           {(user.postings ?? []).map((p) => (
             <Text key={p.id} style={[styles.meta, { color: theme.textSoft }]}>
@@ -169,10 +191,28 @@ function UserDetail({ id, onClose, onNotice }: { id: number | null; onClose: () 
             </>
           ) : null}
           {can('users.manage') ? (
-            <View style={styles.btnRow}>
-              <NeuButton title={t('admin.reset_password')} onPress={() =>
-                run(actions.resetPassword.mutateAsync(user.id).then((r) => onNotice(t('admin.temp_password_for', { name: user.name, pw: r.temporary_password })) as unknown as void), '')} />
-            </View>
+            <>
+              <Text style={[styles.section, { color: theme.text }]}>{t('admin.reset_password')}</Text>
+              <NeuInput
+                label={t('admin.reset_password_optional')}
+                value={chosenPw}
+                onChangeText={setChosenPw}
+                autoCapitalize="none"
+                autoCorrect={false}
+                error={passwordErrorText(chosenPw, t)}
+                hint={passwordRuleText(t)}
+              />
+              <NeuButton
+                title={t('admin.reset_password')}
+                disabled={actions.resetPassword.isPending || (chosenPw !== '' && !isValidPassword(chosenPw))}
+                onPress={() => {
+                  setErr(null);
+                  actions.resetPassword.mutateAsync({ id: user.id, password: chosenPw || undefined })
+                    .then((r) => { setChosenPw(''); onIssued(user.name, r); })
+                    .catch((e) => setErr(e instanceof Error ? e.message : t('common.failed')));
+                }}
+              />
+            </>
           ) : null}
           {err ? <Text style={styles.error}>{err}</Text> : null}
         </>
@@ -183,7 +223,7 @@ function UserDetail({ id, onClose, onNotice }: { id: number | null; onClose: () 
   );
 }
 
-function CreateAccount({ visible, onClose, onCreated }: { visible: boolean; onClose: () => void; onCreated: (pw: string) => void }) {
+function CreateAccount({ visible, onClose, onCreated }: { visible: boolean; onClose: () => void; onCreated: (name: string, r: TemporaryPassword) => void }) {
   const { t } = useTranslation();
   const { theme } = useTheme();
   const actions = useUserAction();
@@ -206,7 +246,7 @@ function CreateAccount({ visible, onClose, onCreated }: { visible: boolean; onCl
       church_id: form.role === 'associate_pastor' && form.church_id ? form.church_id : undefined,
       zone_leader: form.role === 'district_pastor' && form.zone_leader ? true : undefined,
       password: form.password || undefined,
-    }).then((r) => onCreated(r.temporary_password)).catch((e) => setErr(e.message));
+    }).then((r) => onCreated(form.name, r)).catch((e) => setErr(e.message));
   };
 
   const inputStyle = [styles.input, { color: theme.text, backgroundColor: theme.inputBg, borderColor: theme.glassBorder }];
@@ -218,7 +258,15 @@ function CreateAccount({ visible, onClose, onCreated }: { visible: boolean; onCl
       <TextInput value={form.name} onChangeText={(v) => set('name', v)} placeholder={t('common.full_name')} placeholderTextColor={theme.textSoft} style={inputStyle} accessibilityLabel={t('common.full_name')} />
       <TextInput value={form.email} onChangeText={(v) => set('email', v)} placeholder={t('common.email')} placeholderTextColor={theme.textSoft} style={inputStyle} autoCapitalize="none" accessibilityLabel={t('common.email')} />
       <TextInput value={form.phone} onChangeText={(v) => set('phone', v)} placeholder={t('common.phone')} placeholderTextColor={theme.textSoft} style={inputStyle} accessibilityLabel={t('common.phone')} />
-      <TextInput value={form.password} onChangeText={(v) => set('password', v)} placeholder={t('admin.password_hint')} placeholderTextColor={theme.textSoft} style={inputStyle} autoCapitalize="none" secureTextEntry accessibilityLabel={t('admin.password_hint')} />
+      <NeuInput
+        label={t('admin.password_hint')}
+        value={form.password}
+        onChangeText={(v) => set('password', v)}
+        autoCapitalize="none"
+        autoCorrect={false}
+        error={passwordErrorText(form.password, t)}
+        hint={passwordRuleText(t)}
+      />
       <Text style={[styles.section, { color: theme.text }]}>{t('common.role')}</Text>
       <View style={styles.pickRow}>
         {ROLES.map((r) => (
@@ -308,12 +356,43 @@ function CreateAccount({ visible, onClose, onCreated }: { visible: boolean; onCl
       ) : null}
       {err ? <Text style={styles.error}>{err}</Text> : null}
       <View style={{ height: 12 }} />
-      <NeuButton title={actions.create.isPending ? t('common.creating') : t('common.create')} disabled={!form.name || !form.email || actions.create.isPending} onPress={submit} />
+      <NeuButton title={actions.create.isPending ? t('common.creating') : t('common.create')} disabled={!form.name || !form.email || actions.create.isPending || (form.password !== '' && !isValidPassword(form.password))} onPress={submit} />
+    </Modal>
+  );
+}
+
+/** Shows the temporary password once (D76) with a copy button and its expiry. */
+function TemporaryPasswordModal({ issued, onClose }: { issued: { name: string; result: TemporaryPassword } | null; onClose: () => void }) {
+  const { t, i18n } = useTranslation();
+  const { theme } = useTheme();
+  const [copied, setCopied] = useState<boolean | null>(null);
+  const close = () => { setCopied(null); onClose(); };
+  return (
+    <Modal visible={issued !== null} title={t('admin.temp_password_title')} onClose={close}>
+      {issued ? (
+        <>
+          <Text style={[styles.meta, { color: theme.textSoft }]}>{t('admin.temp_password_for_name', { name: issued.name })}</Text>
+          <Text selectable style={[styles.tempPw, { color: theme.text, backgroundColor: theme.inputBg, borderColor: theme.glassBorder }]} accessibilityLabel={t('admin.temp_password_title')}>
+            {issued.result.temporary_password}
+          </Text>
+          <Text style={[styles.meta, { color: theme.textSoft }]}>
+            {t('admin.temp_password_expires', { date: formatDateTime(issued.result.temporary_password_expires_at, i18n.language) })}
+          </Text>
+          <Text style={[styles.meta, { color: theme.text, marginTop: 8 }]}>{t('admin.temp_password_tell')}</Text>
+          <Text style={[styles.meta, { color: theme.textSoft, marginTop: 4 }]}>{t('admin.temp_password_once')}</Text>
+          <View style={styles.btnRow}>
+            <NeuButton title={copied ? t('admin.temp_password_copied') : t('admin.temp_password_copy')} onPress={() => void copyText(issued.result.temporary_password).then(setCopied)} />
+            <NeuButton title={t('common.close')} variant="secondary" onPress={close} />
+          </View>
+          {copied === false ? <Text style={styles.error}>{t('admin.temp_password_copy_failed')}</Text> : null}
+        </>
+      ) : null}
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
+  tempPw: { fontSize: FontSize.lg, fontWeight: '800', letterSpacing: 1, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 12, marginVertical: 10, textAlign: 'center' },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
   title: { fontSize: FontSize.xl, fontWeight: '800' },
   input: {

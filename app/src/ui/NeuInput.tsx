@@ -10,10 +10,13 @@ type Props = TextInputProps & {
   error?: string;
   /** Helper text under the field (hidden while an error is shown). */
   helper?: string;
+  /** Alias of `helper`. */
+  hint?: string;
 };
 
 /** OpenMRS O3 text input: label above, helper text, clear focus ring, error state. */
-export function NeuInput({ label, error, helper, onFocus, onBlur, editable, ...inputProps }: Props) {
+export function NeuInput({ label, error, helper: helperProp, hint, onFocus, onBlur, editable, ...inputProps }: Props) {
+  const helper = helperProp ?? hint;
   const { theme } = useTheme();
   const [focused, setFocused] = useState(false);
   return (

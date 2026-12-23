@@ -28,7 +28,7 @@ class MeSummaryController extends Controller
         if ($user->can('users.approve')) {
             $tiles[] = [
                 'key' => 'pending_approvals',
-                'value' => User::query()->where('status', 'pending')->count(),
+                'value' => User::query()->where('conference_id', $user->conference_id)->where('status', 'pending')->count(),
                 'label_key' => 'profile.tile_accounts_awaiting',
             ];
         }

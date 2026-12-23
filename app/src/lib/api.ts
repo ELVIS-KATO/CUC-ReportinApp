@@ -1,6 +1,7 @@
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
+import { emitPasswordChangeRequired, isPasswordChangeRequired } from './session';
 import { clearToken, getToken } from './storage';
 
 /**
@@ -116,6 +117,8 @@ export async function api<T = unknown>(path: string, options: Options = {}): Pro
     throw new ApiError(422, String(err.code ?? 'validation'), String(err.message ?? 'Please check the highlighted fields.'), fields);
   }
   if (!response.ok) {
+    // D76: a temporary password is in force; the auth provider sends the user to "Choose a new password".
+    if (isPasswordChangeRequired(response.status, err.code)) emitPasswordChangeRequired();
     throw new ApiError(
       response.status,
       String(err.code ?? 'error'),

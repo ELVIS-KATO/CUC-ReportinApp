@@ -51,8 +51,16 @@ final class LoginService
             default => null,
         };
 
+        // D76: a temporary password stops working once its time is up. Reached only with the right
+        // password, so this answer reveals nothing a wrong password would not.
+        if (TemporaryPasswordService::expired($user)) {
+            AuditLogger::record('auth.temporary_password_expired', $user->conference_id, $user->id, 'user', $user->id);
+            throw new AppException(401, 'temporary_password_expired');
+        }
+
         $user->forceFill(['last_login_at' => now()])->save();
-        AuditLogger::record('auth.login', $user->conference_id, $user->id, 'user', $user->id);
+        AuditLogger::record('auth.login', $user->conference_id, $user->id, 'user', $user->id,
+            $user->must_change_password ? ['temporary_password' => true] : []);
 
         return ['user' => $user, 'token' => $user->createToken(mb_substr($deviceName, 0, 100))->plainTextToken];
     }

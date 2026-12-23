@@ -13,6 +13,7 @@ use App\Models\Posting;
 use App\Models\User;
 use App\Models\Zone;
 use App\Services\AuditLogger;
+use App\Services\NotificationService;
 use App\Services\Postings\PostingService;
 use App\Support\Access;
 use Illuminate\Http\JsonResponse;
@@ -317,9 +318,17 @@ class OrgAdminController extends Controller
             'requested_by' => $officer->id,
         ]);
         $this->ensureRole($user, Access::DELEGATED_USER);
+        // D67 accountability: the officer who asked is told, in-app, that the grant was made in
+        // their name; the audit entry records that they were told.
+        NotificationService::notify([$officer->id], $delegation->conference_id, 'delegation_granted', [
+            'name' => $user->name, 'district' => $district->name,
+            'form' => $formId ? (string) Form::query()->whereKey($formId)->value('name') : 'all forms',
+            'until' => $delegation->expires_on?->toDateString(),
+        ], ['delegation_id' => $delegation->id]);
         AuditLogger::record('delegation.create', $delegation->conference_id, $caller->id, 'user', $user->id, [
             'form' => $input['form_key'] ?? 'all', 'scope' => 'district:'.$district->id,
             'expires_on' => $delegation->expires_on?->toDateString(), 'requested_by' => $officer->id,
+            'notified' => [$officer->id],
         ]);
 
         return response()->json(['delegation' => [

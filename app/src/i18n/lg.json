@@ -125,9 +125,18 @@
     "reset_success": "Your password has been reset. Sign in with your new password.",
     "pending_title": "Account pending approval",
     "pending_body": "Your registration is waiting for a conference administrator to approve it. You will be able to sign in once approved.",
-    "change_password_title": "Set a new password",
-    "change_password_body": "For security you must replace the temporary password before continuing.",
-    "change_password_submit": "Update password",
+    "change_password_title": "Choose a new password",
+    "change_password_body": "The IT admin gave you a temporary password. Choose your own password now. You cannot use the app until you do.",
+    "change_password_submit": "Save new password",
+    "change_password_current": "Temporary password",
+    "change_password_signed_in_as": "Signed in as {{name}}",
+    "change_password_expires": "The temporary password expires on {{date}}.",
+    "change_password_error": {
+      "current_password_wrong": "The temporary password is not correct.",
+      "password_unchanged": "Choose a password that is different from the temporary one.",
+      "too_many_requests": "Too many attempts. Wait a minute and try again."
+    },
+    "temporary_password_expired": "This temporary password has expired. Ask the IT admin to set a new one, or use \"Forgot password?\".",
     "position": "Position",
     "position_district_pastor": "Omusumba w'edisitulikiti",
     "position_associate": "Associate Pastor",
@@ -149,7 +158,9 @@
     "back_to_signin": "Back to sign in",
     "claim_zone_leader": "Weebale omukulembeze wa {{zone}}?",
     "claim_station_director": "Weebele omudirigi wa {{zone}}?",
-    "claim_leadership_hint": "Abakungu balinnya okusaba kwo kino bwe balinnya okusalawo ku kwewandiisa kwo."
+    "claim_leadership_hint": "Abakungu balinnya okusaba kwo kino bwe balinnya okusalawo ku kwewandiisa kwo.",
+    "password_rule": "Use {{min}} to {{max}} characters, with at least one letter and one number.",
+    "change_password_different": "It must be different from the temporary password."
   },
   "dashboard": {
     "welcome": "Mwasse, {{name}}",
@@ -300,7 +311,10 @@
     "reminder_after": "Reminder, {{days}} days after the due date",
     "show_past": "Laga lipoota ezaasooka",
     "hide_past": "Kweka lipoota ezaasooka",
-    "church_n_of_m": "Ekkanisa {{index}} ku {{total}}"
+    "church_n_of_m": "Ekkanisa {{index}} ku {{total}}",
+    "row_n": "row {{n}}",
+    "cycle_weekly": "Weekly",
+    "cycle_annual": "Annual"
   },
   "reports": {
     "title": "Alipoota",
@@ -439,7 +453,9 @@
     "ago_days_other": "ennaku {{count}} ezyiyiseewo",
     "receipts": "Received by",
     "receipt_auto": "opened",
-    "receipt_manual": "marked received"
+    "receipt_manual": "marked received",
+    "filter_week": "Week",
+    "filter_year_cycle": "Annual report"
   },
   "notifications": {
     "title": "Notifications",
@@ -448,7 +464,9 @@
     "filter_unread": "Showing unread only — tap for all",
     "filter_all": "Showing all — tap for unread only",
     "mark_all_read": "Mark all read",
-    "description": "Updates about your reports, approvals and reminders."
+    "description": "Updates about your reports, approvals and reminders.",
+    "delegation_granted_title": "Delegation granted in your name",
+    "delegation_granted_body": "{{name}} can fill the reports of {{district}} ({{form}}) until {{until}}."
   },
   "announcements": {
     "title": "Amawulire",
@@ -607,7 +625,6 @@
     "new_account": "New account",
     "search_users_placeholder": "Search name / email / phone",
     "no_users_match": "No users match",
-    "account_created_pw": "Account created — temporary password: {{pw}}",
     "user": "User",
     "roles_line": "Roles: {{roles}}",
     "departments_line": "Departments: {{list}}",
@@ -622,7 +639,6 @@
     "reactivate": "Reactivate",
     "reactivated_done": "Reactivated.",
     "reset_password": "Reset password",
-    "temp_password_for": "Temporary password for {{name}}: {{pw}}",
     "create_account": "Create account",
     "settings": "Settings",
     "currencies": "Currencies",
@@ -772,7 +788,19 @@
       "district_required": "Choose a district of this conference.",
       "unknown_form": "That form key does not exist.",
       "requested_by_not_officer": "The requester must be an officer of this conference."
-    }
+    },
+    "password_temporary_until": "Temporary password in force until {{date}}.",
+    "reset_password_optional": "New password (optional, leave blank to generate one)",
+    "temp_password_title": "Temporary password",
+    "temp_password_for_name": "Temporary password for {{name}}:",
+    "temp_password_expires": "It stops working on {{date}} if it is not used.",
+    "temp_password_tell": "Tell the user this password now. They must choose their own password the first time they sign in.",
+    "temp_password_once": "This is the only time it is shown. If it is lost, reset the password again.",
+    "temp_password_copy": "Copy password",
+    "temp_password_copied": "Copied",
+    "temp_password_copy_failed": "Could not copy. Select the password and copy it by hand.",
+    "reminder_days_invalid": "Enter a whole number from 0 to 30, or leave blank.",
+    "delegation_delegate": "Delegate (who will fill the reports)"
   },
   "states": {
     "offline_banner": "You are offline — showing the last saved data.",
@@ -863,6 +891,7 @@
     "district_pastor": "district pastor",
     "associate_pastor": "associate pastor",
     "system_owner": "system owner",
-    "church_treasurer": "church treasurer"
+    "church_treasurer": "church treasurer",
+    "delegated_user": "delegated user"
   }
 }

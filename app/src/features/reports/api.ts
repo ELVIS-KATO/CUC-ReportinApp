@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 
 import { api } from '../../lib/api';
 import type { Submission } from '../forms/types';
+import type { Cycle } from './periods';
 
 export type ReportFilters = {
   form?: string;
@@ -106,7 +107,7 @@ export function useGroupedSubmissions(filters: ReportFilters, enabled = true, gr
 export type PublishedForm = {
   key: string;
   name: string;
-  cycle: 'quarterly' | 'monthly' | 'biannual' | string;
+  cycle: Cycle | string;
   subject_level: 'district' | 'zone' | string;
   department: string | null;
   /** The caller belongs to the owning department. */

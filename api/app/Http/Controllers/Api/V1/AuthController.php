@@ -2,19 +2,17 @@
 
 namespace App\Http\Controllers\Api\V1;
 
-use App\Exceptions\AppException;
 use App\Http\Controllers\Controller;
 use App\Models\Posting;
 use App\Models\User;
-use App\Services\AuditLogger;
 use App\Services\LoginService;
+use App\Services\PasswordChangeService;
 use App\Services\RecipientResolver;
 use App\Services\RegistrationService;
 use App\Support\CurrentConference;
 use App\Support\Rules\PasswordRule;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Spatie\Permission\PermissionRegistrar;
@@ -81,20 +79,15 @@ class AuthController extends Controller
         return response()->json(['user' => $this->profile($request->user())]);
     }
 
-    public function changePassword(Request $request): JsonResponse
+    /** The user's own new password; also the way out of a temporary one (D76). */
+    public function changePassword(Request $request, PasswordChangeService $service): JsonResponse
     {
         $input = $request->validate([
-            'current_password' => ['required', 'string'],
+            'current_password' => ['required', 'string', 'max:200'],
             'password' => ['required', 'string', new PasswordRule, 'confirmed'],
         ]);
         $user = $request->user();
-        if (! Hash::check($input['current_password'], $user->password)) {
-            throw AppException::invalid('current_password_wrong', 'current_password');
-        }
-        $user->update(['password' => $input['password'], 'must_change_password' => false]);
-        // Every other device is signed out; this one keeps its token.
-        $user->tokens()->where('id', '!=', $user->currentAccessToken()?->id)->delete();
-        AuditLogger::record('auth.password_changed', $user->conference_id, $user->id, 'user', $user->id);
+        $service->change($user, $input['current_password'], $input['password'], $user->currentAccessToken()?->getKey());
 
         return response()->json(['ok' => true]);
     }
@@ -102,6 +95,9 @@ class AuthController extends Controller
     /** @return array<string, mixed> */
     private function profile(User $user): array
     {
+        if ($user->must_change_password) {
+            return $this->minimalProfile($user);
+        }
         app(PermissionRegistrar::class)->setPermissionsTeamId($user->conference_id ?? 0);
         $user->unsetRelation('roles')->unsetRelation('permissions');
         // Tenant scope is unset on the unauthenticated login request, so wrap the
@@ -125,12 +121,8 @@ class AuthController extends Controller
             'theme' => $user->theme,
             'lite_look' => $user->lite_look,
             'must_change_password' => $user->must_change_password,
-            'conference' => $user->conference ? [
-                'id' => $user->conference->id,
-                'name' => $user->conference->name,
-                'slug' => $user->conference->slug,
-                'logo_url' => $user->conference->logo_path ? url(Storage::url($user->conference->logo_path)) : null,
-            ] : null,
+            'password_temporary_until' => $user->password_temporary_until?->toIso8601String(),
+            'conference' => $this->conference($user),
             'roles' => $user->getRoleNames()->values(),
             'permissions' => $user->effectivePermissions(),
             // District postings keep the old key and shape (clients read postings[0].district);
@@ -164,5 +156,45 @@ class AuthController extends Controller
             ])->values(),
             'recipient_forms' => $recipientForms,
         ];
+    }
+
+    /**
+     * D76: while a temporary password is in force the account sees nothing but who it is, so the
+     * app knows to ask for a new password. Same keys as the full profile; the lists are empty.
+     *
+     * @return array<string, mixed>
+     */
+    private function minimalProfile(User $user): array
+    {
+        return [
+            'id' => $user->id,
+            'name' => $user->name,
+            'email' => $user->email,
+            'phone' => $user->phone,
+            'status' => $user->status,
+            'language' => $user->language,
+            'theme' => $user->theme,
+            'lite_look' => $user->lite_look,
+            'must_change_password' => true,
+            'password_temporary_until' => $user->password_temporary_until?->toIso8601String(),
+            'conference' => $this->conference($user),
+            'roles' => [],
+            'permissions' => [],
+            'postings' => [],
+            'all_postings' => [],
+            'zone_leaderships' => [],
+            'recipient_forms' => [],
+        ];
+    }
+
+    /** @return array{id: int, name: string, slug: string, logo_url: ?string}|null */
+    private function conference(User $user): ?array
+    {
+        return $user->conference ? [
+            'id' => $user->conference->id,
+            'name' => $user->conference->name,
+            'slug' => $user->conference->slug,
+            'logo_url' => $user->conference->logo_path ? url(Storage::url($user->conference->logo_path)) : null,
+        ] : null;
     }
 }

@@ -8,9 +8,14 @@ export type AdminUser = {
   id: number; name: string; email: string; phone: string | null; status: string;
   roles: string[]; district: string | null; zone: string | null; last_login_at: string | null;
   must_change_password?: boolean;
+  /** ISO time the temporary password (D76) stops working; null when none is pending. */
+  password_temporary_until?: string | null;
   postings?: { id: number; district: string | null; zone: string | null; church: string | null; church_id: number | null; position: string; status: string; starts_on: string | null; ends_on: string | null }[];
   departments?: { key: string; name: string }[];
 };
+
+/** Answer of create / reset-password (D76): shown once to the IT admin. */
+export type TemporaryPassword = { temporary_password: string; temporary_password_expires_at: string };
 
 export function useAdminUsers(params: { search?: string; status?: string; role?: string; district?: number; page?: number }) {
   const qs = new URLSearchParams();
@@ -22,6 +27,28 @@ export function useAdminUsers(params: { search?: string; status?: string; role?:
   return useQuery({
     queryKey: ['admin-users', params],
     queryFn: () => api<{ data: AdminUser[]; meta: { last_page: number; total: number } }>(`admin/users?${qs}`),
+  });
+}
+
+/** Every page of the users list for a filter (small sets such as one role); approved accounts only when asked. */
+export function useAllAdminUsers(params: { role?: string; status?: string }) {
+  return useQuery({
+    queryKey: ['admin-users-all', params],
+    queryFn: async () => {
+      const qs = (page: number) => {
+        const q = new URLSearchParams();
+        if (params.role) q.set('role', params.role);
+        if (params.status) q.set('status', params.status);
+        q.set('page', String(page));
+        return q;
+      };
+      const first = await api<{ data: AdminUser[]; meta: { last_page: number } }>(`admin/users?${qs(1)}`);
+      const rest = await Promise.all(
+        Array.from({ length: Math.max(0, first.meta.last_page - 1) }, (_, i) =>
+          api<{ data: AdminUser[] }>(`admin/users?${qs(i + 2)}`)),
+      );
+      return [first.data, ...rest.map((r) => r.data)].flat();
+    },
   });
 }
 
@@ -42,7 +69,7 @@ export function useUserAction() {
   };
   return {
     create: useMutation({
-      mutationFn: (body: Record<string, unknown>) => api<{ user: AdminUser; temporary_password: string }>('admin/users', { method: 'POST', body }),
+      mutationFn: (body: Record<string, unknown>) => api<TemporaryPassword & { user: AdminUser }>('admin/users', { method: 'POST', body }),
       onSuccess: done,
     }),
     update: useMutation({
@@ -60,7 +87,8 @@ export function useUserAction() {
       onSuccess: done,
     }),
     resetPassword: useMutation({
-      mutationFn: (id: number) => api<{ temporary_password: string }>(`admin/users/${id}/reset-password`, { method: 'POST' }),
+      mutationFn: ({ id, password }: { id: number; password?: string }) =>
+        api<TemporaryPassword>(`admin/users/${id}/reset-password`, { method: 'POST', body: password ? { password } : {} }),
       onSuccess: done,
     }),
   };

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Breakpoint, Colors, FontSize, Fonts, Radius, elevation } from '../../constants/theme';
 import { useAuth } from '../../lib/auth';
+import { homeFor } from '../../lib/session';
 import { useTheme } from '../../lib/theme';
 import { listenForPushTaps } from '../../lib/push';
 import { useEffect, useState } from 'react';
@@ -53,9 +54,9 @@ export default function AppLayout() {
 
   if (loading) return null;
   if (!user) return <Redirect href="/login" />;
-  if (user.must_change_password) return <Redirect href={"/change-password" as never} />;
-  if (user.status === 'pending') return <Redirect href="/pending" />;
-  if (user.status !== 'approved') return <Redirect href="/login" />;
+  // A temporary password (D76), a pending or a closed account never reaches the shell.
+  const home = homeFor(user);
+  if (home !== '/(app)/dashboard') return <Redirect href={home as never} />;
 
   const canFill = can('reports.fill.district') || can('reports.fill.zone') || user.roles.includes('delegated_user');
   const adminPerms = ['users.manage', 'departments.manage', 'delegations.manage', 'currencies.manage', 'settings.manage', 'targets.manage', 'audit.view', 'data.purge'];

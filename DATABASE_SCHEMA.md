@@ -31,6 +31,8 @@ Every new migration is described here **before** it is written: date, phase, fil
 | 2026-12-22 | p1 | `2026_12_22_000016_create_submission_receipts.php` | New table; backfill one `manual` row per submission already marked received, for the form's owner unit. | D64, D74, D75 |
 | 2026-12-23 | p1 | `2026_12_22_000017_add_requested_by_to_delegations.php` | `delegations.requested_by` bigint unsigned null FK→users, after `granted_by` (the officer who asked for the delegation). Existing rows keep null. `down()` drops the FK and column. | DESIGN 1.3, D67 (review F7) |
 | 2026-12-23 | p1 | edits to **unrun** `000001`, `000006`, `000013`, `000014` | Review fixes made before any phase 1 migration has run in production (`migrate:status` on `cuc_v3`: all phase 1 migrations Pending). `000001`: permission names, grants and the treasurer grant are frozen constants in the migration (no longer read from `App\Support\Access`). `000006`: routing read from the frozen copy `database/data/p1/form_routing.2026-12-22.json` (logic inlined, no seeder call); generated `audience_key` = `relation:audience:coalesce(department_id,0):coalesce(section_key,'*')`, unique `(form_id, audience_key, alive_key)` (the old unique let NULL `department_id`/`section_key` rows repeat). `000013`: generated `policy_key` = `scope:coalesce(cycle,''):coalesce(form_id,0)`, unique `(conference_id, policy_key, key, effective_from, alive_key)` (same NULL issue); starting rows inlined with frozen constants; an empty reminder list maps to 0 days on that side and both empty to `enabled: false`. `000014`: the backfill maps old role keys (`conference_admin`, `platform_owner`) in stored legacy audiences to the new keys. | Review P1-DS-02, P1-DS-08, P1-DS-10, F14 |
+| 2026-12-23 | p1 | (none) | No schema change. `submission_changes` now also receives one row per derived path (recalculated totals, defaults, derived rows) an edit changed, beside the named paths, in the same revision; `officer_assistants` rows are now required for the `officer_assistant` role to grant anything (fail closed; a soft-deleted row is a revoked seat). | DESIGN 6.2, D19 (Lead follow-ups) |
+| 2026-12-23 | p1 | `2026_12_23_100001_add_password_temporary_until_to_users.php` | `users.password_temporary_until` timestamp null, after `must_change_password`: when the temporary password the IT admin set stops working if it has not been used to sign in (set to now + 72 h, config `auth.temporary_password_hours`). `must_change_password = 1` stays the flag that limits the account to changing its password; the new column only carries the expiry. Cleared (null) when the user chooses their own password (change or self-service reset). Existing rows keep null: an account flagged before D76 has no expiry (it can still only change its password). `down()` drops the column. | D76 |
 
 ## Tables added in phase 1
 
@@ -40,7 +42,7 @@ All tenant tables: `conference_id` FK with the global scope; soft deletes; `aliv
 `id, conference_id, form_id FK, department_id FK null (unit: department or office), audience varchar(16) unit|zone_leaders, relation varchar(16) recipient|viewer, section_key varchar(64) null, created_by FK users null, timestamps, deleted_at, alive_key`; generated `audience_key`; unique `(form_id, audience_key, alive_key)`. Sent to = `recipient` rows; Seen by = `viewer` rows; a `section_key` limits the row to one section. The owner unit is `forms.department_id`.
 
 ### `submission_changes`
-`id, conference_id, submission_id FK, revision_id FK submission_revisions null, field_path varchar(255), old_value json null, new_value json null, user_id FK, reason varchar(16) edit_window|edit_grant|correction, created_at, updated_at, deleted_at`; index `(submission_id, created_at)`.
+`id, conference_id, submission_id FK, revision_id FK submission_revisions null, field_path varchar(255), old_value json null, new_value json null, user_id FK, reason varchar(16) edit_window|edit_grant|correction, created_at, updated_at, deleted_at`; index `(submission_id, created_at)`. One row per changed path: the paths the editor named and every other path whose stored value the edit changed (calculated, defaulted or derived values).
 
 ### `edit_requests`
 `id, conference_id, submission_id FK, requested_by FK users, reason text, status varchar(12) pending|granted|refused|cancelled|expired, decided_by FK null, decided_at null, decision_note varchar(500) null, grant_hours smallint null, grant_ends_at timestamp null, timestamps, deleted_at`; index `(submission_id, status)`.
@@ -66,6 +68,7 @@ All tenant tables: `conference_id` FK with the global scope; soft deletes; `aliv
 - `announcements`: `audience_kind`, `edited_at`, `edited_by`, `hidden_at`, `hidden_by`.
 - `draft_field_edits.answers_version`.
 - `delegations.requested_by` (FK users, null).
+- `users.password_temporary_until` (timestamp, null; D76).
 
 
 ## Baseline tables
@@ -686,6 +689,7 @@ Rows older than 7 days are pruned daily by the scheduled `queue:prune-failed --h
 | theme | varchar(16) | NO |  |
 | lite_look | tinyint(1) | NO |  |
 | must_change_password | tinyint(1) | NO |  |
+| password_temporary_until | timestamp | YES |  |
 | policy_accepted_at | timestamp | YES |  |
 | last_login_at | timestamp | YES |  |
 | decided_by | bigint(20) unsigned | YES |  |

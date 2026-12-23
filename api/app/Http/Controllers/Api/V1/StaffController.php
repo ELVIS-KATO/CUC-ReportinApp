@@ -17,7 +17,7 @@ class StaffController extends Controller
         $search = $input['search'] ?? null;
 
         // Users have no tenant global scope: the list is the caller's own conference only.
-        $term = $search === null ? null : '%'.str_replace(['%', '_'], '', $search).'%';
+        $term = $search === null ? null : '%'.addcslashes($search, '%_\\').'%';
         $users = User::query()->where('conference_id', $request->user()->conference_id)->where('status', 'approved')
             ->when($term, fn ($q) => $q->where(fn ($q) => $q->where('name', 'like', $term)
                 ->orWhere('email', 'like', $term)->orWhere('phone', 'like', $term)))

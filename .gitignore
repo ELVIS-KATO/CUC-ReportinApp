@@ -9,3 +9,4 @@ deploy/dist/
 # Local screenshots and probes (never committed)
 /tmp-shots/
 /design/
+/.claude/worktrees/

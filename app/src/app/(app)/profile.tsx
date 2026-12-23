@@ -16,6 +16,7 @@ import { useAuth } from '../../lib/auth';
 import { useOnline } from '../../offline/net';
 import { pushPreferences, setLocalPreferences, type ThemeMode } from '../../lib/preferences';
 import { registerForPush } from '../../lib/push';
+import { isValidPassword, passwordErrorText, passwordRuleText } from '../../lib/passwordRule';
 import { useTheme } from '../../lib/theme';
 import { Avatar } from '../../ui/Avatar';
 import { GlassCard } from '../../ui/GlassCard';
@@ -323,13 +324,13 @@ function SecurityPane() {
     <View>
       <Text style={[styles.rowLabel, { color: theme.text }]}>{t('auth.change_password_title')}</Text>
       <NeuInput label={t('common.current_password')} secureTextEntry value={current} onChangeText={setCurrent} />
-      <NeuInput label={t('common.new_password')} secureTextEntry value={next} onChangeText={setNext} />
+      <NeuInput label={t('common.new_password')} secureTextEntry value={next} onChangeText={setNext} error={passwordErrorText(next, t)} hint={passwordRuleText(t)} />
       <NeuInput label={t('common.confirm_password')} secureTextEntry value={confirm} onChangeText={setConfirm} />
       {error ? <Text style={{ color: Colors.danger, marginBottom: 8 }}>{error}</Text> : null}
       {done ? <Text style={{ color: Colors.success, marginBottom: 8 }}>{t('profile.password_changed')}</Text> : null}
       <NeuButton
         title={busy ? t('common.loading') : t('auth.change_password_submit')}
-        disabled={busy || !current || !next || next !== confirm}
+        disabled={busy || !current || !isValidPassword(next) || next !== confirm}
         onPress={() => void submit()}
       />
     </View>

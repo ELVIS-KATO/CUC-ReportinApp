@@ -114,6 +114,16 @@ final class BackupService
     }
 
     /**
+     * A real generated column (MySQL "STORED GENERATED"/"VIRTUAL GENERATED", MariaDB "PERSISTENT
+     * GENERATED"), not a column whose default is an expression ("DEFAULT_GENERATED"), which holds
+     * ordinary data and must be dumped.
+     */
+    public static function isGeneratedColumn(string $extra): bool
+    {
+        return preg_match('/\b(STORED|VIRTUAL|PERSISTENT) GENERATED\b/i', $extra) === 1;
+    }
+
+    /**
      * Pure-PHP dumper: SHOW CREATE TABLE + chunked SELECTs → INSERT statements,
      * streamed straight into the gzip handle so memory stays flat on big tables.
      */
@@ -135,7 +145,7 @@ final class BackupService
             $columns = collect(DB::select(
                 'SELECT COLUMN_NAME AS name, EXTRA AS extra FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? ORDER BY ORDINAL_POSITION',
                 [DB::getDatabaseName(), $table],
-            ))->reject(fn ($c) => stripos((string) $c->extra, 'GENERATED') !== false)->pluck('name')->all();
+            ))->reject(fn ($c) => self::isGeneratedColumn((string) $c->extra))->pluck('name')->all();
             if ($columns === []) {
                 gzwrite($gz, "\n");
 

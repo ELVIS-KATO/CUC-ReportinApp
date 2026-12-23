@@ -62,3 +62,24 @@ Currently English copy in `lg.json`; needs a Luganda-speaking officer.
 - `nav.more`, `nav.collapse`, `nav.expand`
 - `status.received`, `status.on_time`, `status.not_submitted`, `status.edited`
 - `churches_page.description`, `announcements.description`, `notifications.description`, `approvals.description`
+
+## Needs translation: temporary passwords (D76, 23 Dec 2026)
+
+English copy in `lg.json` (the "Choose a new password" screen and the sign-in message); needs a Luganda-speaking officer.
+
+- `auth.change_password_title`, `auth.change_password_body`, `auth.change_password_submit` (reworded; also used on the profile screen)
+- `auth.change_password_current`, `auth.change_password_signed_in_as`, `auth.change_password_expires`
+- `auth.change_password_error.current_password_wrong`, `auth.change_password_error.password_unchanged`, `auth.change_password_error.too_many_requests`
+- `auth.temporary_password_expired`
+
+## Needs translation: follow-ups (23 Dec 2026)
+
+English copy in `lg.json`; needs a Luganda-speaking officer. (`admin.delegation_expires` and the two `admin.reminder_days_*_placeholder` strings were English before this work too; git history holds no earlier Luganda for them.)
+
+- `auth.password_rule` (D79: 8 to 12 characters, a letter and a number), `auth.change_password_different`
+- `admin.password_temporary_until`, `admin.reset_password_optional`, `admin.temp_password_title`, `admin.temp_password_for_name`, `admin.temp_password_expires`, `admin.temp_password_tell`, `admin.temp_password_once`, `admin.temp_password_copy`, `admin.temp_password_copied`, `admin.temp_password_copy_failed`
+- `admin.reminder_days_invalid`, `admin.delegation_delegate`
+- `notifications.delegation_granted_title`, `notifications.delegation_granted_body`
+- `forms.row_n`, `forms.cycle_weekly`, `forms.cycle_annual`
+- `reports.filter_week`, `reports.filter_year_cycle`
+- `roles.delegated_user`

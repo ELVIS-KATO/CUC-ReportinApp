@@ -7,6 +7,7 @@ Two parts: **today** (phase 0, read from `api/app/Support/Access.php`) and **tar
 | Date | Phase | Change | D-numbers |
 |---|---|---|---|
 | 2026-12-22 | p1 | Grant table below implemented in `api/app/Support/Access.php`; roles `platform_owner` → `system_owner`, `conference_admin` → `it_admin`, new `church_treasurer`; grants are synced (removals now reach the database). Recipient actions need the permission **and** a current posting in a recipient unit of the form (`RecipientResolver`). Officers lose every user-management and admin right and the audit log (N9, one constant `Access::OFFICERS_READ_AUDIT_LOG`). `data.purge` stays with the IT admin (N14, one line in `Access::IT_ADMIN_GRANTS`). | D2, D3, D19, D24, D35, D37, D62, D64, D74 |
+| 2026-12-23 | p1 | Temporary passwords: an account holding a password the IT admin set (`users.must_change_password`) has, in effect, **no permissions** until it chooses its own: every signed-in route except `GET /me` (minimal, empty `permissions`), `POST /auth/password` and `POST /auth/logout` answers `403 password_change_required`, before any permission check (middleware `password.changed`). Applies to every role, officers, the IT admin and pastors included. The temporary password expires after 72 h unused. | D76 |
 
 ## Phase 1 grant table (implemented)
 
@@ -38,6 +39,10 @@ SO system owner · IT it admin · Off President, Executive Secretary, Executive 
 | audit.view | ✓ | ✓ | | | | | | |
 | interventions.request | ✓ | ✓ | | | | | | |
 | it_admins.manage, conferences.manage, demo.manage, system.portal | ✓ | | | | | | | |
+
+OA grants are a ceiling: each live `officer_assistants` row narrows them to its `permissions` JSON, and without a live row (never seated through `/admin/assistants`, or revoked) the OA role grants nothing (fail closed). `officer_assistant` and `delegated_user` are never assigned through `POST /admin/users`; seats come only from `/admin/assistants` and `/admin/delegations`.
+
+An account with a temporary password (D76) holds none of the grants above until it replaces it.
 
 Per-member giving is further limited by `ChurchPolicy::viewGiving` (current church posting at that church, current pastorate of its district, or an officer); every allowed read is audited (`giving.view`).
 

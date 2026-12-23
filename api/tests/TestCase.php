@@ -5,6 +5,7 @@ namespace Tests;
 use App\Models\Conference;
 use App\Models\Department;
 use App\Models\District;
+use App\Models\OfficerAssistant;
 use App\Models\Posting;
 use App\Models\User;
 use App\Support\Access;
@@ -50,6 +51,14 @@ abstract class TestCase extends BaseTestCase
         // Officers receive reports through their office (D27, D40): post them there, like production.
         if (in_array($role, Access::OFFICERS, true)) {
             $this->postToUnit($user, $role, 'holder');
+        }
+        // An assistant role grants nothing without a seat (fail closed): seat them, like
+        // /admin/assistants does, under a stand-in officer with the default role grant.
+        if ($role === Access::OFFICER_ASSISTANT) {
+            OfficerAssistant::withoutGlobalScope('conference')->create([
+                'conference_id' => $conference->id, 'assistant_user_id' => $user->id,
+                'officer_user_id' => User::factory()->create(['conference_id' => $conference->id])->id, 'permissions' => null,
+            ]);
         }
 
         return $user;

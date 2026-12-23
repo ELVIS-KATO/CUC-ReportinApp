@@ -4,6 +4,7 @@ namespace App\Forms;
 
 use App\Forms\Formula\FormulaException;
 use App\Forms\Formula\Parser;
+use App\Services\ReportingRules;
 use InvalidArgumentException;
 
 /**
@@ -265,7 +266,8 @@ final class Definition
                 throw new InvalidArgumentException("Form definition is missing '{$required}'");
             }
         }
-        if (! in_array($this->data['cycle'], ['monthly', 'quarterly', 'biannual'], true)) {
+        // D59 (weekly), D32/D39 (annual): every reporting cycle the periods are generated for.
+        if (! in_array($this->data['cycle'], ReportingRules::CYCLES, true)) {
             throw new InvalidArgumentException("Form '{$this->data['key']}': unknown cycle '{$this->data['cycle']}'");
         }
 

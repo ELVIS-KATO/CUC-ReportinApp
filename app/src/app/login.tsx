@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { Colors, FontSize, Fonts } from '../constants/theme';
 import { ApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { homeFor } from '../lib/session';
 import { useTheme } from '../lib/theme';
 import { BrandLogo } from '../ui/BrandLogo';
 import { GlassCard } from '../ui/GlassCard';
@@ -30,9 +31,10 @@ export default function Login() {
     setBusy(true);
     try {
       const user = await signIn(identifier.trim(), password);
-      router.replace((user.must_change_password ? '/change-password' : user.status === 'pending' ? '/pending' : '/(app)/dashboard') as never);
+      router.replace(homeFor(user) as never);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : t('common.error_generic'));
+      if (e instanceof ApiError && e.code === 'temporary_password_expired') setError(t('auth.temporary_password_expired'));
+      else setError(e instanceof ApiError ? e.message : t('common.error_generic'));
     } finally {
       setBusy(false);
     }

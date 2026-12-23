@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Colors, FontSize, Radius } from '../constants/theme';
 import { api, ApiError } from '../lib/api';
+import { isValidPassword, passwordErrorText, passwordRuleText } from '../lib/passwordRule';
 import { useTheme } from '../lib/theme';
 import { GlassCard } from '../ui/GlassCard';
 import { NeuButton } from '../ui/NeuButton';
@@ -54,7 +55,7 @@ export default function Register() {
     name.trim().length >= 2 &&
     phone.trim() &&
     email.includes('@') &&
-    password.length >= 8 &&
+    isValidPassword(password) &&
     password === confirm &&
     districtId !== null &&
     accepted;
@@ -123,7 +124,8 @@ export default function Register() {
             secureTextEntry
             value={password}
             onChangeText={setPassword}
-            error={fieldErrors.password?.[0]}
+            error={fieldErrors.password?.[0] ?? passwordErrorText(password, t)}
+            hint={passwordRuleText(t)}
           />
           <NeuInput
             label={t('auth.confirm_password')}

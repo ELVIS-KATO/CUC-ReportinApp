@@ -88,6 +88,13 @@ final class SubmissionEditService
                     $changes[] = ['path' => $path, 'old' => $old, 'new' => $new];
                 }
             }
+            if ($changes !== []) {
+                // DESIGN 6.2: one row per changed path, including the values the server derived from
+                // the edit (calculated totals, defaults, derived rows) that the client did not name.
+                foreach (self::derivedChanges($before, $after, $changedPaths) as $c) {
+                    $changes[] = $c;
+                }
+            }
             if ($changes === []) {
                 // None of the named fields differs: no revision, no Edited badge, no sign-off cleared,
                 // nobody notified (DESIGN 6.2: one history row per changed path).
@@ -236,6 +243,58 @@ final class SubmissionEditService
 
             return $request->refresh();
         });
+    }
+
+    /**
+     * Leaf paths whose value differs between before and after and that no named path covers: the
+     * values the server recalculated or derived. Their rows keep the section prefix, so the
+     * per-member giving rules of changes() apply to them as to named paths.
+     *
+     * @param  list<string>  $changedPaths
+     * @return list<array{path: string, old: mixed, new: mixed}>
+     */
+    private static function derivedChanges(array $before, array $after, array $changedPaths): array
+    {
+        $covered = function (string $leaf) use ($changedPaths): bool {
+            foreach ($changedPaths as $p) {
+                $p = (string) $p;
+                if ($leaf === $p || str_starts_with($leaf, $p.'.') || str_starts_with($p, $leaf.'.')) {
+                    return true;
+                }
+            }
+
+            return false;
+        };
+        $leaves = array_unique([...self::leafPaths($before), ...self::leafPaths($after)]);
+        $out = [];
+        foreach ($leaves as $leaf) {
+            if ($covered($leaf)) {
+                continue;
+            }
+            $old = self::read($before, $leaf);
+            $new = self::read($after, $leaf);
+            if (! self::same($old, $new)) {
+                $out[] = ['path' => $leaf, 'old' => $old, 'new' => $new];
+            }
+        }
+
+        return $out;
+    }
+
+    /** @return list<string> dot paths of every non-array value (and empty array) in the tree */
+    private static function leafPaths(array $data, string $prefix = ''): array
+    {
+        $out = [];
+        foreach ($data as $key => $value) {
+            $path = $prefix === '' ? (string) $key : $prefix.'.'.$key;
+            if (is_array($value) && $value !== []) {
+                array_push($out, ...self::leafPaths($value, $path));
+            } else {
+                $out[] = $path;
+            }
+        }
+
+        return $out;
     }
 
     /** Equal values, with numbers compared by value (5, 5.0 and "5" are the same answer). */

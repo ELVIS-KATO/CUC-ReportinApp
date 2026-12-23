@@ -1,49 +1,31 @@
 import type { ReactNode } from 'react';
-import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { Colors, Radius } from '../constants/theme';
-import { detectLiteLook } from '../lib/lite-look';
+import { Radius, elevation } from '../constants/theme';
 import { useTheme } from '../lib/theme';
 
-/** Glassmorphism container (spec 7.3): translucent fill, blur on web, specular edge, soft navy shadow. Lite-look swaps to a solid surface of the same tint (7.9). */
+/**
+ * Card container. Solid surface, 1px hairline border and a soft resting shadow
+ * (OpenMRS/Carbon look, D16/D58). Keeps its historical name so every screen that
+ * already wraps content in it picks up the redesign. Text on it always sits on an
+ * opaque fill, so contrast is AA in both themes.
+ */
 export function GlassCard({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  const { theme, liteLook } = useTheme();
-  const lite = liteLook || detectLiteLook();
+  const { theme } = useTheme();
   return (
-    <View
-      style={[
-        styles.card,
-        { backgroundColor: lite ? theme.surface : theme.glassFill, borderColor: lite ? theme.glassBorder : theme.glassBorder },
-        Platform.OS === 'web' && !lite ? (stylesWebBlur as object) : null,
-        style,
-      ]}
-    >
-      <View pointerEvents="none" style={styles.specular} />
+    <View style={[styles.card, elevation(theme, 1), { backgroundColor: theme.card, borderColor: theme.border }, style]}>
       {children}
     </View>
   );
 }
 
-const stylesWebBlur = { backdropFilter: 'blur(18px) saturate(150%)', WebkitBackdropFilter: 'blur(18px) saturate(150%)' };
+export const Card = GlassCard;
 
 const styles = StyleSheet.create({
   card: {
     borderRadius: Radius.card,
     borderWidth: 1,
     padding: 20,
-    shadowColor: Colors.navy,
-    shadowOpacity: 0.12,
-    shadowRadius: 32,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 4,
     overflow: 'hidden',
-  },
-  specular: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.8)',
   },
 });

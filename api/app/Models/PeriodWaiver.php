@@ -17,7 +17,7 @@ class PeriodWaiver extends Model
 
     protected $table = 'period_waivers';
 
-    protected $guarded = ['id', 'alive_key', 'conference_key', 'created_at', 'updated_at', 'deleted_at'];
+    protected $guarded = ['id', 'alive_key', 'conference_key', 'subject_key', 'created_at', 'updated_at', 'deleted_at'];
 
     protected function casts(): array
     {
@@ -27,6 +27,16 @@ class PeriodWaiver extends Model
     public function district(): BelongsTo
     {
         return $this->belongsTo(District::class);
+    }
+
+    public function zone(): BelongsTo
+    {
+        return $this->belongsTo(Zone::class);
+    }
+
+    public function church(): BelongsTo
+    {
+        return $this->belongsTo(Church::class);
     }
 
     public function form(): BelongsTo

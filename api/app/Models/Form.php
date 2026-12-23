@@ -3,10 +3,12 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToConference;
+use App\Services\ReportingRules;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
 
 class Form extends Model
 {
@@ -59,25 +61,89 @@ class Form extends Model
      * doing ->endOfDay()->isPast() compare against the right absolute moment regardless of
      * the app timezone. toDateString() still yields the same calendar date.
      */
-    public function dueOn(Period $period): \Illuminate\Support\Carbon
+    public function dueOn(Period $period): Carbon
     {
+        // Order (D33): the form's own due_rule, a stored reporting-policy row (form, then cycle),
+        // else the generated periods.due_on (which already uses the code default).
         $offset = $this->due_rule['offset_days'] ?? null;
+        if ($offset === null && $this->exists && ReportingRules::instance()->hasStored($this, $period, 'due_rule')) {
+            $offset = ReportingRules::value($this, $period, 'due_rule')['days'] ?? null;
+        }
         $date = $offset === null ? $period->due_on : $period->ends_on->copy()->addDays((int) $offset);
 
-        return \Illuminate\Support\Carbon::parse($date->toDateString(), 'Africa/Kampala');
+        return Carbon::parse($date->toDateString(), 'Africa/Kampala');
     }
 
     /**
-     * The version a new draft in the given period is filled against: the version that was
-     * current when the period opened (latest published before starts_on). Falls back to the
-     * earliest published version for periods that predate any publish.
+     * The version a new draft in the given period is filled against (D45, D65, D70): the latest
+     * published version whose applies_from is on or before the period's start. A version applies
+     * until a later one takes over, whatever its cycle, so a version that changed the cycle ends the
+     * old cycle's periods: the result is null when the governing version's cycle is not the period's.
+     * Periods before any applies_from fall back to the earliest published version.
      */
     public function versionForPeriod(Period $period): ?FormVersion
     {
-        $published = $this->versions()->whereNotNull('published_at')->orderBy('version')->get();
-        $open = $period->starts_on->startOfDay();
-        $eligible = $published->filter(fn (FormVersion $v) => $v->published_at->lt($open));
+        $published = $this->relationLoaded('versions')
+            ? $this->versions->whereNotNull('published_at')->sortBy('version')->values()
+            : $this->versions()->whereNotNull('published_at')->orderBy('version')->get();
+        if ($published->isEmpty()) {
+            return null;
+        }
+        $start = $period->starts_on->toDateString();
+        $eligible = $published->filter(fn (FormVersion $v) => self::appliesFrom($v) <= $start);
+        $version = $eligible->last() ?? $published->first();
 
-        return $eligible->last() ?? $published->first();
+        return ($version->cycle ?? $this->cycle) === $period->cycle ? $version : null;
+    }
+
+    /** May a report of this form be started for the period (a version of the period's cycle governs it)? */
+    public function appliesToPeriod(Period $period): bool
+    {
+        return $this->versionForPeriod($period) !== null;
+    }
+
+    /** The version that governs today, the one whose cycle and subject the form row shows. */
+    public function governingVersion(): ?FormVersion
+    {
+        $today = now('Africa/Kampala')->toDateString();
+        $published = $this->versions()->whereNotNull('published_at')->orderBy('version')->get();
+
+        return $published->filter(fn (FormVersion $v) => self::appliesFrom($v) <= $today)->last() ?? $published->first();
+    }
+
+    /**
+     * Copy the governing version's cycle and subject level onto the form row, so lists, reminders
+     * and dashboards follow a version change only once it applies (run daily and after publishing).
+     */
+    public function syncGoverningShape(): void
+    {
+        $version = $this->governingVersion();
+        if (! $version) {
+            return;
+        }
+        // The listing name follows the version that governs today, so a version that applies
+        // from a later date (church_monthly v2, quarterly from 2027) does not rename the form early.
+        $definition = is_array($version->definition) ? $version->definition : [];
+        $this->forceFill([
+            'cycle' => $version->cycle ?? $this->cycle,
+            'subject_level' => $version->subject_level ?? $this->subject_level,
+            'name' => $definition['title']['en'] ?? $this->name,
+            'display_name' => array_key_exists('display_name', $definition) ? $definition['display_name'] : $this->display_name,
+        ]);
+        if ($this->isDirty()) {
+            $this->save();
+        }
+    }
+
+    /** Explicit applies_from, else the old rule "published before the period starts". */
+    public static function appliesFrom(FormVersion $version): string
+    {
+        return $version->applies_from?->toDateString()
+            ?? $version->published_at->copy()->addDay()->toDateString();
+    }
+
+    public function audiences(): HasMany
+    {
+        return $this->hasMany(FormAudience::class);
     }
 }

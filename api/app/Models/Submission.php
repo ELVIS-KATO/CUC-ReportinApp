@@ -25,6 +25,10 @@ class Submission extends Model
             'completeness_pct' => 'decimal:2',
             'submitted_at' => 'datetime',
             'received_at' => 'datetime',
+            'first_submitted_at' => 'datetime',
+            'edit_window_ends_at' => 'datetime',
+            'last_edited_at' => 'datetime',
+            'finalised_at' => 'datetime',
         ];
     }
 
@@ -51,6 +55,42 @@ class Submission extends Model
     public function zone(): BelongsTo
     {
         return $this->belongsTo(Zone::class);
+    }
+
+    public function church(): BelongsTo
+    {
+        return $this->belongsTo(Church::class);
+    }
+
+    public function firstSubmitter(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'first_submitted_by');
+    }
+
+    public function lastEditor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'last_edited_by');
+    }
+
+    public function receipts(): HasMany
+    {
+        return $this->hasMany(SubmissionReceipt::class);
+    }
+
+    public function changes(): HasMany
+    {
+        return $this->hasMany(SubmissionChange::class);
+    }
+
+    public function signoffs(): HasMany
+    {
+        return $this->hasMany(SubmissionSignoff::class);
+    }
+
+    /** True while the sender's edit window (D26, D35) is open. */
+    public function editWindowOpen(): bool
+    {
+        return $this->status === 'submitted' && $this->edit_window_ends_at !== null && $this->edit_window_ends_at->isFuture();
     }
 
     public function submitter(): BelongsTo

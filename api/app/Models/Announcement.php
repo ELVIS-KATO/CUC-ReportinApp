@@ -21,6 +21,8 @@ class Announcement extends Model
         return [
             'audience' => 'array',
             'published_at' => 'datetime',
+            'edited_at' => 'datetime',
+            'hidden_at' => 'datetime',
         ];
     }
 

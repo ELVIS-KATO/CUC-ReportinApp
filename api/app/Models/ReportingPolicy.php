@@ -1,0 +1,28 @@
+<?php
+
+namespace App\Models;
+
+use App\Models\Concerns\BelongsToConference;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
+
+/** One effective-dated reporting rule, per cycle or per form (D33–D35). Read through App\Services\ReportingRules. */
+class ReportingPolicy extends Model
+{
+    use BelongsToConference, SoftDeletes;
+
+    protected $table = 'reporting_policies';
+
+    protected $guarded = ['id', 'alive_key', 'created_at', 'updated_at', 'deleted_at'];
+
+    protected function casts(): array
+    {
+        return ['value' => 'json', 'effective_from' => 'date'];
+    }
+
+    public function form(): BelongsTo
+    {
+        return $this->belongsTo(Form::class);
+    }
+}

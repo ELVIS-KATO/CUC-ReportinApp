@@ -59,9 +59,40 @@ class User extends Authenticatable
         return $this->hasMany(Posting::class);
     }
 
+    /** Legacy rows, frozen after p1 (copied into postings); read zonePostings() instead. */
     public function zoneLeaderships(): HasMany
     {
         return $this->hasMany(ZoneLeader::class);
+    }
+
+    /** Current postings of one type (district, church, zone, unit). */
+    public function currentPostings(string $type): HasMany
+    {
+        return $this->postings()->current()->where('post_type', $type);
+    }
+
+    /** Zones and stations this user currently leads (D38). */
+    public function currentZoneIds(): Collection
+    {
+        return $this->currentPostings(Posting::TYPE_ZONE)->pluck('zone_id')->filter()->map(fn ($id) => (int) $id)->unique()->values();
+    }
+
+    /** Districts this user currently pastors (district pastor or associate). */
+    public function currentDistrictIds(): Collection
+    {
+        return $this->postings()->activePastorate()->pluck('district_id')->filter()->map(fn ($id) => (int) $id)->unique()->values();
+    }
+
+    /** Churches where this user is currently treasurer or assistant treasurer (D63). */
+    public function currentChurchIds(): Collection
+    {
+        return $this->currentPostings(Posting::TYPE_CHURCH)->pluck('church_id')->filter()->map(fn ($id) => (int) $id)->unique()->values();
+    }
+
+    /** Units (departments and offices) this user currently holds a posting in (D40). */
+    public function currentUnitIds(): Collection
+    {
+        return $this->currentPostings(Posting::TYPE_UNIT)->pluck('department_id')->filter()->map(fn ($id) => (int) $id)->unique()->values();
     }
 
     public function delegations(): HasMany

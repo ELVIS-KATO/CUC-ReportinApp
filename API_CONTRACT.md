@@ -16,6 +16,126 @@ The agreed contract between `api/` and `app/`. The backend engineer documents ev
 | 2026-12-23 | p1 | delegations, assistants, postings, users, staff, changes, edits, attachments, settings, my/forms, reporting policies, registrations, announcements, assembled export, periods, publish | Phase 1 review fixes (see "Phase 1 review fixes"): stricter delegation and posting rules, giving and attachment trimming, settings as policy shortcuts, weekly and annual periods, `422 no_changes`, `422 invalid_applies_from`. | D2, D24, D31, D50, D51, D62, D70 |
 | 2026-12-23 | p1 | `POST /auth/login`, `GET /me`, `POST /auth/password`, `POST /admin/users`, `POST /admin/users/{id}/reset-password`, every other signed-in route | Temporary passwords (see "Temporary passwords (D76)"): passwords the IT admin sets expire after 72 h unused (`401 temporary_password_expired`); while one is in force only `GET /me` (minimal), `POST /auth/password` and `POST /auth/logout` answer, everything else is `403 password_change_required` (now also `GET /me/summary` and `PATCH /me/preferences`); `me`/login add `password_temporary_until`; `POST /auth/password` adds `422 password_unchanged` and a throttle; reset-password accepts an optional `password` and both admin routes return `temporary_password_expires_at`; the user is emailed (no password). | D46, D76 |
 | 2026-12-23 | p1 | `POST /auth/register`, `POST /auth/reset-password`, `POST /auth/password`, `POST /admin/users`, `POST /admin/users/{id}/reset-password`, `POST /auth/login`, `POST /admin/delegations` | Password rule is now 8 to 12 characters with at least one letter and one number (see "Password rule (D79)"; before: 8 to 72 bytes); limits are config `auth.password_min_length` / `auth.password_max_length`; the `422 validation_failed` message states the rule. Sign-in applies no rule (longer existing passwords keep working). Generated temporary passwords are 12 letters and digits without look-alike characters (no `Tmp-` prefix). Temporary passwords flagged before D76 (no expiry) now expire 72 h after the D77 migration runs. `POST /admin/delegations`: `422 requested_by_not_active` when the officer named in `requested_by` is not approved. | D77, D78, D79 |
+| 2026-12-23 | p2 | `GET /config`, `GET /i18n/{locale}`, `GET/PUT /admin/settings`, `POST/DELETE /admin/settings/logo`, `GET/PUT /admin/translations`, `GET /forms/{key}`, `GET /submissions/{id}`, PDF/Excel exports, `GET /forms/{key}/periods/{period}/assembled.(pdf\|xlsx)`, `GET /dashboard`, `GET /admin/churches/import/template`, backups | Phase 2A (see "Phase 2A: settings, configuration and translations"): new public `GET /config` and `GET /i18n/{locale}`; the settings registry on `GET/PUT /admin/settings` (new `groups`, `PUT {values}`; the old `settings` object and shortcut fields stay); logo PNG/JPEG/WebP only (SVG refused); translations admin; form-label overlays on the form, the report and its prints (`?locale=`); the assembled export follows the `exports.assembled_forms` setting; dashboard money unit is the conference currency and "this year" is the fiscal year; reference prefix, backup file prefix and import template from settings and data. No field removed. | D6, D29, D33, D43, D46, D80, D81, D82, L2–L13, L16 |
+
+## Phase 2A: settings, configuration and translations (2026-12-23)
+
+Design: `docs/p2/DESIGN.md` (L2–L16). Everything CUC-specific is data: the registry in code holds neutral defaults only; CUC's values are written by migration `2026_12_23_300002` and by `DatabaseSeeder`.
+
+### Settings registry (`App\Support\Settings\Registry`)
+One list of keys. `stored` = where the value lives: `row` (a `settings` row, JSON) or a `conferences` column. `next` = a change applies from the next period of that cycle (D33-style), never to a period already open.
+
+| Key | Group | Type and rule | Neutral default | Public | Stored | Next |
+|---|---|---|---|---|---|---|
+| `org.name` | organisation | string 1–200 | (required) | yes | `conferences.name` | |
+| `org.short_name` | organisation | string 0–32 | `""` | yes | row | |
+| `org.app_name` | organisation | string 1–60 | `"Reporting"` | yes | row | |
+| `org.logo` | organisation | read-only URL or null (set with `POST /admin/settings/logo`) | null | yes | `conferences.logo_path` | |
+| `org.reference_prefix` | organisation | string 0–32, tokens `{short_name}` `{name}`; the result keeps only `A–Z 0–9 -` (upper-cased) | `""` = the conference slug upper-cased | no | row | |
+| `org.letterhead.address` · `.phone` · `.email` · `.website` | organisation | strings 0–200 · 0–40 · email or `""` · `http(s)` URL or `""` | `""` | yes | row | |
+| `pdf.office_use_label` | organisation | string 0–120, tokens | `"— for office use"` | no | row | |
+| `pdf.footer_text` | organisation | string 0–200, tokens; the PDF adds ` — reference <no>.` | `"Generated from the reporting system"` | no | row | |
+| `calendar.timezone` | calendar | IANA zone name | `config('app.timezone')` (UTC) | no | row | |
+| `calendar.week_start` | calendar | `sunday` (Sunday–Sabbath) \| `monday` (Monday–Sunday) | `sunday` | no | row | weekly |
+| `calendar.fiscal_year_start_month` | calendar | 1–12 | 1 | no | row | annual |
+| `calendar.cycles` | calendar | non-empty subset of `weekly, monthly, quarterly, biannual, annual` (read by the form builder, phase 5) | all five | no | row | |
+| `money.default_currency` | money | an active currency code of the conference | — | no | `conferences.default_currency` | |
+| `money.denominations` | money | `{CODE: [number…]}`; CODE a currency of the conference; ≤ 30 positive values each, no repeats, stored highest first | `{}` | no | row | |
+| `money.fund_columns` | money | ≤ 40 × `{key: /^[a-z][a-z0-9_]{0,31}$/ unique, label: {en (required), lg?}, kind: trust\|local, order: int, active: bool}`; nothing reads it yet (L4) | `[]` | no | row | |
+| `languages.enabled` | languages | non-empty subset of `en, lg`, must hold the default | `["en"]` | yes | row | |
+| `languages.default` | languages | one of the enabled languages | — | yes | `conferences.default_language` | |
+| `dashboard.figures` | dashboard | figure sources, below | `{}` | no | row | |
+| `exports.assembled_forms` | exports | list of zone-subject form keys with a published version | `[]` | no | row | |
+| `session.idle_timeout_minutes` | session | integer 5–1440 | 120 | no | row | |
+| `backups.file_prefix` | backups | `/^[a-z0-9][a-z0-9-]{0,39}$/` | `"backup-"` | no | row | |
+| `backups.retention` | backups | integer 1–100 | 10 | no | row | |
+
+CUC's values (migration and seeder): short name `CUC`, app name `CUC Reporting`, reference prefix `{short_name}`, office-use label `— for {short_name} office use`, footer `Generated from the {short_name} reporting system`, timezone `Africa/Kampala`, languages `en, lg`, UGX denominations `50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50` (L5), backup prefix `cuc-backup-`, assembled forms `womens_ministries_q`, the figure sources below. Letterhead lines and fund columns stay empty until the owner fills them.
+
+**Figure sources (`dashboard.figures`, D81, L9).** An object `{<figure>: {form_key, field_key?, row_key?}}`; the code names figures, never forms or fields. A figure missing from the object reads as "no data" (zeros and empty lists, as when a form does not exist).
+
+| Figure | Kind | Needs | Read by | CUC source |
+|---|---|---|---|---|
+| `membership` | number | form + numeric field | dashboard KPI, trends, by zone / church; church figures `members` | `secretary_stats_q` · `stats.6` |
+| `baptisms` | number | form + numeric field | dashboard KPI (fiscal year to date), trend; church figures | `secretary_stats_q` · `stats.4a` |
+| `seventh_sabbath` | number | form + numeric field | church figures | `secretary_stats_q` · `stats.16b` |
+| `tithe_received` | money | form + currency field | dashboard KPI, by zone / church; church figures | `church_tithe_q` · `tithe.total_received` |
+| `tithe_remitted` | money | form + currency field | by zone / church; church figures | `church_tithe_q` · `tithe.total_remitted` |
+| `statistics_report` | report | form | headline submission status; church-figures access; what `stats_metric()` and the President's report counts read | `secretary_stats_q` |
+| `church_grid` | report | form with a `church_table` section | district reports page (`/districts/*`, `/reports/districts`) | `church_monthly` |
+| `presidents_report` | report | form | the form whose system-counted columns are computed | `church_monthly` |
+| `district_monthly_report` | report | form | what `monthly_sum()` reads | `district_monthly` |
+
+`row_key` (number and money figures only) defaults to `_totals` for the total reads; per-church figures read the church rows as before. Validation on PUT: the figure must be in the list; the form must exist in the conference with a published version; `field_key` must be a metric field (`<section>.<field or column>`) of that form's governing (else latest) published version; `number` needs `integer`, `decimal`, `percent`, `currency` or a calculated field; `money` needs `currency`; `church_grid` needs a `church_table` section.
+
+**Applies from the next period.** `calendar.week_start` takes effect from the first weekly period that starts after today, `calendar.fiscal_year_start_month` from the first annual period that starts after today (the start of the next fiscal year). Already generated periods of that cycle starting on or after that date are re-dated (soft-deleted and generated again); when one of them already has a report the change is refused with `422 period_in_use`. A changed fiscal year start leaves one short transition year (from the old year's end to the first start month after it). Weekly periods stay one per Sabbath (`number` and label unchanged); `monday` dates them Monday to Sunday.
+
+### `GET /config` (public, throttle `config`: 60 a minute per IP)
+No sign-in needed. With a valid Sanctum bearer token of an approved account that is not on a temporary password, the `signed_in` block is added; an invalid or missing token only omits it (never 401). Conference: the caller's, else the first active non-demo conference (404 `not_found` when there is none).
+```json
+{ "organisation": {"name": "Central Uganda Conference", "short_name": "CUC", "app_name": "CUC Reporting", "logo_url": "https://…/storage/brand/1/x.png",
+                   "letterhead": {"address": "", "phone": "", "email": "", "website": ""}},
+  "languages": {"enabled": ["en", "lg"], "default": "en"},
+  "translations_version": "3f1c…",
+  "signed_in": { "currency": {"code": "UGX", "symbol": "USh", "decimals": 0},
+                 "calendar": {"timezone": "Africa/Kampala", "week_start": "sunday", "fiscal_year_start_month": 1, "cycles": ["weekly", "monthly", "quarterly", "biannual", "annual"]},
+                 "denominations": {"UGX": [50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50]},
+                 "fund_columns": [] } }
+```
+`logo_url` is null when no logo is uploaded (the app shows its bundled logo) and for an SVG uploaded before phase 2. `translations_version` changes whenever an `app` or `term` translation or a department name changes. Never secrets, never report figures.
+
+### `GET /i18n/{locale}` (public, throttle `config`)
+`locale` must be an enabled language of the conference (same resolution as `/config`), else `404 not_found`. `ETag: "<version>"` (the same value as `translations_version`); `If-None-Match` with it answers `304` with no body. `Cache-Control: no-cache`.
+```json
+{ "locale": "lg", "version": "3f1c…",
+  "app": {"home.title": "…"},
+  "term": {"level.zone.one": "…", "level.zone.other": "…", "level.station.one": "…", "level.station.other": "…", "level.district.one": "…", "level.district.other": "…",
+           "level.church.one": "…", "level.church.other": "…", "role.district_pastor": "…", "department.health_ministries": "…"} }
+```
+`app` holds only overrides the IT admin saved for that locale. `term` is complete for `en` (code defaults `Zone/Zones`, `Station/Stations`, `District/Districts`, `Church/Churches`, the role labels, department names from `departments.name`, each replaced by an `en` override where one exists) and holds only saved values for other locales (missing Luganda falls back to English in the app). Form labels are not here; they come with the form.
+
+### `GET /admin/settings` · `PUT /admin/settings` (`settings.manage`)
+```json
+{ "settings": {"name", "logo_url", "default_language", "default_currency", "due_offset_days", "reminder_days_before", "reminder_days_after"},
+  "groups": [ {"key": "organisation", "items": [
+      {"key": "org.short_name", "type": "string", "value": "CUC", "default": "", "public": true, "applies": "now", "pending": null, "options": null} ]},
+    {"key": "calendar", "items": [
+      {"key": "calendar.week_start", "type": "enum", "value": "sunday", "default": "sunday", "public": false, "applies": "next_period",
+       "pending": {"value": "monday", "applies_from": "2026-12-27"}, "options": ["sunday", "monday"]} ]},
+    {"key": "dashboard", "items": [
+      {"key": "dashboard.figures", "type": "figures", "value": {"membership": {"form_key": "secretary_stats_q", "field_key": "stats.6"}}, "options": [{"figure": "membership", "kind": "number"}, …], …} ]} ] }
+```
+`settings` is the phase 1 object, unchanged. Groups, in order: `organisation`, `calendar`, `money`, `languages`, `dashboard`, `exports`, `session`, `backups`. `type`: `string`, `text`, `email`, `url`, `timezone`, `enum`, `integer`, `list`, `currencies` (denominations), `fund_columns`, `figures`, `form_keys`, `read_only`. `value` is what is in force today; `pending` is a saved change that applies later (next-period keys only).
+
+`PUT /admin/settings {values?: {"<key>": value, …}, name?, default_language?, default_currency?, due_offset_days?, reminder_days_before?, reminder_days_after?}`: keys are validated one by one by the registry; a key not in the registry, a read-only key or a bad value answers `422 validation_failed` with `details[].field = "values.<key>"`, and nothing is saved (all or nothing). The old shortcut fields keep their phase 1 meaning. Unchanged values are skipped. Every changed key writes one `settings.update` audit entry `meta {key, old, new, applies_from?}` (`applies_from` for next-period keys). `422 period_in_use {cycle, period}` as above. Answers like `GET`.
+
+### `POST /admin/settings/logo` · `DELETE /admin/settings/logo` (`settings.manage`)
+`POST` multipart `logo`: PNG, JPEG or WebP, ≤ 1 MB (`422 validation_failed` otherwise; **SVG is refused**, stored-XSS risk). Stored on the public disk under `brand/{conference_id}/`; the old file is deleted. `200 {logo_url}`. `DELETE` removes the uploaded logo (prints and the app fall back to the bundled logo): `200 {logo_url: null}`. Both audited `settings.update {key: "org.logo", old, new}`.
+
+### Translations (`settings.manage`)
+- `GET /admin/translations?namespace=app|term|form&form_key=&search=&missing=1` → `{data: [{key, default: {en, lg}, override: {en, lg}, missing, updated_at, updated_by: {id, name}|null}], meta: {namespace, form_key, locales}}`.
+  - `app`: only saved overrides (`default` is null on both sides: the bundled `en.json`/`lg.json` are the app's; the screen compares against them, so `missing` is null).
+  - `term`: every term key of `/i18n/en`; `default.en` is the code default or the department name; `missing` is true when there is no Luganda override.
+  - `form` (`form_key` required, `422 validation_failed` otherwise; `404` for an unknown form): every label of the form's governing published version, `key` = label path (below); `default` = the definition's own `{en, lg}`; `missing` is true when there is no Luganda override and the definition's Luganda is empty or the same as the English (L13).
+  - `search` matches key, defaults and overrides (case-insensitive); `missing=1` keeps missing rows only.
+- `PUT /admin/translations {namespace, form_key?, locale, entries: [{key, value}]}` (≤ 500 entries; `value` ≤ 2000 characters; null or `""` removes the override): `locale` must be an enabled language; `term` keys must be term keys (English department names are changed on the departments screen, so `department.*` in `en` is refused); `form` keys must be label paths of a published version of the form; `app` keys `/^[A-Za-z0-9_.-]{1,191}$/`. All or nothing; `422 validation_failed` with `details[].field = "entries.<i>.key"`. `200 {saved, removed}`. One `translations.update` audit entry per batch `meta {namespace, form_key, locale, changes: [{key, old, new}]}` (labels only, never report figures).
+
+**Form label paths (L11).** Walk the definition: an object property adds its name; a list element adds its `key` (else its `value`, else its `id`, else its index); a node that is a label object (`{en, lg?}`) ends the path. Examples: `title`, `sections.report.title`, `sections.report.fields.retreats.label`, `sections.stats.columns.6.label`, `header.year.label`. The overlay sets `label[locale] = value` on read; published versions never change and no version is created.
+
+### Form overlays on reads
+- `GET /forms/{key}`, `GET /submissions/{id}` and `GET /interventions/{id}/report` return the definition with every saved form translation applied (each locale written into its label object; the app picks the user's language as before).
+- `GET /submissions/{id}/pdf`, `GET /submissions/{id}/xlsx` and the assembled export take `?locale=en|lg` (an enabled language, else `422 validation_failed`; default `en`, so prints stay as the paper originals unless asked). Labels print in that locale, falling back to English; level names (`Zone/Station`, `District`, `Church`) come from the `term` translations of that locale (English fallback).
+- Prints show the letterhead lines (when set) under the conference name, the `pdf.office_use_label` after review panels and the `pdf.footer_text` in the footer, tokens filled. Unset lines print nothing, so CUC's prints are unchanged until the owner fills them.
+
+### Smaller changes
+- `GET /dashboard`: `kpis[].unit` for money is the conference's default currency code (was the literal `UGX`). "Baptisms this year" is the fiscal year containing the selected quarter and the one before (January start: unchanged). Every figure follows `dashboard.figures`; with CUC's sources every answer is byte-identical to phase 1.
+- `GET /forms/{key}/periods/{period}/assembled.(pdf|xlsx)`: any form key listed in `exports.assembled_forms` (else `404 not_found`); `/forms/womens_ministries_q/…` keeps working. Same permission rule. File name `<form key>-<period label>`.
+- Reference numbers: `<prefix>-<year>-<cycle>-<subject>-<seq>` with the prefix from `org.reference_prefix` (tokens filled, upper-cased, `A–Z 0–9 -` kept; empty = the slug). Numbers already issued never change.
+- Backups: file name `<backups.file_prefix>YYYYmmdd-His.sql.gz`; retention from `backups.retention`.
+- `GET /admin/churches/import/template`: the sample row uses the conference's first zone (by sort) and that zone's first district (by name), `"<district> Church"`, `organised`, `1`; without zones, neutral placeholders `ZONE,District name,Church name,organised,1`.
+- Session idle timeout: `session.idle_timeout_minutes` of the token owner's conference (default 120) instead of a constant. `401 session_expired` as before.
+- Dates: "today" for postings, form versions, due dates, send gates, reminders, the IT admin's dates and the temporary-password email come from the conference timezone (`calendar.timezone`) instead of an inline zone name; the scheduler runs at the first active conference's timezone. Stored times stay UTC.
+- The quarterly `send_gate_monthly_forms` rule is now a stored reporting policy (`church_monthly` for CUC, from 2000-01-01); the code default is an empty list.
 
 ## Phase 1: data model and permissions (2026-12-22)
 

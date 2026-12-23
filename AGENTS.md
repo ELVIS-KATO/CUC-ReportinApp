@@ -47,10 +47,10 @@ The app resolves its API base URL at bundle time (`src/lib/api.ts`). A stale
 Metro-cached bundle once shipped a **baked test API port to real users**. Two
 defenses:
 
-1. **Runtime override (web, dev mode).** `localStorage.getItem('cuc_api_base')`
+1. **Runtime override (web, dev mode).** `localStorage.getItem('api_base')`
    wins over every baked-in value. Recovery is a console one-liner:
-   `localStorage.setItem('cuc_api_base', 'https://api.example.com/api/v1')`,
-   not a rebuild. Cleared with `localStorage.removeItem('cuc_api_base')`.
+   `localStorage.setItem('api_base', 'https://api.example.com/api/v1')`,
+   not a rebuild (the old key `cuc_api_base` is read once and moved). Cleared with `localStorage.removeItem('api_base')`.
 2. **Playwright e2e injects the override** via `context.addInitScript`
    (`app/e2e/fixtures.ts`), so even a stale served bundle is redirected to
    `E2E_API_BASE_URL`. The env var also remains as a fallback for bundles

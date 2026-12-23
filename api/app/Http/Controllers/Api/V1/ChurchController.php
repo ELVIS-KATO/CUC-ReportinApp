@@ -11,8 +11,10 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * The church register a district reports against. Pastors maintain their own district's list;
- * users.update (executive secretary, admin) may correct any district's register.
+ * The church register a district reports against. Pastors maintain their own district's list
+ * (structure.rename, own district); officers may rename a church or change its type anywhere
+ * (structure.rename); adding, moving and retiring across districts is the IT admin's
+ * structure.manage (docs/p1/DESIGN.md 1.1).
  */
 class ChurchController extends Controller
 {
@@ -26,7 +28,7 @@ class ChurchController extends Controller
             ->with('district.zone')
             ->when($request->filled('district'), fn (Builder $q) => $q->where('district_id', (int) $request->input('district')))
             ->when(! $request->filled('district') && ! $this->seesAll($request), function (Builder $q) use ($request) {
-                $districtIds = $request->user()->postings()->where('status', 'active')->pluck('district_id');
+                $districtIds = $request->user()->currentDistrictIds();
                 $q->whereIn('district_id', $districtIds);
             })
             ->when($request->has('active'), fn (Builder $q) => $q->where('active', $request->boolean('active')))
@@ -71,11 +73,15 @@ class ChurchController extends Controller
             'sort' => ['sometimes', 'integer', 'min:0'],
             'district_id' => ['sometimes', 'integer', 'exists:districts,id'],
         ]);
-        $this->mayWrite($request, $church->district_id);
+        $user = $request->user();
+        $renameOnly = array_diff(array_keys($input), ['name', 'type']) === [];
+        if (! ($renameOnly && $user->hasPermissionTo('structure.rename') && $user->hasPermissionTo('reports.view.all'))) {
+            $this->mayWrite($request, $church->district_id);
+        }
 
-        // Moving a church between districts is an officer/admin correction.
-        if (array_key_exists('district_id', $input)) {
-            abort_unless($request->user()->hasPermissionTo('users.update'), 403, 'Only conference officers may move a church to another district.');
+        // Moving a church between districts is the IT admin's structure change.
+        if (array_key_exists('district_id', $input) && (int) $input['district_id'] !== $church->district_id) {
+            abort_unless($user->hasPermissionTo('structure.manage'), 403, 'Only the IT administrator may move a church to another district.');
         }
 
         $newDistrictId = (int) ($input['district_id'] ?? $church->district_id);
@@ -97,17 +103,17 @@ class ChurchController extends Controller
 
     private function seesAll(Request $request): bool
     {
-        return $request->user()->hasPermissionTo('users.update') || $request->user()->hasPermissionTo('reports.view.all');
+        return $request->user()->hasPermissionTo('structure.manage') || $request->user()->hasPermissionTo('reports.view.all');
     }
 
     private function mayWrite(Request $request, int $districtId): void
     {
         $user = $request->user();
-        if ($user->hasPermissionTo('users.update')) {
+        if ($user->hasPermissionTo('structure.manage')) {
             return;
         }
         abort_unless(
-            $user->postings()->where('status', 'active')->where('district_id', $districtId)->exists(),
+            $user->hasPermissionTo('structure.rename') && $user->currentDistrictIds()->contains((int) $districtId),
             403, 'You can only maintain the register of your own district.'
         );
     }

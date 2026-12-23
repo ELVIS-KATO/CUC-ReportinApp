@@ -9,6 +9,7 @@ use App\Models\District;
 use App\Models\Setting;
 use App\Models\User;
 use App\Models\Zone;
+use App\Services\PeriodService;
 use App\Support\Access;
 use App\Support\CurrentConference;
 use Illuminate\Database\Seeder;
@@ -75,9 +76,10 @@ class DatabaseSeeder extends Seeder
         });
 
         $this->call(FormSeeder::class);
+        $this->call(ReportingPolicySeeder::class);
 
         // Reporting periods one year ahead — idempotent, safe in every environment.
-        \App\Services\PeriodService::generate($conference->id);
+        PeriodService::generate($conference->id);
     }
 
     private function seedPermissions(): void
@@ -88,19 +90,30 @@ class DatabaseSeeder extends Seeder
         }
     }
 
-    /** Roles are per conference (spatie "teams" keyed on conference_id); platform_owner is global. */
+    /**
+     * Roles are per conference (spatie "teams" keyed on conference_id); system_owner is global. The
+     * grant table is the truth: a permission removed from Access::grants() is revoked here (sync,
+     * not give), so a re-seed never leaves a stale grant behind.
+     */
     public static function seedRoles(?int $conferenceId): void
     {
         foreach (Access::grants() as $key => $permissions) {
-            $global = $key === Access::PLATFORM_OWNER;
+            $global = in_array($key, Access::GLOBAL_ROLES, true);
             if ($global !== ($conferenceId === null)) {
                 continue;
             }
             $role = Role::query()->firstOrCreate(['name' => $key, 'guard_name' => 'web', 'conference_id' => $conferenceId]);
-            $role->givePermissionTo($permissions);
+            $role->syncPermissions($permissions);
         }
         app(PermissionRegistrar::class)->forgetCachedPermissions();
     }
+
+    /** The officers' offices: units like departments, so recipients and postings work the same way (D40). */
+    public const OFFICES = [
+        'president' => "President's Office",
+        'executive_secretary' => "Executive Secretary's Office",
+        'executive_treasurer' => "Executive Treasurer's Office",
+    ];
 
     private function seedConferenceStructure(Conference $conference): void
     {
@@ -117,6 +130,10 @@ class DatabaseSeeder extends Seeder
         foreach (self::DEPARTMENTS as $key => $name) {
             Department::query()->firstOrCreate(['key' => $key], ['name' => $name, 'sort' => ++$sort]);
         }
+        $sort = 100;
+        foreach (self::OFFICES as $key => $name) {
+            Department::query()->firstOrCreate(['key' => $key], ['name' => $name, 'kind' => Department::KIND_OFFICE, 'sort' => ++$sort]);
+        }
 
         foreach (self::SETTINGS as $key => $value) {
             Setting::query()->firstOrCreate(['key' => $key], ['value' => $value]);
@@ -131,8 +148,8 @@ class DatabaseSeeder extends Seeder
         $password = env('SEED_PASSWORD') ?: 'Phase1-Throwaway1';
         $registrar = app(PermissionRegistrar::class);
         $accounts = [
-            ['name' => 'Platform Owner (seed)', 'email' => 'platform.owner@example.test', 'phone' => null, 'conference_id' => null, 'role' => Access::PLATFORM_OWNER],
-            ['name' => 'Conference Admin (seed)', 'email' => 'conference.admin@example.test', 'phone' => '+256700000001', 'conference_id' => $conference->id, 'role' => Access::CONFERENCE_ADMIN],
+            ['name' => 'System Owner (seed)', 'email' => 'platform.owner@example.test', 'phone' => null, 'conference_id' => null, 'role' => Access::SYSTEM_OWNER],
+            ['name' => 'IT Admin (seed)', 'email' => 'conference.admin@example.test', 'phone' => '+256700000001', 'conference_id' => $conference->id, 'role' => Access::IT_ADMIN],
         ];
 
         foreach ($accounts as $a) {
@@ -149,8 +166,8 @@ class DatabaseSeeder extends Seeder
         $registrar->setPermissionsTeamId(null);
 
         $this->command?->info('Throwaway development accounts (change or remove before any real use):');
-        $this->command?->line('  Platform Owner     platform.owner@example.test');
-        $this->command?->line('  Conference Admin   conference.admin@example.test  (phone +256700000001)');
+        $this->command?->line('  System Owner       platform.owner@example.test');
+        $this->command?->line('  IT Admin           conference.admin@example.test  (phone +256700000001)');
         $this->command?->line("  Password           {$password}  (existing accounts keep their password)");
     }
 }

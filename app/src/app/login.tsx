@@ -1,4 +1,4 @@
-import { Link, router } from 'expo-router';
+import { Link, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { Colors, FontSize, Fonts } from '../constants/theme';
 import { ApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { homeFor } from '../lib/session';
 import { useTheme } from '../lib/theme';
 import { BrandLogo } from '../ui/BrandLogo';
 import { GlassCard } from '../ui/GlassCard';
@@ -17,6 +18,7 @@ import { ThemeToggle } from '../ui/ThemeToggle';
 
 export default function Login() {
   const { signIn } = useAuth();
+  const { reset } = useLocalSearchParams<{ reset?: string }>();
   const { t } = useTranslation();
   const { theme } = useTheme();
   const [identifier, setIdentifier] = useState('');
@@ -29,9 +31,10 @@ export default function Login() {
     setBusy(true);
     try {
       const user = await signIn(identifier.trim(), password);
-      router.replace((user.must_change_password ? '/change-password' : user.status === 'pending' ? '/pending' : '/(app)/dashboard') as never);
+      router.replace(homeFor(user) as never);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : t('common.error_generic'));
+      if (e instanceof ApiError && e.code === 'temporary_password_expired') setError(t('auth.temporary_password_expired'));
+      else setError(e instanceof ApiError ? e.message : t('common.error_generic'));
     } finally {
       setBusy(false);
     }
@@ -51,6 +54,7 @@ export default function Login() {
 
       <GlassCard style={styles.card}>
         <Text style={[styles.heading, { color: theme.text }]}>{t('auth.login_title')}</Text>
+        {reset === '1' && !error ? <Text accessibilityRole="alert" style={styles.successBanner}>{t('auth.reset_success')}</Text> : null}
         {error ? <Text style={styles.errorBanner}>{error}</Text> : null}
         <NeuInput
           label={t('auth.identifier_label')}
@@ -63,6 +67,9 @@ export default function Login() {
         />
         <NeuInput label={t('common.password')} secureTextEntry value={password} onChangeText={setPassword} onSubmitEditing={submit} />
         <NeuButton title={busy ? t('auth.signing_in') : t('common.sign_in')} onPress={submit} loading={busy} disabled={!identifier.trim() || !password} />
+        <Link href={'/forgot-password' as never} style={styles.link} accessibilityRole="link">
+          {t('auth.forgot_link')}
+        </Link>
         <Link href="/register" style={styles.link}>
           {t('auth.need_account')}
         </Link>
@@ -88,5 +95,14 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     fontFamily: Fonts.body,
   },
-  link: { color: Colors.teal, textAlign: 'center', marginTop: 14, fontSize: FontSize.sm, fontFamily: Fonts.bodySemi },
+  successBanner: {
+    color: Colors.teal,
+    backgroundColor: 'rgba(0, 128, 128, 0.10)',
+    borderRadius: 12,
+    padding: 10,
+    marginBottom: 12,
+    overflow: 'hidden',
+    fontFamily: Fonts.body,
+  },
+  link: { color: Colors.teal, textAlign: 'center', marginTop: 6, paddingVertical: 12, fontSize: FontSize.sm, fontFamily: Fonts.bodySemi },
 });

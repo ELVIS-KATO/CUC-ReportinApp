@@ -177,10 +177,10 @@ return [
     | specify a specific custom language line for a given attribute rule.
     |
     */
-    'cuc_password_short' => 'Use at least 8 characters.',
-    'cuc_password_long' => 'Use at most 72 characters.',
-    'cuc_password_mix' => 'Use at least one letter and one number.',
-
+    // D79: each message states the whole rule; :min and :max come from config/auth.php.
+    'cuc_password_short' => 'The password is too short. Use :min to :max characters, with at least one letter and one number.',
+    'cuc_password_long' => 'The password is too long. Use :min to :max characters, with at least one letter and one number.',
+    'cuc_password_mix' => 'The password needs at least one letter and one number. Use :min to :max characters.',
 
     'custom' => [
         'attribute-name' => [

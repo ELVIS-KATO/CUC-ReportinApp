@@ -15,8 +15,10 @@ forms you have already opened (see *Offline*).
 2. Enter the phone number/email and password your administrator gave you.
 3. Accept the data-policy prompt on first login.
 
-Forgot your password → use **Forgot password** on the login screen, or ask an
-officer/admin to reset it (Admin → Users → reset password).
+Forgot your password → tap **Forgot password?** on the login screen and enter
+your email: if the account exists, a reset link arrives by email (the link
+works once and expires). No SMS is sent. Accounts without an email ask the
+admin to reset it (Admin → Users → reset password).
 
 ## Roles at a glance
 
@@ -60,15 +62,20 @@ tap the field and choose **camera** or **library**.
      (Executive Secretary/Admin).
    - **Return** — send it back with a note to the reporter (must include a
      reason; the reporter is notified).
-   - **Reopen** — reopen a received report if corrections are needed.
+
+   Officers and department directors view reports but never edit or reopen
+   them. When a submitted report needs correcting, return it to the reporter;
+   only the Conference Admin can reopen a submitted report.
 4. **Export** (PDF/Excel) from the report list or a single report — the same
-   layout as the paper forms.
+   layout as the paper forms. Printed and exported copies never carry a late
+   mark; the submission status is shown in the app.
 
 ## Admin tools (Conference Admin)
 
 - **Admin → Users/Teams** — approve registrations, assign roles, manage
   zone/district postings, issue **delegations** (time-boxed fill rights for a
-  specific district/form), reset passwords.
+  specific district/form), reset passwords, and **reopen** a submitted report
+  for correction.
 - **Admin → Forms** — the form builder: sections, fields, validation checks,
   formulas, publish new versions. Changes apply to future periods; existing
   submissions are untouched.

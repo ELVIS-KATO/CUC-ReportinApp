@@ -25,7 +25,6 @@
     .footer { margin-top: 18px; font-size: 8pt; color: #444; }
     .sign { display: table; width: 100%; margin-top: 24px; }
     .sign div { display: table-cell; width: 33%; border-top: 1px solid #555; padding-top: 4px; font-size: 8pt; color: #333; }
-    .late { color: #a33; font-weight: bold; }
     .review { color: #777; font-size: 7pt; text-transform: uppercase; }
 </style>
 </head>
@@ -37,9 +36,8 @@
         <h1>{{ $form_title }}</h1>
         <div class="meta">
             <b>Period:</b> {{ $period_label }} &nbsp;·&nbsp;
-            <b>{{ $subject_level === 'zone' ? 'Zone/Station' : 'District' }}:</b> {{ $subject }} &nbsp;·&nbsp;
+            <b>{{ $subject_level === 'zone' ? 'Zone/Station' : ($subject_level === 'church' ? 'Church' : 'District') }}:</b> {{ $subject }} &nbsp;·&nbsp;
             <b>Reference:</b> {{ $reference_no }}
-            @if($is_late) <span class="late">(LATE)</span>@endif
             <br><b>Submitted:</b> {{ $submitted_at ?? '—' }}{{ $submitted_by ? ' by '.$submitted_by : '' }}
             &nbsp;·&nbsp; <b>Date received:</b> {{ $received_at ?? '—' }}
         </div>
@@ -87,6 +85,12 @@
     <div>Date</div>
     <div>Official stamp / received by</div>
 </div>
-<div class="footer">Generated from the CUC reporting system — reference {{ $reference_no }}.</div>
+@if (!empty($sign_off))
+<div class="footer">
+    <b>Treasurer:</b> {{ $sign_off['treasurer']['by'] ?? '—' }} {{ isset($sign_off['treasurer']['at']) ? substr($sign_off['treasurer']['at'], 0, 10) : '' }}
+    &nbsp;·&nbsp; <b>Pastor:</b> {{ $sign_off['pastor']['by'] ?? '—' }} {{ isset($sign_off['pastor']['at']) ? substr($sign_off['pastor']['at'], 0, 10) : '' }}
+</div>
+@endif
+<div class="footer">Generated from the CUC reporting system — reference {{ $reference_no }}.@if (!empty($edited)) Edited {{ $edited['count'] }} time(s) after sending; last on {{ $edited['at'] }}{{ $edited['by'] ? ' by '.$edited['by'] : '' }}.@endif</div>
 </body>
 </html>

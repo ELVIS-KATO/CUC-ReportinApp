@@ -2,6 +2,7 @@
 
 namespace App\Services\Export;
 
+use App\Forms\LabelTokens;
 use App\Models\Form;
 use App\Models\Period;
 use App\Models\Submission;
@@ -17,7 +18,7 @@ final class AssembledWomens
     /** @return array<string, mixed> */
     public static function build(Form $form, Period $period): array
     {
-        $definition = $form->currentVersion?->definition ?? [];
+        $definition = LabelTokens::apply($form->currentVersion?->definition ?? [], $period);
 
         $fields = [];
         foreach ($definition['sections'] ?? [] as $section) {
@@ -76,7 +77,6 @@ final class AssembledWomens
             'subject_level' => 'conference',
             'reference_no' => $form->key.'-'.$period->id,
             'status' => 'assembled',
-            'is_late' => false,
             'submitted_by' => null,
             'submitted_at' => null,
             'received_at' => null,

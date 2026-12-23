@@ -5,8 +5,9 @@ import { useTranslation } from 'react-i18next';
 
 import { Colors, FontSize, Fonts } from '../../constants/theme';
 import { AnnouncementInbox } from '../../features/announcements/Inbox';
-import { useMarkAllRead, useMarkRead, useNotifications } from '../../features/notifications/api';
+import { notificationHref, useMarkAllRead, useMarkRead, useNotifications, type AppNotification } from '../../features/notifications/api';
 import { ApiError } from '../../lib/api';
+import { formatDateTime } from '../../lib/format';
 import { useTheme } from '../../lib/theme';
 import { GlassCard } from '../../ui/GlassCard';
 import { NeuButton } from '../../ui/NeuButton';
@@ -15,7 +16,7 @@ import { SegmentedControl } from '../../ui/SegmentedControl';
 import { EmptyState, ErrorState, OfflineBanner, SkeletonBlock } from '../../ui/states';
 
 export default function NotificationsScreen() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { theme } = useTheme();
   const [tab, setTab] = useState('notifications');
   const [unreadOnly, setUnreadOnly] = useState(false);
@@ -23,10 +24,22 @@ export default function NotificationsScreen() {
   const markRead = useMarkRead();
   const markAll = useMarkAllRead();
 
-  const open = (n: { id: number; read_at: string | null; data: { submission_id?: number } | null }) => {
+  const open = (n: AppNotification) => {
     if (!n.read_at) markRead.mutate(n.id);
-    const sid = n.data?.submission_id;
-    if (sid) router.push(`/(app)/reports/${sid}` as never);
+    const href = notificationHref(n);
+    if (href) router.push(href as never);
+  };
+
+  const text = (n: AppNotification): { title: string; body: string | null } => {
+    if (n.type === 'delegation_granted') {
+      const d = n.data ?? {};
+      const form = !d.form || d.form === 'all forms' ? t('admin.all_forms') : String(d.form);
+      return {
+        title: t('notifications.delegation_granted_title'),
+        body: t('notifications.delegation_granted_body', { name: d.name ?? '', district: d.district ?? '', form, until: d.until ?? '' }),
+      };
+    }
+    return { title: n.title, body: n.body };
   };
 
   return (
@@ -64,20 +77,23 @@ export default function NotificationsScreen() {
         <EmptyState title={t('notifications.empty')} hint={t('notifications.empty_hint')} />
       ) : null}
 
-      {(data ?? []).map((n) => (
+      {(data ?? []).map((n) => {
+        const shown = text(n);
+        return (
         <Pressable key={n.id} onPress={() => open(n)} accessibilityRole="button">
           <GlassCard style={[styles.item, !n.read_at && styles.unread]}>
             <View style={styles.itemRow}>
               {!n.read_at ? <View style={styles.dot} /> : <View style={styles.dotSpace} />}
               <View style={{ flex: 1 }}>
-                <Text style={[styles.itemTitle, { color: !n.read_at ? theme.accent : theme.text }, !n.read_at && styles.itemTitleUnread]}>{n.title}</Text>
-                {n.body ? <Text style={[styles.itemBody, { color: theme.textSoft }]}>{n.body}</Text> : null}
-                <Text style={[styles.itemTime, { color: theme.textSoft }]}>{n.created_at}</Text>
+                <Text style={[styles.itemTitle, { color: !n.read_at ? theme.accent : theme.text }, !n.read_at && styles.itemTitleUnread]}>{shown.title}</Text>
+                {shown.body ? <Text style={[styles.itemBody, { color: theme.textSoft }]}>{shown.body}</Text> : null}
+                <Text style={[styles.itemTime, { color: theme.textSoft }]}>{formatDateTime(n.created_at, i18n.language)}</Text>
               </View>
             </View>
           </GlassCard>
         </Pressable>
-      ))}
+        );
+      })}
       </>
       )}
     </Screen>

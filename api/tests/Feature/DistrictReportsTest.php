@@ -3,10 +3,12 @@
 use App\Models\Church;
 use App\Models\District;
 use App\Models\Form;
+use App\Models\FormVersion;
 use App\Models\Period;
 use App\Models\PeriodWaiver;
 use App\Models\Submission;
 use App\Models\User;
+use App\Services\SubmissionService;
 use App\Support\CurrentConference;
 use Illuminate\Support\Facades\Auth;
 
@@ -158,8 +160,7 @@ test('quarter endpoint blocks forms until the quarter months are submitted or wa
     $pastor = $this->makeUser('district_pastor', $district);
     $conference = $this->cuc();
 
-    // A quarter opening after the church_monthly grid went live (the rule binds only then).
-    $quarter = drFutureQuarter();
+    $quarter = drLegacyQuarter();
     $year = $quarter->year;
     $q = $quarter->number;
 
@@ -183,6 +184,12 @@ test('quarter endpoint blocks forms until the quarter months are submitted or wa
     $data = $this->getJson("/api/v1/districts/{$district->id}/quarter?year={$year}&quarter={$q}", drBe($pastor))
         ->assertOk()->json();
     expect(collect($data['forms'])->every(fn ($f) => $f['blocked'] === false))->toBeTrue();
+
+    // From 2027 church_monthly is quarterly itself: no month blocks the quarter (D70).
+    $next = drFirstQuarterlyQuarter();
+    $data = $this->getJson("/api/v1/districts/{$district->id}/quarter?year={$next->year}&quarter={$next->number}", drBe($pastor))
+        ->assertOk()->json();
+    expect($data['missing_months'])->toBe([]);
 });
 
 test('forms endpoint can return grouped, display-named metadata', function () {
@@ -216,25 +223,37 @@ function drSsComplete(): array
     return $answers;
 }
 
-/** A quarterly period that opens after the church_monthly grid went live. */
-function drFutureQuarter(): Period
+/**
+ * Q4 2026: the last quarter under the "monthlies first" send rule while church_monthly is still
+ * monthly (from 2027 it is quarterly, D70). The seeded grid version is backdated so the rule binds
+ * (it binds only for quarters that open after the grid went live).
+ */
+function drLegacyQuarter(): Period
+{
+    $form = Form::withoutGlobalScope('conference')->where('key', 'church_monthly')->firstOrFail();
+    FormVersion::withoutGlobalScope('conference')->where('form_id', $form->id)->orderBy('version')->limit(1)
+        ->update(['published_at' => '2026-01-01 00:00:00']);
+
+    return Period::withoutGlobalScope('conference')->where('cycle', 'quarterly')
+        ->where('year', 2026)->where('number', 4)->firstOrFail();
+}
+
+/** Q1 2027, the first quarter after church_monthly became quarterly. */
+function drFirstQuarterlyQuarter(): Period
 {
     return Period::withoutGlobalScope('conference')->where('cycle', 'quarterly')
-        ->orderBy('year')->orderBy('number')
-        ->get()
-        ->first(fn (Period $p) => $p->starts_on->isFuture())
-        ?? Period::withoutGlobalScope('conference')->where('cycle', 'quarterly')->orderByDesc('year')->orderByDesc('number')->firstOrFail();
+        ->where('year', 2027)->where('number', 1)->firstOrFail();
 }
 
 test('quarterly submit is blocked by missing months until they are submitted or waived', function () {
     $district = drDistrict();
     $pastor = $this->makeUser('district_pastor', $district);
-    $quarter = drFutureQuarter();
+    $quarter = drLegacyQuarter();
     $form = Form::withoutGlobalScope('conference')->where('key', 'sabbath_school_q')->firstOrFail();
     $conference = $this->cuc();
 
     $submission = app(CurrentConference::class)->within($conference->id, function () use ($pastor, $form, $quarter) {
-        $sub = \App\Services\SubmissionService::draft($pastor, $form, $quarter);
+        $sub = SubmissionService::draft($pastor, $form, $quarter);
         $sub->answers = drSsComplete();
         $sub->save();
 

@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Colors, FontSize, Radius } from '../constants/theme';
 import { api, ApiError } from '../lib/api';
+import { isValidPassword, passwordErrorText, passwordRuleText } from '../lib/passwordRule';
 import { useTheme } from '../lib/theme';
 import { GlassCard } from '../ui/GlassCard';
 import { NeuButton } from '../ui/NeuButton';
@@ -25,7 +26,7 @@ export default function Register() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
-  const [position, setPosition] = useState<'district_pastor' | 'associate'>('district_pastor');
+  const [position, setPosition] = useState<'district_pastor' | 'associate_pastor'>('district_pastor');
   const [claimsLeadership, setClaimsLeadership] = useState(false);
   const [zoneId, setZoneId] = useState<number | null>(null);
   const [districtId, setDistrictId] = useState<number | null>(null);
@@ -36,7 +37,7 @@ export default function Register() {
 
   const POSITIONS = [
     { key: 'district_pastor', label: t('auth.position_district_pastor'), hint: t('auth.position_pastor_hint') },
-    { key: 'associate', label: t('auth.position_associate'), hint: t('auth.position_associate_hint') },
+    { key: 'associate_pastor', label: t('auth.position_associate'), hint: t('auth.position_associate_hint') },
   ] as const;
 
   useEffect(() => {
@@ -54,7 +55,7 @@ export default function Register() {
     name.trim().length >= 2 &&
     phone.trim() &&
     email.includes('@') &&
-    password.length >= 8 &&
+    isValidPassword(password) &&
     password === confirm &&
     districtId !== null &&
     accepted;
@@ -123,7 +124,8 @@ export default function Register() {
             secureTextEntry
             value={password}
             onChangeText={setPassword}
-            error={fieldErrors.password?.[0]}
+            error={fieldErrors.password?.[0] ?? passwordErrorText(password, t)}
+            hint={passwordRuleText(t)}
           />
           <NeuInput
             label={t('auth.confirm_password')}

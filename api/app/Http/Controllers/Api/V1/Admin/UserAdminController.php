@@ -4,24 +4,27 @@ namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Exceptions\AppException;
 use App\Http\Controllers\Controller;
-use App\Models\DepartmentUser;
+use App\Models\Church;
+use App\Models\Department;
+use App\Models\District;
 use App\Models\Posting;
 use App\Models\User;
-use App\Models\ZoneLeader;
 use App\Services\AuditLogger;
+use App\Services\Postings\PostingService;
+use App\Services\TemporaryPasswordService;
 use App\Support\Access;
-use Illuminate\Validation\Rules\Password;
+use App\Support\Rules\PasswordRule;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
- * Account administration (section 11.4): officers and the admin create accounts (including
- * departmental ones), edit details, move postings keeping history, retire = deactivate, and
- * reset passwords to a temporary one (no email — shown once).
+ * Account administration (section 11.4): the IT admin creates accounts (including departmental
+ * ones), edits details, moves postings keeping history, retires = deactivates, and resets
+ * passwords. Every password set here is temporary (D76): shown once to the IT admin, who tells the
+ * user; the user must replace it at the first sign-in; it expires unused after 72 hours.
  */
 class UserAdminController extends Controller
 {
@@ -39,7 +42,7 @@ class UserAdminController extends Controller
             ->where('conference_id', $request->user()->conference_id)
             ->with(['roles:id,name', 'postings' => fn ($q) => $q->where('status', 'active')->with('district.zone')])
             ->when($request->filled('search'), function (Builder $q) use ($request) {
-                $term = '%'.str_replace(['%', '_'], '', $request->input('search')).'%';
+                $term = '%'.addcslashes((string) $request->input('search'), '%_\\').'%';
                 $q->where(fn (Builder $w) => $w->where('name', 'like', $term)->orWhere('email', 'like', $term)->orWhere('phone', 'like', $term));
             })
             ->when($request->filled('status'), fn (Builder $q) => $q->where('status', $request->input('status')))
@@ -60,91 +63,102 @@ class UserAdminController extends Controller
         return response()->json(['user' => $this->detail($user->load([
             'roles:id,name',
             'postings' => fn ($q) => $q->with('district.zone')->orderByDesc('starts_on'),
-            'zoneLeaderships' => fn ($q) => $q->with('zone')->orderByDesc('starts_on'),
-            'departmentMemberships.department:id,key,name',
         ]))]);
     }
 
     /** Direct account creation by an officer/admin — no registration step needed. */
-    public function store(Request $request): JsonResponse
+    public function store(Request $request, TemporaryPasswordService $passwords): JsonResponse
     {
         $input = $request->validate([
             'name' => ['required', 'string', 'max:200'],
             'email' => ['required', 'email', 'max:200'],
             'phone' => ['nullable', 'string', 'max:32'],
-            'role' => ['required', 'string', 'in:'.implode(',', array_diff(array_keys(Access::ROLES), [Access::PLATFORM_OWNER, Access::DELEGATED_USER]))],
+            // Administrator roles are never assigned here; assistant seats and delegations are
+            // granted only through /admin/assistants and /admin/delegations, which record who asked.
+            'role' => ['required', 'string', 'in:'.implode(',', array_diff(array_keys(Access::ROLES), [
+                Access::SYSTEM_OWNER, Access::IT_ADMIN, Access::OFFICER_ASSISTANT, Access::DELEGATED_USER,
+            ]))],
             'district_id' => ['nullable', 'integer', 'exists:districts,id'],
-            'position' => ['nullable', 'string', 'in:district_pastor,associate_pastor'],
+            'position' => ['nullable', 'string', 'in:district_pastor,associate_pastor,church_treasurer,assistant_treasurer'],
             'church_id' => ['nullable', 'integer', 'exists:churches,id'],
             'zone_leader' => ['sometimes', 'boolean'],
             'zone_id' => ['nullable', 'integer', 'exists:zones,id'],
             'department_id' => ['nullable', 'integer', 'exists:departments,id'],
-            'password' => ['nullable', 'string', Password::min(8)->letters()->numbers()],
+            'password' => ['nullable', 'string', new PasswordRule],
         ]);
 
         $conferenceId = $request->user()->conference_id;
-        $temporary = $input['password'] ?? ('Tmp-'.Str::random(10).'1');
+        $temporary = $input['password'] ?? TemporaryPasswordService::generate();
 
-        $user = DB::transaction(function () use ($input, $conferenceId, $temporary, $request) {
+        $warnings = [];
+        $user = DB::transaction(function () use ($input, $conferenceId, $temporary, $request, $passwords, &$warnings) {
             $user = User::create([
                 'conference_id' => $conferenceId,
                 'name' => $input['name'],
                 'email' => strtolower($input['email']),
                 'phone' => $input['phone'] ?? null,
-                'password' => $temporary,
+                ...TemporaryPasswordService::attributes($temporary),
                 'status' => 'approved',
-                'must_change_password' => true,
                 'decided_by' => $request->user()->id,
                 'decided_at' => now(),
             ]);
             $this->assignRole($user, $input['role']);
 
+            // Every post is a posting (D31, D40); a new account is saved even when its post breaks the
+            // usual pattern, and the warnings come back in the response (and on the to-fix list).
+            $open = function (array $a) use ($conferenceId, $user, $request, &$warnings) {
+                $posting = PostingService::open(['conference_id' => $conferenceId, 'user_id' => $user->id] + $a, $request->user(), true);
+                $warnings = [...$warnings, ...$posting->warnings];
+
+                return $posting;
+            };
             if (in_array($input['role'], [Access::DISTRICT_PASTOR, Access::ASSOCIATE_PASTOR], true)) {
                 $position = $input['position'] ?? ($input['role'] === Access::DISTRICT_PASTOR ? 'district_pastor' : 'associate_pastor');
-                $districtId = (int) ($input['district_id'] ?? throw AppException::invalid('district_required','district_id'));
-                $this->openPosting($user, $districtId, $position, null, isset($input['church_id']) ? (int) $input['church_id'] : null);
-                // The leadership hat: a district pastor can be created as the leader of the
-                // zone/station their district belongs to, in the same transaction.
+                $districtId = (int) ($input['district_id'] ?? throw AppException::invalid('district_required', 'district_id'));
+                $this->assertChurchInDistrict($input['church_id'] ?? null, $districtId);
+                $open(['post_type' => Posting::TYPE_DISTRICT, 'district_id' => $districtId, 'position' => $position, 'church_id' => $input['church_id'] ?? null]);
                 if (! empty($input['zone_leader']) && $position === 'district_pastor') {
-                    $zoneId = (int) \App\Models\District::query()->whereKey($districtId)->value('zone_id');
-                    $led = ZoneLeader::query()->where('zone_id', $zoneId)->whereNull('ends_on')->exists();
-                    if ($led) {
-                        throw AppException::conflict('zone_leader_taken', ['zone_id' => $zoneId]);
-                    }
-                    ZoneLeader::create([
-                        'conference_id' => $conferenceId, 'zone_id' => $zoneId,
-                        'user_id' => $user->id, 'starts_on' => now()->toDateString(),
-                    ]);
-                    $this->assignRole($user, [Access::ZONE_LEADER]);
+                    $zoneId = (int) District::query()->whereKey($districtId)->value('zone_id');
+                    $open(['post_type' => Posting::TYPE_ZONE, 'zone_id' => $zoneId, 'position' => Posting::ZONE_LEADER]);
                 }
             }
             if ($input['role'] === Access::ZONE_LEADER) {
-                ZoneLeader::create([
-                    'conference_id' => $conferenceId, 'zone_id' => $input['zone_id'] ?? throw AppException::invalid('zone_required','zone_id'),
-                    'user_id' => $user->id, 'starts_on' => now()->toDateString(),
-                ]);
-                // A zone leader is always a district pastor: when the district is given at
-                // creation, open the posting in the same step (must sit inside the zone).
+                $zoneId = (int) ($input['zone_id'] ?? throw AppException::invalid('zone_required', 'zone_id'));
+                $open(['post_type' => Posting::TYPE_ZONE, 'zone_id' => $zoneId, 'position' => Posting::ZONE_LEADER]);
                 if (! empty($input['district_id'])) {
-                    $inZone = \App\Models\District::query()->whereKey((int) $input['district_id'])
-                        ->where('zone_id', (int) $input['zone_id'])->exists();
+                    $inZone = District::query()->whereKey((int) $input['district_id'])->where('zone_id', $zoneId)->exists();
                     if (! $inZone) {
                         throw AppException::invalid('district_not_in_zone', 'district_id');
                     }
-                    $this->openPosting($user, (int) $input['district_id'], 'district_pastor');
-                    $this->assignRole($user, [Access::DISTRICT_PASTOR]);
+                    $open(['post_type' => Posting::TYPE_DISTRICT, 'district_id' => (int) $input['district_id'], 'position' => Posting::DISTRICT_PASTOR]);
                 }
             }
+            if ($input['role'] === Access::CHURCH_TREASURER) {
+                $churchId = (int) ($input['church_id'] ?? throw AppException::invalid('church_required', 'church_id'));
+                $open(['post_type' => Posting::TYPE_CHURCH, 'church_id' => $churchId, 'position' => $input['position'] ?? Posting::CHURCH_TREASURER]);
+            }
             if ($input['role'] === Access::DEPARTMENTAL_DIRECTOR && ! empty($input['department_id'])) {
-                DepartmentUser::create(['conference_id' => $conferenceId, 'department_id' => $input['department_id'], 'user_id' => $user->id]);
+                $open(['post_type' => Posting::TYPE_UNIT, 'department_id' => (int) $input['department_id'], 'position' => 'director']);
+            }
+            if (in_array($input['role'], Access::OFFICERS, true)) {
+                $office = Department::query()->where('key', $input['role'])->value('id');
+                if ($office) {
+                    $open(['post_type' => Posting::TYPE_UNIT, 'department_id' => (int) $office, 'position' => 'holder']);
+                }
             }
 
             AuditLogger::record('user.create', $conferenceId, $request->user()->id, 'user', $user->id, ['role' => $input['role']]);
+            $passwords->announce($user, $request->user(), 'create');
 
             return $user;
         });
 
-        return response()->json(['user' => $this->detail($user->fresh(['roles', 'postings.district.zone', 'postings.church'])), 'temporary_password' => $temporary], 201);
+        return response()->json([
+            'user' => $this->detail($user->fresh(['roles', 'postings.district.zone', 'postings.church'])),
+            'temporary_password' => $temporary,
+            'temporary_password_expires_at' => $user->password_temporary_until?->toIso8601String(),
+            'warnings' => array_values(array_unique($warnings)),
+        ], 201);
     }
 
     public function update(Request $request, User $user): JsonResponse
@@ -173,21 +187,29 @@ class UserAdminController extends Controller
             'starts_on' => ['nullable', 'date'],
         ]);
 
-        DB::transaction(function () use ($user, $input, $request) {
-            $user->postings()->where('status', 'active')
-                ->update(['status' => 'ended', 'ends_on' => $input['starts_on'] ?? now()->toDateString()]);
-            $this->openPosting($user, (int) $input['district_id'], $input['position'], $input['starts_on'] ?? null, isset($input['church_id']) ? (int) $input['church_id'] : null);
-            // Additive: a posting change must not strip a second role (e.g. departmental).
-            $role = $input['position'] === 'district_pastor' ? Access::DISTRICT_PASTOR : Access::ASSOCIATE_PASTOR;
-            if (! $user->hasRole($role)) {
-                $this->assignRole($user, [$role]);
-            }
+        $posting = DB::transaction(function () use ($user, $input, $request) {
+            // Only the district pastorate moves; zone, church and unit postings stay. The old posting
+            // ends through the postings service, so roles stay in step (D31).
+            $endsOn = $input['starts_on'] ?? now('Africa/Kampala')->toDateString();
+            $user->postings()->activePastorate()->get()
+                ->each(fn (Posting $p) => PostingService::end($p, $endsOn, $request->user(), 'moved'));
+            $this->assertChurchInDistrict($input['church_id'] ?? null, (int) $input['district_id']);
+            $posting = PostingService::open([
+                'conference_id' => $user->conference_id, 'user_id' => $user->id, 'post_type' => Posting::TYPE_DISTRICT,
+                'district_id' => (int) $input['district_id'], 'position' => $input['position'],
+                'church_id' => $input['church_id'] ?? null, 'starts_on' => $input['starts_on'] ?? null,
+            ], $request->user(), true);
             AuditLogger::record('user.posting', $user->conference_id, $request->user()->id, 'user', $user->id, [
-                'district_id' => $input['district_id'], 'position' => $input['position'],
+                'district_id' => $input['district_id'], 'position' => $input['position'], 'warnings' => $posting->warnings,
             ]);
+
+            return $posting;
         });
 
-        return response()->json(['user' => $this->detail($user->fresh(['roles', 'postings.district.zone', 'postings.church']))]);
+        return response()->json([
+            'user' => $this->detail($user->fresh(['roles', 'postings.district.zone', 'postings.church'])),
+            'warnings' => $posting->warnings,
+        ]);
     }
 
     public function deactivate(Request $request, User $user): JsonResponse
@@ -210,51 +232,34 @@ class UserAdminController extends Controller
         return response()->json(['user' => $this->row($user->fresh(['roles', 'postings.district.zone', 'postings.church']))]);
     }
 
-    /** Temporary password shown ONCE to the officer; the user must change it at next login. */
-    public function resetPassword(Request $request, User $user): JsonResponse
+    /**
+     * A temporary password (D76), chosen by the IT admin or generated, shown ONCE; the user must
+     * replace it at the next sign-in, and every device is signed out now.
+     */
+    public function resetPassword(Request $request, User $user, TemporaryPasswordService $passwords): JsonResponse
     {
         $this->ownConference($request, $user);
-        $temporary = 'Tmp-'.Str::random(10).'1';
-        $user->update(['password' => $temporary, 'must_change_password' => true]);
-        $user->tokens()->delete();
-        AuditLogger::record('user.reset_password', $user->conference_id, $request->user()->id, 'user', $user->id);
+        $input = $request->validate([
+            'password' => ['nullable', 'string', new PasswordRule],
+        ]);
+        $temporary = $input['password'] ?? TemporaryPasswordService::generate();
+        DB::transaction(function () use ($user, $temporary, $request, $passwords) {
+            $passwords->reset($user, $temporary, $request->user());
+            AuditLogger::record('user.reset_password', $user->conference_id, $request->user()->id, 'user', $user->id);
+        });
 
-        return response()->json(['temporary_password' => $temporary]);
+        return response()->json([
+            'temporary_password' => $temporary,
+            'temporary_password_expires_at' => $user->password_temporary_until?->toIso8601String(),
+        ]);
     }
 
-    private function openPosting(User $user, int $districtId, string $position, ?string $startsOn = null, ?int $churchId = null): Posting
+    /** An attached church must sit inside the posting's district. */
+    private function assertChurchInDistrict(mixed $churchId, int $districtId): void
     {
-        if ($position === 'district_pastor') {
-            $taken = Posting::query()->where('district_id', $districtId)
-                ->where('position', 'district_pastor')->where('status', 'active')
-                ->where('user_id', '!=', $user->id)->exists();
-            if ($taken) {
-                throw AppException::conflict('district_pastor_taken', ['district_id' => $districtId]);
-            }
+        if ($churchId !== null && ! Church::query()->whereKey((int) $churchId)->where('district_id', $districtId)->exists()) {
+            throw AppException::invalid('church_not_in_district', 'church_id');
         }
-
-        // An attached church must sit inside the posting's district.
-        if ($churchId !== null) {
-            $inDistrict = \App\Models\Church::query()
-                ->whereKey($churchId)->where('district_id', $districtId)->exists();
-            if (! $inDistrict) {
-                throw AppException::invalid('church_not_in_district', 'church_id');
-            }
-        }
-
-        if ($position !== 'associate_pastor') {
-            $churchId = null;
-        }
-
-        return Posting::create([
-            'conference_id' => $user->conference_id,
-            'user_id' => $user->id,
-            'district_id' => $districtId,
-            'church_id' => $churchId,
-            'position' => $position,
-            'status' => 'active',
-            'starts_on' => $startsOn ?? now()->toDateString(),
-        ]);
     }
 
     /** @param  string|array<int, string>  $roles */
@@ -294,18 +299,17 @@ class UserAdminController extends Controller
         return $this->row($u) + [
             'postings' => ($u->relationLoaded('postings') ? $u->postings : $u->postings()->with(['district.zone', 'church'])->orderByDesc('starts_on')->get())
                 ->map(fn ($p) => [
-                    'id' => $p->id, 'district' => $p->district?->name, 'zone' => $p->district?->zone?->name,
+                    'id' => $p->id, 'post_type' => $p->post_type, 'district' => $p->district?->name, 'zone' => $p->district?->zone?->name,
                     'church' => $p->church?->name, 'church_id' => $p->church_id,
                     'position' => $p->position, 'status' => $p->status,
                     'starts_on' => $p->starts_on, 'ends_on' => $p->ends_on,
                 ])->values(),
-            'zone_leaderships' => $u->relationLoaded('zoneLeaderships')
-                ? $u->zoneLeaderships->map(fn ($z) => ['zone' => $z->zone?->name, 'starts_on' => $z->starts_on, 'ends_on' => $z->ends_on])->values()
-                : [],
-            'departments' => $u->relationLoaded('departmentMemberships')
-                ? $u->departmentMemberships->map(fn ($m) => ['key' => $m->department?->key, 'name' => $m->department?->name])->values()
-                : [],
+            'zone_leaderships' => $u->postings()->where('post_type', Posting::TYPE_ZONE)->with('zone')->orderByDesc('starts_on')->get()
+                ->map(fn ($z) => ['zone' => $z->zone?->name, 'starts_on' => $z->starts_on?->toDateString(), 'ends_on' => $z->ends_on?->toDateString()])->values(),
+            'departments' => $u->postings()->current()->where('post_type', Posting::TYPE_UNIT)->with('unit')->get()
+                ->map(fn ($m) => ['key' => $m->unit?->key, 'name' => $m->unit?->name])->values(),
             'must_change_password' => $u->must_change_password,
+            'password_temporary_until' => $u->password_temporary_until?->toIso8601String(),
         ];
     }
 }

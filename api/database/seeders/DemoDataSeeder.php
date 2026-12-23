@@ -2,10 +2,10 @@
 
 namespace Database\Seeders;
 
+use App\Models\Announcement;
 use App\Models\Church;
 use App\Models\Conference;
 use App\Models\Department;
-use App\Models\DepartmentUser;
 use App\Models\District;
 use App\Models\Form;
 use App\Models\Period;
@@ -13,11 +13,12 @@ use App\Models\Posting;
 use App\Models\Submission;
 use App\Models\User;
 use App\Models\Zone;
-use App\Models\ZoneLeader;
+use App\Services\RegistrationService;
 use App\Services\SubmissionService;
 use App\Support\Access;
 use App\Support\CurrentConference;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Carbon;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
@@ -63,10 +64,22 @@ class DemoDataSeeder extends Seeder
     private function seedPeople(Conference $conference): void
     {
         // Executive officers + admin.
-        $this->account('Pr. Samuel Kajjoba', 'president@cuc.org', Access::PRESIDENT, $conference->id);
-        $this->account('Pr. Johnson Mayanja', 'secretary@cuc.org', Access::EXECUTIVE_SECRETARY, $conference->id);
-        $this->account('Sarah Namazzi', 'treasurer@cuc.org', Access::EXECUTIVE_TREASURER, $conference->id);
-        $this->account('Kato Elvis', 'admin@cuc.org', Access::CONFERENCE_ADMIN, $conference->id);
+        // Officers hold a posting in their office, which is how they receive reports (D27, D40).
+        foreach ([
+            ['Pr. Samuel Kajjoba', 'president@cuc.org', Access::PRESIDENT],
+            ['Pr. Johnson Mayanja', 'secretary@cuc.org', Access::EXECUTIVE_SECRETARY],
+            ['Sarah Namazzi', 'treasurer@cuc.org', Access::EXECUTIVE_TREASURER],
+        ] as [$name, $email, $role]) {
+            $officer = $this->account($name, $email, $role, $conference->id);
+            $office = Department::query()->where('key', $role)->first();
+            if ($office) {
+                Posting::query()->firstOrCreate(
+                    ['user_id' => $officer->id, 'post_type' => Posting::TYPE_UNIT, 'department_id' => $office->id],
+                    ['conference_id' => $conference->id, 'position' => $role, 'status' => 'active', 'starts_on' => now()->subYears(2)->toDateString()],
+                );
+            }
+        }
+        $this->account('Kato Elvis', 'admin@cuc.org', Access::IT_ADMIN, $conference->id);
 
         // One departmental director per department, membership included.
         $directors = [
@@ -85,9 +98,9 @@ class DemoDataSeeder extends Seeder
                 continue;
             }
             $user = $this->account($name, $email, Access::DEPARTMENTAL_DIRECTOR, $conference->id);
-            DepartmentUser::query()->firstOrCreate(
-                ['user_id' => $user->id, 'department_id' => $dept->id],
-                ['conference_id' => $conference->id],
+            Posting::query()->firstOrCreate(
+                ['user_id' => $user->id, 'post_type' => Posting::TYPE_UNIT, 'department_id' => $dept->id],
+                ['conference_id' => $conference->id, 'position' => 'director', 'status' => 'active', 'starts_on' => now()->subYears(2)->toDateString()],
             );
         }
 
@@ -97,9 +110,9 @@ class DemoDataSeeder extends Seeder
         $zoneEmails = ['KMZ' => 'kmz@cuc.org', 'CKZ' => 'ckz@cuc.org', 'SKZ' => 'skz@cuc.org', 'EKZ' => 'ekz@cuc.org', 'SBS' => 'sbs@cuc.org'];
         foreach (Zone::query()->orderBy('sort')->get() as $zone) {
             $leader = $this->account($this->personName('Pr.'), $zoneEmails[$zone->code] ?? "zone{$zone->id}@cuc.org", Access::ZONE_LEADER, $conference->id);
-            ZoneLeader::query()->firstOrCreate(
-                ['zone_id' => $zone->id, 'user_id' => $leader->id],
-                ['conference_id' => $conference->id, 'starts_on' => now()->subYears(2)->toDateString()],
+            Posting::query()->firstOrCreate(
+                ['user_id' => $leader->id, 'post_type' => Posting::TYPE_ZONE, 'zone_id' => $zone->id],
+                ['conference_id' => $conference->id, 'position' => Posting::ZONE_LEADER, 'status' => 'active', 'starts_on' => now()->subYears(2)->toDateString()],
             );
             $this->zoneLeaders[$zone->id] = $leader;
         }
@@ -136,7 +149,7 @@ class DemoDataSeeder extends Seeder
                 $assoc = $this->account($assocName, $district->name === 'Kireka' ? 'associate@cuc.org' : $this->emailFor($assocName), Access::ASSOCIATE_PASTOR, $conference->id);
                 Posting::query()->firstOrCreate(
                     ['user_id' => $assoc->id, 'district_id' => $district->id],
-                    ['conference_id' => $conference->id, 'position' => 'associate', 'status' => 'active', 'starts_on' => now()->subYear()->toDateString()],
+                    ['conference_id' => $conference->id, 'position' => 'associate_pastor', 'status' => 'active', 'starts_on' => now()->subYear()->toDateString()],
                 );
             }
         }
@@ -209,6 +222,7 @@ class DemoDataSeeder extends Seeder
             $form = Form::query()->where('key', $formKey)->first();
             if (! $form) {
                 $this->command?->warn("form {$formKey} not published — skipped");
+
                 continue;
             }
             foreach ($offsets as $offset) {
@@ -313,7 +327,7 @@ class DemoDataSeeder extends Seeder
 
         // Backdate submission into the period's filing window so on-time/late
         // spreads realistically: most before the due date, some after.
-        $due = $period->due_on ? \Illuminate\Support\Carbon::parse($period->due_on) : now();
+        $due = $period->due_on ? Carbon::parse($period->due_on) : now();
         $late = ($submission->id + $salt) % 6 === 0;
         $at = $late ? $due->copy()->addDays(rand(1, 12)) : $due->copy()->subDays(rand(1, 9));
         if ($at->gt(now())) {
@@ -356,7 +370,7 @@ class DemoDataSeeder extends Seeder
             ['December Reporting Deadline', 'Monthly church reports for December are due by the 5th of January. District pastors with challenges should contact their zone leaders before the deadline.', 'pastors'],
             ['Treasury: Remittance reconciliation', 'The treasury office is reconciling November remittances. Districts with outstanding balances will be contacted directly by the secretariat.', 'officers'],
         ] as [$title, $body, $audience]) {
-            \App\Models\Announcement::query()->firstOrCreate(
+            Announcement::query()->firstOrCreate(
                 ['title' => $title, 'conference_id' => $conference->id],
                 ['body' => $body, 'audience' => $audience, 'author_id' => $president?->id, 'published_at' => now()->subDays(rand(1, 6))],
             );
@@ -365,7 +379,7 @@ class DemoDataSeeder extends Seeder
         // Three applicants waiting in the officers' approval queue.
         $applicants = [
             ['Pr. Ronald Ssemakula', 'ronald.ssemakula@cuc.org', 'district_pastor', false],
-            ['Ms. Brenda Nakyagaba', 'brenda.nakyagaba@cuc.org', 'associate', false],
+            ['Ms. Brenda Nakyagaba', 'brenda.nakyagaba@cuc.org', 'associate_pastor', false],
             ['Pr. Geoffrey Mwesige', 'geoffrey.mwesige@cuc.org', 'district_pastor', true],
         ];
         $idx = 0;
@@ -376,7 +390,7 @@ class DemoDataSeeder extends Seeder
                 continue;
             }
             try {
-                app(\App\Services\RegistrationService::class)->register([
+                app(RegistrationService::class)->register([
                     'name' => $name, 'email' => $email, 'phone' => '+2567'.str_pad((string) rand(10000000, 99999999), 8, '0', STR_PAD_LEFT),
                     'password' => self::PASSWORD, 'zone_id' => $district->zone_id, 'district_id' => $district->id,
                     'position' => $position, 'claims_zone_leadership' => $claims, 'accept_policy' => true,
@@ -481,6 +495,7 @@ class DemoDataSeeder extends Seeder
                 $carried = $existing[$rowKey][$col['key']] ?? null;
                 if (! empty($col['carry_forward']) && $carried !== null && $carried !== '') {
                     $out[$rowKey][$col['key']] = $carried;
+
                     continue;
                 }
                 $out[$rowKey][$col['key']] = $this->valueFor($col, $size);

@@ -10,6 +10,7 @@ use App\Models\Metric;
 use App\Models\Period;
 use App\Models\Submission;
 use App\Models\User;
+use App\Services\RecipientResolver;
 use App\Services\ReportScope;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -98,7 +99,6 @@ class ChurchFiguresController extends Controller
      */
     private function mayView(User $user, District $district, Period $period, ?int $statsFormId): bool
     {
-        ReportScope::submissionsQuery($user); // aborts for the platform owner outside a support window
         $stats = $statsFormId ? Submission::query()
             ->where('form_id', $statsFormId)
             ->where('period_id', $period->id)
@@ -109,10 +109,12 @@ class ChurchFiguresController extends Controller
         }
 
         return $user->hasPermissionTo('reports.view.all')
-            || $user->hasPermissionTo('reports.view.owned_forms')
+            || ($statsFormId && $user->hasPermissionTo('reports.view.seen_by')
+                && RecipientResolver::viewerUnitIds(Form::query()->findOrFail($statsFormId))
+                    ->intersect($user->currentUnitIds())->isNotEmpty())
             || ($user->hasPermissionTo('reports.view.zone')
-                && $user->zoneLeaderships()->whereNull('ends_on')->where('zone_id', $district->zone_id)->exists())
-            || $user->postings()->where('status', 'active')->where('district_id', $district->id)->exists();
+                && $user->currentZoneIds()->contains((int) $district->zone_id))
+            || $user->currentDistrictIds()->contains((int) $district->id);
     }
 
     /** Whole numbers as ints so the JSON reads 412, not 412.0; money keeps its cents if any. */

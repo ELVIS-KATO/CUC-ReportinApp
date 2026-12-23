@@ -2,8 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\Church;
 use App\Models\Department;
-use App\Models\DepartmentUser;
 use App\Models\District;
 use App\Models\Form;
 use App\Models\Metric;
@@ -11,6 +11,7 @@ use App\Models\Period;
 use App\Models\Submission;
 use App\Models\User;
 use App\Models\Zone;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /**
@@ -19,6 +20,10 @@ use Illuminate\Support\Collection;
  *
  * The optional $period anchors every figure to a selected quarterly period; $zoneFilter
  * (conference view only) narrows the whole scope to one zone.
+ *
+ * One instance per request: the conference's forms, districts, zones and quarterly periods are
+ * read once, and every count or sum is one grouped query for all forms, districts or periods at
+ * once, so the number of queries does not grow with the number of forms, districts or zones.
  */
 final class DashboardService
 {
@@ -35,62 +40,87 @@ final class DashboardService
 
     private const TITHE_FORM = 'church_tithe_q';
 
+    /** Every form row of the conference (any status), by id. */
+    private Collection $forms;
+
+    /** Every district of the conference (any status), ordered by name. */
+    private Collection $districts;
+
+    /** Every zone of the conference, ordered by sort. */
+    private Collection $zones;
+
+    /** Every quarterly period, newest first. */
+    private Collection $quarters;
+
+    /** @var array<string, mixed> values computed once per build */
+    private array $memo = [];
+
+    private function __construct(private readonly User $user)
+    {
+        $this->forms = Form::query()->orderBy('id')->get()->keyBy('id');
+        $this->districts = District::query()->orderBy('name')->orderBy('id')->get(['id', 'zone_id', 'name', 'status']);
+        $this->zones = Zone::query()->orderBy('sort')->orderBy('id')->get(['id', 'code', 'name', 'sort']);
+        $this->quarters = Period::query()->where('cycle', 'quarterly')
+            ->orderByDesc('year')->orderByDesc('number')->get();
+    }
+
     /** @return array<string, mixed> */
     public static function build(User $user, ?Period $period = null, ?int $zoneFilter = null, ?string $scope = null): array
     {
-        $view = self::roleView($user, $scope);
-        $period ??= self::currentQuarterPeriod();
-        $districtIds = self::districtScope($user, $view);
-        $zoneIds = self::zoneScope($user, $view);
-        if ($view === 'conference' && $zoneFilter !== null) {
-            $districtIds = District::query()->whereIn('id', $districtIds)->where('zone_id', $zoneFilter)->pluck('id');
+        return $user->withPostingMemo(fn () => (new self($user))->run($period, $zoneFilter, $scope));
+    }
+
+    /** @return array<string, mixed> */
+    private function run(?Period $period, ?int $zoneFilter, ?string $scope): array
+    {
+        $view = $this->roleView($scope);
+        $period ??= $this->currentQuarterPeriod();
+        $districtIds = $this->districtScope($view);
+        $zoneIds = $this->zoneScope($view);
+        if (in_array($view, ['conference', 'department'], true) && $zoneFilter !== null) {
+            $districtIds = $this->districts->whereIn('id', $districtIds)->where('zone_id', $zoneFilter)->pluck('id')->values();
             $zoneIds = collect([$zoneFilter]);
         }
-        if ($view === 'department' && $zoneFilter !== null) {
-            $districtIds = District::query()->whereIn('id', $districtIds)->where('zone_id', $zoneFilter)->pluck('id');
-            $zoneIds = collect([$zoneFilter]);
-        }
-        $forms = self::relevantForms($user, $view);
-        $six = $period ? self::quartersThrough($period, 6) : collect();
-        $prevQuarter = $period ? self::quarterBefore($period) : null;
+        $forms = $this->relevantForms($view);
+        $six = $period ? $this->quartersThrough($period, 6) : collect();
+        $prevQuarter = $period ? $this->quarterBefore($period) : null;
         $wide = in_array($view, ['conference', 'zone', 'department'], true) && $period !== null;
 
         return array_filter([
             'role_view' => $view,
-            'context' => self::context($view, $period, $zoneFilter),
-            'period_summaries' => self::periodSummaries($forms, $districtIds, $zoneIds),
-            'kpis' => self::kpis($districtIds, $period, $prevQuarter, $six),
-            'membership_trend' => self::membershipTrend($districtIds),
-            'trend' => $period ? self::trend($districtIds, $six) : null,
+            'context' => $this->context($view, $period, $zoneFilter),
+            'period_summaries' => $this->periodSummaries($forms, $districtIds, $zoneIds),
+            'kpis' => $this->kpis($districtIds, $period, $prevQuarter, $six),
+            'membership_trend' => $this->membershipTrend($districtIds),
+            'trend' => $period ? $this->trend($districtIds, $six) : null,
             'submission_status' => $period === null ? null : match ($view) {
-                'conference', 'zone' => self::submissionStatus($districtIds, $period, $six),
-                'department' => self::multiFormStatus($user, $forms, $period, $districtIds, $zoneIds, $six, true),
-                'district' => self::multiFormStatus(
-                    $user,
-                    Form::query()->where('status', 'published')->where('subject_level', 'district')->get(),
+                'conference', 'zone' => $this->submissionStatus($districtIds, $period, $six),
+                'department' => $this->multiFormStatus($forms, $period, $districtIds, $zoneIds, $six, true),
+                'district' => $this->multiFormStatus(
+                    $this->publishedForms()->where('subject_level', 'district')->values(),
                     $period, $districtIds, $zoneIds, $six, false),
                 default => null,
             },
-            'tithe_by_zone' => $wide ? self::titheByZone($districtIds, $period) : null,
-            'membership_by_zone' => $wide ? self::membershipByZone($districtIds, $period) : null,
-            'tithe_by_church' => $view === 'district' && $period ? self::titheByChurch($districtIds, $period) : null,
-            'membership_by_church' => $view === 'district' && $period ? self::membershipByChurch($districtIds, $period) : null,
+            'tithe_by_zone' => $wide ? $this->titheByZone($districtIds, $period) : null,
+            'membership_by_zone' => $wide ? $this->membershipByZone($districtIds, $period) : null,
+            'tithe_by_church' => $view === 'district' && $period ? $this->titheByChurch($districtIds, $period) : null,
+            'membership_by_church' => $view === 'district' && $period ? $this->membershipByChurch($districtIds, $period) : null,
             'districts' => in_array($view, ['zone', 'conference'], true)
-                ? self::districtBreakdown($forms, $districtIds)
+                ? $this->districtBreakdown($forms, $districtIds)
                 : null,
             // District scope only: pastors see their own district and its churches, nothing else.
         ], fn ($v) => $v !== null);
     }
 
-    private static function roleView(User $user, ?string $scope = null): string
+    private function roleView(?string $scope = null): string
     {
+        $user = $this->user;
         if ($user->hasPermissionTo('reports.view.all')) {
             return 'conference';
         }
-        $leadsZone = $user->zoneLeaderships()->whereNull('ends_on')->exists();
+        $leadsZone = $user->currentZoneIds()->isNotEmpty();
         $pastorsDistrict = $user->hasPermissionTo('reports.view.district')
-            && $user->postings()->where('status', 'active')
-                ->whereIn('position', ['district_pastor', 'associate_pastor'])->exists();
+            && $user->hasActivePastorate();
         // A zone leader is always a district pastor too: with both hats the user
         // chooses the view — defaulting to their district, the daily work.
         if ($leadsZone && $pastorsDistrict) {
@@ -102,7 +132,7 @@ final class DashboardService
         if ($user->hasPermissionTo('reports.view.district')) {
             return 'district';
         }
-        if ($user->hasPermissionTo('reports.view.owned_forms')) {
+        if ($user->hasPermissionTo('reports.view.seen_by')) {
             return 'department';
         }
 
@@ -110,55 +140,67 @@ final class DashboardService
     }
 
     /** Districts this user's view covers — the scope every metric and count runs over. */
-    private static function districtScope(User $user, string $view): Collection
+    private function districtScope(string $view): Collection
     {
+        $active = $this->districts->where('status', 'active');
+
         return match ($view) {
-            'conference', 'department' => District::query()->where('status', 'active')->pluck('id'),
-            'zone' => District::query()
-                ->whereIn('zone_id', $user->zoneLeaderships()->whereNull('ends_on')->pluck('zone_id'))
-                ->where('status', 'active')->pluck('id'),
-            'district' => $user->postings()->where('status', 'active')->pluck('district_id'),
-            'delegated' => self::delegatedDistrictIds($user),
+            'conference', 'department' => $active->pluck('id')->values(),
+            'zone' => $active->whereIn('zone_id', $this->user->currentZoneIds())->pluck('id')->values(),
+            'district' => $this->user->currentDistrictIds(),
+            'delegated' => $this->delegatedDistrictIds(),
             default => collect(),
         };
     }
 
-    private static function zoneScope(User $user, string $view): Collection
+    private function zoneScope(string $view): Collection
     {
         return match ($view) {
-            'conference', 'department' => Zone::query()->pluck('id'),
-            'zone' => $user->zoneLeaderships()->whereNull('ends_on')->pluck('zone_id'),
+            'conference', 'department' => $this->zones->pluck('id')->values(),
+            'zone' => $this->user->currentZoneIds(),
             default => collect(),
         };
     }
 
-    private static function delegatedDistrictIds(User $user): Collection
+    private function delegatedDistrictIds(): Collection
     {
         $ids = collect();
-        foreach (ReportScope::activeDelegations($user) as $delegation) {
+        foreach (ReportScope::activeDelegations($this->user) as $delegation) {
             if ($delegation->scope_type === 'district') {
                 $ids->push($delegation->scope_id);
             } elseif ($delegation->scope_type === 'zone') {
-                $ids = $ids->merge(District::query()->where('zone_id', $delegation->scope_id)->pluck('id'));
+                $ids = $ids->merge($this->districts->where('zone_id', $delegation->scope_id)->pluck('id'));
             } elseif ($delegation->scope_type === 'conference') {
-                $ids = $ids->merge(District::query()->pluck('id'));
+                $ids = $ids->merge($this->districts->pluck('id'));
             }
         }
 
         return $ids->unique()->values();
     }
 
-    /** Departmental dashboards cover only the forms their departments own. */
-    private static function relevantForms(User $user, string $view): Collection
+    private function publishedForms(): Collection
     {
-        $forms = Form::query()->where('status', 'published')->get();
+        return $this->forms->where('status', 'published')->values();
+    }
+
+    /** Any-status form row by key (the figure forms need not be published). */
+    private function formByKey(string $key): ?Form
+    {
+        return $this->forms->firstWhere('key', $key);
+    }
+
+    /** Departmental dashboards cover only the forms their departments own. */
+    private function relevantForms(string $view): Collection
+    {
+        $forms = $this->publishedForms();
         if ($view === 'department') {
-            $departmentIds = DepartmentUser::query()->where('user_id', $user->id)->pluck('department_id');
+            $departmentIds = $this->user->currentUnitIds();
             $forms = $forms->whereIn('department_id', $departmentIds);
         }
         if ($view === 'delegated') {
-            $formIds = ReportScope::activeDelegations($user)->pluck('form_id')->filter();
-            $hasBlanket = ReportScope::activeDelegations($user)->contains(fn ($d) => $d->form_id === null);
+            $delegations = ReportScope::activeDelegations($this->user);
+            $formIds = $delegations->pluck('form_id')->filter();
+            $hasBlanket = $delegations->contains(fn ($d) => $d->form_id === null);
             if (! $hasBlanket) {
                 $forms = $forms->whereIn('id', $formIds);
             }
@@ -168,96 +210,127 @@ final class DashboardService
     }
 
     /** Selector data for the header chips: the chosen period/zone plus the pickable options. */
-    private static function context(string $view, ?Period $period, ?int $zoneFilter): array
+    private function context(string $view, ?Period $period, ?int $zoneFilter): array
     {
         $zone = null;
         if (in_array($view, ['conference', 'department'], true) && $zoneFilter !== null) {
-            $zone = Zone::query()->find($zoneFilter);
+            $zone = $this->zones->firstWhere('id', $zoneFilter);
         }
+        $today = now()->toDateString();
 
         return [
             'period' => $period ? ['id' => $period->id, 'label' => $period->label] : null,
             'zone' => $zone ? ['id' => $zone->id, 'code' => $zone->code, 'name' => $zone->name] : null,
-            'periods' => Period::query()
-                ->where('cycle', 'quarterly')
-                ->where('starts_on', '<=', now()->toDateString())
-                ->orderByDesc('year')->orderByDesc('number')
-                ->limit(8)->get(['id', 'label'])
+            'periods' => $this->quarters
+                ->filter(fn (Period $p) => $p->starts_on->toDateString() <= $today)
+                ->take(8)
                 ->map(fn (Period $p) => ['id' => $p->id, 'label' => $p->label])
                 ->values()->all(),
             'zones' => in_array($view, ['conference', 'department'], true)
-                ? Zone::query()->orderBy('sort')->get(['id', 'code', 'name'])
+                ? $this->zones
                     ->map(fn (Zone $z) => ['id' => $z->id, 'code' => $z->code, 'name' => $z->name])
                     ->values()->all()
                 : [],
         ];
     }
 
-    /** The $n quarterly periods ending at (and including) $period, oldest first. */
-    private static function quartersThrough(Period $period, int $n): Collection
+    /** True when $p is $period or comes before it (by year, then number). */
+    private static function atOrBefore(Period $p, Period $period): bool
     {
-        return Period::query()
-            ->where('cycle', 'quarterly')
-            ->where(fn ($q) => $q->where('year', '<', $period->year)
-                ->orWhere(fn ($qq) => $qq->where('year', $period->year)->where('number', '<=', $period->number)))
-            ->orderByDesc('year')->orderByDesc('number')
-            ->limit($n)
-            ->get()
+        return $p->year < $period->year || ($p->year == $period->year && $p->number <= $period->number);
+    }
+
+    /** The $n quarterly periods ending at (and including) $period, oldest first. */
+    private function quartersThrough(Period $period, int $n): Collection
+    {
+        return $this->quarters
+            ->filter(fn (Period $p) => self::atOrBefore($p, $period))
+            ->take($n)
             ->reverse()
             ->values();
     }
 
     /** The quarterly period immediately before $period (by year/number order). */
-    private static function quarterBefore(Period $period): ?Period
+    private function quarterBefore(Period $period): ?Period
     {
-        return Period::query()
-            ->where('cycle', 'quarterly')
-            ->where(fn ($q) => $q->where('year', '<', $period->year)
-                ->orWhere(fn ($qq) => $qq->where('year', $period->year)->where('number', '<', $period->number)))
-            ->orderByDesc('year')->orderByDesc('number')
-            ->first();
+        return $this->quarters->first(fn (Period $p) => $p->year < $period->year
+            || ($p->year == $period->year && $p->number < $period->number));
+    }
+
+    private function currentQuarterPeriod(): ?Period
+    {
+        $today = now()->toDateString();
+
+        return $this->quarters->first(fn (Period $p) => $p->starts_on->toDateString() <= $today);
+    }
+
+    /** The latest started period of every published form's cycle, keyed by cycle (one query). */
+    private function latestStarted(): Collection
+    {
+        return $this->memo['latest_started'] ??= Period::latestStartedByCycle($this->publishedForms()->pluck('cycle'));
     }
 
     /**
      * One row per (form, its latest started period): how many subjects in scope owe a report,
      * how many are in, how many missed the date.
      */
-    private static function periodSummaries(Collection $forms, Collection $districtIds, Collection $zoneIds): array
+    private function periodSummaries(Collection $forms, Collection $districtIds, Collection $zoneIds): array
     {
-        $rows = [];
+        $latest = $this->latestStarted();
+        $wanted = [];
         foreach ($forms as $form) {
-            $period = Period::query()
-                ->where('cycle', $form->cycle)
-                ->where('starts_on', '<=', now()->toDateString())
-                ->orderByDesc('year')->orderByDesc('number')
-                ->first();
+            $period = $latest->get($form->cycle);
             if (! $period) {
                 continue;
             }
-
             $isDistrict = $form->subject_level === 'district';
             $expected = $isDistrict ? $districtIds->count() : $zoneIds->count();
             if ($expected === 0) {
                 continue;
             }
+            $wanted[] = [$form, $period, $isDistrict, $expected];
+        }
+        if ($wanted === []) {
+            return [];
+        }
 
-            $base = Submission::query()
-                ->where('form_id', $form->id)
-                ->where('period_id', $period->id)
-                ->where('status', 'submitted');
-            $base = $isDistrict
-                ? $base->whereIn('district_id', $districtIds)
-                : $base->whereIn('zone_id', $zoneIds);
+        // One grouped count for every (form, period): district forms count districts, the others zones.
+        $pairs = fn (Builder $q, bool $district) => $q->where(function (Builder $p) use ($wanted, $district) {
+            foreach ($wanted as [$form, $period, $isDistrict]) {
+                if ($isDistrict === $district) {
+                    $p->orWhere(fn (Builder $x) => $x->where('form_id', $form->id)->where('period_id', $period->id));
+                }
+            }
+        });
+        $hasDistrict = collect($wanted)->contains(fn ($w) => $w[2]);
+        $hasZone = collect($wanted)->contains(fn ($w) => ! $w[2]);
+        $counts = Submission::query()
+            ->where('status', 'submitted')
+            ->where(function (Builder $q) use ($pairs, $hasDistrict, $hasZone, $districtIds, $zoneIds) {
+                if ($hasDistrict) {
+                    $q->orWhere(fn (Builder $d) => $pairs($d->whereIn('district_id', $districtIds), true));
+                }
+                if ($hasZone) {
+                    $q->orWhere(fn (Builder $z) => $pairs($z->whereIn('zone_id', $zoneIds), false));
+                }
+            })
+            ->selectRaw('form_id, count(*) as n, sum(case when is_late = 1 then 1 else 0 end) as late')
+            ->groupBy('form_id')
+            ->get()
+            ->keyBy('form_id');
 
-            $submitted = (clone $base)->count();
-            $late = (clone $base)->where('is_late', true)->count();
-            $pastDue = $form->dueOn($period)->endOfDay()->isPast();
+        $rows = [];
+        foreach ($wanted as [$form, $period, , $expected]) {
+            $submitted = (int) ($counts->get($form->id)?->n ?? 0);
+            $late = (int) ($counts->get($form->id)?->late ?? 0);
+            $dueOn = $form->dueOn($period);
+            $pastDue = $dueOn->copy()->endOfDay()->isPast();
 
             $rows[] = [
                 'form_key' => $form->key,
                 'form_title' => $form->name,
                 'period_label' => $period->label,
-                'due_on' => $form->dueOn($period)->toDateString(),
+                'due_on' => $dueOn->toDateString(),
                 'expected' => $expected,
                 'submitted' => $submitted,
                 'late' => $late,
@@ -269,78 +342,112 @@ final class DashboardService
     }
 
     /** @return list<array<string, mixed>> */
-    private static function kpis(Collection $districtIds, ?Period $period, ?Period $prevQuarter, Collection $six): array
+    private function kpis(Collection $districtIds, ?Period $period, ?Period $prevQuarter, Collection $six): array
     {
+        $tithe = $this->titheTotals($districtIds, $period, $prevQuarter);
+        $baptisms = $period ? $this->baptismsTotals($districtIds, (int) $period->year) : null;
+
         return [
             [
                 'key' => 'membership',
                 'label' => 'Church membership',
-                'value' => self::membershipLatest($districtIds, $period)->sum(),
-                'previous' => $prevQuarter ? self::membershipLatest($districtIds, $prevQuarter)->sum() : null,
+                'value' => $this->membershipLatest($districtIds, $period)->sum(),
+                'previous' => $prevQuarter ? $this->membershipLatest($districtIds, $prevQuarter)->sum() : null,
                 'unit' => null,
-                'spark' => self::sparkSeries($districtIds, self::STATS_FORM, self::MEMBERSHIP_FIELD, $six),
+                'spark' => $this->sparkSeries($districtIds, self::STATS_FORM, self::MEMBERSHIP_FIELD, $six),
             ],
             [
                 'key' => 'baptisms_ytd',
                 'label' => 'Baptisms this year',
-                'value' => $period ? self::baptismsTotal($districtIds, (int) $period->year) : 0.0,
-                'previous' => $period ? self::baptismsTotal($districtIds, (int) $period->year - 1) : null,
+                'value' => $baptisms ? $baptisms[0] : 0.0,
+                'previous' => $baptisms ? $baptisms[1] : null,
                 'unit' => null,
-                'spark' => self::sparkSeries($districtIds, self::STATS_FORM, self::BAPTISMS_FIELD, $six),
+                'spark' => $this->sparkSeries($districtIds, self::STATS_FORM, self::BAPTISMS_FIELD, $six),
             ],
             [
                 'key' => 'tithe_received_quarter',
                 'label' => 'Tithe received this quarter',
-                'value' => self::titheTotal($districtIds, $period),
-                'previous' => self::titheTotal($districtIds, $prevQuarter),
+                'value' => $tithe[0],
+                'previous' => $tithe[1],
                 'unit' => 'UGX',
-                'spark' => self::sparkSeries($districtIds, self::TITHE_FORM, self::TITHE_RECEIVED_FIELD, $six),
+                'spark' => $this->sparkSeries($districtIds, self::TITHE_FORM, self::TITHE_RECEIVED_FIELD, $six),
             ],
         ];
     }
 
     /** Per-period _totals sum of one metric field across the six charted quarters (oldest first). */
-    private static function sparkSeries(Collection $districtIds, string $formKey, string $fieldKey, Collection $periods): array
+    private function sparkSeries(Collection $districtIds, string $formKey, string $fieldKey, Collection $periods): array
     {
         if ($periods->isEmpty()) {
             return [];
         }
-        $sums = self::periodMetricSums($districtIds, $formKey, $fieldKey, $periods->pluck('id'));
+        $sums = $this->periodMetricSums($districtIds, $formKey, $fieldKey, $periods);
 
         return $periods->map(fn (Period $p) => (float) ($sums[$p->id] ?? 0))->values()->all();
     }
 
-    /** _totals sums of $fieldKey for $formKey, grouped by period_id. */
-    private static function periodMetricSums(Collection $districtIds, string $formKey, string $fieldKey, Collection $periodIds): Collection
+    /**
+     * _totals sums of $fieldKey for $formKey over the six charted quarters, by period_id. Every
+     * series the KPIs and the trend chart draw comes from one grouped query.
+     */
+    private function periodMetricSums(Collection $districtIds, string $formKey, string $fieldKey, Collection $six): Collection
     {
-        $formId = Form::query()->where('key', $formKey)->value('id');
-        if (! $formId || $districtIds->isEmpty() || $periodIds->isEmpty()) {
+        $form = $this->formByKey($formKey);
+        if (! $form || $districtIds->isEmpty() || $six->isEmpty()) {
             return collect();
         }
+        $this->memo['series'] ??= $this->seriesSums($districtIds, $six);
+
+        return $this->memo['series']->get($form->id.'|'.$fieldKey, collect());
+    }
+
+    /** "form_id|field_key" => (period_id => sum) for the charted figure series. */
+    private function seriesSums(Collection $districtIds, Collection $six): Collection
+    {
+        $formIds = collect([self::STATS_FORM, self::TITHE_FORM])->map(fn ($k) => $this->formByKey($k)?->id)->filter()->values();
 
         return Metric::query()
-            ->where('form_id', $formId)
-            ->where('field_key', $fieldKey)->where('row_key', '_totals')
+            ->whereIn('form_id', $formIds)
+            ->whereIn('field_key', [self::MEMBERSHIP_FIELD, self::BAPTISMS_FIELD, self::TITHE_RECEIVED_FIELD])
+            ->where('row_key', '_totals')
             ->whereIn('district_id', $districtIds)
-            ->whereIn('period_id', $periodIds)
-            ->selectRaw('period_id, sum(value_num) as total')
-            ->groupBy('period_id')
-            ->pluck('total', 'period_id');
+            ->whereIn('period_id', $six->pluck('id'))
+            ->selectRaw('form_id, field_key, period_id, sum(value_num) as total')
+            ->groupBy('form_id', 'field_key', 'period_id')
+            ->get()
+            ->groupBy(fn ($row) => $row->form_id.'|'.$row->field_key)
+            ->map(fn ($rows) => $rows->pluck('total', 'period_id'));
     }
 
     /**
      * Membership definition (shared by the KPI and membership_by_zone):
      * for each district, the stats.6 _totals metric of its LATEST period at or before
-     * $period — one grouped query returning district_id => value.
+     * $period — district_id => value. The rows up to the selected quarter are read once and
+     * serve the previous quarter too.
      */
-    private static function membershipLatest(Collection $districtIds, ?Period $period): Collection
+    private function membershipLatest(Collection $districtIds, ?Period $period): Collection
     {
-        $formId = Form::query()->where('key', self::STATS_FORM)->value('id');
-        if (! $formId || ! $period || $districtIds->isEmpty()) {
+        $form = $this->formByKey(self::STATS_FORM);
+        if (! $form || ! $period || $districtIds->isEmpty()) {
             return collect();
         }
+        $rows = $this->membershipRows($form->id, $districtIds, $period);
 
-        return Metric::query()
+        return $rows
+            ->filter(fn ($row) => $row->p_year < $period->year
+                || ($row->p_year == $period->year && $row->p_number <= $period->number))
+            ->groupBy('district_id')
+            ->map(fn ($rows) => (float) $rows->sortByDesc('ord')->first()->value_num);
+    }
+
+    /** stats.6 _totals rows of the districts at or before the latest $period asked for (read once). */
+    private function membershipRows(int $formId, Collection $districtIds, Period $period): Collection
+    {
+        $through = $this->memo['membership_through'] ?? null;
+        if ($through !== null && self::atOrBefore($period, $through)) {
+            return $this->memo['membership_rows'];
+        }
+        $rows = Metric::query()
             ->join('periods', 'metrics.period_id', '=', 'periods.id')
             ->where('metrics.form_id', $formId)
             ->where('metrics.field_key', self::MEMBERSHIP_FIELD)
@@ -348,10 +455,11 @@ final class DashboardService
             ->whereIn('metrics.district_id', $districtIds)
             ->where(fn ($q) => $q->where('periods.year', '<', $period->year)
                 ->orWhere(fn ($qq) => $qq->where('periods.year', $period->year)->where('periods.number', '<=', $period->number)))
-            ->selectRaw('metrics.district_id, metrics.value_num, (periods.year * 10 + periods.number) as ord')
-            ->get()
-            ->groupBy('district_id')
-            ->map(fn ($rows) => (float) $rows->sortByDesc('ord')->first()->value_num);
+            ->selectRaw('metrics.district_id, metrics.value_num, (periods.year * 10 + periods.number) as ord, periods.year as p_year, periods.number as p_number')
+            ->get();
+        $this->memo['membership_through'] = $period;
+
+        return $this->memo['membership_rows'] = $rows;
     }
 
     /**
@@ -360,44 +468,44 @@ final class DashboardService
      *
      * @return list<array{period_id: int, label: string, value: float}>
      */
-    private static function membershipTrend(Collection $districtIds): array
+    private function membershipTrend(Collection $districtIds): array
     {
-        $formId = Form::query()->where('key', self::STATS_FORM)->value('id');
-        if (! $formId || $districtIds->isEmpty()) {
+        $form = $this->formByKey(self::STATS_FORM);
+        if (! $form || $districtIds->isEmpty()) {
             return [];
         }
 
-        $periodIds = Metric::query()
-            ->where('form_id', $formId)->where('field_key', self::MEMBERSHIP_FIELD)->where('row_key', '_totals')
-            ->whereIn('district_id', $districtIds)
-            ->distinct()->orderByDesc('period_id')->limit(4)
-            ->pluck('period_id');
-        if ($periodIds->isEmpty()) {
-            return [];
-        }
-
+        // Sums per period with data; the four highest period ids are the trend's periods.
         $sums = Metric::query()
-            ->where('form_id', $formId)->whereIn('period_id', $periodIds)
-            ->where('field_key', self::MEMBERSHIP_FIELD)->where('row_key', '_totals')
+            ->where('form_id', $form->id)->where('field_key', self::MEMBERSHIP_FIELD)->where('row_key', '_totals')
             ->whereIn('district_id', $districtIds)
             ->selectRaw('period_id, sum(value_num) as total')
             ->groupBy('period_id')
-            ->pluck('total', 'period_id');
+            ->pluck('total', 'period_id')
+            ->sortKeysDesc()
+            ->take(4);
+        if ($sums->isEmpty()) {
+            return [];
+        }
+        $periodIds = $sums->keys();
 
-        return Period::query()
-            ->whereIn('id', $periodIds)
-            ->orderBy('year')->orderBy('number')
-            ->get()
+        $periods = $this->quarters->whereIn('id', $periodIds);
+        if ($periods->count() !== $periodIds->count()) {
+            $periods = Period::query()->whereIn('id', $periodIds)->get();
+        }
+
+        return $periods
+            ->sortBy([['year', 'asc'], ['number', 'asc']])
             ->map(fn (Period $p) => ['period_id' => $p->id, 'label' => $p->label, 'value' => (float) ($sums[$p->id] ?? 0)])
             ->values()
             ->all();
     }
 
     /** Membership + baptisms reported in each of the six charted quarters (oldest first). */
-    private static function trend(Collection $districtIds, Collection $six): array
+    private function trend(Collection $districtIds, Collection $six): array
     {
-        $membership = self::periodMetricSums($districtIds, self::STATS_FORM, self::MEMBERSHIP_FIELD, $six->pluck('id'));
-        $baptisms = self::periodMetricSums($districtIds, self::STATS_FORM, self::BAPTISMS_FIELD, $six->pluck('id'));
+        $membership = $this->periodMetricSums($districtIds, self::STATS_FORM, self::MEMBERSHIP_FIELD, $six);
+        $baptisms = $this->periodMetricSums($districtIds, self::STATS_FORM, self::BAPTISMS_FIELD, $six);
 
         return $six->map(fn (Period $p) => [
             'period_id' => $p->id,
@@ -407,42 +515,56 @@ final class DashboardService
         ])->values()->all();
     }
 
-    private static function baptismsTotal(Collection $districtIds, int $year): float
+    /** Baptisms reported in $year and in the year before: [this year, last year]. */
+    private function baptismsTotals(Collection $districtIds, int $year): array
     {
-        $formId = Form::query()->where('key', self::STATS_FORM)->value('id');
-        if (! $formId || $districtIds->isEmpty()) {
-            return 0.0;
+        $form = $this->formByKey(self::STATS_FORM);
+        if (! $form || $districtIds->isEmpty()) {
+            return [0.0, 0.0];
         }
 
-        return (float) Metric::query()
-            ->where('form_id', $formId)
-            ->where('field_key', self::BAPTISMS_FIELD)->where('row_key', '_totals')
-            ->whereIn('district_id', $districtIds)
-            ->whereHas('period', fn ($q) => $q->where('year', $year))
-            ->sum('value_num');
+        $sums = Metric::query()
+            ->join('periods as by_year', 'by_year.id', '=', 'metrics.period_id')
+            ->where('metrics.form_id', $form->id)
+            ->where('metrics.field_key', self::BAPTISMS_FIELD)->where('metrics.row_key', '_totals')
+            ->whereIn('metrics.district_id', $districtIds)
+            ->whereHas('period', fn ($q) => $q->whereIn('year', [$year, $year - 1]))
+            ->selectRaw('by_year.year as y, sum(metrics.value_num) as total')
+            ->groupBy('by_year.year')
+            ->pluck('total', 'y');
+
+        return [(float) ($sums[$year] ?? 0), (float) ($sums[$year - 1] ?? 0)];
     }
 
-    private static function titheTotal(Collection $districtIds, ?Period $period): ?float
+    /** Tithe received in the selected and the previous quarter: [selected, previous] (null when not computed). */
+    private function titheTotals(Collection $districtIds, ?Period $period, ?Period $prevQuarter): array
     {
-        $formId = Form::query()->where('key', self::TITHE_FORM)->value('id');
-        if (! $formId || ! $period || $districtIds->isEmpty()) {
-            return null;
+        $form = $this->formByKey(self::TITHE_FORM);
+        if (! $form || $districtIds->isEmpty() || (! $period && ! $prevQuarter)) {
+            return [null, null];
         }
 
-        return (float) Metric::query()
-            ->where('form_id', $formId)->where('period_id', $period->id)
+        $sums = Metric::query()
+            ->where('form_id', $form->id)->whereIn('period_id', collect([$period?->id, $prevQuarter?->id])->filter()->values())
             ->where('field_key', self::TITHE_RECEIVED_FIELD)->where('row_key', '_totals')
             ->whereIn('district_id', $districtIds)
-            ->sum('value_num');
+            ->selectRaw('period_id, sum(value_num) as total')
+            ->groupBy('period_id')
+            ->pluck('total', 'period_id');
+
+        return [
+            $period ? (float) ($sums[$period->id] ?? 0) : null,
+            $prevQuarter ? (float) ($sums[$prevQuarter->id] ?? 0) : null,
+        ];
     }
 
     /**
      * Headline submission status: secretary_stats_q at the selected period, headline
      * counts plus a per-zone breakdown (conference/zone views).
      */
-    private static function submissionStatus(Collection $districtIds, Period $period, Collection $six): ?array
+    private function submissionStatus(Collection $districtIds, Period $period, Collection $six): ?array
     {
-        $form = Form::query()->where('key', self::STATS_FORM)->first();
+        $form = $this->formByKey(self::STATS_FORM);
         if (! $form) {
             return null;
         }
@@ -455,12 +577,9 @@ final class DashboardService
             ->selectRaw('district_id, is_late')
             ->pluck('is_late', 'district_id');
 
-        $districts = District::query()
-            ->whereIn('id', $districtIds)
-            ->get(['id', 'zone_id'])
-            ->groupBy('zone_id');
+        $districts = $this->districts->whereIn('id', $districtIds)->groupBy('zone_id');
 
-        $zones = Zone::query()->whereIn('id', $districts->keys())->orderBy('sort')->get();
+        $zones = $this->zones->whereIn('id', $districts->keys());
         $onTime = 0;
         $late = 0;
         $byZone = $zones->map(function (Zone $zone) use ($districts, $submitted, &$onTime, &$late) {
@@ -498,8 +617,33 @@ final class DashboardService
             'late' => $late,
             'missing' => $expected - $onTime - $late,
             'by_zone' => $byZone,
-            'spark' => self::submittedSpark($districtIds, $form->id, $six),
+            'spark' => $this->submittedSpark($districtIds, $form->id, $six),
         ];
+    }
+
+    /**
+     * Periods of $cycles whose ends_on falls inside the selected quarter or any charted quarter,
+     * read in one query (multi-form status and its spark filter them per window).
+     */
+    private function windowPeriods(Collection $cycles, Period $quarter, Collection $six): Collection
+    {
+        $windows = $six->concat([$quarter]);
+        $from = $windows->map(fn (Period $q) => $q->starts_on->toDateString())->min();
+        $to = $windows->map(fn (Period $q) => $q->ends_on->toDateString())->max();
+
+        return Period::query()
+            ->whereIn('cycle', $cycles)
+            ->whereBetween('ends_on', [$from, $to])
+            ->get();
+    }
+
+    /** $periods whose ends_on is inside $quarter's dates (inclusive). */
+    private static function endingIn(Collection $periods, Period $quarter): Collection
+    {
+        $from = $quarter->starts_on->toDateString();
+        $to = $quarter->ends_on->toDateString();
+
+        return $periods->filter(fn (Period $p) => $p->ends_on->toDateString() >= $from && $p->ends_on->toDateString() <= $to);
     }
 
     /**
@@ -508,8 +652,8 @@ final class DashboardService
      * of the form's own cycle whose ends_on falls inside the selected quarter counts —
      * a monthly form contributes 3 periods, a quarterly 1. Zone-level forms count zones.
      */
-    private static function multiFormStatus(
-        User $user, Collection $forms, Period $quarter,
+    private function multiFormStatus(
+        Collection $forms, Period $quarter,
         Collection $districtIds, Collection $zoneIds, Collection $six, bool $withZones,
     ): ?array {
         $forms = $forms->values();
@@ -517,8 +661,35 @@ final class DashboardService
             return null;
         }
 
-        $districtZone = District::query()->whereIn('id', $districtIds)->pluck('zone_id', 'id');
-        $zoneRows = Zone::query()->whereIn('id', $zoneIds)->orderBy('sort')->get()->keyBy('id');
+        $districtZone = $this->districts->whereIn('id', $districtIds)->pluck('zone_id', 'id');
+        $zoneRows = $this->zones->whereIn('id', $zoneIds)->keyBy('id');
+        $window = $this->windowPeriods($forms->pluck('cycle')->unique()->values(), $quarter, $six);
+        $inQuarter = self::endingIn($window, $quarter);
+
+        $formPeriods = [];
+        foreach ($forms as $form) {
+            $periods = $inQuarter->where('cycle', $form->cycle)->values();
+            if ($periods->isNotEmpty()) {
+                $formPeriods[$form->id] = $periods;
+            }
+        }
+
+        // One query for every form's submitted reports in the quarter, grouped in memory.
+        $zoneFormIds = $forms->filter(fn (Form $f) => isset($formPeriods[$f->id]) && $f->subject_level === 'zone')->pluck('id');
+        $districtFormIds = $forms->filter(fn (Form $f) => isset($formPeriods[$f->id]) && $f->subject_level !== 'zone')->pluck('id');
+        $allSubs = $formPeriods === [] ? collect() : Submission::query()
+            ->whereIn('period_id', $inQuarter->pluck('id'))
+            ->where('status', 'submitted')
+            ->where(function (Builder $q) use ($zoneFormIds, $districtFormIds, $zoneIds, $districtIds) {
+                if ($zoneFormIds->isNotEmpty()) {
+                    $q->orWhere(fn (Builder $z) => $z->whereIn('form_id', $zoneFormIds)->whereIn('zone_id', $zoneIds));
+                }
+                if ($districtFormIds->isNotEmpty()) {
+                    $q->orWhere(fn (Builder $d) => $d->whereIn('form_id', $districtFormIds)->whereIn('district_id', $districtIds));
+                }
+            })
+            ->get(['form_id', 'period_id', 'district_id', 'zone_id', 'is_late'])
+            ->groupBy('form_id');
 
         $expected = 0;
         $onTime = 0;
@@ -526,30 +697,17 @@ final class DashboardService
         $perZone = []; // zone_id => [expected, on_time, late]
         $byForm = [];
         $dueDates = collect();
-        $windowPeriods = collect(); // period_id of every windowed period (for the spark query)
         $formIds = collect();
 
         foreach ($forms as $form) {
-            $periods = Period::query()
-                ->where('cycle', $form->cycle)
-                ->whereBetween('ends_on', [$quarter->starts_on->toDateString(), $quarter->ends_on->toDateString()])
-                ->get();
-            if ($periods->isEmpty()) {
+            $periods = $formPeriods[$form->id] ?? null;
+            if ($periods === null) {
                 continue;
             }
             $formIds->push($form->id);
-            $windowPeriods = $windowPeriods->merge($periods->pluck('id'));
             $zoneLevel = $form->subject_level === 'zone';
             $subjectCount = $zoneLevel ? $zoneIds->count() : $districtIds->count();
-
-            $subs = Submission::query()
-                ->where('form_id', $form->id)
-                ->whereIn('period_id', $periods->pluck('id'))
-                ->where('status', 'submitted')
-                ->when($zoneLevel, fn ($q) => $q->whereIn('zone_id', $zoneIds))
-                ->when(! $zoneLevel, fn ($q) => $q->whereIn('district_id', $districtIds))
-                ->get(['period_id', 'district_id', 'zone_id', 'is_late'])
-                ->groupBy('period_id');
+            $subs = $allSubs->get($form->id, collect())->groupBy('period_id');
 
             $row = ['form_key' => $form->key, 'form_title' => $form->name, 'expected' => 0, 'on_time' => 0, 'late' => 0, 'missing' => 0];
             foreach ($periods as $p) {
@@ -600,7 +758,7 @@ final class DashboardService
 
         return [
             'form_key' => null,
-            'form_title' => self::statusTitle($user),
+            'form_title' => $this->statusTitle(),
             'period_label' => $quarter->label,
             'due_on' => $dueDates->isNotEmpty() ? $dueDates->max()->toDateString() : $quarter->ends_on->toDateString(),
             'expected' => $expected,
@@ -609,38 +767,35 @@ final class DashboardService
             'missing' => $expected - $onTime - $late,
             'by_zone' => $byZone,
             'by_form' => $byForm,
-            'spark' => self::multiSpark($forms, $districtIds, $zoneIds, $formIds, $six),
+            'spark' => $this->multiSpark($window, $districtIds, $zoneIds, $formIds, $six),
         ];
     }
 
     /** Card title for a multi-form status: the user's department name(s), else their district. */
-    private static function statusTitle(User $user): string
+    private function statusTitle(): string
     {
-        $names = Department::query()
-            ->whereIn('id', DepartmentUser::query()->where('user_id', $user->id)->pluck('department_id'))
+        $unitIds = $this->user->currentUnitIds();
+        $names = $unitIds->isEmpty() ? collect() : Department::query()
+            ->whereIn('id', $unitIds)
             ->orderBy('name')->pluck('name');
         if ($names->isNotEmpty()) {
             return $names->join(' · ');
         }
-        $district = $user->postings()->where('status', 'active')->with('district')->first()?->district?->name;
 
-        return $district ?? '';
+        return $this->user->activePastoratePosting()?->district?->name ?? '';
     }
 
     /** Submitted counts per quarter of $six across a set of forms (multi-status spark). */
-    private static function multiSpark(Collection $forms, Collection $districtIds, Collection $zoneIds, Collection $formIds, Collection $six): array
+    private function multiSpark(Collection $window, Collection $districtIds, Collection $zoneIds, Collection $formIds, Collection $six): array
     {
         if ($six->isEmpty() || $formIds->isEmpty()) {
             return [];
         }
-        $cycles = $forms->pluck('cycle')->unique()->values();
         // period_id => quarter index for every period inside any quarter's window.
         $map = [];
         $allIds = collect();
         foreach ($six->values() as $i => $q) {
-            $ids = Period::query()->whereIn('cycle', $cycles)
-                ->whereBetween('ends_on', [$q->starts_on->toDateString(), $q->ends_on->toDateString()])
-                ->pluck('id');
+            $ids = self::endingIn($window, $q)->pluck('id');
             foreach ($ids as $id) {
                 $map[$id] = $i;
             }
@@ -669,22 +824,14 @@ final class DashboardService
     }
 
     /** Received vs remitted tithe per church for the pastor's district(s), selected quarter. */
-    private static function titheByChurch(Collection $districtIds, Period $period): array
+    private function titheByChurch(Collection $districtIds, Period $period): array
     {
-        $formId = Form::query()->where('key', self::TITHE_FORM)->value('id');
+        $formId = $this->formByKey(self::TITHE_FORM)?->id;
         $sums = $formId && $districtIds->isNotEmpty()
-            ? Metric::query()
-                ->where('form_id', $formId)->where('period_id', $period->id)
-                ->whereNotNull('church_id')->where('row_key', '!=', '_totals')
-                ->whereIn('field_key', [self::TITHE_RECEIVED_FIELD, self::TITHE_REMITTED_FIELD])
-                ->whereIn('district_id', $districtIds)
-                ->whereIn('submission_id', Submission::query()->where('status', 'submitted')->select('id'))
-                ->selectRaw('church_id, field_key, sum(value_num) as total')
-                ->groupBy('church_id', 'field_key')
-                ->get()->groupBy('church_id')->map(fn ($rows) => $rows->pluck('total', 'field_key'))
+            ? $this->churchSums($districtIds, $period)->get($formId, collect())
             : collect();
 
-        return self::churchesOf($districtIds)->map(fn ($church) => [
+        return $this->churchesOf($districtIds)->map(fn ($church) => [
             'church_id' => $church->id,
             'name' => $church->name,
             'received' => (float) ($sums[$church->id][self::TITHE_RECEIVED_FIELD] ?? 0),
@@ -693,32 +840,55 @@ final class DashboardService
     }
 
     /** Reported membership per church for the pastor's district(s), selected quarter. */
-    private static function membershipByChurch(Collection $districtIds, Period $period): array
+    private function membershipByChurch(Collection $districtIds, Period $period): array
     {
-        $formId = Form::query()->where('key', self::STATS_FORM)->value('id');
+        $formId = $this->formByKey(self::STATS_FORM)?->id;
         $sums = $formId && $districtIds->isNotEmpty()
-            ? Metric::query()
-                ->where('form_id', $formId)->where('period_id', $period->id)
-                ->where('field_key', self::MEMBERSHIP_FIELD)->where('row_key', '!=', '_totals')
-                ->whereNotNull('church_id')
-                ->whereIn('district_id', $districtIds)
-                ->whereIn('submission_id', Submission::query()->where('status', 'submitted')->select('id'))
-                ->selectRaw('church_id, sum(value_num) as total')
-                ->groupBy('church_id')
-                ->pluck('total', 'church_id')
+            ? $this->churchSums($districtIds, $period)->get($formId, collect())
             : collect();
 
-        return self::churchesOf($districtIds)->map(fn ($church) => [
+        return $this->churchesOf($districtIds)->map(fn ($church) => [
             'church_id' => $church->id,
             'name' => $church->name,
-            'membership' => (float) ($sums[$church->id] ?? 0),
+            'membership' => (float) ($sums[$church->id][self::MEMBERSHIP_FIELD] ?? 0),
         ])->values()->all();
     }
 
-    /** Active churches of the given districts, ordered the same as ChurchFiguresController. */
-    private static function churchesOf(Collection $districtIds): Collection
+    /**
+     * Per-church sums of the church figures (tithe received/remitted, membership) from submitted
+     * reports in the selected quarter, one query for both cards: form_id => church_id => field_key => sum.
+     */
+    private function churchSums(Collection $districtIds, Period $period): Collection
     {
-        return \App\Models\Church::query()
+        if (isset($this->memo['church_sums'])) {
+            return $this->memo['church_sums'];
+        }
+        $fields = array_filter([
+            $this->formByKey(self::TITHE_FORM)?->id => [self::TITHE_RECEIVED_FIELD, self::TITHE_REMITTED_FIELD],
+            $this->formByKey(self::STATS_FORM)?->id => [self::MEMBERSHIP_FIELD],
+        ], fn ($v, $k) => $k !== '', ARRAY_FILTER_USE_BOTH);
+
+        return $this->memo['church_sums'] = Metric::query()
+            ->where('period_id', $period->id)
+            ->where(function (Builder $q) use ($fields) {
+                foreach ($fields as $formId => $keys) {
+                    $q->orWhere(fn (Builder $f) => $f->where('form_id', $formId)->whereIn('field_key', $keys));
+                }
+            })
+            ->whereNotNull('church_id')->where('row_key', '!=', '_totals')
+            ->whereIn('district_id', $districtIds)
+            ->whereIn('submission_id', Submission::query()->where('status', 'submitted')->select('id'))
+            ->selectRaw('form_id, church_id, field_key, sum(value_num) as total')
+            ->groupBy('form_id', 'church_id', 'field_key')
+            ->get()
+            ->groupBy('form_id')
+            ->map(fn ($rows) => $rows->groupBy('church_id')->map(fn ($r) => $r->pluck('total', 'field_key')));
+    }
+
+    /** Active churches of the given districts, ordered the same as ChurchFiguresController. */
+    private function churchesOf(Collection $districtIds): Collection
+    {
+        return $this->memo['churches'] ??= Church::query()
             ->whereIn('district_id', $districtIds)
             ->where('active', true)
             ->orderBy('sort')->orderBy('name')
@@ -726,7 +896,7 @@ final class DashboardService
     }
 
     /** Submitted-per-quarter counts for the stats form across the six charted periods. */
-    private static function submittedSpark(Collection $districtIds, int $formId, Collection $six): array
+    private function submittedSpark(Collection $districtIds, int $formId, Collection $six): array
     {
         if ($six->isEmpty() || $districtIds->isEmpty()) {
             return [];
@@ -743,12 +913,19 @@ final class DashboardService
         return $six->map(fn (Period $p) => (int) ($counts[$p->id] ?? 0))->values()->all();
     }
 
-    /** Received vs remitted tithe per zone for the selected period (church_tithe_q metrics). */
-    private static function titheByZone(Collection $districtIds, Period $period): array
+    /** Zones of the given districts, ordered by sort. */
+    private function zonesOf(Collection $districtIds): Collection
     {
-        $formId = Form::query()->where('key', self::TITHE_FORM)->value('id');
-        $zoneIds = District::query()->whereIn('id', $districtIds)->distinct()->pluck('zone_id');
-        $zones = Zone::query()->whereIn('id', $zoneIds)->orderBy('sort')->get();
+        $zoneIds = $this->districts->whereIn('id', $districtIds)->pluck('zone_id')->unique();
+
+        return $this->zones->whereIn('id', $zoneIds)->values();
+    }
+
+    /** Received vs remitted tithe per zone for the selected period (church_tithe_q metrics). */
+    private function titheByZone(Collection $districtIds, Period $period): array
+    {
+        $formId = $this->formByKey(self::TITHE_FORM)?->id;
+        $zones = $this->zonesOf($districtIds);
 
         $sums = $formId && $districtIds->isNotEmpty()
             ? Metric::query()
@@ -775,12 +952,11 @@ final class DashboardService
     }
 
     /** Membership (latest-at-or-before per district) grouped by zone, with share %. */
-    private static function membershipByZone(Collection $districtIds, Period $period): array
+    private function membershipByZone(Collection $districtIds, Period $period): array
     {
-        $perDistrict = self::membershipLatest($districtIds, $period);
-        $zoneIds = District::query()->whereIn('id', $districtIds)->distinct()->pluck('zone_id');
-        $zones = Zone::query()->whereIn('id', $zoneIds)->orderBy('sort')->get();
-        $districtZone = District::query()->whereIn('id', $districtIds)->pluck('zone_id', 'id');
+        $perDistrict = $this->membershipLatest($districtIds, $period);
+        $zones = $this->zonesOf($districtIds);
+        $districtZone = $this->districts->whereIn('id', $districtIds)->pluck('zone_id', 'id');
 
         $perZone = $perDistrict->groupBy(fn ($v, $districtId) => $districtZone[$districtId] ?? 0)->map->sum();
         $total = max(1, $perZone->sum());
@@ -794,25 +970,14 @@ final class DashboardService
         ])->values()->all();
     }
 
-    private static function currentQuarterPeriod(): ?Period
-    {
-        return Period::query()
-            ->where('cycle', 'quarterly')
-            ->where('starts_on', '<=', now()->toDateString())
-            ->orderByDesc('year')->orderByDesc('number')
-            ->first();
-    }
-
     /** Per-district compliance across the current set of latest periods (zone/conference views). */
-    private static function districtBreakdown(Collection $forms, Collection $districtIds): array
+    private function districtBreakdown(Collection $forms, Collection $districtIds): array
     {
+        $districtForms = $forms->where('subject_level', 'district');
+        $latest = $this->latestStarted();
         $latestPeriodIds = [];
-        foreach ($forms->where('subject_level', 'district') as $form) {
-            $period = Period::query()
-                ->where('cycle', $form->cycle)
-                ->where('starts_on', '<=', now()->toDateString())
-                ->orderByDesc('year')->orderByDesc('number')
-                ->first();
+        foreach ($districtForms as $form) {
+            $period = $latest->get($form->cycle);
             if ($period) {
                 $latestPeriodIds[] = [$form->id, $period->id, $form->dueOn($period)->endOfDay()->isPast()];
             }
@@ -833,10 +998,8 @@ final class DashboardService
 
         $anyPastDue = collect($latestPeriodIds)->contains(fn ($fp) => $fp[2]);
 
-        return District::query()
+        return $this->districts
             ->whereIn('id', $districtIds)
-            ->orderBy('name')
-            ->get()
             ->map(fn (District $d) => [
                 'id' => $d->id,
                 'name' => $d->name,
@@ -847,5 +1010,4 @@ final class DashboardService
             ->values()
             ->all();
     }
-
 }

@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Models\Delegation;
-use App\Models\DepartmentUser;
 use App\Models\District;
 use App\Models\Form;
 use App\Models\Submission;
@@ -17,34 +16,31 @@ use Illuminate\Support\Collection;
  */
 final class ReportScope
 {
-    /** Every submission this user may view (already conference-scoped by the model). */
+    /**
+     * Every submission this user may view (already conference-scoped by the model). Officers and
+     * officer assistants see everything; unit members (directors) the forms their unit owns,
+     * receives or is ticked to see (D27); zone leaders their zones; pastors their districts;
+     * treasurers their churches; delegates what their delegation covers. The IT admin and system
+     * owners have no report-viewing permission: they see report content only through an approved
+     * intervention (D62), never through this query.
+     */
     public static function submissionsQuery(User $user): Builder
     {
         $query = Submission::query();
-        // Platform owner sees no report data unless a conference admin opened a support window.
-        if ($user->hasRole(\App\Support\Access::PLATFORM_OWNER)) {
-            $until = \App\Models\Setting::withoutGlobalScope('conference')
-                ->where('conference_id', app(\App\Support\CurrentConference::class)->id())
-                ->where('key', 'platform.support_access_until')->value('value');
-            abort_unless($until && now()->lt($until), 403, 'Support access is not open.');
-        }
         if ($user->hasPermissionTo('reports.view.all')) {
-            return $query;
-        }
-        // Departmental directors read every department's reports, not only their own:
-        // reviewing across departments is the point of the reports inbox. Acting on a
-        // report (send-back) stays limited to owned forms in SubmissionController, and
-        // SectionVisibility still trims the shared monthly report to their sections.
-        if ($user->hasPermissionTo('reports.view.owned_forms')
-            && DepartmentUser::query()->where('user_id', $user->id)->exists()) {
             return $query;
         }
 
         return $query->where(function (Builder $q) use ($user) {
             $hasAny = false;
 
+            if ($user->hasPermissionTo('reports.view.seen_by') && ($forms = RecipientResolver::visibleFormIdsQuery($user))) {
+                $hasAny = true;
+                $q->orWhereIn('form_id', $forms);
+            }
+
             if ($user->hasPermissionTo('reports.view.zone')) {
-                $zoneIds = $user->zoneLeaderships()->whereNull('ends_on')->pluck('zone_id');
+                $zoneIds = $user->currentZoneIds();
                 if ($zoneIds->isNotEmpty()) {
                     $hasAny = true;
                     $districtIds = District::query()->whereIn('zone_id', $zoneIds)->select('id');
@@ -55,10 +51,18 @@ final class ReportScope
             }
 
             if ($user->hasPermissionTo('reports.view.district')) {
-                $districtIds = $user->postings()->where('status', 'active')->pluck('district_id');
+                $districtIds = $user->currentDistrictIds();
                 if ($districtIds->isNotEmpty()) {
                     $hasAny = true;
                     $q->orWhereIn('district_id', $districtIds);
+                }
+            }
+
+            if ($user->hasPermissionTo('reports.view.church')) {
+                $churchIds = $user->currentChurchIds();
+                if ($churchIds->isNotEmpty()) {
+                    $hasAny = true;
+                    $q->orWhereIn('church_id', $churchIds);
                 }
             }
 
@@ -107,18 +111,15 @@ final class ReportScope
         $zoneIds = collect();
         $districtIds = collect();
 
-        if ($user->hasPermissionTo('reports.view.owned_forms')) {
-            // Departmentals see the full-conference roster of every form (view-only;
-            // send-back remains limited to owned forms).
-            if (DepartmentUser::query()->where('user_id', $user->id)->exists()) {
-                $wholeConference = true;
-            }
+        if ($user->hasPermissionTo('reports.view.seen_by')
+            && RecipientResolver::viewerUnitIds($form)->intersect($user->currentUnitIds())->isNotEmpty()) {
+            $wholeConference = true;
         }
         if ($user->hasPermissionTo('reports.view.zone')) {
-            $zoneIds = $zoneIds->merge($user->zoneLeaderships()->whereNull('ends_on')->pluck('zone_id'));
+            $zoneIds = $zoneIds->merge($user->currentZoneIds());
         }
         if ($user->hasPermissionTo('reports.view.district')) {
-            $districtIds = $districtIds->merge($user->postings()->where('status', 'active')->pluck('district_id'));
+            $districtIds = $districtIds->merge($user->currentDistrictIds());
         }
         foreach (self::activeDelegations($user) as $delegation) {
             if ($delegation->form_id && (int) $delegation->form_id !== (int) $form->id) {
@@ -147,17 +148,27 @@ final class ReportScope
     /**
      * May this user enter data for this form at all? District pastors and associates fill
      * district-level forms for their posted district; zone leaders fill zone-level forms for
-     * their zone; delegates fill whatever their live delegation covers.
+     * their zone; church-level forms are filled by the church's treasurers (treasury forms) or by
+     * the district's pastorate (N13); delegates fill whatever their live delegation covers.
      */
-    public static function canFill(User $user, Form $form): bool
+    public static function canFill(User $user, Form $form, ?string $level = null): bool
     {
-        if ($form->subject_level === 'district' && $user->hasPermissionTo('reports.fill.district')
-            && $user->postings()->where('status', 'active')->exists()) {
+        $level ??= $form->subject_level;
+        if ($level === 'district' && $user->hasPermissionTo('reports.fill.district')
+            && $user->hasActivePastorate()) {
             return true;
         }
-        if ($form->subject_level === 'zone' && $user->hasPermissionTo('reports.fill.zone')
-            && $user->zoneLeaderships()->whereNull('ends_on')->exists()) {
+        if ($level === 'zone' && $user->hasPermissionTo('reports.fill.zone')
+            && $user->currentZoneIds()->isNotEmpty()) {
             return true;
+        }
+        if ($level === 'church' && $user->hasPermissionTo('reports.fill.church')) {
+            $posted = $form->filler === 'treasury'
+                ? $user->currentChurchIds()->isNotEmpty()
+                : $user->hasActivePastorate();
+            if ($posted) {
+                return true;
+            }
         }
 
         return self::activeDelegations($user)
@@ -167,12 +178,21 @@ final class ReportScope
     /** May this user enter data for this specific submission's subject? */
     public static function canFillSubmission(User $user, Submission $submission): bool
     {
-        if (! self::canFill($user, $submission->form)) {
+        if (! self::canFill($user, $submission->form, $submission->subject_type)) {
             return false;
         }
 
+        if ($submission->subject_type === 'church') {
+            if ($submission->form->filler === 'treasury') {
+                return $user->currentChurchIds()->contains((int) $submission->church_id);
+            }
+
+            return $user->currentDistrictIds()->contains((int) $submission->district_id);
+        }
+
         if ($submission->district_id) {
-            $posted = $user->postings()->where('status', 'active')->where('district_id', $submission->district_id)->exists();
+            // Only the user's own pastorate fills (D38): a zone leader fills their own district, not the zone's.
+            $posted = $user->currentDistrictIds()->contains((int) $submission->district_id);
 
             return $posted || self::activeDelegations($user)->contains(
                 fn (Delegation $d) => ($d->form_id === null || $d->form_id === $submission->form_id)
@@ -180,7 +200,7 @@ final class ReportScope
             );
         }
 
-        $leads = $user->zoneLeaderships()->whereNull('ends_on')->where('zone_id', $submission->zone_id)->exists();
+        $leads = $user->currentZoneIds()->contains((int) $submission->zone_id);
 
         return $leads || self::activeDelegations($user)->contains(
             fn (Delegation $d) => ($d->form_id === null || $d->form_id === $submission->form_id)
@@ -199,13 +219,20 @@ final class ReportScope
             ->values();
     }
 
-    /** Non-revoked, non-expired delegations of this user. */
+    /**
+     * Non-revoked, non-expired delegations of this user. A delegation never opens report content to
+     * an IT admin or system owner (D62): theirs are ignored, whenever they were granted.
+     */
     public static function activeDelegations(User $user): Collection
     {
-        return $user->delegations()
-            ->whereNull('revoked_at')
-            ->where(fn ($q) => $q->whereNull('expires_on')->orWhere('expires_on', '>=', now()->toDateString()))
-            ->get();
+        return $user->rememberPosting('delegations', function () use ($user) {
+            $delegations = $user->delegations()
+                ->whereNull('revoked_at')
+                ->where(fn ($q) => $q->whereNull('expires_on')->orWhere('expires_on', '>=', now()->toDateString()))
+                ->get();
+
+            return $delegations->isNotEmpty() && $user->holdsAdminRole() ? collect() : $delegations;
+        });
     }
 
     /**
@@ -240,12 +267,12 @@ final class ReportScope
      * submissionsQuery + the list/export filters (form key, period, year, zone,
      * district, status, late). Shared by GET submissions and the export endpoints.
      *
-     * @param array{form?: string, period?: int, year?: int, zone?: int, district?: int, status?: string, late?: bool} $filters
+     * @param  array{form?: string, period?: int, year?: int, zone?: int, district?: int, status?: string, late?: bool}  $filters
      */
     public static function filteredSubmissionsQuery(User $user, array $filters): Builder
     {
         return self::submissionsQuery($user)
-            ->with(['form.department', 'period', 'district.zone', 'zone'])
+            ->with(['form.department', 'form.audiences', 'period', 'district.zone', 'zone', 'church', 'lastEditor:id,name'])
             ->when(! empty($filters['form']), fn (Builder $q) => $q->whereHas('form', fn (Builder $f) => $f->where('key', $filters['form'])))
             ->when(! empty($filters['period']), fn (Builder $q) => $q->where('period_id', (int) $filters['period']))
             ->when(! empty($filters['year']), fn (Builder $q) => $q->whereHas('period', fn (Builder $p) => $p->where('year', (int) $filters['year'])))
@@ -253,6 +280,7 @@ final class ReportScope
                 ->where('zone_id', (int) $filters['zone'])
                 ->orWhereHas('district', fn (Builder $d) => $d->where('zone_id', (int) $filters['zone']))))
             ->when(! empty($filters['district']), fn (Builder $q) => $q->where('district_id', (int) $filters['district']))
+            ->when(! empty($filters['church']), fn (Builder $q) => $q->where('church_id', (int) $filters['church']))
             ->when(! empty($filters['status']), fn (Builder $q) => $q->where('status', $filters['status']))
             ->when(array_key_exists('late', $filters) && $filters['late'] !== null, fn (Builder $q) => $q->where('is_late', filter_var($filters['late'], FILTER_VALIDATE_BOOLEAN)))
             ->when(($filters['sort'] ?? null) === 'recent', fn (Builder $q) => $q->orderByDesc('submitted_at')->orderByDesc('id'))

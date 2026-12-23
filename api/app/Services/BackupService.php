@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Backup;
+use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -15,6 +16,7 @@ use Illuminate\Support\Facades\Log;
 final class BackupService
 {
     private const CHUNK = 500;
+
     private const RETENTION_DEFAULT = 10;
 
     public static function run(?User $actor = null): Backup
@@ -112,6 +114,16 @@ final class BackupService
     }
 
     /**
+     * A real generated column (MySQL "STORED GENERATED"/"VIRTUAL GENERATED", MariaDB "PERSISTENT
+     * GENERATED"), not a column whose default is an expression ("DEFAULT_GENERATED"), which holds
+     * ordinary data and must be dumped.
+     */
+    public static function isGeneratedColumn(string $extra): bool
+    {
+        return preg_match('/\b(STORED|VIRTUAL|PERSISTENT) GENERATED\b/i', $extra) === 1;
+    }
+
+    /**
      * Pure-PHP dumper: SHOW CREATE TABLE + chunked SELECTs → INSERT statements,
      * streamed straight into the gzip handle so memory stays flat on big tables.
      */
@@ -119,7 +131,7 @@ final class BackupService
     {
         $pdo = DB::connection()->getPdo();
         $gz = gzopen($path, 'wb9');
-        gzwrite($gz, "-- CUC Reporting backup — ".now()->toIso8601String()." (php dumper)\n");
+        gzwrite($gz, '-- CUC Reporting backup — '.now()->toIso8601String()." (php dumper)\n");
         gzwrite($gz, "SET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS=0;\n\n");
 
         $tablesColumn = 'Tables_in_'.DB::getDatabaseName();
@@ -128,15 +140,33 @@ final class BackupService
             $create = DB::select("SHOW CREATE TABLE `{$table}`")[0]->{'Create Table'};
             gzwrite($gz, "DROP TABLE IF EXISTS `{$table}`;\n{$create};\n\n");
 
+            // Generated columns are computed by the server and refuse explicit values on restore
+            // (alive_key, subject_key, ...): name the stored columns and leave those out.
+            $columns = collect(DB::select(
+                'SELECT COLUMN_NAME AS name, EXTRA AS extra FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? ORDER BY ORDINAL_POSITION',
+                [DB::getDatabaseName(), $table],
+            ))->reject(fn ($c) => self::isGeneratedColumn((string) $c->extra))->pluck('name')->all();
+            if ($columns === []) {
+                gzwrite($gz, "\n");
+
+                continue;
+            }
+            $columnList = implode(',', array_map(fn ($c) => "`{$c}`", $columns));
+            // A stable order (the primary key, else every column) so offset paging never skips or repeats rows.
+            $order = collect(DB::select("SHOW KEYS FROM `{$table}` WHERE Key_name = 'PRIMARY'"))->sortBy('Seq_in_index')->pluck('Column_name')->all() ?: $columns;
+
             $count = (int) DB::table($table)->count();
             for ($offset = 0; $offset < $count; $offset += self::CHUNK) {
-                $rows = DB::table($table)->offset($offset)->limit(self::CHUNK)->get();
-                foreach ($rows as $r) {
+                $query = DB::table($table)->select($columns);
+                foreach ($order as $column) {
+                    $query->orderBy($column);
+                }
+                foreach ($query->offset($offset)->limit(self::CHUNK)->get() as $r) {
                     $values = implode(',', array_map(
-                        fn ($v) => $v === null ? 'NULL' : (is_numeric($v) ? (string) $v : $pdo->quote((string) $v)),
-                        (array) $r,
+                        fn ($v) => $v === null ? 'NULL' : (is_int($v) || is_float($v) ? (string) $v : $pdo->quote((string) $v)),
+                        array_values((array) $r),
                     ));
-                    gzwrite($gz, "INSERT INTO `{$table}` VALUES ({$values});\n");
+                    gzwrite($gz, "INSERT INTO `{$table}` ({$columnList}) VALUES ({$values});\n");
                 }
             }
             gzwrite($gz, "\n");
@@ -149,7 +179,7 @@ final class BackupService
     /** Keep only the newest N backups (setting backups.retention, default 10). */
     private static function enforceRetention(): void
     {
-        $raw = \App\Models\Setting::query()->where('key', 'backups.retention')->value('value');
+        $raw = Setting::query()->where('key', 'backups.retention')->value('value');
         $decoded = is_string($raw) ? json_decode($raw, true) : $raw;
         $keep = is_numeric($decoded) ? (int) $decoded : self::RETENTION_DEFAULT;
         $stale = Backup::query()->latest('id')->offset(max($keep, 1))->limit(PHP_INT_MAX)->get();

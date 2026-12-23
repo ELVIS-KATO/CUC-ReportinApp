@@ -6,7 +6,6 @@ use App\Exceptions\AppException;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Church;
-use App\Models\Setting;
 use App\Models\Submission;
 use App\Models\User;
 use App\Services\AuditLogger;
@@ -16,7 +15,8 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * High-risk operations: the audit trail view, permanent purge of soft-deleted rows
- * (confirmation phrase + audit first, in a transaction), and the platform-owner support window.
+ * (confirmation phrase + audit first, in a transaction). The platform-owner support window was
+ * removed in phase 1 (D62: report content only through recipient-approved interventions).
  */
 class OpsAdminController extends Controller
 {
@@ -73,28 +73,5 @@ class OpsAdminController extends Controller
         });
 
         return response()->json(['ok' => true]);
-    }
-
-    /** Platform-owner support window: admin opens it, expiry closes it. */
-    public function supportAccess(Request $request): JsonResponse
-    {
-        $until = Setting::query()->where('key', 'platform.support_access_until')->value('value');
-
-        return response()->json(['support_access' => [
-            'active' => $until && now()->lt($until),
-            'until' => $until,
-        ]]);
-    }
-
-    public function updateSupportAccess(Request $request): JsonResponse
-    {
-        $input = $request->validate(['until' => ['nullable', 'date']]);
-        Setting::query()->updateOrCreate(
-            ['conference_id' => $request->user()->conference_id, 'key' => 'platform.support_access_until'],
-            ['value' => $input['until']],
-        );
-        AuditLogger::record('support_access.update', $request->user()->conference_id, $request->user()->id, null, null, ['until' => $input['until']]);
-
-        return $this->supportAccess($request);
     }
 }

@@ -1507,3 +1507,10 @@ What the photos show:
 | P70 | Health set | Who wrote the 1/2/3 set numbers, and are there more documents in the Health set? |
 
 **Total open questions: 70.**
+
+## Owner edits, 21 December 2026 (evening)
+
+Two source files were replaced with the owner's edited versions (originals are in git history).
+
+- **#2 `MONTHLY REPORT TO THE OFFICE CUC PRESIDENT.docx`** is now the *Quarterly* report to the President (D70): new title, a "QUORTER…… YEAR……" line (D9: "QUARTER"), and three re-worded columns ("Membership at the begining of the quarter" (D9: "beginning"), "Tithe performance of the quarter", "Offering Performance (quarter period ie jan – march)"). The other columns still carry "Jan – Sept 2026" / "by Sept 2026" wording (N1b in `docs/p1/DESIGN.md`).
+- **#3 and the rest of `QUARTER REPORT FORM FOR PASTORS.docx`**: department names were added in brackets after section and form titles (D68): District Leader sections B–I; Personal Ministries "(men/sabbath school/evangelism)"; Digital Media "(communication)"; Church Land "(Stewardship and Treasury)". Whether the bracketed names also print on the paper view and PDF is open (N1a in `docs/p1/DESIGN.md`).

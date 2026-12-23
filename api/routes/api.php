@@ -13,12 +13,16 @@ use App\Http\Controllers\Api\V1\DirectoryController;
 use App\Http\Controllers\Api\V1\DistrictReportsController;
 use App\Http\Controllers\Api\V1\ExportController;
 use App\Http\Controllers\Api\V1\FormController;
+use App\Http\Controllers\Api\V1\InterventionController;
 use App\Http\Controllers\Api\V1\MeSummaryController;
 use App\Http\Controllers\Api\V1\MyFormsController;
 use App\Http\Controllers\Api\V1\NotificationController;
+use App\Http\Controllers\Api\V1\PasswordResetController;
 use App\Http\Controllers\Api\V1\RegistrationController;
 use App\Http\Controllers\Api\V1\SearchController;
+use App\Http\Controllers\Api\V1\StaffController;
 use App\Http\Controllers\Api\V1\SubmissionController;
+use App\Http\Controllers\Api\V1\TreasurerRegistrationController;
 use Illuminate\Support\Facades\Route;
 
 // Prefix /api/v1 (bootstrap/app.php). Sanctum bearer tokens for web and native alike.
@@ -26,15 +30,19 @@ use Illuminate\Support\Facades\Route;
 Route::get('directory/registration', [DirectoryController::class, 'registration']);
 Route::post('auth/register', [AuthController::class, 'register'])->middleware('throttle:10,1');
 Route::post('auth/login', [AuthController::class, 'login']);
+Route::post('auth/forgot-password', [PasswordResetController::class, 'forgot'])->middleware('throttle:password-reset');
+Route::post('auth/reset-password', [PasswordResetController::class, 'reset'])->middleware('throttle:password-reset');
 
 Route::middleware(['auth:sanctum', 'conference'])->group(function () {
+    // D76: only me (minimal), logout and the password change are open while a temporary password
+    // is in force; every other signed-in route carries `password.changed` (a test checks this).
     Route::get('me', [AuthController::class, 'me']);
-    Route::get('me/summary', [MeSummaryController::class, 'show']);
-    Route::patch('me/preferences', [AuthController::class, 'updatePreferences']);
+    Route::get('me/summary', [MeSummaryController::class, 'show'])->middleware('password.changed');
+    Route::patch('me/preferences', [AuthController::class, 'updatePreferences'])->middleware('password.changed');
     Route::post('auth/logout', [AuthController::class, 'logout']);
-    Route::post('auth/password', [AuthController::class, 'changePassword']);
+    Route::post('auth/password', [AuthController::class, 'changePassword'])->middleware('throttle:password-change');
 
-    Route::middleware('approved')->group(function () {
+    Route::middleware(['password.changed', 'approved'])->group(function () {
         Route::middleware('permission:users.approve')->group(function () {
             Route::get('registrations', [RegistrationController::class, 'index']);
             Route::post('registrations/{user}/approve', [RegistrationController::class, 'approve'])->whereNumber('user');
@@ -59,8 +67,35 @@ Route::middleware(['auth:sanctum', 'conference'])->group(function () {
         Route::get('attachments/{attachment}', [AttachmentController::class, 'show'])->whereNumber('attachment');
         Route::delete('attachments/{attachment}', [AttachmentController::class, 'destroy'])->whereNumber('attachment');
 
-        Route::post('submissions/{submission}/reopen', [SubmissionController::class, 'reopen'])
-            ->whereNumber('submission')->middleware('permission:reports.reopen');
+        // Phase 1: edits after send, edit requests, review requests and treasury sign-off.
+        Route::post('submissions/{submission}/review', [SubmissionController::class, 'review'])->whereNumber('submission');
+        Route::post('submissions/{submission}/edits', [SubmissionController::class, 'edit'])
+            ->whereNumber('submission')->middleware('permission:reports.edit_submitted');
+        Route::get('submissions/{submission}/changes', [SubmissionController::class, 'changes'])->whereNumber('submission');
+        Route::post('submissions/{submission}/edit-requests', [SubmissionController::class, 'requestEdit'])
+            ->whereNumber('submission')->middleware('permission:reports.request_edit');
+        Route::post('submissions/{submission}/sign-off', [SubmissionController::class, 'signOff'])
+            ->whereNumber('submission')->middleware('permission:reports.sign_off');
+
+        // Interventions (D62, D69): metadata index, request, decide, read-only look.
+        Route::get('admin/report-index', [InterventionController::class, 'reportIndex'])->middleware('permission:interventions.request');
+        Route::post('interventions', [InterventionController::class, 'store'])->middleware('permission:interventions.request');
+        Route::get('interventions', [InterventionController::class, 'index']);
+        Route::post('interventions/{intervention}/approve', [InterventionController::class, 'approve'])
+            ->whereNumber('intervention')->middleware('permission:interventions.decide');
+        Route::post('interventions/{intervention}/refuse', [InterventionController::class, 'refuse'])
+            ->whereNumber('intervention')->middleware('permission:interventions.decide');
+        Route::post('interventions/{intervention}/revoke', [InterventionController::class, 'revoke'])
+            ->whereNumber('intervention')->middleware('permission:interventions.decide');
+        Route::get('interventions/{intervention}/report', [InterventionController::class, 'report'])
+            ->whereNumber('intervention')->middleware('permission:interventions.request');
+
+        Route::middleware('permission:treasurers.approve')->group(function () {
+            Route::get('treasurer-registrations', [TreasurerRegistrationController::class, 'index']);
+            Route::post('treasurer-registrations/{user}/approve', [TreasurerRegistrationController::class, 'approve'])->whereNumber('user');
+            Route::post('treasurer-registrations/{user}/reject', [TreasurerRegistrationController::class, 'reject'])->whereNumber('user');
+        });
+        Route::get('staff', [StaffController::class, 'index'])->middleware('permission:staff.view');
 
         Route::middleware('permission:reports.export')->group(function () {
             Route::get('submissions/export.xlsx', [ExportController::class, 'listXlsx']);
@@ -112,7 +147,7 @@ Route::middleware(['auth:sanctum', 'conference'])->group(function () {
         // ---- Admin suite (every write is audited) ----
         // Overview figures for the admin landing page — per-block permission gating inside.
         Route::get('admin/overview', [Admin\AdminOverviewController::class, 'show']);
-        Route::middleware('permission:users.update')->group(function () {
+        Route::middleware('permission:users.manage')->group(function () {
             Route::get('admin/users', [Admin\UserAdminController::class, 'index']);
             Route::post('admin/users', [Admin\UserAdminController::class, 'store']);
             Route::get('admin/users/{user}', [Admin\UserAdminController::class, 'show'])->whereNumber('user');
@@ -120,17 +155,39 @@ Route::middleware(['auth:sanctum', 'conference'])->group(function () {
             Route::post('admin/users/{user}/posting', [Admin\UserAdminController::class, 'posting'])->whereNumber('user');
             Route::post('admin/users/{user}/deactivate', [Admin\UserAdminController::class, 'deactivate'])->whereNumber('user');
             Route::post('admin/users/{user}/reactivate', [Admin\UserAdminController::class, 'reactivate'])->whereNumber('user');
-            Route::get('admin/zone-leaders', [Admin\OrgAdminController::class, 'zoneLeaders']);
-            Route::post('admin/zone-leaders', [Admin\OrgAdminController::class, 'assignZoneLeader']);
-            Route::post('admin/zone-leaders/{zoneLeader}/end', [Admin\OrgAdminController::class, 'endZoneLeader'])->whereNumber('zoneLeader');
             Route::get('admin/assistants', [Admin\OrgAdminController::class, 'assistants']);
             Route::post('admin/assistants', [Admin\OrgAdminController::class, 'storeAssistant']);
             Route::delete('admin/assistants/{assistant}', [Admin\OrgAdminController::class, 'revokeAssistant'])->whereNumber('assistant');
+            Route::post('admin/users/{user}/reset-password', [Admin\UserAdminController::class, 'resetPassword'])->whereNumber('user');
         });
-        Route::post('admin/users/{user}/reset-password', [Admin\UserAdminController::class, 'resetPassword'])
-            ->whereNumber('user')->middleware('permission:users.reset_password');
 
-        Route::middleware('permission:departments.create')->group(function () {
+        Route::middleware('permission:postings.manage')->group(function () {
+            Route::get('admin/zone-leaders', [Admin\OrgAdminController::class, 'zoneLeaders']);
+            Route::post('admin/zone-leaders', [Admin\OrgAdminController::class, 'assignZoneLeader']);
+            Route::post('admin/zone-leaders/{posting}/end', [Admin\OrgAdminController::class, 'endZoneLeader'])->whereNumber('posting');
+            Route::get('admin/postings', [Admin\PostingAdminController::class, 'index']);
+            Route::post('admin/postings', [Admin\PostingAdminController::class, 'store']);
+            Route::get('admin/postings/to-fix', [Admin\PostingAdminController::class, 'toFix']);
+            Route::post('admin/postings/transfer', [Admin\PostingAdminController::class, 'transfer']);
+            Route::post('admin/postings/{posting}/end', [Admin\PostingAdminController::class, 'end'])->whereNumber('posting');
+        });
+
+        Route::middleware('permission:edit_requests.decide')->group(function () {
+            Route::get('admin/edit-requests', [Admin\EditRequestAdminController::class, 'index']);
+            Route::post('admin/edit-requests/{editRequest}/grant', [Admin\EditRequestAdminController::class, 'grant'])->whereNumber('editRequest');
+            Route::post('admin/edit-requests/{editRequest}/refuse', [Admin\EditRequestAdminController::class, 'refuse'])->whereNumber('editRequest');
+        });
+        Route::middleware('permission:reporting_policies.manage')->group(function () {
+            Route::get('admin/reporting-policies', [Admin\ReportingPolicyController::class, 'index']);
+            Route::put('admin/reporting-policies', [Admin\ReportingPolicyController::class, 'update']);
+            Route::post('admin/reporting-policies/preview', [Admin\ReportingPolicyController::class, 'preview']);
+        });
+        Route::middleware('permission:form_audiences.manage')->group(function () {
+            Route::get('admin/forms/{form:key}/audiences', [Admin\FormAudienceController::class, 'show']);
+            Route::put('admin/forms/{form:key}/audiences', [Admin\FormAudienceController::class, 'update']);
+        });
+
+        Route::middleware('permission:departments.manage')->group(function () {
             Route::get('admin/departments', [Admin\OrgAdminController::class, 'departments']);
             Route::post('admin/departments', [Admin\OrgAdminController::class, 'storeDepartment']);
             Route::put('admin/departments/{department}', [Admin\OrgAdminController::class, 'updateDepartment'])->whereNumber('department');
@@ -152,8 +209,6 @@ Route::middleware(['auth:sanctum', 'conference'])->group(function () {
             Route::get('admin/settings', [Admin\ReferenceAdminController::class, 'settings']);
             Route::put('admin/settings', [Admin\ReferenceAdminController::class, 'updateSettings']);
             Route::post('admin/settings/logo', [Admin\ReferenceAdminController::class, 'uploadLogo']);
-            Route::get('admin/support-access', [Admin\OpsAdminController::class, 'supportAccess']);
-            Route::put('admin/support-access', [Admin\OpsAdminController::class, 'updateSupportAccess']);
             Route::get('admin/churches/import/template', [Admin\ChurchImportController::class, 'template']);
             Route::post('admin/churches/import', [Admin\ChurchImportController::class, 'import']);
         });
@@ -167,9 +222,13 @@ Route::middleware(['auth:sanctum', 'conference'])->group(function () {
             Route::get('admin/announcements', [Admin\CommsAdminController::class, 'announcements']);
             Route::post('admin/announcements', [Admin\CommsAdminController::class, 'storeAnnouncement']);
             Route::post('admin/announcements/{announcement}/publish', [Admin\CommsAdminController::class, 'publishAnnouncement'])->whereNumber('announcement');
+            Route::put('admin/announcements/{announcement}', [Admin\CommsAdminController::class, 'updateAnnouncement'])->whereNumber('announcement');
+            Route::post('admin/announcements/{announcement}/hide', [Admin\CommsAdminController::class, 'hideAnnouncement'])->whereNumber('announcement');
+            Route::post('admin/announcements/{announcement}/unhide', [Admin\CommsAdminController::class, 'unhideAnnouncement'])->whereNumber('announcement');
+            Route::delete('admin/announcements/{announcement}', [Admin\CommsAdminController::class, 'destroyAnnouncement'])->whereNumber('announcement');
         });
         Route::post('admin/reminders', [Admin\CommsAdminController::class, 'sendReminder'])->middleware('permission:reminders.send');
-        Route::middleware('permission:forms.design.any|forms.design.own')->group(function () {
+        Route::middleware('permission:forms.design')->group(function () {
             Route::get('design/forms', [Admin\DesignController::class, 'forms']);
             Route::post('design/forms', [Admin\DesignController::class, 'storeForm']);
             Route::get('design/forms/{form:key}', [Admin\DesignController::class, 'show']);

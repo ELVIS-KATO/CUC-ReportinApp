@@ -257,7 +257,7 @@ function Editor({ formKey, detail, initial }: { formKey: string; detail: NonNull
           <NeuInput label={t('admin.title_lg')} value={(definition.title as { lg?: string })?.lg ?? ''} onChangeText={(v) => update((d) => { d.title = { ...(d.title as object), lg: v }; })} />
           <Text style={[styles.fieldLabel, { color: theme.textSoft }]}>{t('admin.cycle')}</Text>
           <SegmentedControl
-            options={[{ value: 'monthly', label: t('admin.cycle_monthly') }, { value: 'quarterly', label: t('admin.cycle_quarterly') }, { value: 'biannual', label: t('admin.cycle_biannual') }]}
+            options={[{ value: 'weekly', label: t('admin.cycle_weekly') }, { value: 'monthly', label: t('admin.cycle_monthly') }, { value: 'quarterly', label: t('admin.cycle_quarterly') }, { value: 'biannual', label: t('admin.cycle_biannual') }, { value: 'annual', label: t('admin.cycle_annual') }]}
             value={definition.cycle ?? 'quarterly'}
             onChange={(v) => update((d) => { d.cycle = v; })}
           />

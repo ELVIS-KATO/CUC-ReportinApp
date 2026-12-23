@@ -33,7 +33,7 @@ export default function DesignForms() {
   const [form, setForm] = useState({ key: '', title: '', cycle: 'quarterly', template: 'starter_departmental_q' });
   const [error, setError] = useState<string | null>(null);
 
-  if (!can('forms.design.any') && !can('forms.design.own')) {
+  if (!can('forms.design')) {
     return (
       <Screen>
         <EmptyState title={t('admin.no_access')} hint={t('admin.builder_no_access_hint')} />
@@ -102,9 +102,9 @@ export default function DesignForms() {
           <Text style={[styles.fieldLabel, { color: theme.textSoft }]}>{t('admin.cycle')}</Text>
           <SegmentedControl
             options={[
-              { value: 'monthly', label: t('admin.cycle_monthly') },
+              { value: 'weekly', label: t('admin.cycle_weekly') }, { value: 'monthly', label: t('admin.cycle_monthly') },
               { value: 'quarterly', label: t('admin.cycle_quarterly') },
-              { value: 'biannual', label: t('admin.cycle_biannual') },
+              { value: 'biannual', label: t('admin.cycle_biannual') }, { value: 'annual', label: t('admin.cycle_annual') },
             ]}
             value={form.cycle}
             onChange={(cycle) => setForm({ ...form, cycle })}

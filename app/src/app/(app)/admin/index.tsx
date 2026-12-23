@@ -88,20 +88,20 @@ export default function AdminIndex() {
     {
       key: 'users', glyph: '👤', title: t('admin.users_title'), hint: t('admin.users_hint'),
       stat: ov?.users ? t('admin.stat_users', ov.users) : null,
-      show: can('users.update') || can('users.reset_password'),
+      show: can('users.manage'),
       chips: [
         ...(can('users.approve') ? [{ label: t('admin.chip_pending_approvals'), href: '/(app)/approvals' }] : []),
-        ...(can('users.reset_password') ? [{ label: t('admin.chip_reset_password'), href: '/(app)/admin/users' }] : []),
-        ...(can('users.update') ? [{ label: t('admin.chip_postings'), href: '/(app)/admin/users' }] : []),
+        ...(can('users.manage') ? [{ label: t('admin.chip_reset_password'), href: '/(app)/admin/users' }] : []),
+        ...(can('users.manage') ? [{ label: t('admin.chip_postings'), href: '/(app)/admin/users' }] : []),
       ],
     },
     {
       key: 'teams', glyph: '👥', title: t('admin.teams_title'), hint: t('admin.teams_hint'),
       stat: ov?.teams ? t('admin.stat_teams', { departments: ov.teams.departments, delegations: ov.teams.active_delegations }) : null,
-      show: can('departments.create') || can('users.update') || can('delegations.manage'),
+      show: can('departments.manage') || can('users.manage') || can('delegations.manage'),
       chips: [
-        ...(can('departments.create') ? [{ label: t('admin.chip_departments'), href: '/(app)/admin/teams?tab=departments' }] : []),
-        ...(can('users.update') ? [{ label: t('admin.chip_zone_leaders'), href: '/(app)/admin/teams?tab=zones' }] : []),
+        ...(can('departments.manage') ? [{ label: t('admin.chip_departments'), href: '/(app)/admin/teams?tab=departments' }] : []),
+        ...(can('users.manage') ? [{ label: t('admin.chip_zone_leaders'), href: '/(app)/admin/teams?tab=zones' }] : []),
         ...(can('delegations.manage') ? [{ label: t('admin.chip_delegations'), href: '/(app)/admin/teams?tab=delegations' }] : []),
       ],
     },
@@ -113,13 +113,13 @@ export default function AdminIndex() {
         ...(can('currencies.manage') ? [{ label: t('admin.chip_currencies'), href: '/(app)/admin/reference?tab=currencies' }] : []),
         ...(can('targets.manage') ? [{ label: t('admin.chip_targets'), href: '/(app)/admin/reference?tab=targets' }] : []),
         ...(can('settings.manage') ? [{ label: t('admin.chip_logo'), href: '/(app)/admin/reference?tab=settings' }] : []),
-        ...(can('users.update') ? [{ label: t('admin.chip_churches'), href: '/(app)/churches' }] : []),
+        ...(can('users.manage') ? [{ label: t('admin.chip_churches'), href: '/(app)/churches' }] : []),
       ],
     },
     {
       key: 'forms', glyph: '📋', title: t('admin.builder_title'), hint: t('admin.builder_hint'),
       stat: ov?.forms ? t('admin.stat_forms', { count: ov.forms.published, drafts: ov.forms.draft_versions }) : null,
-      show: can('forms.design.any') || can('forms.design.own'),
+      show: can('forms.design'),
       chips: [
         { label: t('admin.chip_open_builder'), href: '/(app)/admin/forms' },
         { label: t('admin.chip_drafts'), href: '/(app)/admin/forms' },
@@ -150,9 +150,9 @@ export default function AdminIndex() {
             </Text>
           </View>
           <View style={styles.chipRow}>
-            {can('users.update') ? <ChipLink chip={{ label: t('admin.quick_add_user'), href: '/(app)/admin/users?new=1' }} accent={theme.accent} /> : null}
+            {can('users.manage') ? <ChipLink chip={{ label: t('admin.quick_add_user'), href: '/(app)/admin/users?new=1' }} accent={theme.accent} /> : null}
             {can('announcements.send') ? <ChipLink chip={{ label: t('admin.quick_new_announcement'), href: '/(app)/announcements?tab=new' }} accent={theme.accent} /> : null}
-            {can('forms.design.any') || can('forms.design.own') ? <ChipLink chip={{ label: t('admin.quick_create_form'), href: '/(app)/admin/forms' }} accent={theme.accent} /> : null}
+            {can('forms.design') ? <ChipLink chip={{ label: t('admin.quick_create_form'), href: '/(app)/admin/forms' }} accent={theme.accent} /> : null}
           </View>
         </View>
 

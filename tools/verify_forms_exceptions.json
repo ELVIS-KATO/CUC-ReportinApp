@@ -118,97 +118,28 @@
     }
   ],
   "church_monthly": [
-    {
-      "label": "MONTHLY REPORT TO THE OFFICE CUC PRESIDENT –REPORT REQUIRED FROM ALL DISTRICTS",
-      "reason": "The president's monthly report paper was supplied in the change request, not the original extraction corpus; dash spacing normalised."
-    },
-    {
-      "label": "REPORTING FORM: DISTRICT CHURCH STATISTICS",
-      "reason": "Subtitle of the president's monthly report (change-request source, not in the original corpus)."
-    },
-    {
-      "label": "Please complete the form below and ensure that the information provided is accurate and complete.",
-      "reason": "Instruction line of the president's monthly report (change-request source)."
-    },
-    {
-      "label": "REPORTING MONTH / YEAR",
-      "reason": "Paper prints the month and year as two header cells; shown as one label (same exception as district_monthly)."
-    },
-    {
-      "label": "Money, running totals for the year",
-      "reason": "Column-group heading added for mobile grouping; the paper shows only the table."
-    },
-    {
-      "label": "Returners and small groups",
-      "reason": "Column-group heading added for mobile grouping."
-    },
-    {
-      "label": "Baptisms and purchases",
-      "reason": "Column-group heading added for mobile grouping."
-    },
-    {
-      "label": "Church locator and reports",
-      "reason": "Column-group heading added for mobile grouping."
-    },
-    {
-      "label": "Tithe performance Jan – {m} {y}",
-      "reason": "Paper prints fixed 'Sept 2026' (or the current quarter); the app substitutes the reporting month/year tokens."
-    },
-    {
-      "label": "Offering Performance Jan – {m} {y}",
-      "reason": "Paper prints fixed 'Sept 2026' (or the current quarter); the app substitutes the reporting month/year tokens."
-    },
-    {
-      "label": "Kireka Adventist Hospital Jan – {m} {y}",
-      "reason": "Paper prints fixed 'Sept 2026' (or the current quarter); the app substitutes the reporting month/year tokens."
-    },
-    {
-      "label": "Camp meeting Offering {y}",
-      "reason": "Paper prints fixed 'Sept 2026' (or the current quarter); the app substitutes the reporting month/year tokens."
-    },
-    {
-      "label": "Camp meeting Expense {y}",
-      "reason": "Paper prints fixed 'Sept 2026' (or the current quarter); the app substitutes the reporting month/year tokens."
-    },
-    {
-      "label": "No. of Tithe returners by {m} {y}",
-      "reason": "Paper prints fixed 'Sept 2026' (or the current quarter); the app substitutes the reporting month/year tokens."
-    },
-    {
-      "label": "No. of Offering returners by {m} {y}",
-      "reason": "Paper prints fixed 'Sept 2026' (or the current quarter); the app substitutes the reporting month/year tokens."
-    },
-    {
-      "label": "No. of Active Small Groups by {m} {y}",
-      "reason": "Paper prints fixed 'Sept 2026' (or the current quarter); the app substitutes the reporting month/year tokens."
-    },
-    {
-      "label": "No of Baptisms (Monthly) Jan – {m}",
-      "reason": "Paper prints fixed 'Sept 2026' (or the current quarter); the app substitutes the reporting month/year tokens."
-    },
-    {
-      "label": "No of Lesson bought Quarterly for {nq}, Qtr",
-      "reason": "Paper prints fixed 'Sept 2026' (or the current quarter); the app substitutes the reporting month/year tokens."
-    },
-    {
-      "label": "No of Morning Devotions bought Quarterly by {m}",
-      "reason": "Paper prints fixed 'Sept 2026' (or the current quarter); the app substitutes the reporting month/year tokens."
-    },
-    {
-      "label": "No of Quarterly Statistical reports Submitted by {m}",
-      "reason": "Paper prints fixed 'Sept 2026' (or the current quarter); the app substitutes the reporting month/year tokens."
-    },
-    {
-      "label": "No of Departmental reports Submitted by {m}",
-      "reason": "Paper prints fixed 'Sept 2026' (or the current quarter); the app substitutes the reporting month/year tokens."
-    },
-    {
-      "label": "No of congregations uploaded on Church locator by {m}",
-      "reason": "Paper prints fixed 'Sept 2026' (or the current quarter); the app substitutes the reporting month/year tokens."
-    },
-    {
-      "label": "I certify that the information provided in this report is accurate and complete.",
-      "reason": "Standard app declaration; the paper has signatory rows, no printed declaration."
-    }
+    { "label": "Please complete the form below and ensure that the information provided is accurate and complete.", "reason": "Instruction line of the president's monthly report (change-request source)." },
+    { "label": "Returners and small groups", "reason": "Column-group heading added for mobile grouping." },
+    { "label": "Baptisms and purchases", "reason": "Column-group heading added for mobile grouping." },
+    { "label": "Church locator and reports", "reason": "Column-group heading added for mobile grouping." },
+    { "label": "Camp meeting Offering {y}", "reason": "Paper prints fixed 'Sept 2026' (or the current quarter); the app substitutes the reporting month/year tokens." },
+    { "label": "Camp meeting Expense {y}", "reason": "Paper prints fixed 'Sept 2026' (or the current quarter); the app substitutes the reporting month/year tokens." },
+    { "label": "No of Lesson bought Quarterly for {nq}, Qtr", "reason": "Paper prints fixed 'Sept 2026' (or the current quarter); the app substitutes the reporting month/year tokens." },
+    { "label": "I certify that the information provided in this report is accurate and complete.", "reason": "Standard app declaration; the paper has signatory rows, no printed declaration." },
+    { "label": "QUARTERLY REPORT TO THE OFFICE CUC PRESIDENT – REPORT REQUIRED FROM ALL DISTRICTS", "reason": "D70/D72: the owner's edited paper (MONTHLY REPORT TO THE OFFICE CUC PRESIDENT.docx, 21 Dec 2026) is not in the extraction corpus. Title as edited by the owner; dash spacing normalised." },
+    { "label": "QUARTER / YEAR", "reason": "D70/D72: the owner's edited paper (MONTHLY REPORT TO THE OFFICE CUC PRESIDENT.docx, 21 Dec 2026) is not in the extraction corpus. The paper's 'QUORTER…. YEAR….' line (typo fixed, D9), shown as one header label." },
+    { "label": "Money for the quarter; camp meeting for the year", "reason": "Column-group heading added for mobile grouping (D72: money per quarter, camp meeting for the year so far)." },
+    { "label": "Membership at the beginning of the quarter", "reason": "D70/D72: the owner's edited paper (MONTHLY REPORT TO THE OFFICE CUC PRESIDENT.docx, 21 Dec 2026) is not in the extraction corpus. Paper spelling 'begining' corrected." },
+    { "label": "Tithe performance of the quarter", "reason": "D70/D72: the owner's edited paper (MONTHLY REPORT TO THE OFFICE CUC PRESIDENT.docx, 21 Dec 2026) is not in the extraction corpus." },
+    { "label": "Offering Performance (quarter period {qs} – {qe} {y})", "reason": "D72: every column covers the reporting quarter; the paper's sample months are replaced by the quarter tokens {qs}/{qe} and the year {y}." },
+    { "label": "Kireka Adventist Hospital {qs} – {qe} {y}", "reason": "D72: every column covers the reporting quarter; the paper's sample months are replaced by the quarter tokens {qs}/{qe} and the year {y}." },
+    { "label": "No. of Tithe returners by {qe} {y}", "reason": "D72: every column covers the reporting quarter; the paper's sample months are replaced by the quarter tokens {qs}/{qe} and the year {y}." },
+    { "label": "No. of Offering returners by {qe} {y}", "reason": "D72: every column covers the reporting quarter; the paper's sample months are replaced by the quarter tokens {qs}/{qe} and the year {y}." },
+    { "label": "No. of Active Small Groups by {qe} {y}", "reason": "D72: every column covers the reporting quarter; the paper's sample months are replaced by the quarter tokens {qs}/{qe} and the year {y}." },
+    { "label": "No of Baptisms {qs} – {qe} {y}", "reason": "D72: every column covers the reporting quarter; the paper's sample months are replaced by the quarter tokens {qs}/{qe} and the year {y}." },
+    { "label": "No of Morning Devotions bought Quarterly by {qe}", "reason": "D72: every column covers the reporting quarter; the paper's sample months are replaced by the quarter tokens {qs}/{qe} and the year {y}." },
+    { "label": "No of Quarterly Statistical reports Submitted by {qe}", "reason": "D72: every column covers the reporting quarter; the paper's sample months are replaced by the quarter tokens {qs}/{qe} and the year {y}." },
+    { "label": "No of Departmental reports Submitted by {qe}", "reason": "D72: every column covers the reporting quarter; the paper's sample months are replaced by the quarter tokens {qs}/{qe} and the year {y}." },
+    { "label": "No of congregations uploaded on Church locator by {qe}", "reason": "D72: every column covers the reporting quarter; the paper's sample months are replaced by the quarter tokens {qs}/{qe} and the year {y}." }
   ]
 }

@@ -13,17 +13,20 @@ use App\Models\Department;
 use App\Models\Form;
 use App\Models\FormVersion;
 use App\Models\Period;
+use App\Models\ReportingPolicy;
+use App\Models\Submission;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\ReportingRules;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 /**
- * Form builder. Officers (forms.design.any) edit every form; departmentals
- * (forms.design.own) only forms whose owner_department matches one of their
- * department memberships. A form has at most one unpublished draft version.
+ * Form builder (forms.design: the IT admin, D19; N12, recommended: directors no longer design their
+ * own forms, they request changes). A form has at most one unpublished draft version.
  */
 class DesignController extends Controller
 {
@@ -43,7 +46,7 @@ class DesignController extends Controller
             'key' => ['required', 'string', 'max:64', 'regex:/^[a-z0-9_]+$/', 'unique:forms,key'],
             'title' => ['required', 'string', 'max:200'],
             'title_lg' => ['nullable', 'string', 'max:200'],
-            'cycle' => ['required', 'in:monthly,quarterly,biannual'],
+            'cycle' => ['required', 'in:'.implode(',', ReportingRules::CYCLES)],
             'subject_level' => ['required', 'in:district,zone'],
             'owner_department' => ['nullable', 'string', 'exists:departments,key'],
             'due_offset_days' => ['nullable', 'integer', 'min:0', 'max:60'],
@@ -54,11 +57,8 @@ class DesignController extends Controller
             ? Department::query()->where('key', $input['owner_department'])->first()
             : null;
 
-        // Departmental designers may only create forms for their own department.
-        if (! $user->hasPermissionTo('forms.design.any')) {
-            if (! $department || ! $user->departmentMemberships()->where('department_id', $department->id)->exists()) {
-                throw AppException::forbidden('forms.design.own requires the form to belong to your department');
-            }
+        if (! $user->hasPermissionTo('forms.design')) {
+            throw AppException::forbidden();
         }
 
         $definition = $this->baseDefinition($input, $department?->key, $input['template'] ?? null);
@@ -70,9 +70,13 @@ class DesignController extends Controller
                 'department_id' => $department?->id,
                 'cycle' => $input['cycle'],
                 'subject_level' => $input['subject_level'],
-                'due_rule' => isset($input['due_offset_days']) ? ['offset_days' => (int) $input['due_offset_days']] : null,
                 'status' => 'draft',
             ]);
+            // D33: a form's due date is a reporting-policy row; a brand-new form's applies at once.
+            if (isset($input['due_offset_days'])) {
+                ReportingRules::put($user, 'form', null, $form, 'due_rule',
+                    ['type' => 'days_after_end', 'days' => (int) $input['due_offset_days']], 'Set in the form builder', self::FROM_START);
+            }
             FormVersion::query()->create([
                 'form_id' => $form->id,
                 'version' => 1,
@@ -150,6 +154,14 @@ class DesignController extends Controller
             return response()->json(['error' => ['code' => 'definition_invalid', 'message' => 'Definition has problems', 'details' => $issues]], 422);
         }
 
+        $appliesFrom = $draft->definition['applies_from'] ?? null;
+        $currentStart = Period::query()->where('cycle', $draft->definition['cycle'] ?? $form->cycle)
+            ->where('starts_on', '<=', now('Africa/Kampala')->toDateString())->orderByDesc('starts_on')->value('starts_on');
+        if (is_string($appliesFrom) && $currentStart !== null && $appliesFrom < Carbon::parse($currentStart)->toDateString()) {
+            // D45: a version never reaches back into a period that is already over.
+            throw AppException::invalid('invalid_applies_from', 'applies_from');
+        }
+
         $user = $request->user();
         DB::transaction(function () use ($form, $draft, $user) {
             $diff = self::diffSummary($form->currentVersion?->definition ?? [], $draft->definition);
@@ -157,16 +169,23 @@ class DesignController extends Controller
             $department = isset($def['owner_department'])
                 ? Department::query()->where('key', $def['owner_department'])->first()
                 : null;
-            $draft->update(['published_at' => now()]);
+            // D65, D70: the version carries its cycle and subject level and the date it applies
+            // from; the form row follows the version that governs today.
+            $draft->update([
+                'published_at' => now(),
+                'cycle' => $def['cycle'] ?? $form->cycle,
+                'subject_level' => $def['subject_level'] ?? $form->subject_level,
+                'applies_from' => $def['applies_from'] ?? null,
+            ]);
             $form->update([
                 'current_version_id' => $draft->id,
                 'name' => $def['title']['en'] ?? $form->name,
-                'cycle' => $def['cycle'] ?? $form->cycle,
-                'subject_level' => $def['subject_level'] ?? $form->subject_level,
                 'department_id' => $department?->id ?? $form->department_id,
-                'due_rule' => $def['due_rule'] ?? $form->due_rule,
+                ...$form->attributesFromDefinition($def),
                 'status' => 'published',
             ]);
+            $form->syncGoverningShape();
+            $this->syncDueRule($form->fresh(), $def, $user);
             AuditLogger::record('form.publish', $form->conference_id, $user->id, 'form', $form->id,
                 ['version' => $draft->version] + $diff);
         });
@@ -235,14 +254,7 @@ class DesignController extends Controller
 
     private function canDesign(User $user, Form $form): bool
     {
-        if ($user->hasPermissionTo('forms.design.any')) {
-            return true;
-        }
-        if (! $form->department_id || ! $user->hasPermissionTo('forms.design.own')) {
-            return false;
-        }
-
-        return $user->departmentMemberships()->where('department_id', $form->department_id)->exists();
+        return $user->hasPermissionTo('forms.design');
     }
 
     /** @return array<string, mixed> */
@@ -297,6 +309,29 @@ class DesignController extends Controller
         return $period ? ['id' => $period->id, 'label' => $period->label, 'starts_on' => $period->starts_on->toDateString()] : null;
     }
 
+    /** Effective date for a form that has no reports yet: its own rules apply to every period. */
+    private const FROM_START = '2000-01-01';
+
+    /**
+     * D33: the definition's due_rule becomes a form reporting-policy row, effective from the next
+     * period (or at once for a form with no reports), only when it differs from the rule in force.
+     */
+    private function syncDueRule(Form $form, array $definition, User $user): void
+    {
+        $days = $definition['due_rule']['offset_days'] ?? null;
+        if (! is_numeric($days)) {
+            return;
+        }
+        $value = ['type' => 'days_after_end', 'days' => (int) $days];
+        $hasReports = Submission::query()->where('form_id', $form->id)->exists();
+        $from = $hasReports ? ReportingRules::nextEffectiveFrom($form->cycle) : self::FROM_START;
+        $stored = ReportingPolicy::query()->where('scope', 'form')->where('form_id', $form->id)->where('key', 'due_rule')
+            ->where('effective_from', '<=', $from)->orderByDesc('effective_from')->orderByDesc('id')->value('value');
+        if ($stored != $value) {
+            ReportingRules::put($user, 'form', null, $form, 'due_rule', $value, 'Published in the form builder', $hasReports ? null : self::FROM_START);
+        }
+    }
+
     /** @param array<string, mixed> $input */
     private function baseDefinition(array $input, ?string $departmentKey, ?string $templateKey): array
     {
@@ -346,8 +381,14 @@ class DesignController extends Controller
                 $issues[] = ['path' => $req, 'message' => "missing '{$req}'"];
             }
         }
-        if (isset($def['cycle']) && ! in_array($def['cycle'], ['monthly', 'quarterly', 'biannual'], true)) {
+        if (isset($def['cycle']) && ! in_array($def['cycle'], ReportingRules::CYCLES, true)) {
             $issues[] = ['path' => 'cycle', 'message' => "unknown cycle '{$def['cycle']}'"];
+        }
+        if (array_key_exists('applies_from', $def) && $def['applies_from'] !== null) {
+            $date = is_string($def['applies_from']) ? \DateTimeImmutable::createFromFormat('!Y-m-d', $def['applies_from']) : false;
+            if ($date === false || $date->format('Y-m-d') !== $def['applies_from']) {
+                $issues[] = ['path' => 'applies_from', 'message' => 'applies_from must be a date written YYYY-MM-DD'];
+            }
         }
 
         $keys = [];

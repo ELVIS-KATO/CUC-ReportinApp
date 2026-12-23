@@ -3,9 +3,9 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
-use App\Models\DepartmentUser;
 use App\Models\Form;
 use App\Models\Period;
+use App\Services\ReportingRules;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -20,7 +20,7 @@ class FormController extends Controller
             ->orderBy('key')
             ->get();
         // Departments the caller belongs to: their forms are flagged `owned` (Reports defaults).
-        $ownedDepartments = DepartmentUser::query()->where('user_id', $request->user()->id)->pluck('department_id');
+        $ownedDepartments = $request->user()->currentUnitIds();
 
         $data = $forms->map(fn (Form $f) => [
             'key' => $f->key,
@@ -32,15 +32,16 @@ class FormController extends Controller
             'owned' => $f->department_id !== null && $ownedDepartments->contains($f->department_id),
         ])->values();
 
-        // ?grouped=1: selector grouped under Monthly / Quarterly / Bi-annual.
+        // ?grouped=1: selector grouped under Monthly / Quarterly / Bi-annual, always present; Weekly
+        // and Annual groups (D59, D32/D39) appear only when a form uses them.
         if ($request->boolean('grouped')) {
-            $order = ['monthly', 'quarterly', 'biannual'];
-
-            return response()->json(['groups' => collect($order)
+            return response()->json(['groups' => collect(ReportingRules::CYCLES)
                 ->map(fn ($cycle) => [
                     'cycle' => $cycle,
                     'forms' => $data->where('cycle', $cycle)->sortBy('display_name')->values(),
-                ])->values()]);
+                ])
+                ->filter(fn ($g) => in_array($g['cycle'], ReportingRules::LEGACY_CYCLES, true) || $g['forms']->isNotEmpty())
+                ->values()]);
         }
 
         return response()->json(['data' => $data]);
@@ -49,7 +50,8 @@ class FormController extends Controller
     /** The current published definition plus recent periods of its cycle. */
     public function show(Request $request, Form $form): JsonResponse
     {
-        $version = $form->currentVersion;
+        // The version governing today (a published version may apply only from a later period, D70).
+        $version = $form->governingVersion() ?? $form->currentVersion;
         abort_if(! $version, 404);
 
         // ?started=1 (Reports filters): the last periods that have begun, so a monthly

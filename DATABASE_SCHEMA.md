@@ -11,6 +11,67 @@ Every new migration is described here **before** it is written: date, phase, fil
 | Date | Phase | Migration | Change | Why |
 |---|---|---|---|---|
 | 2026-12-21 | p0 | (none) | Baseline recorded below | |
+| 2026-12-21 | p1 | `2026_12_21_000001_normalise_associate_posting_position.php` | Data only: `UPDATE postings SET position = 'associate_pastor' WHERE position = 'associate'` (all rows, soft-deleted included). No column changes. `down()` is a no-op: once normalised the legacy rows cannot be told apart, and `associate_pastor` is the only correct value. | D25, D61: registration stored `associate`, the code reads `associate_pastor` (dashboard view, admin screens). Non-destructive; no row is removed. Registration still accepts `associate` input and stores `associate_pastor`. |
+| 2026-12-21 | p1 | `2026_12_21_000002_create_password_reset_tokens_table.php` | New table `password_reset_tokens` (`email` varchar(255) PK, `token` varchar(255) hashed, `created_at` timestamp null), Laravel 12's standard shape; created only if missing. Not tenant-scoped (the broker looks it up by email before any conference is known; tokens are short-lived, 60 min) a row is deleted by the broker when its token is used or a new link replaces it; expired, unused rows are removed by the scheduled `auth:clear-resets` (hourly, `routes/console.php`). | D46, D61: self-service forgot password by email, no SMS. |
+| 2026-12-22 | p1 | `2026_12_22_000001_rename_roles_and_sync_permissions.php` | Data only. Roles renamed in place (`platform_owner` → `system_owner`, `conference_admin` → `it_admin`); a `church_treasurer` role per conference. Permissions renamed in place (`users.update` → `users.manage`, `departments.create` → `departments.manage`, `forms.design.any` → `forms.design`, `reports.view.owned_forms` → `reports.view.seen_by`), new ones created, obsolete ones (`users.reset_password`, `forms.design.own`, `reports.reopen`) deleted, then every role's grants are **synced** to `App\Support\Access::grants()`. `officer_assistants.permissions` JSON mapped to the new names and cut to the new ceiling. `down()` restores the old names and the frozen pre-p1 grant table. | D19, D37; fixes removals that never reached the database (the old seeder was additive). User ↔ role rows untouched. |
+| 2026-12-22 | p1 | `2026_12_22_000002_add_kind_to_departments_and_offices.php` | `departments.kind` varchar(16) default `department`; three `office` rows per conference (`president`, `executive_secretary`, `executive_treasurer`). `down()` removes them and the column. | D27 |
+| 2026-12-22 | p1 | `2026_12_22_000003_extend_postings_for_all_posts.php` | `postings`: `post_type` varchar(16) default `district`, `zone_id`, `department_id`, `handover_from_id`, `ended_by`, `end_reason`, `legacy_source`, `legacy_id`; `district_id` nullable; generated `active_pastor_district` and its unique dropped (no hard block). `down()` restores them. | D24, D31, D38, D40, D63 |
+| 2026-12-22 | p1 | `2026_12_22_000004_copy_zone_leaders_departments_officers_to_postings.php` | Data only: `zone_leaders` → zone postings; `department_users` → unit postings (`director`/`member`, `starts_on = created_at`); officer role holders → office `holder` postings from `decided_at`/`created_at`. Copies carry `legacy_source/legacy_id`; old tables untouched and frozen. `down()` deletes the copies. | D31, D40 |
+| 2026-12-22 | p1 | `2026_12_22_000005_add_routing_columns_to_forms_and_versions.php` | `forms.requires_sign_off`, `forms.filler`; `form_versions.subject_level`, `cycle`, `applies_from`, `applies_to_current_period`. Backfill: versions copy their form's cycle/subject; `applies_from = DATE(published_at) + 1 day` (today's "published before the period starts" rule, unchanged). | D3, D45, D65, D70 |
+| 2026-12-22 | p1 | `2026_12_22_000006_create_form_audiences.php` | New table + backfill from `database/data/form_routing.json` (owners, Sent to, Seen by, section routing); `forms.department_id` set to the offices for `church_monthly`, `district_monthly` (President) and `secretary_stats_q` (Executive Secretary). `down()` reverses both. | D21, D27, D64, D68, D71, D73, D74 |
+| 2026-12-22 | p1 | `2026_12_22_000007_add_church_subject_and_edit_columns_to_submissions.php` | `submissions`: `church_id`, `first_submitted_by`, `first_submitted_at`, `edit_window_ends_at`, `edit_count`, `last_edited_at`, `last_edited_by`, `finalised_at`; `subject_key` regenerated to cover `church:<id>` (same values for existing rows), unique recreated (a plain `submissions_form_id_p1_index` is added first because the `form_id` foreign key leans on the unique index). Backfill `first_submitted_*` from the earliest `submit` revision; `edit_window_ends_at` only for reports sent in the last 48 h. | D24, D26, D35, D50, D63 |
+| 2026-12-22 | p1 | `2026_12_22_000008_create_submission_changes.php` | New table. | D26, D50 |
+| 2026-12-22 | p1 | `2026_12_22_000009_create_edit_requests.php` | New table. | D35 |
+| 2026-12-22 | p1 | `2026_12_22_000010_create_submission_signoffs.php` | New table. | D3 |
+| 2026-12-22 | p1 | `2026_12_22_000011_create_interventions.php` | New table; `platform.support_access_until` setting rows soft-deleted (restored by `down()`). | D62, D69 |
+| 2026-12-22 | p1 | `2026_12_22_000012_generalise_period_waivers_subject.php` | `period_waivers`: `subject_type`, `zone_id`, `church_id`, generated `subject_key`, `district_id` nullable; unique becomes `(form_id, period_id, subject_key, alive_key)`. | D64 |
+| 2026-12-22 | p1 | `2026_12_22_000013_create_reporting_policies.php` | New table + rows per conference: quarterly `send_gate = after_monthlies` from 2000-01-01 and `after_period_end` from 2027-01-01; copies of `reporting.due_offset_days`, `reporting.reminder_days_before/after` and per-form `due_rule.offset_days` (effective 2000-01-01). | D33, D34, D35 |
+| 2026-12-22 | p1 | `2026_12_22_000014_add_audience_kind_to_announcements.php` | `announcements.audience_kind` (default `everyone`), `edited_at`, `edited_by`, `hidden_at`, `hidden_by`. Backfill `{}`→`everyone`, exactly the three officer roles→`officers`, else `legacy`. | D40 |
+| 2026-12-22 | p1 | `2026_12_22_000015_add_answers_version_to_draft_field_edits.php` | `draft_field_edits.answers_version` int unsigned null; index `(submission_id, field_path)`. | D66 |
+| 2026-12-22 | p1 | `2026_12_22_000016_create_submission_receipts.php` | New table; backfill one `manual` row per submission already marked received, for the form's owner unit. | D64, D74, D75 |
+| 2026-12-23 | p1 | `2026_12_22_000017_add_requested_by_to_delegations.php` | `delegations.requested_by` bigint unsigned null FK→users, after `granted_by` (the officer who asked for the delegation). Existing rows keep null. `down()` drops the FK and column. | DESIGN 1.3, D67 (review F7) |
+| 2026-12-23 | p1 | edits to **unrun** `000001`, `000006`, `000013`, `000014` | Review fixes made before any phase 1 migration has run in production (`migrate:status` on `cuc_v3`: all phase 1 migrations Pending). `000001`: permission names, grants and the treasurer grant are frozen constants in the migration (no longer read from `App\Support\Access`). `000006`: routing read from the frozen copy `database/data/p1/form_routing.2026-12-22.json` (logic inlined, no seeder call); generated `audience_key` = `relation:audience:coalesce(department_id,0):coalesce(section_key,'*')`, unique `(form_id, audience_key, alive_key)` (the old unique let NULL `department_id`/`section_key` rows repeat). `000013`: generated `policy_key` = `scope:coalesce(cycle,''):coalesce(form_id,0)`, unique `(conference_id, policy_key, key, effective_from, alive_key)` (same NULL issue); starting rows inlined with frozen constants; an empty reminder list maps to 0 days on that side and both empty to `enabled: false`. `000014`: the backfill maps old role keys (`conference_admin`, `platform_owner`) in stored legacy audiences to the new keys. | Review P1-DS-02, P1-DS-08, P1-DS-10, F14 |
+| 2026-12-23 | p1 | (none) | No schema change. `submission_changes` now also receives one row per derived path (recalculated totals, defaults, derived rows) an edit changed, beside the named paths, in the same revision; `officer_assistants` rows are now required for the `officer_assistant` role to grant anything (fail closed; a soft-deleted row is a revoked seat). | DESIGN 6.2, D19 (Lead follow-ups) |
+| 2026-12-23 | p1 | `2026_12_23_100001_add_password_temporary_until_to_users.php` | `users.password_temporary_until` timestamp null, after `must_change_password`: when the temporary password the IT admin set stops working if it has not been used to sign in (set to now + 72 h, config `auth.temporary_password_hours`). `must_change_password = 1` stays the flag that limits the account to changing its password; the new column only carries the expiry. Cleared (null) when the user chooses their own password (change or self-service reset). Existing rows keep null: an account flagged before D76 has no expiry (it can still only change its password). `down()` drops the column. | D76 |
+| 2026-12-23 | p1 | `2026_12_23_100002_expire_pre_d76_temporary_passwords.php` | Data only: `UPDATE users SET password_temporary_until = <migration time> + auth.temporary_password_hours (72) WHERE must_change_password = 1 AND password_temporary_until IS NULL` (soft-deleted rows included, so a restored account is treated the same). Accounts flagged to change their password before D76 get the same 72-hour limit, counted from the deploy. No column changes; no row is removed; `updated_at` is left as it was. `down()` is a no-op: the rows cannot be told apart from expiries set later, and putting null back would only re-open a password that should have expired. | D77 |
+| 2026-12-23 | p1 | `2026_12_23_200001_add_aggregate_index_to_metrics.php` | Index only: `metrics_aggregate_index` on `metrics (conference_id, form_id, field_key, row_key, period_id, district_id, deleted_at, value_num)`: the equality columns, then the district and period lists, then the soft-delete column and the summed value so the sums are answered from the index alone. No column or data changes; `down()` drops the index. The existing `metrics_lookup_index` and the foreign-key indexes stay. | Performance: the dashboard aggregates (`sum(value_num)` by form, field, `_totals` row, district list and period) used only the single-column `period_id` index and scanned most of the table (seconds per query on 45k rows). |
+
+## Tables added in phase 1
+
+All tenant tables: `conference_id` FK with the global scope; soft deletes; `alive_key` where a unique must ignore deleted rows.
+
+### `form_audiences`
+`id, conference_id, form_id FK, department_id FK null (unit: department or office), audience varchar(16) unit|zone_leaders, relation varchar(16) recipient|viewer, section_key varchar(64) null, created_by FK users null, timestamps, deleted_at, alive_key`; generated `audience_key`; unique `(form_id, audience_key, alive_key)`. Sent to = `recipient` rows; Seen by = `viewer` rows; a `section_key` limits the row to one section. The owner unit is `forms.department_id`.
+
+### `submission_changes`
+`id, conference_id, submission_id FK, revision_id FK submission_revisions null, field_path varchar(255), old_value json null, new_value json null, user_id FK, reason varchar(16) edit_window|edit_grant|correction, created_at, updated_at, deleted_at`; index `(submission_id, created_at)`. One row per changed path: the paths the editor named and every other path whose stored value the edit changed (calculated, defaulted or derived values).
+
+### `edit_requests`
+`id, conference_id, submission_id FK, requested_by FK users, reason text, status varchar(12) pending|granted|refused|cancelled|expired, decided_by FK null, decided_at null, decision_note varchar(500) null, grant_hours smallint null, grant_ends_at timestamp null, timestamps, deleted_at`; index `(submission_id, status)`.
+
+### `submission_signoffs`
+`id, conference_id, submission_id FK, side varchar(12) treasurer|pastor, user_id FK, signed_at, cleared_at null, cleared_reason varchar(32) null, timestamps, deleted_at`; index `(submission_id, side)`.
+
+### `interventions`
+`id, conference_id, submission_id FK, requested_by FK users, requester_kind varchar(12) it_admin|system_owner, reason text, status varchar(12) pending|approved|refused|cancelled|expired|revoked, decided_by FK null, decided_at null, decision_note varchar(500) null, grant_hours smallint null, expires_at timestamp null, timestamps, deleted_at`; index `(submission_id, status)`.
+
+### `reporting_policies`
+`id, conference_id, scope varchar(8) cycle|form, cycle varchar(16) null, form_id FK null, key varchar(48), value json, effective_from date, created_by FK users null, note varchar(255) null, timestamps, deleted_at, alive_key, policy_key (generated)`; unique `(conference_id, policy_key, key, effective_from, alive_key)`.
+
+### `submission_receipts`
+`id, conference_id, submission_id FK, department_id FK (receiving unit), received_by FK users null (null = system), received_at, source varchar(8) manual|auto, timestamps, deleted_at, alive_key`; unique `(submission_id, department_id, alive_key)`.
+
+### Columns added to existing tables
+- `departments.kind` (`department`|`office`).
+- `postings`: `post_type`, `zone_id`, `department_id`, `handover_from_id`, `ended_by`, `end_reason`, `legacy_source`, `legacy_id`; `district_id` nullable; `active_pastor_district` removed.
+- `forms`: `requires_sign_off`, `filler`. `form_versions`: `subject_level`, `cycle`, `applies_from`, `applies_to_current_period`.
+- `submissions`: `church_id`, `first_submitted_by`, `first_submitted_at`, `edit_window_ends_at`, `edit_count`, `last_edited_at`, `last_edited_by`, `finalised_at`; `subject_key` covers `church:<id>`.
+- `period_waivers`: `subject_type`, `zone_id`, `church_id`, `subject_key`; `district_id` nullable.
+- `announcements`: `audience_kind`, `edited_at`, `edited_by`, `hidden_at`, `hidden_by`.
+- `draft_field_edits.answers_version`.
+- `delegations.requested_by` (FK users, null).
+- `users.password_temporary_until` (timestamp, null; D76; filled for accounts flagged before D76 by the D77 migration).
+
 
 ## Baseline tables
 
@@ -279,6 +340,8 @@ Every new migration is described here **before** it is written: date, phase, fil
 | deleted_at | timestamp | YES |  |
 
 ### `failed_jobs`
+
+Rows older than 7 days are pruned daily by the scheduled `queue:prune-failed --hours=168` (`routes/console.php`).
 
 | Column | Type | Null | Key |
 |---|---|---|---|
@@ -628,6 +691,7 @@ Every new migration is described here **before** it is written: date, phase, fil
 | theme | varchar(16) | NO |  |
 | lite_look | tinyint(1) | NO |  |
 | must_change_password | tinyint(1) | NO |  |
+| password_temporary_until | timestamp | YES |  |
 | policy_accepted_at | timestamp | YES |  |
 | last_login_at | timestamp | YES |  |
 | decided_by | bigint(20) unsigned | YES |  |

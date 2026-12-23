@@ -21,6 +21,8 @@ class FormVersion extends Model
         return [
             'definition' => 'array',
             'published_at' => 'datetime',
+            'applies_from' => 'date',
+            'applies_to_current_period' => 'boolean',
         ];
     }
 

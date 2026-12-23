@@ -2,24 +2,33 @@
 
 namespace App\Http\Controllers\Api\V1;
 
-use App\Exceptions\AppException;
+use App\Forms\LabelTokens;
 use App\Http\Controllers\Controller;
 use App\Models\Church;
-use App\Models\DepartmentUser;
+use App\Models\Department;
 use App\Models\District;
 use App\Models\DraftFieldEdit;
 use App\Models\Form;
 use App\Models\Period;
+use App\Models\Posting;
 use App\Models\Submission;
 use App\Models\SubmissionRevision;
 use App\Models\User;
+use App\Services\AuditLogger;
+use App\Services\GivingAccess;
+use App\Services\NotificationService;
+use App\Services\ReceiptService;
+use App\Services\RecipientResolver;
 use App\Services\ReportScope;
 use App\Services\SectionVisibility;
+use App\Services\SignOffService;
+use App\Services\SubmissionEditService;
 use App\Services\SubmissionService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 class SubmissionController extends Controller
@@ -27,9 +36,12 @@ class SubmissionController extends Controller
     /** Get or create the caller's draft for a form and period. */
     public function draft(Request $request, Form $form, Period $period): JsonResponse
     {
-        abort_if($period->cycle !== $form->cycle, 422, 'That period does not belong to this form’s cycle.');
-        abort_unless(ReportScope::canFill($request->user(), $form), 403);
-        $submission = SubmissionService::draft($request->user(), $form, $period);
+        $input = $request->validate(['church_id' => ['nullable', 'integer']]);
+        // D70: the version governing the period decides its cycle (a version may change it).
+        abort_if(! $form->appliesToPeriod($period), 422, 'That period does not belong to this form’s cycle.');
+        $level = $form->versionForPeriod($period)?->subject_level;
+        abort_unless(ReportScope::canFill($request->user(), $form, $level), 403);
+        $submission = SubmissionService::draft($request->user(), $form, $period, isset($input['church_id']) ? (int) $input['church_id'] : null);
 
         return response()->json(['submission' => $this->present($submission, true)]);
     }
@@ -44,6 +56,8 @@ class SubmissionController extends Controller
             'changed_paths' => ['nullable', 'array'],
             'changed_paths.*' => ['string', 'regex:/^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+){0,3}$/'],
             'base_version' => ['nullable', 'integer', 'min:1'],
+            'resolved_paths' => ['nullable', 'array'],
+            'resolved_paths.*' => ['string', 'regex:/^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+){0,3}$/'],
         ]);
         $submission = SubmissionService::saveDraft(
             $submission,
@@ -52,6 +66,7 @@ class SubmissionController extends Controller
             $request->user(),
             $input['changed_paths'] ?? null,
             isset($input['base_version']) ? (int) $input['base_version'] : null,
+            $input['resolved_paths'] ?? null,
         );
 
         return response()->json(['submission' => $this->present($submission, true)]);
@@ -96,28 +111,31 @@ class SubmissionController extends Controller
                 fn ($m) => ! collect($hidden)->contains(fn ($s) => str_starts_with((string) $m, $s.'.')),
             ));
         }
+        // D2: a preview that returns members' giving is a read, audited once.
+        if (GivingAccess::givingSections($submission->formVersion->definition) !== []
+            && GivingAccess::canViewSubmission($request->user(), $submission)) {
+            GivingAccess::record($request->user(), $submission, 'preview');
+        }
 
         return response()->json($result);
     }
 
-    /** Send a submitted report back for correction. Body: { note } */
+    /**
+     * Send a submitted report back for correction. Body: { note }. A recipient of the form (any
+     * recipient unit, D64, D74), or for treasury forms the pastorate of the subject's district (D3).
+     */
     public function sendBack(Request $request, Submission $submission): JsonResponse
     {
         $user = $request->user();
         $this->canView($request, $submission);
-        abort_unless($user->hasPermissionTo('reports.return'), 403);
-        // Departmental directors return only the forms their departments own.
-        if (! $user->hasPermissionTo('reports.view.all')) {
-            $departmentIds = DepartmentUser::query()->where('user_id', $user->id)->pluck('department_id');
-            abort_unless($submission->form->department_id && $departmentIds->contains($submission->form->department_id), 403);
-        }
+        abort_unless(Gate::forUser($user)->allows('return', $submission), 403);
         $input = $request->validate(['note' => ['required', 'string', 'max:2000']]);
         $submission = SubmissionService::returnToAuthor($submission, $user, $input['note']);
 
         return response()->json(['submission' => $this->present($submission, true)]);
     }
 
-    /** Mark a submitted report received at the office ("Date received"). */
+    /** Mark a submitted report received for the caller's receiving unit ("Date received"). */
     public function received(Request $request, Submission $submission): JsonResponse
     {
         $this->canView($request, $submission);
@@ -126,14 +144,94 @@ class SubmissionController extends Controller
         return response()->json(['submission' => $this->present($submission, true)]);
     }
 
-    /** Admin: move a submitted report back to draft. Body: { note? } */
-    public function reopen(Request $request, Submission $submission): JsonResponse
+    /** A recipient asks the filler to review the report; no status change. Body: { note } */
+    public function review(Request $request, Submission $submission): JsonResponse
     {
+        $user = $request->user();
         $this->canView($request, $submission);
-        $input = $request->validate(['note' => ['nullable', 'string', 'max:2000']]);
-        $submission = SubmissionService::reopen($submission, $request->user(), $input['note'] ?? null);
+        abort_unless(Gate::forUser($user)->allows('review', $submission), 403);
+        $input = $request->validate(['note' => ['required', 'string', 'max:2000']]);
+        SubmissionRevision::create([
+            'conference_id' => $submission->conference_id,
+            'submission_id' => $submission->id,
+            'version' => ($submission->revisions()->max('version') ?? 0) + 1,
+            'snapshot' => ['status' => $submission->status],
+            'action' => 'review',
+            'actor_id' => $user->id,
+            'note' => $input['note'],
+        ]);
+        AuditLogger::record('submission.review_requested', $submission->conference_id, $user->id, 'submission', $submission->id,
+            ['reference_no' => $submission->reference_no]);
+        NotificationService::notify(
+            SubmissionService::subjectReporters($submission)->reject(fn (User $u) => $u->id === $user->id),
+            $submission->conference_id, 'report_review_requested',
+            ['form' => $submission->form->name, 'subject' => SubmissionService::subjectName($submission),
+                'reference' => (string) $submission->reference_no, 'name' => $user->name, 'note' => $input['note']],
+            ['submission_id' => $submission->id, 'note' => $input['note']],
+        );
+
+        return response()->json(['submission' => $this->present($submission->refresh(), true)]);
+    }
+
+    /** Edit a sent report inside its window or a live grant (D26, D35, D50). */
+    public function edit(Request $request, Submission $submission): JsonResponse
+    {
+        $this->canFill($request, $submission);
+        $input = $request->validate([
+            'answers' => ['required', 'array'],
+            'changed_paths' => ['required', 'array', 'min:1'],
+            'changed_paths.*' => ['string', 'regex:/^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+){0,3}$/'],
+            'note' => ['nullable', 'string', 'max:2000'],
+            'base_version' => ['nullable', 'integer', 'min:1'],
+            'acknowledged_warnings' => ['nullable', 'array'],
+            'acknowledged_warnings.*' => ['string'],
+        ]);
+        $submission = SubmissionEditService::edit($submission, $request->user(), $input['answers'], $input['changed_paths'],
+            $input['note'] ?? null, $input['acknowledged_warnings'] ?? []);
 
         return response()->json(['submission' => $this->present($submission, true)]);
+    }
+
+    /** Field-level history of edits to a sent report. */
+    public function changes(Request $request, Submission $submission): JsonResponse
+    {
+        $this->canView($request, $submission);
+
+        return response()->json(['data' => SubmissionEditService::changes($submission, $request->user())]);
+    }
+
+    /** "Ask to edit" after the edit window closed. Body: { reason } */
+    public function requestEdit(Request $request, Submission $submission): JsonResponse
+    {
+        $this->canFill($request, $submission);
+        $input = $request->validate(['reason' => ['required', 'string', 'max:2000']]);
+        $editRequest = SubmissionEditService::requestEdit($submission, $request->user(), $input['reason']);
+
+        return response()->json(['edit_request' => [
+            'id' => $editRequest->id, 'status' => $editRequest->status, 'reason' => $editRequest->reason,
+            'requested_at' => $editRequest->created_at?->toIso8601String(),
+        ]], 201);
+    }
+
+    /** The pastor (or an associate) of the subject's district confirms a treasury report (D3). */
+    public function signOff(Request $request, Submission $submission): JsonResponse
+    {
+        $this->canView($request, $submission);
+        $submission = SignOffService::pastorSignOff($submission, $request->user());
+
+        return response()->json(['submission' => $this->present($submission, true)]);
+    }
+
+    /** Return rights: a recipient of the form, or the district pastorate for treasury forms. */
+    public static function mayReturn(User $user, Submission $submission): bool
+    {
+        if (! $user->hasPermissionTo('reports.return') || $submission->status !== 'submitted') {
+            return false;
+        }
+
+        return RecipientResolver::canActOn($user, $submission)
+            || ($submission->form->filler === 'treasury' && $submission->district_id !== null
+                && $user->currentDistrictIds()->contains((int) $submission->district_id));
     }
 
     /** Version history: action, actor, note, created_at. */
@@ -185,7 +283,7 @@ class SubmissionController extends Controller
 
         $page = $query->paginate(25);
         $seeContacts = $request->user()->hasPermissionTo('reports.view.all')
-            || $request->user()->hasPermissionTo('reports.view.owned_forms');
+            || $request->user()->hasPermissionTo('reports.view.seen_by');
         $pastors = $seeContacts ? $this->districtPastors($page->getCollection()->pluck('district_id')->filter()->unique()->all()) : collect();
 
         $data = $page->getCollection()->map(fn (Submission $s) => $this->present($s, false, $seeContacts, $pastors))->values();
@@ -211,7 +309,7 @@ class SubmissionController extends Controller
      * the user is expected to see appears — with no submission as a `missing` node —
      * and zone nodes carry expected/submitted/on_time/late/missing counts.
      *
-     * @param array{form?: string, period?: int, year?: int, zone?: int, district?: int, status?: string, late?: bool} $filters
+     * @param  array{form?: string, period?: int, year?: int, zone?: int, district?: int, status?: string, late?: bool}  $filters
      */
     private function grouped(Request $request, array $filters): JsonResponse
     {
@@ -227,7 +325,7 @@ class SubmissionController extends Controller
         $submissions = ReportScope::filteredSubmissionsQuery($user, $queryFilters)->limit(5000)->get();
 
         $seeContacts = $user->hasPermissionTo('reports.view.all')
-            || $user->hasPermissionTo('reports.view.owned_forms');
+            || $user->hasPermissionTo('reports.view.seen_by');
 
         if ($roster !== null) {
             return $this->rosterTree($user, $roster, $submissions, $filters, $byDepartment, $seeContacts);
@@ -324,7 +422,7 @@ class SubmissionController extends Controller
      * included) plus any district that submitted while outside the roster (e.g. since
      * deactivated — shown, but not counted against its zone).
      *
-     * @param array{form: Form, period: Period, districts: Builder} $roster
+     * @param  array{form: Form, period: Period, districts: Builder}  $roster
      */
     private function rosterTree(User $user, array $roster, Collection $submissions, array $filters, bool $byDepartment, bool $seeContacts): JsonResponse
     {
@@ -468,9 +566,9 @@ class SubmissionController extends Controller
     /** The caller's own submissions, newest first — the My Forms / My Data list. */
     public function mine(Request $request): JsonResponse
     {
-        $subject = $request->user()->postings()->where('status', 'active')->first();
+        $subject = $request->user()->postings()->activePastorate()->first();
         $query = Submission::query()
-            ->with(['form.department', 'period'])
+            ->with(['form.department', 'period', 'district.zone', 'zone', 'church', 'lastEditor:id,name'])
             ->orderByDesc('updated_at')
             ->limit(100);
         if ($subject) {
@@ -485,18 +583,27 @@ class SubmissionController extends Controller
     public function show(Request $request, Submission $submission): JsonResponse
     {
         $this->canView($request, $submission);
+        // D75: opening a sent report marks it received for the opener's receiving units. Officers
+        // and viewers outside a recipient unit never count (receivingUnitsOf is empty for them);
+        // interventions read through InterventionService and never reach this.
+        ReceiptService::autoOnOpen($submission, $request->user());
+        $submission->refresh();
 
         $lastEdit = DraftFieldEdit::where('submission_id', $submission->id)
             ->with('user:id,name')
             ->latest('edited_at')
             ->first();
 
-        $etag = '"sub-'.$submission->id.'-v'.$submission->answers_version.'-'.($lastEdit?->id ?? 0).'-'.$submission->status.'"';
+        $etag = '"sub-'.$submission->id.'-v'.$submission->answers_version.'-'.($lastEdit?->id ?? 0).'-'.$submission->status.'-e'.$submission->edit_count.'-r'.($submission->received_at?->timestamp ?? 0).'"';
         if ($request->headers->get('If-None-Match') === $etag) {
             return response()->json(null, 304)->setEtag($etag);
         }
 
         $payload = $this->present($submission, true);
+        if (GivingAccess::givingSections($submission->formVersion->definition) !== []
+            && GivingAccess::canViewSubmission($request->user(), $submission)) {
+            GivingAccess::record($request->user(), $submission, 'submission.show');
+        }
         $payload['last_edit'] = $lastEdit ? [
             'user_name' => $lastEdit->user?->name,
             'at' => $lastEdit->edited_at->toIso8601String(),
@@ -508,21 +615,26 @@ class SubmissionController extends Controller
 
     private function canView(Request $request, Submission $submission): void
     {
-        abort_unless(ReportScope::canView($request->user(), $submission), 403, 'This report is outside your scope.');
+        abort_unless(Gate::forUser($request->user())->allows('view', $submission), 403, 'This report is outside your scope.');
     }
 
-    /** "Who receives this report": the owning department, the officers and the zone leader. */
+    /** "Who receives this report": the owner, the recipient units (Sent to), the officers and the zone leader. */
     private function recipients(Submission $s): array
     {
         $out = [];
         if ($s->form->department) {
             $out[] = ['label' => $s->form->department->name, 'tag' => 'owner'];
         }
+        $units = Department::query()->whereIn('id', RecipientResolver::recipientUnitIds($s->form))
+            ->where('id', '!=', $s->form->department_id ?? 0)->orderBy('sort')->pluck('name');
+        foreach ($units as $name) {
+            $out[] = ['label' => $name, 'tag' => 'recipient'];
+        }
         $out[] = ['label' => 'President, Executive Secretary, Executive Treasurer', 'tag' => 'view'];
         $zone = $s->district?->zone ?? $s->zone;
         if ($zone) {
             $leader = User::query()->where('status', 'approved')
-                ->whereHas('zoneLeaderships', fn ($q) => $q->whereNull('ends_on')->where('zone_id', $zone->id))
+                ->whereHas('postings', fn ($q) => $q->current()->where('post_type', Posting::TYPE_ZONE)->where('zone_id', $zone->id))
                 ->value('name');
             $out[] = ['label' => $zone->name.' leader'.($leader ? ': '.$leader : ''), 'tag' => 'view'];
         }
@@ -532,7 +644,7 @@ class SubmissionController extends Controller
 
     private function canFill(Request $request, Submission $submission): void
     {
-        abort_unless(ReportScope::canFillSubmission($request->user(), $submission), 403, 'This report belongs to another district.');
+        abort_unless(Gate::forUser($request->user())->allows('fill', $submission), 403, 'This report belongs to another district.');
     }
 
     /** One grouped query for the pastors of every district on the page. */
@@ -544,8 +656,8 @@ class SubmissionController extends Controller
 
         return User::query()
             ->where('status', 'approved')
-            ->whereHas('postings', fn ($q) => $q->where('status', 'active')->whereIn('district_id', $districtIds))
-            ->with(['postings' => fn ($q) => $q->where('status', 'active')->whereIn('district_id', $districtIds)])
+            ->whereHas('postings', fn ($q) => $q->activePastorate()->whereIn('district_id', $districtIds))
+            ->with(['postings' => fn ($q) => $q->activePastorate()->whereIn('district_id', $districtIds)])
             ->get()
             ->flatMap(fn (User $u) => $u->postings->map(fn ($p) => [
                 'district_id' => $p->district_id,
@@ -585,6 +697,19 @@ class SubmissionController extends Controller
             'submitted_at' => $s->submitted_at?->toIso8601String(),
             'received_at' => $s->received_at?->toIso8601String(),
             'answers_version' => $s->answers_version,
+            'church_id' => $s->church_id,
+            'church' => $s->church?->name,
+            'subject' => [
+                'type' => $s->subject_type,
+                'district' => $s->district ? ['id' => $s->district->id, 'name' => $s->district->name] : null,
+                'zone' => ($z = $s->zone ?? $s->district?->zone) ? ['id' => $z->id, 'name' => $z->name] : null,
+                'church' => $s->church ? ['id' => $s->church->id, 'name' => $s->church->name] : null,
+            ],
+            'edited' => $s->edit_count > 0 ? [
+                'count' => $s->edit_count,
+                'at' => $s->last_edited_at?->toIso8601String(),
+                'by' => $s->lastEditor ? ['id' => $s->lastEditor->id, 'name' => $s->lastEditor->name] : null,
+            ] : null,
         ];
         if ($withContacts && $s->district_id) {
             $out['pastors'] = $pastors ? $pastors->get($s->district_id, collect())->map(fn ($p) => [
@@ -595,13 +720,38 @@ class SubmissionController extends Controller
             [$definition, $answers] = SectionVisibility::filter(
                 $s->formVersion->definition, $s->answers ?? [], request()->user(), $s);
             $out['answers'] = $answers;
-            $out['definition'] = \App\Forms\LabelTokens::apply($definition, $s->period);
-            $out['attachments'] = $s->attachments->map(fn ($a) => [
-                'id' => $a->id,
-                'field_key' => $a->field_key,
-                'mime' => $a->mime,
-                'size' => $a->size,
-            ])->values()->all();
+            $out['definition'] = LabelTokens::apply($definition, $s->period);
+            $visibleKeys = array_column($definition['sections'] ?? [], 'key');
+            $out['attachments'] = $s->attachments
+                ->filter(fn ($a) => SectionVisibility::canSeeAttachment(request()->user(), $s, (string) $a->field_key, $visibleKeys))
+                ->map(fn ($a) => [
+                    'id' => $a->id,
+                    'field_key' => $a->field_key,
+                    'mime' => $a->mime,
+                    'size' => $a->size,
+                ])->values()->all();
+            $user = request()->user();
+            $person = fn (?User $u, $at) => $u ? ['by' => ['id' => $u->id, 'name' => $u->name], 'at' => $at?->toIso8601String()] : null;
+            $out['first_sent'] = $person($s->firstSubmitter, $s->first_submitted_at);
+            $out['sent'] = $person($s->submitter, $s->submitted_at);
+            $out['contributors'] = DraftFieldEdit::query()->where('submission_id', $s->id)->with('user:id,name')->get()
+                ->pluck('user')->filter()->unique('id')->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name])->values()->all();
+            $out['edit_window_ends_at'] = $s->edit_window_ends_at?->toIso8601String();
+            $out['sign_off'] = SignOffService::summary($s);
+            $out['receipts'] = ReceiptService::summary($s);
+            $isRecipient = RecipientResolver::canActOn($user, $s);
+            $sent = $s->status === 'submitted';
+            $out['can'] = [
+                'edit' => SubmissionEditService::canEdit($user, $s),
+                'request_edit' => $sent && ! $s->editWindowOpen() && $user->hasPermissionTo('reports.request_edit')
+                    && ReportScope::canFillSubmission($user, $s) && SubmissionEditService::liveGrant($s) === null,
+                'return' => self::mayReturn($user, $s),
+                'receive' => $sent && $isRecipient && $user->hasPermissionTo('reports.mark_received'),
+                'waive' => $isRecipient && $user->hasPermissionTo('reports.waive'),
+                'sign_off' => $sent && $s->form->requires_sign_off && $user->hasPermissionTo('reports.sign_off')
+                    && $s->district_id !== null && $user->currentDistrictIds()->contains((int) $s->district_id),
+                'review' => $sent && $isRecipient,
+            ];
         }
 
         return $out;

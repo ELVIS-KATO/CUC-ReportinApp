@@ -4,9 +4,10 @@ namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Currency;
-use App\Models\Setting;
+use App\Models\Form;
 use App\Models\Target;
 use App\Services\AuditLogger;
+use App\Services\ReportingRules;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -56,7 +57,7 @@ class ReferenceAdminController extends Controller
             'is_default' => ['nullable', 'boolean'],
             'active' => ['nullable', 'boolean'],
         ]);
-        DB::transaction(function () use ($input, $currency, $request) {
+        DB::transaction(function () use ($input, $currency) {
             if (($input['is_default'] ?? false) && ! $currency->is_default) {
                 Currency::query()->whereKeyNot($currency->id)->update(['is_default' => false]);
                 $input['active'] = true;
@@ -77,32 +78,15 @@ class ReferenceAdminController extends Controller
     {
         $conference = $request->user()->conference;
 
+        // The due offset and reminder days are reporting policies (D33, D34): shown as they apply
+        // from the next monthly period, which is what a save here changes.
         return response()->json(['settings' => [
             'name' => $conference->name,
             'logo_url' => $conference->logo_path ? url(Storage::url($conference->logo_path)) : null,
             'default_language' => $conference->default_language,
             'default_currency' => $conference->default_currency,
-            'due_offset_days' => (int) (Setting::query()->where('key', 'reporting.due_offset_days')->value('value') ?? 5),
-            'reminder_days_before' => $this->reminderDays('reporting.reminder_days_before', [7]),
-            'reminder_days_after' => $this->reminderDays('reporting.reminder_days_after', [5]),
+            ...ReportingRules::legacySettings($conference->id, ReportingRules::nextEffectiveFrom('monthly')),
         ]]);
-    }
-
-    /**
-     * Decode a JSON-array-of-ints setting; absent or invalid rows fall back to the default,
-     * a stored empty array (reminders of that kind disabled) is preserved.
-     *
-     * @return array<int, int>
-     */
-    private function reminderDays(string $key, array $default): array
-    {
-        $raw = Setting::query()->where('key', $key)->value('value');
-        if ($raw === null) {
-            return $default;
-        }
-        $decoded = is_array($raw) ? $raw : json_decode((string) $raw, true);
-
-        return is_array($decoded) ? array_values(array_map('intval', $decoded)) : $default;
     }
 
     public function updateSettings(Request $request): JsonResponse
@@ -117,25 +101,31 @@ class ReferenceAdminController extends Controller
             'reminder_days_after' => ['sometimes', 'array', 'max:5'],
             'reminder_days_after.*' => ['integer', 'min:0', 'max:30'],
         ]);
-        $conference = $request->user()->conference;
-        $conference->update(array_intersect_key($input, array_flip(['name', 'default_language', 'default_currency'])));
-        if (array_key_exists('due_offset_days', $input)) {
-            // Affects only periods generated from now on — existing due dates stay put.
-            Setting::query()->updateOrCreate(
-                ['conference_id' => $conference->id, 'key' => 'reporting.due_offset_days'],
-                ['value' => $input['due_offset_days']],
-            );
-        }
-        foreach (['reminder_days_before', 'reminder_days_after'] as $reminderKey) {
-            if (array_key_exists($reminderKey, $input)) {
-                // JSON-encoded int array; empty array disables reminders of that kind.
-                Setting::query()->updateOrCreate(
-                    ['conference_id' => $conference->id, 'key' => "reporting.{$reminderKey}"],
-                    ['value' => array_values(array_map('intval', $input[$reminderKey]))],
-                );
+        $user = $request->user();
+        $conference = $user->conference;
+        DB::transaction(function () use ($input, $conference, $user) {
+            $conference->update(array_intersect_key($input, array_flip(['name', 'default_language', 'default_currency'])));
+            // Shortcuts for the reporting policies of the monthly, quarterly and biannual cycles:
+            // effective from each cycle's next period, audited (D33). The old settings rows are no
+            // longer written or read.
+            foreach (ReportingRules::LEGACY_CYCLES as $cycle) {
+                if (array_key_exists('due_offset_days', $input)) {
+                    ReportingRules::put($user, 'cycle', $cycle, null, 'due_rule',
+                        ['type' => 'days_after_end', 'days' => (int) $input['due_offset_days']], 'Set on the settings screen');
+                }
+                if (array_key_exists('reminder_days_before', $input) || array_key_exists('reminder_days_after', $input)) {
+                    $from = ReportingRules::nextEffectiveFrom($cycle);
+                    $current = ReportingRules::cycleValue($conference->id, $cycle, $from, 'reminders');
+                    $shown = ReportingRules::legacySettings($conference->id, $from, $cycle);
+                    ReportingRules::put($user, 'cycle', $cycle, null, 'reminders', ReportingRules::remindersFromLegacy(
+                        $input['reminder_days_before'] ?? $shown['reminder_days_before'],
+                        $input['reminder_days_after'] ?? $shown['reminder_days_after'],
+                        $current,
+                    ), 'Set on the settings screen');
+                }
             }
-        }
-        AuditLogger::record('settings.update', $conference->id, $request->user()->id, 'conference', $conference->id, array_keys($input));
+        });
+        AuditLogger::record('settings.update', $conference->id, $user->id, 'conference', $conference->id, array_keys($input));
 
         return $this->settings($request);
     }
@@ -180,7 +170,7 @@ class ReferenceAdminController extends Controller
             'quarter' => ['nullable', 'integer', 'min:1', 'max:4'],
             'value' => ['required', 'numeric'],
         ]);
-        $form = \App\Models\Form::query()->where('key', $input['form_key'])->firstOrFail();
+        $form = Form::query()->where('key', $input['form_key'])->firstOrFail();
         $target = Target::create([
             'conference_id' => $request->user()->conference_id,
             'form_id' => $form->id,

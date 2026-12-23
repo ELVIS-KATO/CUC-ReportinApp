@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Exceptions\AppException;
+use App\Exceptions\DraftConflictException;
+use App\Forms\Blocks;
 use App\Forms\Calculator;
 use App\Forms\Checks;
 use App\Forms\Completeness;
@@ -10,18 +12,21 @@ use App\Forms\Definition;
 use App\Forms\MetricsFlattener;
 use App\Models\Church;
 use App\Models\Correction;
-use App\Models\DepartmentUser;
+use App\Models\District;
 use App\Models\DraftFieldEdit;
 use App\Models\Form;
 use App\Models\FormVersion;
 use App\Models\Metric;
 use App\Models\Period;
 use App\Models\PeriodWaiver;
+use App\Models\Posting;
 use App\Models\Submission;
 use App\Models\SubmissionRevision;
 use App\Models\SubmissionRow;
+use App\Models\Target;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -33,57 +38,79 @@ use Illuminate\Support\Facades\DB;
 final class SubmissionService
 {
     /**
-     * The subject a user reports for: their active posting's district (district-level
-     * forms) or zone (zone-level forms, zone leaders and delegates).
+     * The subject a user reports for: their current pastorate's district (district-level forms),
+     * their zone (zone-level forms, zone leaders and delegates) or a church (church-level forms:
+     * the treasurer's church, or a church of the pastor's district chosen with $churchId).
      *
-     * @return array{subject_type: string, district_id: ?int, zone_id: ?int}
+     * @return array{subject_type: string, district_id: ?int, zone_id: ?int, church_id: ?int}
      */
-    public static function subjectFor(User $user, Form $form): array
+    public static function subjectFor(User $user, Form $form, ?string $level = null, ?int $churchId = null): array
     {
-        if ($form->subject_level === 'zone') {
-            $zoneId = $user->zoneLeaderships()->whereNull('ends_on')->value('zone_id')
-                ?? $user->delegations()
-                    ->where(fn ($q) => $q->where('form_id', $form->id)->orWhereNull('form_id'))
-                    ->whereNull('revoked_at')
-                    ->where(fn ($q) => $q->whereNull('expires_on')->orWhere('expires_on', '>=', now()->toDateString()))
-                    ->where('scope_type', 'zone')
-                    ->value('scope_id');
+        $level ??= $form->subject_level;
+        if ($level === 'church') {
+            $allowed = $form->filler === 'treasury'
+                ? $user->currentChurchIds()
+                : $user->rememberPosting('pastorate_churches', fn () => Church::query()
+                    ->whereIn('district_id', $user->currentDistrictIds())->where('active', true)->pluck('id'));
+            $churchId ??= $allowed->count() === 1 ? (int) $allowed->first() : null;
+            if (! $churchId) {
+                throw AppException::invalid('church_required', 'church_id');
+            }
+            if (! $allowed->contains($churchId)) {
+                throw AppException::forbidden();
+            }
+            $church = $user->rememberPosting('church:'.$churchId, fn () => Church::query()->with('district')->findOrFail($churchId));
+
+            return ['subject_type' => 'church', 'district_id' => $church->district_id, 'zone_id' => $church->district?->zone_id, 'church_id' => $church->id];
+        }
+
+        if ($level === 'zone') {
+            $zoneId = $user->currentZoneIds()->first()
+                ?? self::delegatedScope($user, $form, 'zone');
             if (! $zoneId) {
                 throw AppException::forbidden('not_a_zone_reporter');
             }
 
-            return ['subject_type' => 'zone', 'district_id' => null, 'zone_id' => $zoneId];
+            return ['subject_type' => 'zone', 'district_id' => null, 'zone_id' => (int) $zoneId, 'church_id' => null];
         }
 
-        $posting = $user->postings()->where('status', 'active')->with('district')->first();
+        $posting = $user->activePastoratePosting();
         if (! $posting) {
-            $districtId = $user->delegations()
-                ->where(fn ($q) => $q->where('form_id', $form->id)->orWhereNull('form_id'))
-                ->whereNull('revoked_at')
-                ->where(fn ($q) => $q->whereNull('expires_on')->orWhere('expires_on', '>=', now()->toDateString()))
-                ->where('scope_type', 'district')
-                ->value('scope_id');
+            $districtId = self::delegatedScope($user, $form, 'district');
             $district = $districtId
-                ? \App\Models\District::withoutGlobalScope('conference')->find($districtId)
+                ? District::withoutGlobalScope('conference')->find($districtId)
                 : null;
             if (! $district) {
                 throw AppException::forbidden('no_active_posting', 'You have no active district posting.');
             }
 
-            return ['subject_type' => 'district', 'district_id' => $district->id, 'zone_id' => $district->zone_id];
+            return ['subject_type' => 'district', 'district_id' => $district->id, 'zone_id' => $district->zone_id, 'church_id' => null];
         }
 
-        return ['subject_type' => 'district', 'district_id' => $posting->district_id, 'zone_id' => $posting->district->zone_id];
+        return ['subject_type' => 'district', 'district_id' => $posting->district_id, 'zone_id' => $posting->district->zone_id, 'church_id' => null];
     }
 
-    /** Get or create the draft row for this subject and period. */
-    public static function draft(User $user, Form $form, Period $period): Submission
+    /** The scope id of the user's live delegation of this type for the form (ReportScope's rules, D62). */
+    private static function delegatedScope(User $user, Form $form, string $type): ?int
     {
-        $subject = self::subjectFor($user, $form);
+        $id = ReportScope::activeDelegations($user)
+            ->first(fn ($d) => $d->scope_type === $type && ($d->form_id === null || (int) $d->form_id === (int) $form->id))
+            ?->scope_id;
+
+        return $id === null ? null : (int) $id;
+    }
+
+    /**
+     * Get or create the draft row for this subject and period. The version governing the period
+     * decides the subject level (D65: a new version may change it from a chosen period).
+     */
+    public static function draft(User $user, Form $form, Period $period, ?int $churchId = null): Submission
+    {
         $version = $form->versionForPeriod($period);
         if (! $version) {
             throw AppException::invalid('form_not_published', 'form');
         }
+        $subject = self::subjectFor($user, $form, $version->subject_level ?? $form->subject_level, $churchId);
 
         $submission = Submission::withoutGlobalScope('conference')->firstOrCreate(
             [
@@ -93,6 +120,7 @@ final class SubmissionService
                 'subject_type' => $subject['subject_type'],
                 'district_id' => $subject['district_id'],
                 'zone_id' => $subject['zone_id'],
+                'church_id' => $subject['church_id'],
             ],
             [
                 'form_version_id' => $version->id,
@@ -103,6 +131,8 @@ final class SubmissionService
 
         if ($submission->wasRecentlyCreated) {
             self::applyPrefillValues($submission, new Definition($version->definition), $user);
+            // Database defaults (answers_version, edit_count) are not on a freshly created model.
+            $submission->refresh();
         }
 
         return $submission;
@@ -128,7 +158,7 @@ final class SubmissionService
                 $prefill === 'user.name' => $user->name,
                 $prefill === 'period.label' => $submission->period?->label,
                 $prefill === 'districts_in_zone' => $submission->zone_id
-                    ? \App\Models\District::withoutGlobalScope('conference')->where('zone_id', $submission->zone_id)->where('status', 'active')->count()
+                    ? District::withoutGlobalScope('conference')->where('zone_id', $submission->zone_id)->where('status', 'active')->count()
                     : null,
                 $prefill === 'church_count.organised' => self::contextData($submission)[1]['organised'] ?? null,
                 $prefill === 'church_count.company' => self::contextData($submission)[1]['company'] ?? null,
@@ -190,7 +220,7 @@ final class SubmissionService
                     if (! self::isBlankCell($row[$column['key']] ?? null)) {
                         continue;
                     }
-                    $target = \App\Models\Target::withoutGlobalScope('conference')
+                    $target = Target::withoutGlobalScope('conference')
                         ->where('form_id', $submission->form_id)
                         ->where('field_key', $column['key'])
                         ->where('scope_type', 'church')->where('scope_id', $row['_church_id'])
@@ -254,6 +284,7 @@ final class SubmissionService
                 return $column['carry_from'];
             }
         }
+
         return '6';
     }
 
@@ -266,7 +297,7 @@ final class SubmissionService
      * Register-driven starting values: prefilled fields (church counts, targets)
      * and the empty rows of church tables, so the pastor only types numbers.
      *
-     * @param array{subject_type: string, district_id: ?int, zone_id: ?int} $subject
+     * @param  array{subject_type: string, district_id: ?int, zone_id: ?int}  $subject
      * @return array<string, mixed>
      */
     public static function prefill(User $user, Form $form, Definition $definition, array $subject): array
@@ -295,7 +326,7 @@ final class SubmissionService
             }
             if ($section['layout'] === 'blocks') {
                 // Whole-district mode keeps its own block so switching scope never loses entries.
-                $answers[$section['key']][\App\Forms\Blocks::DISTRICT_KEY] = ['_church_name' => 'All churches in the district'];
+                $answers[$section['key']][Blocks::DISTRICT_KEY] = ['_church_name' => 'All churches in the district'];
                 $answers['_meta']['scope'] = $answers['_meta']['scope'] ?? 'per_church';
             }
         }
@@ -304,26 +335,101 @@ final class SubmissionService
     }
 
     /**
-     * Save a draft: sanitise inputs against the definition, drop calculated values
-     * the client sent, recalculate server-side, measure completeness.
-     *
-     * @param array<string, mixed> $clientAnswers
-     * @param array<string, bool> $naFlags
-     */
-    /**
      * Autosave. Two modes:
      *  - full replace (no changed_paths): the payload is the whole answers document;
-     *  - path apply (changed_paths set): only the listed dot paths are taken from the payload
-     *    and written onto the stored answers — two authors can edit different fields of the
-     *    shared district draft without clobbering each other, and each path lands a
-     *    draft_field_edits row. A listed path absent from the payload removes that node
-     *    (how a repeating_table row is deleted). base_version is the answers_version the
-     *    editor started from — kept for the R4 sync conflict UI, no rejection here.
+     *  - path apply (changed_paths set): only the listed dot paths are taken from the payload and
+     *    written onto the stored answers, so two authors can edit different fields of a shared draft
+     *    without clobbering each other (D24, D63). Each path lands a draft_field_edits row carrying
+     *    the answers_version it produced. A listed path absent from the payload removes that node
+     *    (how a repeating_table row is deleted).
+     * D66: with base_version, a path another person changed after base_version is NOT written; the
+     * save still keeps every other path and then answers 409 draft_conflict listing theirs and mine.
+     * When the save merged with another person's changes, or resolves earlier conflicts
+     * ($resolvedPaths), both people get a draft.merged notification.
+     *
+     * @param  array<string, mixed>  $clientAnswers
+     * @param  array<string, bool>  $naFlags
+     * @param  list<string>|null  $resolvedPaths
      */
-    public static function saveDraft(Submission $submission, array $clientAnswers, array $naFlags = [], ?User $editor = null, ?array $changedPaths = null, ?int $baseVersion = null): Submission
+    public static function saveDraft(Submission $submission, array $clientAnswers, array $naFlags = [], ?User $editor = null, ?array $changedPaths = null, ?int $baseVersion = null, ?array $resolvedPaths = null): Submission
     {
         abort_if($submission->status === 'submitted', 422, 'A submitted report cannot be edited.');
 
+        $result = DB::transaction(function () use ($submission, $clientAnswers, $naFlags, $editor, $changedPaths, $baseVersion, $resolvedPaths) {
+            $submission = Submission::withoutGlobalScope('conference')->lockForUpdate()->findOrFail($submission->id);
+            $newVersion = $submission->answers_version + 1;
+            $conflicts = [];
+            $mergedWith = collect();
+
+            if ($changedPaths !== null && $editor && $baseVersion !== null) {
+                $theirs = DraftFieldEdit::query()->with('user:id,name')
+                    ->where('submission_id', $submission->id)->where('user_id', '!=', $editor->id)
+                    ->where('answers_version', '>', $baseVersion)->orderBy('id')->get();
+                $mergedWith = $theirs->pluck('user')->filter()->unique('id');
+                $definition = new Definition($submission->formVersion->definition);
+                $mine = self::sanitise($definition, $clientAnswers, $submission);
+                foreach ($changedPaths as $path) {
+                    $clash = $theirs->last(fn (DraftFieldEdit $e) => self::pathsOverlap($e->field_path, (string) $path));
+                    if ($clash) {
+                        $conflicts[] = [
+                            'path' => (string) $path,
+                            'theirs' => self::readPath($submission->answers ?? [], (string) $path)[1],
+                            'mine' => self::readPath($mine, (string) $path)[1],
+                            'by' => ['id' => $clash->user_id, 'name' => $clash->user?->name],
+                            'at' => $clash->edited_at->toIso8601String(),
+                        ];
+                    }
+                }
+                $changedPaths = array_values(array_diff($changedPaths, array_column($conflicts, 'path')));
+            }
+
+            $sanitised = self::applyPaths($submission, $clientAnswers, $changedPaths);
+            if ($changedPaths !== null && $editor) {
+                foreach ($changedPaths as $path) {
+                    DraftFieldEdit::create([
+                        'conference_id' => $submission->conference_id,
+                        'submission_id' => $submission->id,
+                        'field_path' => (string) $path,
+                        'answers_version' => $newVersion,
+                        'user_id' => $editor->id,
+                        'edited_at' => now(),
+                    ]);
+                }
+            }
+
+            $definition = new Definition($submission->formVersion->definition);
+            [$prevAnswers, $churchCounts, $statsMetrics, $monthlySums, $extras] = self::contextData($submission);
+            $recalculated = Calculator::recalculate($definition, $sanitised, $prevAnswers, $churchCounts, $statsMetrics, $monthlySums, $extras);
+            $completeness = Completeness::measure($definition, $recalculated, $naFlags);
+
+            $submission->answers = $recalculated;
+            $submission->answers_version = $newVersion;
+            $submission->completeness_pct = $completeness['pct'];
+            $submission->save();
+
+            if ($editor && ($mergedWith->isNotEmpty() || ! empty($resolvedPaths))) {
+                self::notifyMerged($submission, $editor, $mergedWith, $conflicts, $resolvedPaths ?? []);
+            }
+
+            return [$submission->refresh(), $conflicts];
+        });
+        [$saved, $conflicts] = $result;
+        if ($conflicts !== []) {
+            // What merged is committed; the client chooses for the remaining paths and re-sends.
+            throw new DraftConflictException($conflicts, $saved->answers_version);
+        }
+
+        return $saved;
+    }
+
+    /**
+     * Sanitised answers after applying the client's payload to the stored answers: full replace
+     * without paths, otherwise only the listed paths. Server-owned structure survives.
+     *
+     * @param  list<string>|null  $changedPaths
+     */
+    public static function applyPaths(Submission $submission, array $clientAnswers, ?array $changedPaths): array
+    {
         $definition = new Definition($submission->formVersion->definition);
         $sanitised = self::sanitise($definition, $clientAnswers, $submission);
 
@@ -336,34 +442,38 @@ final class SubmissionService
                 } else {
                     self::removePath($base, (string) $path);
                 }
-                if ($editor) {
-                    DraftFieldEdit::create([
-                        'conference_id' => $submission->conference_id,
-                        'submission_id' => $submission->id,
-                        'field_path' => (string) $path,
-                        'user_id' => $editor->id,
-                        'edited_at' => now(),
-                    ]);
-                }
             }
             $sanitised = $base;
         }
 
         // Structural rows the server owns (church register rows) survive every save.
         $sanitised = self::mergeStructure($submission, $definition, $sanitised);
+
         // Derived repeating rows (e.g. land documentation mirrors the land inventory).
-        $sanitised = self::deriveRepeatingRows($definition, $sanitised);
+        return self::deriveRepeatingRows($definition, $sanitised);
+    }
 
-        [$prevAnswers, $churchCounts, $statsMetrics, $monthlySums, $extras] = self::contextData($submission);
-        $recalculated = Calculator::recalculate($definition, $sanitised, $prevAnswers, $churchCounts, $statsMetrics, $monthlySums, $extras);
-        $completeness = Completeness::measure($definition, $recalculated, $naFlags);
+    /** Two dot paths touch the same data when one equals or contains the other. */
+    private static function pathsOverlap(string $a, string $b): bool
+    {
+        return $a === $b || str_starts_with($a, $b.'.') || str_starts_with($b, $a.'.');
+    }
 
-        $submission->answers = $recalculated;
-        $submission->answers_version = $submission->answers_version + 1;
-        $submission->completeness_pct = $completeness['pct'];
-        $submission->save();
-
-        return $submission->refresh();
+    /** D66: both people hear that the shared draft was merged, with any resolved fields. */
+    private static function notifyMerged(Submission $submission, User $editor, Collection $others, array $conflicts, array $resolved): void
+    {
+        $others = $others->isNotEmpty() ? $others : DraftFieldEdit::query()->with('user:id,name')
+            ->where('submission_id', $submission->id)->where('user_id', '!=', $editor->id)
+            ->whereIn('field_path', $resolved)->get()->pluck('user')->filter()->unique('id');
+        $paths = array_map(fn ($p) => ['path' => $p, 'by' => ['id' => $editor->id, 'name' => $editor->name], 'at' => now()->toIso8601String()], $resolved);
+        $text = $resolved === [] ? '' : 'Resolved by '.$editor->name.': '.implode(', ', array_slice($resolved, 0, 8));
+        $data = ['submission_id' => $submission->id, 'paths' => $paths, 'conflicts' => array_column($conflicts, 'path')];
+        foreach ($others as $other) {
+            NotificationService::notify([$editor], $submission->conference_id, 'draft.merged',
+                ['form' => $submission->form->name, 'subject' => self::subjectName($submission), 'name' => $other->name, 'resolved' => $text], $data);
+            NotificationService::notify([$other], $submission->conference_id, 'draft.merged',
+                ['form' => $submission->form->name, 'subject' => self::subjectName($submission), 'name' => $editor->name, 'resolved' => $text], $data);
+        }
     }
 
     /**
@@ -407,14 +517,28 @@ final class SubmissionService
      * error checks must pass, warnings need explicit acknowledgement. Writes metrics in the
      * same transaction. A resubmit resolves the open corrections and keeps the reference number.
      *
-     * @param list<string> $acknowledgedWarnings check ids the submitter ticked off
-     * @param array<string, string> $warningNotes optional notes per warning
+     * @param  list<string>  $acknowledgedWarnings  check ids the submitter ticked off
+     * @param  array<string, string>  $warningNotes  optional notes per warning
      */
     public static function submit(Submission $submission, User $user, array $acknowledgedWarnings = [], array $warningNotes = []): Submission
     {
-        if ($submission->status === 'submitted') {
-            throw AppException::invalid('already_submitted', 'submission');
-        }
+        // D63, D24: one sender. A row lock makes a second (often offline-queued) send fail clearly.
+        return DB::transaction(function () use ($submission, $user, $acknowledgedWarnings, $warningNotes) {
+            $locked = Submission::withoutGlobalScope('conference')->lockForUpdate()->findOrFail($submission->id);
+            if ($locked->status === 'submitted') {
+                $sender = $locked->submitter()->first();
+                throw new AppException(409, 'already_sent', ['name' => $sender?->name ?? __('cuc.errors.someone')], details: [
+                    'sent_by' => $sender ? ['id' => $sender->id, 'name' => $sender->name] : null,
+                    'sent_at' => $locked->submitted_at?->toIso8601String(),
+                ]);
+            }
+
+            return self::submitLocked($locked, $user, $acknowledgedWarnings, $warningNotes);
+        });
+    }
+
+    private static function submitLocked(Submission $submission, User $user, array $acknowledgedWarnings, array $warningNotes): Submission
+    {
         $isResubmit = $submission->status === 'returned';
 
         ['definition' => $definition, 'answers' => $answers, 'completeness' => $completeness, 'violations' => $violations] = self::evaluate($submission);
@@ -430,17 +554,9 @@ final class SubmissionService
             self::assertAllRowsFilled($submission);
         }
 
-        // Quarterly district forms: every month of the quarter needs its monthly
-        // church report submitted (or waived) once the grid is live for that quarter.
-        $missingMonths = self::missingMonthlyMonths($submission);
-        if ($missingMonths !== []) {
-            $names = implode(', ', array_column($missingMonths, 'label'));
-            throw AppException::invalid(
-                'missing_monthly_reports', 'answers',
-                ['months' => $names],
-                "The monthly church report is still missing for {$names} — submit it (or ask the office for a waiver) before this quarterly report can go in.",
-            );
-        }
+        // The send gate of the reporting policy (D33): any time, after the period ends and/or
+        // after the period's monthly reports are submitted or waived.
+        SendGate::assertOpen($submission);
 
         $errors = array_filter($violations, fn ($v) => $v['severity'] === 'error');
         if ($errors) {
@@ -472,6 +588,11 @@ final class SubmissionService
             $submission->status = 'submitted';
             $submission->submitted_by = $user->id;
             $submission->submitted_at = now();
+            $submission->first_submitted_by ??= $user->id;
+            $submission->first_submitted_at ??= now();
+            // D26, D35, N17: every send opens the edit window; the hours are snapshotted here.
+            $hours = (int) ReportingRules::value($submission->form, $submission->period, 'edit_window_hours');
+            $submission->edit_window_ends_at = $hours > 0 ? now()->addHours($hours) : null;
             $submission->completeness_pct = $completeness['pct'];
             $submission->is_late = $submission->form->dueOn($submission->period)->endOfDay()->isPast();
             if (! $submission->reference_no) {
@@ -494,6 +615,7 @@ final class SubmissionService
             ]);
 
             self::writeMetrics($submission, $definition, $answers);
+            SignOffService::recordSend($submission, $user);
 
             AuditLogger::record($isResubmit ? 'submission.resubmit' : 'submission.submit', $submission->conference_id, $user->id, 'submission', $submission->id, [
                 'reference_no' => $submission->reference_no,
@@ -522,7 +644,9 @@ final class SubmissionService
 
             $submission->answers = $answers;
             $submission->status = 'returned';
+            $submission->edit_window_ends_at = null;
             $submission->save();
+            SignOffService::clear($submission, 'returned');
 
             Correction::create([
                 'conference_id' => $submission->conference_id,
@@ -561,64 +685,16 @@ final class SubmissionService
         });
     }
 
-    /** Mark a submitted report as received at the Conference office (shows "Date received"). */
+    /** A recipient marks a sent report received for their unit (D64, D74); see ReceiptService. */
     public static function markReceived(Submission $submission, User $actor): Submission
     {
-        if ($submission->status !== 'submitted') {
-            throw AppException::invalid('not_submitted', 'submission');
-        }
-
-        $submission->received_at = now();
-        $submission->received_by = $actor->id;
-        $submission->save();
-
-        SubmissionRevision::create([
-            'conference_id' => $submission->conference_id,
-            'submission_id' => $submission->id,
-            'version' => ($submission->revisions()->max('version') ?? 0) + 1,
-            'snapshot' => ['status' => 'submitted'],
-            'action' => 'received',
-            'actor_id' => $actor->id,
-        ]);
-        AuditLogger::record('submission.received', $submission->conference_id, $actor->id, 'submission', $submission->id, [
-            'reference_no' => $submission->reference_no,
-        ]);
-
-        return $submission->refresh();
+        return ReceiptService::mark($submission, $actor, 'manual');
     }
 
-    /** Admin escape hatch: a submitted report goes back to draft for the district to fix. */
-    public static function reopen(Submission $submission, User $actor, ?string $note = null): Submission
-    {
-        if ($submission->status !== 'submitted') {
-            throw AppException::invalid('not_submitted', 'submission');
-        }
-
-        return DB::transaction(function () use ($submission, $actor, $note) {
-            $submission->status = 'draft';
-            $submission->received_at = null;
-            $submission->received_by = null;
-            $submission->save();
-
-            SubmissionRevision::create([
-                'conference_id' => $submission->conference_id,
-                'submission_id' => $submission->id,
-                'version' => ($submission->revisions()->max('version') ?? 0) + 1,
-                'snapshot' => ['status' => 'draft'],
-                'action' => 'reopen',
-                'actor_id' => $actor->id,
-                'note' => $note,
-            ]);
-
-            AuditLogger::record('submission.reopen', $submission->conference_id, $actor->id, 'submission', $submission->id, [
-                'reference_no' => $submission->reference_no, 'note' => $note,
-            ]);
-
-            return $submission->refresh();
-        });
-    }
-
-    /** The district's other active pastors get told a shared report went in; a resubmit tells the returner. */
+    /**
+     * A first submit notifies the form's recipients (RecipientResolver: users posted to a
+     * recipient unit), never the sender; fellow reporters of the subject are not notified. A resubmit after a return notifies only the users who returned it.
+     */
     private static function notifySubmitted(Submission $submission, User $user, bool $isResubmit, array $returners): void
     {
         $replace = [
@@ -638,69 +714,28 @@ final class SubmissionService
             return;
         }
 
-        $reviewers = self::submissionReviewers($submission)->reject(fn (User $u) => $u->id === $user->id);
+        $reviewers = RecipientResolver::recipientUsers($submission->form)->reject(fn (User $u) => $u->id === $user->id);
         NotificationService::notify($reviewers, $submission->conference_id, 'report_submitted', $replace, [
             'submission_id' => $submission->id,
         ]);
     }
 
-    /**
-     * Who "receives" a submitted report: the members of the department that owns the
-     * form plus every approved user who can view all reports (officers, admin,
-     * assistants). Forms with no owning department — the secretary's reports — go to
-     * the viewers only. Fellow reporters are not notified.
-     */
-    private static function submissionReviewers(Submission $submission): \Illuminate\Support\Collection
+    /** Users who report for this subject: its current pastorate, its zone's leaders or its treasurers. */
+    public static function subjectReporters(Submission $submission): Collection
     {
-        $departmentMembers = $submission->form->department_id
-            ? User::query()
-                ->where('users.status', 'approved')
-                ->where('users.conference_id', $submission->conference_id)
-                ->whereIn('users.id', DepartmentUser::withoutGlobalScope('conference')
-                    ->where('conference_id', $submission->conference_id)
-                    ->where('department_id', $submission->form->department_id)
-                    ->select('user_id'))
-                ->get()
-            : collect();
+        $postings = fn ($q) => match (true) {
+            $submission->subject_type === 'church' && $submission->form->filler === 'treasury' => $q->current()
+                ->where('post_type', Posting::TYPE_CHURCH)->where('church_id', $submission->church_id),
+            $submission->district_id !== null => $q->activePastorate()->where('district_id', $submission->district_id),
+            default => $q->current()->where('post_type', Posting::TYPE_ZONE)->where('zone_id', $submission->zone_id),
+        };
 
-        // Spatie teams key on conference_id; the team id is only set inside an HTTP
-        // request, so pin it for the duration of the permission lookups.
-        $registrar = app(\Spatie\Permission\PermissionRegistrar::class);
-        $previousTeam = $registrar->getPermissionsTeamId();
-        $registrar->setPermissionsTeamId($submission->conference_id);
-        try {
-            $viewers = User::query()
-                ->where('users.status', 'approved')
-                ->where('users.conference_id', $submission->conference_id)
-                ->permission('reports.view.all')
-                ->get()
-                ->filter(fn (User $u) => $u->hasPermissionTo('reports.view.all'));
-        } finally {
-            $registrar->setPermissionsTeamId($previousTeam);
-        }
-
-        return $departmentMembers->merge($viewers)->unique('id')->values();
+        return User::query()->where('status', 'approved')->whereHas('postings', $postings)->get();
     }
 
-    /** Users who report for this subject: active district postings, or the zone's leaders. */
-    private static function subjectReporters(Submission $submission): \Illuminate\Support\Collection
+    public static function subjectName(Submission $submission): string
     {
-        if ($submission->district_id) {
-            return User::query()
-                ->where('status', 'approved')
-                ->whereHas('postings', fn ($q) => $q->where('status', 'active')->where('district_id', $submission->district_id))
-                ->get();
-        }
-
-        return User::query()
-            ->where('status', 'approved')
-            ->whereHas('zoneLeaderships', fn ($q) => $q->whereNull('ends_on')->where('zone_id', $submission->zone_id))
-            ->get();
-    }
-
-    private static function subjectName(Submission $submission): string
-    {
-        return $submission->district?->name ?? $submission->zone?->name ?? '';
+        return $submission->church?->name ?? $submission->district?->name ?? $submission->zone?->name ?? '';
     }
 
     /**
@@ -803,17 +838,19 @@ final class SubmissionService
     }
 
     /**
-     * Months of the submission's quarter whose monthly church report is neither
-     * submitted nor waived. Returns [] for anything but a district-level quarterly
-     * submission — and for quarters that opened before church_monthly was first
+     * Months of the submission's quarter whose monthly report (the policy's
+     * send_gate_monthly_forms, today church_monthly) is neither submitted nor waived.
+     * Returns [] for anything but a district-level quarterly submission, for the monthly
+     * forms themselves, and for quarters that opened before the monthly form was first
      * published, so the rule only binds once the grid is live.
      *
      * @return array<int, array{month: int, label: string, period_id: int}>
      */
     public static function missingMonthlyMonths(Submission $submission): array
     {
-        $form = $submission->form;
-        if ($form->cycle !== 'quarterly' || $form->subject_level !== 'district' || ! $submission->district_id) {
+        $keys = (array) ReportingRules::value($submission->form, $submission->period, 'send_gate_monthly_forms');
+        if ($submission->period->cycle !== 'quarterly' || $submission->subject_type !== 'district'
+            || ! $submission->district_id || in_array($submission->form->key, $keys, true)) {
             return [];
         }
 
@@ -822,51 +859,52 @@ final class SubmissionService
             (int) $submission->period->year,
             (int) $submission->period->number,
             $submission->period->starts_on,
+            $keys,
         );
     }
 
     /**
-     * Months of a district's quarter whose monthly church report is neither
-     * submitted nor waived. Empty when the quarter opened before church_monthly
-     * was first published — the rule only binds once the grid is live.
+     * Months of a district's quarter whose monthly report is neither submitted nor waived.
+     * A month counts only while the monthly form still has a monthly version for it (D70:
+     * church_monthly becomes quarterly from 2027) and the quarter opened after the form was
+     * first published.
      *
+     * @param  list<string>  $monthlyFormKeys
      * @return array<int, array{month: int, label: string, period_id: int}>
      */
-    public static function missingMonthlyMonthsFor(int $districtId, int $year, int $quarter, mixed $quarterStartsOn): array
+    public static function missingMonthlyMonthsFor(int $districtId, int $year, int $quarter, mixed $quarterStartsOn, array $monthlyFormKeys = ['church_monthly']): array
     {
-        $monthlyForm = Form::query()->where('key', 'church_monthly')->first();
-        if (! $monthlyForm) {
-            return [];
-        }
-        $gridLive = FormVersion::query()->where('form_id', $monthlyForm->id)->whereNotNull('published_at')->min('published_at');
-        if (! $gridLive || CarbonImmutable::parse($quarterStartsOn)->lt(CarbonImmutable::parse($gridLive)->startOfDay())) {
-            return [];
-        }
-
         $firstMonth = ($quarter - 1) * 3 + 1;
         $monthPeriods = Period::query()->where('cycle', 'monthly')->where('year', $year)
             ->whereBetween('number', [$firstMonth, $firstMonth + 2])->get()->keyBy('number');
 
         $missing = [];
-        foreach (range($firstMonth, $firstMonth + 2) as $m) {
-            $p = $monthPeriods->get($m);
-            if (! $p) {
+        foreach (Form::query()->whereIn('key', $monthlyFormKeys)->get() as $monthlyForm) {
+            $gridLive = FormVersion::query()->where('form_id', $monthlyForm->id)->whereNotNull('published_at')->min('published_at');
+            if (! $gridLive || CarbonImmutable::parse($quarterStartsOn)->lt(CarbonImmutable::parse($gridLive)->startOfDay())) {
                 continue;
             }
-            $done = Submission::query()->where('form_id', $monthlyForm->id)->where('period_id', $p->id)
-                ->where('district_id', $districtId)->where('status', 'submitted')->exists()
-                || PeriodWaiver::query()->where('form_id', $monthlyForm->id)->where('period_id', $p->id)
-                    ->where('district_id', $districtId)->exists();
-            if (! $done) {
-                $missing[] = [
-                    'month' => $m,
-                    'label' => CarbonImmutable::create()->month($m)->format('F'),
-                    'period_id' => $p->id,
-                ];
+            foreach (range($firstMonth, $firstMonth + 2) as $m) {
+                $p = $monthPeriods->get($m);
+                if (! $p || ! $monthlyForm->appliesToPeriod($p) || isset($missing[$m])) {
+                    continue;
+                }
+                $done = Submission::query()->where('form_id', $monthlyForm->id)->where('period_id', $p->id)
+                    ->where('district_id', $districtId)->where('status', 'submitted')->exists()
+                    || PeriodWaiver::query()->where('form_id', $monthlyForm->id)->where('period_id', $p->id)
+                        ->where('subject_type', 'district')->where('district_id', $districtId)->exists();
+                if (! $done) {
+                    $missing[$m] = [
+                        'month' => $m,
+                        'label' => CarbonImmutable::create()->month($m)->format('F'),
+                        'period_id' => $p->id,
+                    ];
+                }
             }
         }
+        ksort($missing);
 
-        return $missing;
+        return array_values($missing);
     }
 
     /**
@@ -1021,9 +1059,17 @@ final class SubmissionService
             $extras['prev_year_answers'] = $previous->answers ?? [];
         }
 
-        // The two system-counted columns only exist on church_monthly.
+        // The two system-counted columns only exist on church_monthly. From the quarterly version
+        // (D70, D72: every column covers the reporting quarter) they count reports of periods inside
+        // the report's quarter; the 2026 monthly version keeps counting the calendar year.
         if ($submission->form->key === 'church_monthly' && $submission->district_id) {
-            $year = $submission->period->year;
+            $period = $submission->period;
+            $year = $period->year;
+            $quarterly = $period->cycle === 'quarterly';
+            $inWindow = fn ($q, string $table) => $quarterly
+                ? $q->where("{$table}.starts_on", '>=', $period->starts_on->toDateString())
+                    ->where("{$table}.ends_on", '<=', $period->ends_on->toDateString())
+                : $q->where("{$table}.year", $year);
             $statsForm = Form::withoutGlobalScope('conference')
                 ->where('conference_id', $submission->conference_id)
                 ->where('key', 'secretary_stats_q')->first();
@@ -1037,7 +1083,7 @@ final class SubmissionService
                     ->join('periods', 'periods.id', '=', 'metrics.period_id')
                     ->where('submissions.status', 'submitted')
                     ->whereNull('submissions.deleted_at')
-                    ->where('periods.year', $year)
+                    ->where(fn ($q) => $inWindow($q, 'periods'))
                     ->selectRaw('metrics.church_id, count(distinct metrics.submission_id) as n')
                     ->groupBy('metrics.church_id')
                     ->pluck('n', 'metrics.church_id')
@@ -1047,9 +1093,13 @@ final class SubmissionService
                 ->where('submissions.district_id', $submission->district_id)
                 ->where('submissions.status', 'submitted')
                 ->whereNull('submissions.deleted_at')
-                ->whereHas('form', fn ($q) => $q->withoutGlobalScope('conference')->whereNotNull('department_id'))
-                ->whereHas('period', fn ($q) => $q->withoutGlobalScope('conference')
-                    ->where('conference_id', $submission->conference_id)->where('year', $year))
+                // "Departmental" reports: forms owned by a department, never an officer's office
+                // (DESIGN 2.1: counts filter kind = department), so church_monthly, district_monthly
+                // and secretary_stats_q are not counted.
+                ->whereHas('form', fn ($q) => $q->withoutGlobalScope('conference')
+                    ->whereHas('department', fn ($d) => $d->withoutGlobalScopes()->departmentsOnly()))
+                ->whereHas('period', fn ($q) => $inWindow($q->withoutGlobalScope('conference')
+                    ->where('conference_id', $submission->conference_id), 'periods'))
                 ->count();
         }
 
@@ -1143,7 +1193,7 @@ final class SubmissionService
     }
 
     /** Metric values come back as decimal strings; normalise numerics for formulas and JSON. */
-    private static function metricValue(\App\Models\Metric $metric): mixed
+    private static function metricValue(Metric $metric): mixed
     {
         $value = $metric->value_num ?? $metric->value_text;
 
@@ -1195,7 +1245,7 @@ final class SubmissionService
         }
 
         $firstMonth = ($submission->period->number - 1) * 3 + 1;
-        $rows = \App\Models\Metric::withoutGlobalScope('conference')
+        $rows = Metric::withoutGlobalScope('conference')
             ->where('metrics.conference_id', $submission->conference_id)
             ->where('metrics.form_id', $monthlyForm->id)
             ->where('metrics.district_id', $submission->district_id)
@@ -1224,10 +1274,12 @@ final class SubmissionService
             'monthly' => 'M'.str_pad((string) $period->number, 2, '0', STR_PAD_LEFT),
             'quarterly' => 'Q'.$period->number,
             'biannual' => 'H'.$period->number,
+            'weekly' => 'W'.str_pad((string) $period->number, 2, '0', STR_PAD_LEFT),
+            'annual' => 'A',
             default => 'X',
         };
         $subject = strtoupper(preg_replace('/[^A-Z0-9]/', '', strtoupper(
-            $submission->district?->name ?? $submission->zone?->code ?? 'GEN',
+            $submission->church?->name ?? $submission->district?->name ?? $submission->zone?->code ?? 'GEN',
         )));
         $seq = Submission::withoutGlobalScope('conference')
             ->where('conference_id', $submission->conference_id)
@@ -1282,6 +1334,7 @@ final class SubmissionService
                     }
                     $out[$sectionKey][$blockKey] = $sanitisedBlock;
                 }
+
                 continue;
             }
 
@@ -1297,6 +1350,7 @@ final class SubmissionService
                     foreach ($row as $colKey => $value) {
                         if (str_starts_with((string) $colKey, '_')) {
                             $out[$sectionKey][$rowKey][$colKey] = $value; // structure metadata
+
                             continue;
                         }
                         if (! isset($columns[$colKey]) || ! empty($columns[$colKey]['calc']) || ! empty($columns[$colKey]['read_only'])) {
@@ -1305,6 +1359,7 @@ final class SubmissionService
                         $out[$sectionKey][$rowKey][$colKey] = self::coerce($columns[$colKey]['type'] ?? 'integer', $value);
                     }
                 }
+
                 continue;
             }
 
@@ -1337,6 +1392,7 @@ final class SubmissionService
                     // tables, where position in the list must stay aligned with the source.
                 }
                 $out[$sectionKey] = $rowsOut;
+
                 continue;
             }
 

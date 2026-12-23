@@ -11,11 +11,13 @@ use App\Models\District;
 use App\Models\Form;
 use App\Models\FormVersion;
 use App\Models\Period;
+use App\Models\Posting;
 use App\Models\Submission;
 use App\Models\Target;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 
 /**
  * GET admin/overview — the figures behind the Administration landing cards.
@@ -31,25 +33,25 @@ class AdminOverviewController extends Controller
 
         // ---- Needs-your-attention items (each individually gated) ----
         if ($user->can('users.approve')) {
-            $out['attention']['pending_approvals'] = User::query()->where('status', 'pending')->count();
+            $out['attention']['pending_approvals'] = User::query()->where('conference_id', $user->conference_id)->where('status', 'pending')->count();
         }
         if ($user->can('backups.manage')) {
             $last = Backup::query()->whereNotNull('downloaded_at')->orderByDesc('downloaded_at')->value('downloaded_at');
             $out['attention']['backup_never_downloaded'] = $last === null;
             $out['attention']['backup_days_since_download'] = $last === null
                 ? null
-                : (int) floor(abs(now()->floatDiffInDays(\Illuminate\Support\Carbon::parse($last))));
+                : (int) floor(abs(now()->floatDiffInDays(Carbon::parse($last))));
         }
         if ($user->can('reports.view.all')) {
             $out['attention']['returned_open'] = Submission::query()->where('status', 'returned')->count();
         }
-        if ($user->can('users.update')) {
+        if ($user->can('users.manage')) {
             // The DB allows only one active pastor per district, so the conflict to surface
             // is a pending claim on a district that already has one (ApprovalService 'conflict').
-            $dupes = \App\Models\Posting::query()
+            $dupes = Posting::query()
                 ->where('position', 'district_pastor')
                 ->where('status', 'pending')
-                ->whereIn('district_id', \App\Models\Posting::query()
+                ->whereIn('district_id', Posting::query()
                     ->where('position', 'district_pastor')->where('status', 'active')
                     ->select('district_id'))
                 ->pluck('district_id')
@@ -62,13 +64,13 @@ class AdminOverviewController extends Controller
         }
 
         // ---- Section cards ----
-        if ($user->can('users.update') || $user->can('users.reset_password')) {
+        if ($user->can('users.manage')) {
             $out['users'] = [
-                'active' => User::query()->where('status', 'approved')->count(),
-                'pending' => User::query()->where('status', 'pending')->count(),
+                'active' => User::query()->where('conference_id', $user->conference_id)->where('status', 'approved')->count(),
+                'pending' => User::query()->where('conference_id', $user->conference_id)->where('status', 'pending')->count(),
             ];
         }
-        if ($user->can('departments.create') || $user->can('users.update') || $user->can('delegations.manage')) {
+        if ($user->can('departments.manage') || $user->can('postings.manage') || $user->can('delegations.manage')) {
             $out['teams'] = [
                 'departments' => Department::query()->count(),
                 'active_delegations' => Delegation::query()
@@ -87,7 +89,7 @@ class AdminOverviewController extends Controller
         if ($user->can('announcements.send') || $user->can('reminders.send')) {
             $out['comms'] = ['next_reminder_on' => self::nextReminderOn()];
         }
-        if ($user->can('forms.design.any') || $user->can('forms.design.own')) {
+        if ($user->can('forms.design')) {
             $out['forms'] = [
                 'published' => Form::query()->where('status', 'published')->count(),
                 'draft_versions' => FormVersion::query()->whereNull('published_at')->count(),
@@ -96,7 +98,7 @@ class AdminOverviewController extends Controller
         if ($user->can('audit.view') || $user->can('settings.manage') || $user->can('data.purge') || $user->can('backups.manage')) {
             $last = Backup::query()->orderByDesc('created_at')->value('created_at');
             $out['system'] = [
-                'last_backup_days' => $last === null ? null : (int) floor(abs(now()->floatDiffInDays(\Illuminate\Support\Carbon::parse($last)))),
+                'last_backup_days' => $last === null ? null : (int) floor(abs(now()->floatDiffInDays(Carbon::parse($last)))),
                 'storage_used_pct' => self::storageUsedPct(),
             ];
         }

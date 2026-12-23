@@ -11,10 +11,10 @@ import {
   useGroupedSubmissions,
   usePublishedForms,
   useSubmissions,
-  type FormPeriod,
   type PublishedForm,
   type ReportFilters,
 } from '../../../features/reports/api';
+import { periodLabelKey, periodShort } from '../../../features/reports/periods';
 import { downloadExport } from '../../../features/reports/download';
 import { GroupedReports } from '../../../features/reports/GroupedReports';
 import { PastorReports } from '../../../features/reports/PastorReports';
@@ -52,21 +52,6 @@ function toListFilters(filters: ReportFilters): ReportFilters {
   }
 }
 
-/** Short period name for the period dropdown: Q4, H1, Mar… (year has its own dropdown). */
-function periodShort(cycle: string | undefined, period: FormPeriod): string {
-  if (cycle === 'quarterly') return `Q${period.number}`;
-  if (cycle === 'biannual') return `H${period.number}`;
-  if (cycle === 'monthly') return new Date(period.year, period.number - 1, 1).toLocaleDateString('en-GB', { month: 'short' });
-  return period.label;
-}
-
-function periodLabelKey(cycle: string | undefined): string {
-  if (cycle === 'quarterly') return 'reports.filter_quarter';
-  if (cycle === 'monthly') return 'reports.filter_month';
-  if (cycle === 'biannual') return 'reports.filter_half';
-  return 'reports.filter_period';
-}
-
 /**
  * Reports inbox (spec 7.8, mockup Reports.dc.html). Officers and departmentals
  * get the zone › district accordion — a full roster with missing districts once
@@ -79,7 +64,7 @@ export default function ReportsScreen() {
   // quarterly forms behind a tap, past reports under History. Officers and
   // departmentals keep the roster inbox. (A zone leader is also a district
   // pastor — they fill their district's reports here too.)
-  const officerLike = can('reports.view.all') || can('reports.view.owned_forms');
+  const officerLike = can('reports.view.all') || can('reports.view.seen_by');
   if (!officerLike && user?.postings?.length) {
     return (
       <Screen>
@@ -96,7 +81,7 @@ function GroupedReportsInbox() {
   const { t } = useTranslation();
   const { theme } = useTheme();
   const isOfficer = can('reports.view.all');
-  const isDeptUser = can('reports.view.owned_forms');
+  const isDeptUser = can('reports.view.seen_by');
   const canGroup = isOfficer || isDeptUser
     || can('reports.view.district') || can('reports.view.zone');
   const [view, setView] = useState<ReportView>(canGroup ? 'zone' : 'list');
@@ -177,7 +162,7 @@ function GroupedReportsInbox() {
   const contextLine = [
     selectedForm?.name,
     filters.year ?? chosenPeriod?.year,
-    chosenPeriod ? periodShort(selectedForm?.cycle, chosenPeriod) : null,
+    chosenPeriod && selectedForm?.cycle !== 'annual' ? periodShort(selectedForm?.cycle, chosenPeriod) : null,
     zoneFilterName ?? t('reports.all_zones'),
   ].filter(Boolean).join(' · ');
   const drillCrumbs = isGrouped && crumbs.length ? ` › ${crumbs.join(' › ')}` : '';

@@ -1,12 +1,13 @@
 <?php
 
+use App\Models\Church;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 
 use function Pest\Laravel\postJson;
 
 beforeEach(function () {
-    $this->admin = $this->makeUser('conference_admin');
+    $this->admin = $this->makeUser('it_admin');
     $this->pastor = $this->makeUser('district_pastor', $this->district('Bunga Central'));
     Auth::forgetGuards();
 });
@@ -44,7 +45,7 @@ it('commits valid rows and is idempotent (update not duplicate)', function () {
         ['KMZ', 'Bunga Central', 'Bunga Central Church', 'organised', '1'], // pre-existing in tests? created below
     ]);
 
-    \App\Models\Church::query()->create([
+    Church::query()->create([
         'conference_id' => $this->cuc()->id,
         'district_id' => $this->district('Bunga Central')->id, 'name' => 'Bunga Central Church', 'type' => 'company',
     ]);
@@ -55,7 +56,7 @@ it('commits valid rows and is idempotent (update not duplicate)', function () {
     // Second identical import: both rows now update — no duplicates.
     $res2 = postJson('/api/v1/admin/churches/import', ['file' => $file(), 'dry_run' => false], $this->tokenHeaders($this->admin))->assertOk();
     expect($res2->json('stats.created'))->toBe(0)->and($res2->json('stats.updated'))->toBe(2)
-        ->and(\App\Models\Church::where('district_id', $this->district('Bunga Central')->id)->where('name', 'Import Church')->count())->toBe(1);
+        ->and(Church::where('district_id', $this->district('Bunga Central')->id)->where('name', 'Import Church')->count())->toBe(1);
 });
 
 it('is gated by settings.manage and serves a template', function () {

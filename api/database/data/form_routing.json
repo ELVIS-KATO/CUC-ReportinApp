@@ -1,0 +1,35 @@
+{
+  "_comment": "Starting routing per form (D21, D27, D64, D68, D71, D73, D74; docs/p1/DESIGN.md 2.3). owner = unit key that owns the form (only applied when the form has no owner yet). recipients = Sent to; viewers = Seen by. A 'sections' list limits a row to those section keys. Applied once per form that has no audience rows; after that the IT admin changes it on the owner's request (PUT /admin/forms/{key}/audiences).",
+  "church_monthly": { "owner": "president", "recipients": [{ "unit": "president" }] },
+  "district_monthly": {
+    "owner": "president",
+    "recipients": [
+      { "unit": "president" },
+      { "unit": "ministerial_family", "sections": ["a", "b", "d", "f", "h", "j", "k", "l", "m", "n"] },
+      { "unit": "personal_ministry_amr_men", "sections": ["a", "c", "f"] },
+      { "unit": "executive_treasurer", "sections": ["a", "e"] },
+      { "unit": "executive_secretary", "sections": ["a", "f", "i"] },
+      { "unit": "youth_chaplaincy_music", "sections": ["a", "f"] },
+      { "unit": "education_parl", "sections": ["a", "g"] }
+    ],
+    "viewers": [{ "audience": "zone_leaders", "sections": ["a"] }]
+  },
+  "secretary_stats_q": { "owner": "executive_secretary", "recipients": [{ "unit": "executive_secretary" }] },
+  "church_tithe_q": { "recipients": [{ "unit": "stewardship_development_pgd" }] },
+  "development_h": { "recipients": [{ "unit": "stewardship_development_pgd" }] },
+  "stewardship_q": { "recipients": [{ "unit": "stewardship_development_pgd" }] },
+  "land_q": { "recipients": [{ "unit": "stewardship_development_pgd" }], "viewers": [{ "unit": "executive_treasurer" }] },
+  "monthly_financial": {
+    "recipients": [{ "unit": "stewardship_development_pgd" }],
+    "viewers": [
+      { "unit": "executive_treasurer", "sections": ["details", "remittances"] },
+      { "audience": "zone_leaders", "sections": ["details", "remittances"] }
+    ]
+  },
+  "digital_media_q": { "recipients": [{ "unit": "communication_asi" }] },
+  "personal_ministries_q": { "recipients": [{ "unit": "personal_ministry_amr_men" }] },
+  "sabbath_school_q": { "recipients": [{ "unit": "personal_ministry_amr_men" }] },
+  "womens_ministries_q": { "recipients": [{ "unit": "women_children" }] },
+  "youth_m": { "recipients": [{ "unit": "youth_chaplaincy_music" }] },
+  "youth_q": { "recipients": [{ "unit": "youth_chaplaincy_music" }] }
+}

@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Colors, FontSize, Fonts, Radius, Spacing } from '../constants/theme';
+import { FontSize, Fonts, Radius, Spacing } from '../constants/theme';
 import { useTheme } from '../lib/theme';
 
 type Props = {
@@ -23,8 +23,8 @@ export function NeuToggle({ label, value, onChange, disabled, hint }: Props) {
         onPress={() => onChange(!value)}
         style={styles.row}
       >
-        <View style={[styles.track, { backgroundColor: theme.inputBg, borderColor: theme.glassBorder }, value && styles.trackOn, disabled && styles.dim]}>
-          <View style={[styles.thumb, value && styles.thumbOn]} />
+        <View style={[styles.track, { backgroundColor: theme.inputBg, borderColor: theme.borderStrong }, value && { backgroundColor: theme.accent, borderColor: theme.accent }, disabled && styles.dim]}>
+          <View style={[styles.thumb, { backgroundColor: value ? theme.card : theme.borderStrong }, value && styles.thumbOn]} />
         </View>
         <Text style={[styles.label, { color: theme.text }]}>{label}</Text>
       </Pressable>
@@ -44,17 +44,10 @@ const styles = StyleSheet.create({
     padding: 2,
     justifyContent: 'center',
   },
-  trackOn: { backgroundColor: Colors.navy, borderColor: Colors.navy },
   thumb: {
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: Colors.white,
-    shadowColor: Colors.navy,
-    shadowOpacity: 0.25,
-    shadowRadius: 6,
-    shadowOffset: { width: 1, height: 2 },
-    elevation: 2,
   },
   thumbOn: { alignSelf: 'flex-end' },
   label: { fontSize: FontSize.base, fontFamily: Fonts.bodyMedium, flex: 1 },

@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Colors, FontSize, Fonts, Radius, Spacing } from '../constants/theme';
+import { FontSize, Fonts, Radius, Spacing } from '../constants/theme';
 import { useTheme } from '../lib/theme';
 import type { Option } from './SegmentedControl';
 
@@ -18,7 +18,7 @@ export function NeuRadioChips({ label, options, value, onChange, disabled, error
   const { theme } = useTheme();
   return (
     <View style={styles.wrap}>
-      {label ? <Text style={[styles.label, { color: theme.textSoft }]}>{label}</Text> : null}
+      {label ? <Text style={[styles.label, { color: theme.text }]}>{label}</Text> : null}
       <View style={styles.row} accessibilityRole="radiogroup">
         {options.map((option) => {
           const active = option.value === value;
@@ -29,15 +29,15 @@ export function NeuRadioChips({ label, options, value, onChange, disabled, error
               accessibilityState={{ checked: active, disabled: !!disabled }}
               disabled={disabled}
               onPress={() => onChange(option.value)}
-              style={[styles.chip, { backgroundColor: theme.inputBg, borderColor: active ? Colors.navy : theme.glassBorder }, disabled && styles.dim]}
+              style={[styles.chip, { backgroundColor: theme.inputBg, borderColor: active ? theme.accent : theme.borderStrong }, disabled && styles.dim]}
             >
-              <View style={[styles.dot, active && styles.dotOn]} />
-              <Text style={[styles.text, { color: active ? Colors.navy : theme.text }]}>{option.label}</Text>
+              <View style={[styles.dot, { borderColor: theme.borderStrong }, active && { borderColor: theme.accent, backgroundColor: theme.accent }]} />
+              <Text style={[styles.text, { color: theme.text }]}>{option.label}</Text>
             </Pressable>
           );
         })}
       </View>
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {error ? <Text style={[styles.error, { color: theme.danger }]}>{error}</Text> : null}
     </View>
   );
 }
@@ -60,10 +60,8 @@ const styles = StyleSheet.create({
     height: 14,
     borderRadius: 7,
     borderWidth: 2,
-    borderColor: 'rgba(0,51,101,0.35)',
   },
-  dotOn: { borderColor: Colors.navy, backgroundColor: Colors.navy },
   text: { fontSize: FontSize.sm, fontFamily: Fonts.bodySemi },
-  error: { color: Colors.danger, fontSize: FontSize.xs, marginTop: 4, fontFamily: Fonts.body },
+  error: { fontSize: FontSize.xs, marginTop: 4, fontFamily: Fonts.body },
   dim: { opacity: 0.5 },
 });

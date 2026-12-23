@@ -28,8 +28,8 @@ export function ThemeToggle() {
 const styles = StyleSheet.create({
   pill: {
     minWidth: 44,
-    height: 36,
-    borderRadius: Radius.pill,
+    height: 44,
+    borderRadius: Radius.control,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',

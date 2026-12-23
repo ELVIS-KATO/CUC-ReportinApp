@@ -46,7 +46,7 @@ class DesignController extends Controller
             'key' => ['required', 'string', 'max:64', 'regex:/^[a-z0-9_]+$/', 'unique:forms,key'],
             'title' => ['required', 'string', 'max:200'],
             'title_lg' => ['nullable', 'string', 'max:200'],
-            'cycle' => ['required', 'in:monthly,quarterly,biannual'],
+            'cycle' => ['required', 'in:'.implode(',', ReportingRules::CYCLES)],
             'subject_level' => ['required', 'in:district,zone'],
             'owner_department' => ['nullable', 'string', 'exists:departments,key'],
             'due_offset_days' => ['nullable', 'integer', 'min:0', 'max:60'],
@@ -381,7 +381,7 @@ class DesignController extends Controller
                 $issues[] = ['path' => $req, 'message' => "missing '{$req}'"];
             }
         }
-        if (isset($def['cycle']) && ! in_array($def['cycle'], ['monthly', 'quarterly', 'biannual'], true)) {
+        if (isset($def['cycle']) && ! in_array($def['cycle'], ReportingRules::CYCLES, true)) {
             $issues[] = ['path' => 'cycle', 'message' => "unknown cycle '{$def['cycle']}'"];
         }
         if (array_key_exists('applies_from', $def) && $def['applies_from'] !== null) {

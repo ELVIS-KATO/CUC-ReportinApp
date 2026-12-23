@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\Form;
 use App\Models\Period;
+use App\Services\ReportingRules;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -31,15 +32,16 @@ class FormController extends Controller
             'owned' => $f->department_id !== null && $ownedDepartments->contains($f->department_id),
         ])->values();
 
-        // ?grouped=1: selector grouped under Monthly / Quarterly / Bi-annual.
+        // ?grouped=1: selector grouped under Monthly / Quarterly / Bi-annual, always present; Weekly
+        // and Annual groups (D59, D32/D39) appear only when a form uses them.
         if ($request->boolean('grouped')) {
-            $order = ['monthly', 'quarterly', 'biannual'];
-
-            return response()->json(['groups' => collect($order)
+            return response()->json(['groups' => collect(ReportingRules::CYCLES)
                 ->map(fn ($cycle) => [
                     'cycle' => $cycle,
                     'forms' => $data->where('cycle', $cycle)->sortBy('display_name')->values(),
-                ])->values()]);
+                ])
+                ->filter(fn ($g) => in_array($g['cycle'], ReportingRules::LEGACY_CYCLES, true) || $g['forms']->isNotEmpty())
+                ->values()]);
         }
 
         return response()->json(['data' => $data]);

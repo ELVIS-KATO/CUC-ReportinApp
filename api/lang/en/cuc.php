@@ -146,6 +146,10 @@ return [
             'title' => 'Technical access requested: :form',
             'body' => ':name asks to open :reference (:subject) to fix a technical problem: :reason',
         ],
+        'delegation_granted' => [
+            'title' => 'Delegation granted at your request',
+            'body' => ':name may fill :form for :district until :until.',
+        ],
         'intervention_decided' => [
             'title' => 'Technical access :decision',
             'body' => ':reference (:subject). :note',

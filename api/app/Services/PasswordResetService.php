@@ -68,6 +68,7 @@ final class PasswordResetService
                             'password' => $password, // hashed by the model cast
                             'remember_token' => Str::random(60),
                             'must_change_password' => false,
+                            'password_temporary_until' => null,
                         ])->save();
                         $user->tokens()->delete();
                         AuditLogger::record('auth.password_reset', $user->conference_id, $user->id, 'user', $user->id, [

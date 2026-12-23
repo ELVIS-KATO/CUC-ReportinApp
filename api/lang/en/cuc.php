@@ -67,11 +67,25 @@ return [
         'unknown_form' => 'Unknown form.',
         'no_changes' => 'Nothing was changed.',
         'invalid_applies_from' => 'The date a version applies from must be a real date (YYYY-MM-DD), no earlier than the current period.',
+        'temporary_password_expired' => 'This temporary password has expired. Ask the IT admin to set a new one, or use "Forgot password".',
+        'password_unchanged' => 'Choose a new password that is different from the current one.',
     ],
 
     'password_reset' => [
         'link_sent' => 'If an account with that email exists, a link to reset the password has been sent.',
         'done' => 'Your password has been reset. Please sign in with the new password.',
+    ],
+
+    'mail' => [
+        'temporary_password' => [
+            'subject' => 'Your CUC Reporting password was changed',
+            'greeting' => 'Hello :name,',
+            'set' => 'The IT admin has set a temporary password on your CUC Reporting account. They will tell you what it is.',
+            'first_sign_in' => 'When you sign in with it, you will be asked to choose your own new password before you can continue.',
+            'expires' => 'The temporary password stops working on :expires (Kampala time) if it has not been used.',
+            'action' => 'Sign in',
+            'not_expected' => 'If you did not expect this, contact the Conference office.',
+        ],
     ],
 
     'notifications' => [

@@ -9,7 +9,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Only approved accounts reach the app proper; a pending account can still read /me (its status
- * screen). An account with a temporary password must change it first.
+ * screen). Temporary passwords are EnsurePasswordChanged's job (D76), which runs first.
  */
 class EnsureApproved
 {
@@ -18,9 +18,6 @@ class EnsureApproved
         $user = $request->user();
         if (! $user?->isApproved()) {
             throw AppException::forbidden('forbidden');
-        }
-        if ($user->must_change_password) {
-            throw AppException::forbidden('password_change_required');
         }
 
         return $next($request);

@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\ConferenceContext;
 use App\Http\Middleware\EnsureApproved;
+use App\Http\Middleware\EnsurePasswordChanged;
 use App\Support\IdleTokens;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
@@ -11,6 +12,7 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Exceptions\UnauthorizedException;
 use Spatie\Permission\Middleware\PermissionMiddleware;
@@ -35,19 +37,26 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'conference' => ConferenceContext::class,
             'approved' => EnsureApproved::class,
+            'password.changed' => EnsurePasswordChanged::class,
             'permission' => PermissionMiddleware::class,
         ]);
         // Tenant scope must be in context before implicit route-model binding resolves
         // conference-scoped models ({form:key}, {submission}); auth has already run by then.
         $middleware->prependToPriorityList(
-            \Illuminate\Routing\Middleware\SubstituteBindings::class,
+            SubstituteBindings::class,
             ConferenceContext::class,
+        );
+        // D76: a temporary-password account is refused before any model is looked up, so a route
+        // with an id answers password_change_required whether or not the id exists.
+        $middleware->prependToPriorityList(
+            SubstituteBindings::class,
+            EnsurePasswordChanged::class,
         );
     })
     ->withExceptions(function (Exceptions $exceptions) use ($error): void {
         $exceptions->shouldRenderJsonWhen(fn (Request $request) => $request->is('api/*') || $request->expectsJson());
 
-        $exceptions->render(function (ValidationException $e, Request $request) use ($error) {
+        $exceptions->render(function (ValidationException $e, Request $request) {
             $details = collect($e->errors())->map(fn ($messages, $field) => ['field' => $field, 'message' => $messages[0]])->values();
 
             return response()->json(['error' => [

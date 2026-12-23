@@ -31,6 +31,16 @@ export function unflatten(flat: Record<string, string>): Record<string, unknown>
   return out;
 }
 
+/** True when `path` ("a.b") is a string leaf in the bundled labels (overrides never replace an object). */
+export function isLeafKey(bundled: Record<string, unknown>, path: string): boolean {
+  let node: unknown = bundled;
+  for (const part of path.split('.')) {
+    if (typeof node !== 'object' || node === null || !(part in node)) return false;
+    node = (node as Record<string, unknown>)[part];
+  }
+  return typeof node === 'string';
+}
+
 /**
  * Merge the overrides over the bundled labels with i18next's resource-bundle API
  * (`addResourceBundle(lng, ns, resources, deep, overwrite)`). The bundled copy is laid down
@@ -44,8 +54,14 @@ export function applyTranslations(
   // i18next keeps (and deep-merges into) the objects it is given, so drop the old bundle and hand it copies.
   instance.removeResourceBundle(payload.locale, 'translation');
   instance.addResourceBundle(payload.locale, 'translation', structuredClone(bundled), true, true);
-  if (payload.app && Object.keys(payload.app).length > 0) {
-    instance.addResourceBundle(payload.locale, 'translation', unflatten(payload.app), true, true);
+  // Only keys that are leaves in the English bundle (the complete one) are applied; a key such as
+  // "common" would otherwise replace the whole object.
+  const en = (instance.getResourceBundle('en', 'translation') as Record<string, unknown> | undefined) ?? bundled;
+  const safe = Object.fromEntries(
+    Object.entries(payload.app ?? {}).filter(([k, v]) => typeof v === 'string' && (isLeafKey(bundled, k) || isLeafKey(en, k))),
+  );
+  if (Object.keys(safe).length > 0) {
+    instance.addResourceBundle(payload.locale, 'translation', unflatten(safe), true, true);
   }
   setTerms(payload.locale, payload.term ?? {});
 }

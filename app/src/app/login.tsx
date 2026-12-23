@@ -21,7 +21,7 @@ export default function Login() {
   const { signIn } = useAuth();
   const { reset } = useLocalSearchParams<{ reset?: string }>();
   const { t } = useTranslation();
-  const { appName } = useConfig();
+  const { appName, config } = useConfig();
   const { theme } = useTheme();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -51,7 +51,7 @@ export default function Login() {
       <View style={styles.logoBar}>
         <BrandLogo size={72} />
         <Text style={[styles.brand, { color: theme.text }]}>{appName}</Text>
-        <Text style={[styles.brandSub, { color: theme.textSoft }]}>Central Uganda Conference</Text>
+        {config.organisation.name ? <Text style={[styles.brandSub, { color: theme.textSoft }]}>{config.organisation.name}</Text> : null}
       </View>
 
       <GlassCard style={styles.card}>

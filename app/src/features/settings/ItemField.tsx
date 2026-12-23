@@ -10,8 +10,7 @@ import { labelStyle, helperStyle } from '../../ui/field';
 import { DenominationsEditor, FiguresEditor, FundColumnsView } from './editors';
 import { Banner, ToggleChip } from './parts';
 import { TimezonePicker } from './TimezonePicker';
-import { useFormChoices } from './api';
-import { choicesOf, controlFor, type FigureSource, type SettingItem } from './model';
+import { choicesOf, controlFor, formOptionChoices, type FigureSource, type SettingItem } from './model';
 
 export const itemId = (key: string) => key.replace(/\./g, '_');
 
@@ -198,15 +197,12 @@ export function ItemField({ item, value, onChange, errors }: {
   );
 }
 
-/** `exports.assembled_forms`: zone-subject forms with a published version; the server's options win when it sends them. */
+/** `exports.assembled_forms`: `options.forms` is what PUT accepts (L55): zone-subject forms with a published version. */
 function FormKeysPicker({ item, label, helper, value, onChange, error }: {
   item: SettingItem; label: string; helper: string; value: string[]; onChange: (v: string[]) => void; error?: string;
 }) {
   const { theme } = useTheme();
-  const forms = useFormChoices();
-  const fromServer = choicesOf(item.options);
-  const fromBuilder = (forms.data ?? []).filter((f) => f.published_version !== null && f.subject_level === 'zone').map((f) => ({ value: f.key, label: `${f.name} (${f.key})` }));
-  const choices = fromServer.length > 0 ? fromServer.map((c) => ({ value: c.value, label: c.label ?? c.value })) : fromBuilder;
+  const choices = formOptionChoices(item.options);
   for (const v of value) if (!choices.some((c) => c.value === v)) choices.push({ value: v, label: v });
   return (
     <View accessibilityRole="group" accessibilityLabel={label}>

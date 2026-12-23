@@ -78,3 +78,8 @@ export function appNameOf(config: AppConfig, bundledName: string): string {
 export function currencyOf(config: AppConfig): Currency {
   return config.signed_in?.currency ?? NEUTRAL_CURRENCY;
 }
+
+/** A label that carries the currency in brackets; `<key>_nocur` is used while no currency is set (first run). */
+export function currencyKey(key: string, code: string): string {
+  return code ? key : `${key}_nocur`;
+}

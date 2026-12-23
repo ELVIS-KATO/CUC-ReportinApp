@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   baselineOf, buildAppRows, buildBatches, buildValuesPayload, choicesOf, cleanFigures, controlFor, countChanges, describeGroup,
-  draftId, filterRows, flatten, hasChurchTable, initialText, isLockedTerm, isMissingLuganda, mapEntryErrors, mapFieldErrors,
-  logoProblem, metricFields, normaliseDenominations, parseDenomination, pickFigureForm, referencePrefix, termGroup,
+  draftId, filterRows, flatten, initialText, isLockedTerm, isMissingLuganda, mapEntryErrors, mapFieldErrors,
+  figureFieldText, figureFieldsOf, figureForms, formOptionChoices, logoProblem, normaliseDenominations, parseDenomination, pickFigureForm, referencePrefix, termGroup,
   type SettingGroup, type TranslationRow,
 } from '../src/features/settings/model';
 
@@ -107,18 +107,26 @@ describe('denominations, prefix and logo', () => {
 });
 
 describe('dashboard figures', () => {
-  const def = {
-    sections: [
-      { key: 'stats', layout: 'table', columns: [{ key: '6', type: 'integer' }, { key: 'note', type: 'text' }] },
-      { key: 'tithe', layout: 'fields', fields: [{ key: 'total_received', type: 'currency' }, { key: 'sum', type: 'calculated' }] },
-      { key: 'grid', layout: 'church_table', columns: [{ key: 'x', type: 'integer' }] },
+  const option = {
+    figure: 'membership', kind: 'number',
+    fields: [
+      { form_key: 'a', form_name: 'Form A', field_key: 'stats.6', label: { en: 'At end', lg: 'Enkomerero' }, section_label: { en: 'Membership' }, kind: 'total' },
+      { form_key: 'a', form_name: 'Form A', field_key: 'tithe.sum', label: { en: 'Sum' }, section_label: null, kind: 'scalar' },
+      { form_key: 'b', form_name: 'Form B', field_key: 'x.y', kind: 'scalar' },
     ],
   };
-  it('lists the fields that fit the kind', () => {
-    expect(metricFields(def, 'number')).toEqual(['stats.6', 'tithe.total_received', 'tithe.sum', 'grid.x']);
-    expect(metricFields(def, 'money')).toEqual(['tithe.total_received']);
-    expect(metricFields(def, 'report')).toEqual([]);
-    expect(hasChurchTable(def)).toBe(true);
+  const pick = (l: unknown) => (typeof l === 'string' ? l : ((l as { en?: string } | null)?.en ?? ''));
+  it('lists the forms and fields the server offers, never computing them', () => {
+    expect(figureForms(option).map((f) => f.form_key)).toEqual(['a', 'b']);
+    expect(figureFieldsOf(option, 'a').map((f) => f.field_key)).toEqual(['stats.6', 'tithe.sum']);
+    expect(figureFieldsOf(option, 'zzz')).toEqual([]);
+    expect(figureFieldText(option.fields[0], pick)).toBe('Membership · At end (stats.6)');
+    expect(figureFieldText(option.fields[2], pick)).toBe('x.y');
+    expect(figureForms({ figure: 'church_grid', kind: 'report', forms: [{ form_key: 'c', form_name: 'C' }] })).toEqual([{ form_key: 'c', form_name: 'C' }]);
+  });
+  it('reads the assembled-forms options', () => {
+    expect(formOptionChoices({ forms: [{ form_key: 'w', form_name: 'Women' }] })).toEqual([{ value: 'w', label: 'Women (w)' }]);
+    expect(formOptionChoices(undefined)).toEqual([]);
   });
   it('drops the field when the form changes and removes figures with no form', () => {
     expect(pickFigureForm({ form_key: 'a', field_key: 'x.y' }, 'b')).toEqual({ form_key: 'b' });

@@ -47,6 +47,15 @@ export function controlFor(item: Pick<SettingItem, 'type'>): Control {
 
 export type Choice = { value: string; label?: string };
 
+/** `options: {forms: [{form_key, form_name}]}` of `exports.assembled_forms` as select choices. */
+export function formOptionChoices(options: unknown): { value: string; label: string }[] {
+  const forms = (options as { forms?: unknown } | null | undefined)?.forms;
+  if (!Array.isArray(forms)) return [];
+  return forms
+    .filter((f): f is FigureForm => !!f && typeof f === 'object' && typeof (f as FigureForm).form_key === 'string')
+    .map((f) => ({ value: f.form_key, label: `${f.form_name ?? f.form_key} (${f.form_key})` }));
+}
+
 /** `options` may be a list of strings or of `{value, label?}`; anything else is no choices. */
 export function choicesOf(options: unknown): Choice[] {
   if (!Array.isArray(options)) return [];
@@ -143,44 +152,37 @@ export function referencePrefix(raw: string, org: { name: string; short_name: st
 
 export type FigureKind = 'number' | 'money' | 'report';
 export type FigureSource = { form_key: string; field_key?: string; row_key?: string };
-export type FigureOption = { figure: string; kind: FigureKind | string };
+type LabelObj = { en?: string; lg?: string } | string | null | undefined;
+/** One eligible field of a figure (`kind`: `scalar` reads no row, `total` reads the table's totals row, L55). */
+export type FigureField = { form_key: string; form_name: string; field_key: string; label?: LabelObj; section_label?: LabelObj; kind?: 'scalar' | 'total' | string };
+export type FigureForm = { form_key: string; form_name: string };
+/** `options` entry of `dashboard.figures` (API_CONTRACT, L55): the server says what PUT accepts. */
+export type FigureOption = { figure: string; kind: FigureKind | string; fields?: FigureField[]; forms?: FigureForm[] };
 
 export function figureOptions(options: unknown): FigureOption[] {
   if (!Array.isArray(options)) return [];
   return options.filter((o): o is FigureOption => !!o && typeof o === 'object' && typeof (o as FigureOption).figure === 'string');
 }
 
-type Node = { key?: string; type?: string; calc?: string; layout?: string; fields?: Node[]; items?: Node[]; columns?: Node[]; block_sections?: Node[] };
-export type DefinitionLike = { sections?: Node[] };
-
-const NUMBER_TYPES = new Set(['integer', 'decimal', 'percent', 'currency', 'calculated']);
-
-/** Does a field of this type qualify for a figure of this kind? */
-export function fieldFits(type: string | undefined, kind: string): boolean {
-  if (kind === 'money') return type === 'currency';
-  if (kind === 'number') return !!type && NUMBER_TYPES.has(type);
-  return false;
+/** The forms a figure can use: those with an eligible field (number, money) or listed as eligible (report). */
+export function figureForms(option: FigureOption): FigureForm[] {
+  const seen = new Map<string, FigureForm>();
+  for (const f of option.fields ?? []) if (!seen.has(f.form_key)) seen.set(f.form_key, { form_key: f.form_key, form_name: f.form_name });
+  for (const f of option.forms ?? []) if (!seen.has(f.form_key)) seen.set(f.form_key, f);
+  return [...seen.values()];
 }
 
-/** Metric fields of a form definition, as `<section>.<field or column>` (the API's `field_key`). */
-export function metricFields(def: DefinitionLike | null | undefined, kind: string): string[] {
-  const out: string[] = [];
-  const walk = (sections: Node[] | undefined) => {
-    for (const s of sections ?? []) {
-      const list = [...(s.fields ?? []), ...(s.items ?? []), ...(s.columns ?? [])];
-      for (const f of list) {
-        if (s.key && f.key && fieldFits(f.type, kind)) out.push(`${s.key}.${f.key}`);
-      }
-      walk(s.block_sections);
-    }
-  };
-  walk(def?.sections);
-  return out;
+/** The eligible fields of one form for a figure, in the server's order. */
+export function figureFieldsOf(option: FigureOption, formKey: string): FigureField[] {
+  return (option.fields ?? []).filter((f) => f.form_key === formKey);
 }
 
-/** The sections of a form that are `church_table` (church_grid needs one). */
-export function hasChurchTable(def: DefinitionLike | null | undefined): boolean {
-  return (def?.sections ?? []).some((s) => s.layout === 'church_table');
+/** "Section · Field label", localised by `pick`; falls back to the field key. */
+export function figureFieldText(f: FigureField, pick: (l: LabelObj) => string): string {
+  const field = pick(f.label);
+  const section = pick(f.section_label);
+  const text = [section, field].filter(Boolean).join(' · ');
+  return text ? `${text} (${f.field_key})` : f.field_key;
 }
 
 /** A figure changed to another form drops the field that belonged to the old one. */

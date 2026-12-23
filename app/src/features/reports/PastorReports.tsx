@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { Colors, Fonts, FontSize, Radius, Spacing } from '../../constants/theme';
 import { useAuth } from '../../lib/auth';
 import { useTerms } from '../../i18n/useTerms';
+import { currencyKey } from '../../lib/config';
 import { useConfig } from '../../lib/ConfigProvider';
 import { useTheme } from '../../lib/theme';
 import { GlassCard } from '../../ui/GlassCard';
@@ -213,7 +214,7 @@ function ChurchesTab({ districtId, month }: { districtId: number | undefined; mo
         <View style={[styles.row, styles.headRow, { borderColor: theme.glassBorder }]}>
           <Text style={[styles.headCell, styles.colName, { color: theme.textSoft }]}>{terms.level('church')}</Text>
           <Text style={[styles.headCell, styles.colNum, { color: theme.textSoft }]}>{t('reports.col_members')}</Text>
-          <Text style={[styles.headCell, styles.colNum, { color: theme.textSoft }]}>{t('reports.col_tithe_received', { currency: currency.code })}</Text>
+          <Text style={[styles.headCell, styles.colNum, { color: theme.textSoft }]}>{t(currencyKey('reports.col_tithe_received', currency.code), { currency: currency.code })}</Text>
           <Text style={[styles.headCell, styles.colNum, { color: theme.textSoft }]}>{t('reports.col_baptisms')}</Text>
           <Text style={[styles.headCell, styles.colStatus, { color: theme.textSoft }]}>{t('reports.filter_status')}</Text>
           <Text style={[styles.headCell, styles.colAction, { color: theme.textSoft }]}> </Text>

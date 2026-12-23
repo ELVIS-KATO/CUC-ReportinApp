@@ -141,3 +141,13 @@ Facts (main at `4d2c847`): `submissions` and `metrics` already store `district_i
 - **L42. Each settings section saves on its own**; unsaved edits are dropped when the admin switches section.
 - **L43. Logo upload and removal take effect at once**, without the section's Save; the screen says so.
 - **L44. Prints default to English.** PDF and Excel downloads offer a language only when more than one is enabled, and default to English so prints stay as the paper originals.
+- **L45. Translations use `settings.manage`.** No new permission; the IT admin edits translations with the settings right.
+- **L46. English department names live on the departments screen**; the `term` overlay refuses `department.*` in English, so there is one place for each name.
+- **L47. Week start `sunday` or `monday`.** At the change there is one day of gap or overlap; weekly periods keep their Sabbath number and label.
+- **L48. A fiscal-year change** takes effect at the next fiscal year with one short transition year (labels `Year 2027`, `Year 2027/28`, or `Jan – Mar 2027` for the short year).
+- **L49. Future periods are re-dated** by soft delete and regeneration; the change is refused (`422 period_in_use`) when one of them already has a report or waiver.
+- **L50. The demo conference prints "DEMO".** Its short name is `DEMO`, so its prints and references are never mistaken for CUC's.
+- **L51. `GET /config` without a token** answers for the first active non-demo conference (there is one: CUC, D6).
+- **L52. `calendar.cycles` is stored now** and read by the form builder in phase 5.
+- **L53. App translation keys are checked by pattern only** on the server (the bundled `en.json` belongs to the app); "missing" for app labels is worked out on the device (L13, L41).
+- **L54. Security patch updates are applied without asking.** A `composer audit` or `npm audit` advisory fixed by a patch or minor update of a package already in the lock file is applied in its own commit, with the suite re-run (D55). Adding a package, or a major update, still needs the owner's yes.

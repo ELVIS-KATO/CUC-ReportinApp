@@ -62,7 +62,7 @@ export function ItemField({ item, value, onChange, errors }: {
 
   const pending = item.pending ? (
     <Banner tone="info">
-      {t('settings.pending', { value: formatForNote(item.pending.value), date: item.pending.applies_from })}
+      {t('settings.pending', { value: typeof item.pending.value === 'string' ? optionLabel(item.pending.value) : formatForNote(item.pending.value), date: item.pending.applies_from })}
     </Banner>
   ) : null;
 

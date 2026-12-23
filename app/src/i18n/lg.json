@@ -649,7 +649,7 @@
     "reminder_days_before_placeholder": "Remind from this many days before the deadline (blank = none)",
     "reminder_days_after_placeholder": "Keep reminding until this many days after the deadline (blank = none)",
     "language_currency": "Language: {{language}} · Currency: {{currency}}",
-    "upload_logo": "Upload logo (png/svg ≤1MB)",
+    "upload_logo": "Upload logo",
     "logo_updated": "Logo updated.",
     "currency_code": "Code",
     "currency_symbol": "Symbol",

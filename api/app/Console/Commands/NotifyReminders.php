@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Models\Zone;
 use App\Services\NotificationService;
 use App\Services\ReportingRules;
+use App\Support\ConferenceClock;
 use App\Support\CurrentConference;
 use Carbon\CarbonInterface;
 use Illuminate\Console\Command;
@@ -56,8 +57,8 @@ class NotifyReminders extends Command
 
     private function sweep(Conference $conference): void
     {
-        // All day arithmetic in Africa/Kampala — the business timezone deadlines mean.
-        $today = Carbon::now('Africa/Kampala')->startOfDay();
+        // All day arithmetic in the conference timezone (D82): the calendar days deadlines mean.
+        $today = ConferenceClock::now()->startOfDay();
 
         $periods = Period::query()
             ->where('ends_on', '>=', $today->copy()->subDays(self::WINDOW_BACK_DAYS)->toDateString())

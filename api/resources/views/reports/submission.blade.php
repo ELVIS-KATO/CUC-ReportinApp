@@ -10,6 +10,7 @@
     .head .logo img { width: 52px; }
     .head .titles { display: table-cell; vertical-align: middle; }
     .conf { font-size: 8pt; letter-spacing: 1px; color: #555; text-transform: uppercase; }
+    .lh { font-size: 7pt; color: #555; }
     h1 { font-size: 13pt; margin: 2px 0; color: #003365; text-transform: uppercase; }
     .meta { font-size: 8pt; color: #444; }
     .meta b { color: #111; }
@@ -33,10 +34,11 @@
     @if($logo)<div class="logo"><img src="{{ $logo }}"></div>@endif
     <div class="titles">
         <div class="conf">{{ $conference }}</div>
+        @foreach($letterhead ?? [] as $line)<div class="lh">{{ $line }}</div>@endforeach
         <h1>{{ $form_title }}</h1>
         <div class="meta">
             <b>Period:</b> {{ $period_label }} &nbsp;·&nbsp;
-            <b>{{ $subject_level === 'zone' ? 'Zone/Station' : ($subject_level === 'church' ? 'Church' : 'District') }}:</b> {{ $subject }} &nbsp;·&nbsp;
+            <b>{{ $subject_level === 'zone' ? $level_names['zone'].'/'.$level_names['station'] : ($subject_level === 'church' ? $level_names['church'] : $level_names['district']) }}:</b> {{ $subject }} &nbsp;·&nbsp;
             <b>Reference:</b> {{ $reference_no }}
             <br><b>Submitted:</b> {{ $submitted_at ?? '—' }}{{ $submitted_by ? ' by '.$submitted_by : '' }}
             &nbsp;·&nbsp; <b>Date received:</b> {{ $received_at ?? '—' }}
@@ -45,7 +47,7 @@
 </div>
 
 @foreach($sections as $section)
-    <h2>{{ $section['title'] }} @if($section['review_panel'])<span class="review">— for CUC office use</span>@endif</h2>
+    <h2>{{ $section['title'] }} @if($section['review_panel'] && $office_use_label !== '')<span class="review">{{ $office_use_label }}</span>@endif</h2>
     @foreach($section['tables'] as $table)
         @if(!empty($table['caption']))<div class="caption">{{ $table['caption'] }}</div>@endif
         <table class="grid">
@@ -91,6 +93,6 @@
     &nbsp;·&nbsp; <b>Pastor:</b> {{ $sign_off['pastor']['by'] ?? '—' }} {{ isset($sign_off['pastor']['at']) ? substr($sign_off['pastor']['at'], 0, 10) : '' }}
 </div>
 @endif
-<div class="footer">Generated from the CUC reporting system — reference {{ $reference_no }}.@if (!empty($edited)) Edited {{ $edited['count'] }} time(s) after sending; last on {{ $edited['at'] }}{{ $edited['by'] ? ' by '.$edited['by'] : '' }}.@endif</div>
+<div class="footer">@if($footer_text !== ''){{ $footer_text }} — reference @else Reference @endif{{ $reference_no }}.@if (!empty($edited)) Edited {{ $edited['count'] }} time(s) after sending; last on {{ $edited['at'] }}{{ $edited['by'] ? ' by '.$edited['by'] : '' }}.@endif</div>
 </body>
 </html>

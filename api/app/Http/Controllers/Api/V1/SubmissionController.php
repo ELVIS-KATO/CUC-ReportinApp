@@ -24,6 +24,7 @@ use App\Services\SectionVisibility;
 use App\Services\SignOffService;
 use App\Services\SubmissionEditService;
 use App\Services\SubmissionService;
+use App\Services\Translations\FormLabels;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -688,6 +689,7 @@ class SubmissionController extends Controller
             'zone' => $s->district?->zone?->name ?? $s->zone?->name,
             'department' => $s->form->department ? [
                 'id' => $s->form->department->id,
+                'key' => $s->form->department->key,
                 'name' => $s->form->department->name,
             ] : null,
             'status' => $s->status,
@@ -720,7 +722,8 @@ class SubmissionController extends Controller
             [$definition, $answers] = SectionVisibility::filter(
                 $s->formVersion->definition, $s->answers ?? [], request()->user(), $s);
             $out['answers'] = $answers;
-            $out['definition'] = LabelTokens::apply($definition, $s->period);
+            // Saved form-label translations are an overlay on read (L11); the version never changes.
+            $out['definition'] = LabelTokens::apply(FormLabels::overlay($definition, $s->form->key, (int) $s->conference_id), $s->period);
             $visibleKeys = array_column($definition['sections'] ?? [], 'key');
             $out['attachments'] = $s->attachments
                 ->filter(fn ($a) => SectionVisibility::canSeeAttachment(request()->user(), $s, (string) $a->field_key, $visibleKeys))

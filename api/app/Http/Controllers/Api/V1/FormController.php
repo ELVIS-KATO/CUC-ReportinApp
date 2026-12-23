@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Form;
 use App\Models\Period;
 use App\Services\ReportingRules;
+use App\Services\Translations\FormLabels;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -72,7 +73,8 @@ class FormController extends Controller
                 'subject_level' => $form->subject_level,
                 'version' => $version->version,
             ],
-            'definition' => $version->definition,
+            // Saved form-label translations are an overlay on read (L11); the version never changes.
+            'definition' => FormLabels::overlay(is_array($version->definition) ? $version->definition : [], $form->key, (int) $form->conference_id),
             'periods' => $periods->map(fn (Period $p) => [
                 'id' => $p->id,
                 'label' => $p->label,

@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\BackupController;
 use App\Http\Controllers\Api\V1\ChurchController;
 use App\Http\Controllers\Api\V1\ChurchFiguresController;
+use App\Http\Controllers\Api\V1\ConfigController;
 use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\DeviceController;
 use App\Http\Controllers\Api\V1\DirectoryController;
@@ -28,6 +29,9 @@ use Illuminate\Support\Facades\Route;
 // Prefix /api/v1 (bootstrap/app.php). Sanctum bearer tokens for web and native alike.
 
 Route::get('directory/registration', [DirectoryController::class, 'registration']);
+// Phase 2 (L12, L16): public configuration and translations; a valid token adds the signed-in part.
+Route::get('config', [ConfigController::class, 'config'])->middleware('throttle:config');
+Route::get('i18n/{locale}', [ConfigController::class, 'i18n'])->where('locale', '[a-z]{2}')->middleware('throttle:config');
 Route::post('auth/register', [AuthController::class, 'register'])->middleware('throttle:10,1');
 Route::post('auth/login', [AuthController::class, 'login']);
 Route::post('auth/forgot-password', [PasswordResetController::class, 'forgot'])->middleware('throttle:password-reset');
@@ -101,7 +105,8 @@ Route::middleware(['auth:sanctum', 'conference'])->group(function () {
             Route::get('submissions/export.xlsx', [ExportController::class, 'listXlsx']);
             Route::get('submissions/{submission}/pdf', [ExportController::class, 'pdf'])->whereNumber('submission');
             Route::get('submissions/{submission}/xlsx', [ExportController::class, 'xlsx'])->whereNumber('submission');
-            Route::get('forms/womens_ministries_q/periods/{period}/assembled.{format}', [ExportController::class, 'assembledWomens'])
+            // Assembled zone exports: the forms listed in setting exports.assembled_forms (D81).
+            Route::get('forms/{form:key}/periods/{period}/assembled.{format}', [ExportController::class, 'assembled'])
                 ->whereNumber('period')->whereIn('format', ['pdf', 'xlsx']);
         });
 
@@ -206,9 +211,12 @@ Route::middleware(['auth:sanctum', 'conference'])->group(function () {
             Route::put('admin/currencies/{currency}', [Admin\ReferenceAdminController::class, 'updateCurrency'])->whereNumber('currency');
         });
         Route::middleware('permission:settings.manage')->group(function () {
-            Route::get('admin/settings', [Admin\ReferenceAdminController::class, 'settings']);
-            Route::put('admin/settings', [Admin\ReferenceAdminController::class, 'updateSettings']);
-            Route::post('admin/settings/logo', [Admin\ReferenceAdminController::class, 'uploadLogo']);
+            Route::get('admin/settings', [Admin\SettingsAdminController::class, 'show']);
+            Route::put('admin/settings', [Admin\SettingsAdminController::class, 'update']);
+            Route::post('admin/settings/logo', [Admin\SettingsAdminController::class, 'uploadLogo']);
+            Route::delete('admin/settings/logo', [Admin\SettingsAdminController::class, 'deleteLogo']);
+            Route::get('admin/translations', [Admin\TranslationAdminController::class, 'index']);
+            Route::put('admin/translations', [Admin\TranslationAdminController::class, 'update']);
             Route::get('admin/churches/import/template', [Admin\ChurchImportController::class, 'template']);
             Route::post('admin/churches/import', [Admin\ChurchImportController::class, 'import']);
         });

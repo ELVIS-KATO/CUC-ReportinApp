@@ -71,7 +71,7 @@ CUC's values (migration and seeder): short name `CUC`, app name `CUC Reporting`,
 **Applies from the next period.** `calendar.week_start` takes effect from the first weekly period that starts after today, `calendar.fiscal_year_start_month` from the first annual period that starts after today (the start of the next fiscal year). Already generated periods of that cycle starting on or after that date are re-dated (soft-deleted and generated again); when one of them already has a report the change is refused with `422 period_in_use`. A changed fiscal year start leaves one short transition year (from the old year's end to the first start month after it). Weekly periods stay one per Sabbath (`number` and label unchanged); `monday` dates them Monday to Sunday.
 
 ### `GET /config` (public, throttle `config`: 60 a minute per IP)
-No sign-in needed. With a valid Sanctum bearer token of an approved account that is not on a temporary password, the `signed_in` block is added; an invalid or missing token only omits it (never 401). Conference: the caller's, else the first active non-demo conference (404 `not_found` when there is none).
+No sign-in needed. With a valid Sanctum bearer token of an approved account, the `signed_in` block is always added, also while the account is on a temporary password (D76: it holds no report data, only currency and calendar); an invalid, expired or missing token, or a token of an account that is not approved, only omits it (never 401). Conference: the caller's, else the first active non-demo conference (404 `not_found` when there is none).
 ```json
 { "organisation": {"name": "Central Uganda Conference", "short_name": "CUC", "app_name": "CUC Reporting", "logo_url": "https://…/storage/brand/1/x.png",
                    "letterhead": {"address": "", "phone": "", "email": "", "website": ""}},
@@ -82,7 +82,7 @@ No sign-in needed. With a valid Sanctum bearer token of an approved account that
                  "denominations": {"UGX": [50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50]},
                  "fund_columns": [] } }
 ```
-`logo_url` is null when no logo is uploaded (the app shows its bundled logo) and for an SVG uploaded before phase 2. `translations_version` changes whenever an `app` or `term` translation or a department name changes. Never secrets, never report figures.
+`logo_url` is always an absolute URL (built from `APP_URL`), or null when no logo is uploaded (the app shows its bundled logo) and for an SVG uploaded before phase 2. `translations_version` changes whenever an `app` or `term` translation or a department name changes. Never secrets, never report figures.
 
 ### `GET /i18n/{locale}` (public, throttle `config`)
 `locale` must be an enabled language of the conference (same resolution as `/config`), else `404 not_found`. `ETag: "<version>"` (the same value as `translations_version`); `If-None-Match` with it answers `304` with no body. `Cache-Control: no-cache`.
@@ -128,6 +128,7 @@ No sign-in needed. With a valid Sanctum bearer token of an approved account that
 - Prints show the letterhead lines (when set) under the conference name, the `pdf.office_use_label` after review panels and the `pdf.footer_text` in the footer, tokens filled. Unset lines print nothing, so CUC's prints are unchanged until the owner fills them.
 
 ### Smaller changes
+- `GET /submissions/{id}`, `GET /submissions` rows and every other payload that carries `submission.department`: the object is `{id, key, name}` (adds `key`, so the app can show the `department.<key>` term).
 - `GET /dashboard`: `kpis[].unit` for money is the conference's default currency code (was the literal `UGX`). "Baptisms this year" is the fiscal year containing the selected quarter and the one before (January start: unchanged). Every figure follows `dashboard.figures`; with CUC's sources every answer is byte-identical to phase 1.
 - `GET /forms/{key}/periods/{period}/assembled.(pdf|xlsx)`: any form key listed in `exports.assembled_forms` (else `404 not_found`); `/forms/womens_ministries_q/…` keeps working. Same permission rule. File name `<form key>-<period label>`.
 - Reference numbers: `<prefix>-<year>-<cycle>-<subject>-<seq>` with the prefix from `org.reference_prefix` (tokens filled, upper-cased, `A–Z 0–9 -` kept; empty = the slug). Numbers already issued never change.

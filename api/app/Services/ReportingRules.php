@@ -7,6 +7,7 @@ use App\Models\Form;
 use App\Models\Period;
 use App\Models\ReportingPolicy;
 use App\Models\User;
+use App\Support\ConferenceClock;
 use App\Support\CurrentConference;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -28,7 +29,8 @@ final class ReportingRules
     /** Code defaults. Weekly and annual (N8, recommended, unconfirmed): due 5 days after; weekly any time, annual after the end. */
     public const DEFAULTS = [
         'send_gate' => ['weekly' => 'any_time', 'monthly' => 'any_time', 'quarterly' => 'after_period_end', 'biannual' => 'after_period_end', 'annual' => 'after_period_end'],
-        'send_gate_monthly_forms' => ['church_monthly'],
+        // A conference's monthly forms are data (a stored policy row; CUC's from migration 300002).
+        'send_gate_monthly_forms' => [],
         'due_rule' => ['type' => 'days_after_end', 'days' => 5],
         'reminders' => ['start_days_before' => 7, 'every_days' => 1, 'continue_days_after' => 5, 'weekdays' => null],
         'reminders.weekly' => ['start_days_before' => 2, 'every_days' => 1, 'continue_days_after' => 5, 'weekdays' => ['fri', 'sat']],
@@ -104,7 +106,7 @@ final class ReportingRules
     /** The date a period's rules are read at; an unsaved period without a start uses its end. */
     private static function startOf(Period $period): string
     {
-        return ($period->starts_on ?? $period->ends_on ?? now('Africa/Kampala'))->toDateString();
+        return ($period->starts_on ?? $period->ends_on ?? ConferenceClock::now())->toDateString();
     }
 
     public static function default(string $key, ?string $cycle): mixed
@@ -122,10 +124,10 @@ final class ReportingRules
     /** The first day of the first period of $cycle that starts after today: when a change takes effect. */
     public static function nextEffectiveFrom(string $cycle): string
     {
-        $today = now('Africa/Kampala')->toDateString();
+        $today = ConferenceClock::today();
         $next = Period::query()->where('cycle', $cycle)->where('starts_on', '>', $today)->orderBy('starts_on')->value('starts_on');
 
-        return $next ? Carbon::parse($next)->toDateString() : now('Africa/Kampala')->addDay()->toDateString();
+        return $next ? Carbon::parse($next)->toDateString() : ConferenceClock::now()->addDay()->toDateString();
     }
 
     /**

@@ -7,6 +7,7 @@ use App\Models\Department;
 use App\Models\District;
 use App\Models\Posting;
 use App\Models\Zone;
+use App\Support\ConferenceClock;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -120,7 +121,7 @@ final class PostingRules
     /** Active postings whose dates overlap the draft's [starts_on, ends_on] (null = open). */
     private static function overlapping(Posting $draft): Builder
     {
-        $start = $draft->starts_on?->toDateString() ?? now('Africa/Kampala')->toDateString();
+        $start = $draft->starts_on?->toDateString() ?? ConferenceClock::today();
         $end = $draft->ends_on?->toDateString();
 
         return Posting::query()->where('status', 'active')
@@ -137,7 +138,7 @@ final class PostingRules
     public static function toFix(): array
     {
         $out = [];
-        $today = now('Africa/Kampala')->toDateString();
+        $today = ConferenceClock::today();
         $count = fn (string $type, string $column, string $position) => Posting::query()->current()
             ->where('post_type', $type)->where('position', $position)
             ->groupBy($column)->select($column, DB::raw('count(*) as n'))->pluck('n', $column);

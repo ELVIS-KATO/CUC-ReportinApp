@@ -10,6 +10,7 @@ use App\Models\Posting;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Support\Access;
+use App\Support\ConferenceClock;
 use App\Support\CurrentConference;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\PermissionRegistrar;
@@ -58,13 +59,13 @@ final class PostingService
      */
     public static function end(Posting $posting, ?string $endsOn, ?User $actor, ?string $reason = null): Posting
     {
-        $endsOn ??= now('Africa/Kampala')->toDateString();
+        $endsOn ??= ConferenceClock::today();
 
         return DB::transaction(function () use ($posting, $endsOn, $actor, $reason) {
             $posting->ends_on = $endsOn;
             $posting->ended_by = $actor?->id;
             $posting->end_reason = $reason;
-            if ($endsOn <= now('Africa/Kampala')->toDateString()) {
+            if ($endsOn <= ConferenceClock::today()) {
                 $posting->status = 'ended';
             }
             $posting->save();
@@ -115,7 +116,7 @@ final class PostingService
     /** Nightly: active postings whose end date has passed are marked ended and their roles synced. */
     public static function expire(): int
     {
-        $today = now('Africa/Kampala')->toDateString();
+        $today = ConferenceClock::today();
         $expired = Posting::query()->where('status', 'active')->whereNotNull('ends_on')->where('ends_on', '<', $today)->get();
         foreach ($expired as $posting) {
             $posting->update(['status' => 'ended']);
@@ -193,7 +194,7 @@ final class PostingService
     {
         $a['position'] = Posting::normalisePosition((string) ($a['position'] ?? ''));
         $a['status'] ??= 'active';
-        $a['starts_on'] ??= now('Africa/Kampala')->toDateString();
+        $a['starts_on'] ??= ConferenceClock::today();
         if (($a['post_type'] ?? null) === Posting::TYPE_CHURCH && ! empty($a['church_id']) && empty($a['district_id'])) {
             $a['district_id'] = Church::query()->whereKey($a['church_id'])->value('district_id');
         }

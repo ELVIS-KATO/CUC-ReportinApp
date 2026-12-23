@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Api\V1\Admin;
 
-use App\Exceptions\AppException;
 use App\Http\Controllers\Controller;
 use App\Models\Church;
 use App\Models\District;
@@ -21,9 +20,17 @@ class ChurchImportController extends Controller
 {
     private const TYPES = ['organised', 'company', 'branch'];
 
+    /** A sample row from the conference's own first zone and district, else neutral placeholders (D80). */
     public function template()
     {
-        return response("zone_code,district,church_name,type,active\nKMZ,Kampala Central,Kampala Central Church,organised,1\n", 200, [
+        $zone = Zone::query()->orderBy('sort')->orderBy('id')->first();
+        $district = $zone ? District::query()->where('zone_id', $zone->id)->orderBy('name')->first() : null;
+        $sample = $zone && $district
+            ? [$zone->code, $district->name, $district->name.' Church', 'organised', '1']
+            : ['ZONE', 'District name', 'Church name', 'organised', '1'];
+        $line = implode(',', array_map(fn ($cell) => preg_match('/[",\r\n]/', $cell) ? '"'.str_replace('"', '""', $cell).'"' : $cell, $sample));
+
+        return response("zone_code,district,church_name,type,active\n{$line}\n", 200, [
             'Content-Type' => 'text/csv',
             'Content-Disposition' => 'attachment; filename="churches-template.csv"',
         ]);

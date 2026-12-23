@@ -44,6 +44,7 @@ return [
         'draft_conflict' => 'Someone else changed the same fields while you were editing. Choose which values to keep.',
         'posting_warnings' => 'This posting breaks the usual pattern. Check the warnings and confirm to save it.',
         'send_gate_closed' => 'This report cannot be sent yet: :reason',
+        'period_in_use' => 'A later period already has a report, so this calendar change cannot be applied.',
         'edit_window_closed' => 'The time to edit this report has ended. Ask to edit it instead.',
         'edit_request_pending' => 'A request to edit this report is already waiting for a decision.',
         'edit_request_not_needed' => 'This report can still be edited without a request.',

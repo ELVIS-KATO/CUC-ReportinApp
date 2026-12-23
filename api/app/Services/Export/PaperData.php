@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\GivingAccess;
 use App\Services\SectionVisibility;
 use App\Services\SignOffService;
+use App\Services\Translations\FormLabels;
 
 /**
  * Normalises a submission (definition + stored answers) into one print model that
@@ -17,8 +18,23 @@ use App\Services\SignOffService;
  */
 final class PaperData
 {
+    /** The language labels print in while a print is built (L11; English fallback per label). */
+    private static string $locale = 'en';
+
     /** @return array<string, mixed> */
-    public static function build(Submission $submission, ?User $viewer = null): array
+    public static function build(Submission $submission, ?User $viewer = null, string $locale = 'en'): array
+    {
+        $previous = self::$locale;
+        self::$locale = $locale;
+        try {
+            return self::model($submission, $viewer, $locale);
+        } finally {
+            self::$locale = $previous;
+        }
+    }
+
+    /** @return array<string, mixed> */
+    private static function model(Submission $submission, ?User $viewer, string $locale): array
     {
         $definition = $submission->formVersion->definition;
         $answers = $submission->answers ?? [];
@@ -30,7 +46,9 @@ final class PaperData
                 GivingAccess::record($viewer, $submission, 'export');
             }
         }
-        // D30, D72: the print shows the period's real months and year, exactly like the paper view.
+        // Saved form-label translations (L11), then D30, D72: the print shows the period's real
+        // months and year, exactly like the paper view.
+        $definition = FormLabels::overlay($definition, $submission->form->key, (int) $submission->conference_id);
         $definition = LabelTokens::apply($definition, $submission->period);
 
         $sections = [];
@@ -52,8 +70,8 @@ final class PaperData
             ->all();
 
         return [
+            ...Letterhead::for((int) $submission->conference_id, $locale),
             'form_title' => self::label($definition['title'] ?? null) ?: $submission->form->key,
-            'conference' => $submission->conference?->name ?? 'Central Uganda Conference',
             'period_label' => $submission->period?->label ?? '',
             'subject' => $submission->church ? $submission->church->name.' ('.$submission->district?->name.')' : ($submission->district?->name ?? $submission->zone?->name ?? ''),
             'subject_level' => $submission->subject_type,
@@ -69,39 +87,28 @@ final class PaperData
                 'by' => $submission->lastEditor?->name,
             ] : null,
             'sign_off' => $submission->form->requires_sign_off ? SignOffService::summary($submission) : null,
-            'logo' => self::logo($submission),
             'orientation' => ($definition['print']['orientation'] ?? 'portrait') === 'landscape' ? 'landscape' : 'portrait',
             'sections' => $sections,
             'warnings' => $warnings,
         ];
     }
 
+    /** A label in the print's language, falling back to English. */
     public static function label(mixed $label): string
     {
-        if (is_string($label)) {
-            return $label;
-        }
-        if (is_array($label)) {
-            return $label['en'] ?? '';
-        }
-
-        return '';
+        return FormLabels::text($label, self::$locale);
     }
 
-    private static function logo(Submission $submission): ?string
+    /** Runs $callback with labels printing in $locale (the assembled export). */
+    public static function inLocale(string $locale, callable $callback): mixed
     {
-        $path = $submission->conference?->logo_path;
-        if ($path && is_file($path)) {
-            return $path;
+        $previous = self::$locale;
+        self::$locale = $locale;
+        try {
+            return $callback();
+        } finally {
+            self::$locale = $previous;
         }
-        foreach (['sda-logo.png', 'sda-logo.placeholder.png'] as $name) {
-            $candidate = resource_path('brand/'.$name);
-            if (is_file($candidate)) {
-                return $candidate;
-            }
-        }
-
-        return null;
     }
 
     /** @return array<string, mixed> one rendered section: title + list of {caption, columns, rows} tables */

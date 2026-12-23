@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToConference;
+use App\Support\ConferenceClock;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -83,12 +84,12 @@ class Posting extends Model
 
     /**
      * Postings that hold their post today: active, started (or undated) and not yet ended.
-     * Dates are compared as Kampala calendar days.
+     * Dates are compared as calendar days of the conference timezone (D82).
      */
     #[Scope]
     protected function current(Builder $query): void
     {
-        $today = now('Africa/Kampala')->toDateString();
+        $today = ConferenceClock::today();
         $query->where($query->qualifyColumn('status'), 'active')
             ->where(fn (Builder $q) => $q->whereNull($q->qualifyColumn('starts_on'))->orWhere($q->qualifyColumn('starts_on'), '<=', $today))
             ->where(fn (Builder $q) => $q->whereNull($q->qualifyColumn('ends_on'))->orWhere($q->qualifyColumn('ends_on'), '>=', $today));

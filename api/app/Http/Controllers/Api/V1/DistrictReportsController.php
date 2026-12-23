@@ -20,6 +20,8 @@ use App\Services\AuditLogger;
 use App\Services\RecipientResolver;
 use App\Services\ReportScope;
 use App\Services\SubmissionService;
+use App\Support\ConferenceClock;
+use App\Support\Settings\FigureSources;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -32,8 +34,6 @@ use Illuminate\Support\Collection;
  */
 class DistrictReportsController extends Controller
 {
-    private const MONTHLY_KEY = 'church_monthly';
-
     /** Header, month strip and tab counts for the district page. */
     public function overview(Request $request, District $district): JsonResponse
     {
@@ -54,7 +54,7 @@ class DistrictReportsController extends Controller
             ->with('user:id,name')->get()
             ->map(fn ($p) => ['name' => $p->user?->name, 'position' => $p->position])->values();
 
-        $today = Carbon::now('Africa/Kampala')->startOfDay();
+        $today = ConferenceClock::now()->startOfDay();
         $openMonth = min(12, max(1, (int) $today->month));
         $openYear = (int) $today->year;
 
@@ -429,7 +429,9 @@ class DistrictReportsController extends Controller
 
     private function monthlyForm(): Form
     {
-        $form = Form::query()->where('key', self::MONTHLY_KEY)->where('status', 'published')->first();
+        // The church grid's form is a figure source (D81): CUC's President's report.
+        $key = FigureSources::form('church_grid');
+        $form = $key === null ? null : Form::query()->where('key', $key)->where('status', 'published')->first();
         abort_unless($form, 404, 'The monthly church report form is not published.');
 
         return $form;
@@ -442,7 +444,7 @@ class DistrictReportsController extends Controller
         if (! empty($input['month'])) {
             return array_map('intval', explode('-', $input['month']));
         }
-        $now = Carbon::now('Africa/Kampala');
+        $now = ConferenceClock::now();
 
         return [(int) $now->year, (int) $now->month];
     }
@@ -454,7 +456,8 @@ class DistrictReportsController extends Controller
     private function monthPeriod(int $year, int $month): ?Period
     {
         $monthly = Period::query()->where('cycle', 'monthly')->where('year', $year)->where('number', $month)->first();
-        $form = Form::query()->where('key', self::MONTHLY_KEY)->first();
+        $key = FigureSources::form('church_grid');
+        $form = $key === null ? null : Form::query()->where('key', $key)->first();
         if ($form && $monthly && ! $form->appliesToPeriod($monthly)) {
             $quarterly = Period::query()->where('cycle', 'quarterly')->where('year', $year)
                 ->where('number', intdiv($month - 1, 3) + 1)->first();
@@ -507,13 +510,14 @@ class DistrictReportsController extends Controller
 
     /**
      * The quarter's district-level quarterly forms with status and the
-     * church_monthly months still missing (not submitted and not waived).
+     * church grid's months still missing (not submitted and not waived).
      */
     private function quarterData(Request $request, District $district, int $year, int $quarter): array
     {
         $quarterPeriod = Period::query()->where('cycle', 'quarterly')->where('year', $year)->where('number', $quarter)->first();
         $quarterStart = $quarterPeriod?->starts_on ?? Carbon::create($year, ($quarter - 1) * 3 + 1, 1);
-        $missingMonths = SubmissionService::missingMonthlyMonthsFor((int) $district->id, $year, $quarter, $quarterStart);
+        $missingMonths = SubmissionService::missingMonthlyMonthsFor((int) $district->id, $year, $quarter, $quarterStart,
+            array_values(array_filter([FigureSources::form('church_grid')])));
 
         $user = $request->user();
         $forms = Form::query()->where('status', 'published')->where('cycle', 'quarterly')

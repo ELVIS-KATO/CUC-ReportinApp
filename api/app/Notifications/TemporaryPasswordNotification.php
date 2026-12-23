@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Support\ConferenceClock;
 use Carbon\CarbonInterface;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -30,7 +31,7 @@ final class TemporaryPasswordNotification extends Notification implements Should
 
     public function toMail(object $notifiable): MailMessage
     {
-        $expires = $this->expiresAt->copy()->setTimezone('Africa/Kampala')->format('j M Y, H:i');
+        $expires = $this->expiresAt->copy()->setTimezone(ConferenceClock::timezone($notifiable->conference_id ?? null))->format('j M Y, H:i');
 
         return (new MailMessage)
             ->subject(__('cuc.mail.temporary_password.subject'))

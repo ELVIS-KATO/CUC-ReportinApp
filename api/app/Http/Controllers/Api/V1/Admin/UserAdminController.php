@@ -13,6 +13,7 @@ use App\Services\AuditLogger;
 use App\Services\Postings\PostingService;
 use App\Services\TemporaryPasswordService;
 use App\Support\Access;
+use App\Support\ConferenceClock;
 use App\Support\Rules\PasswordRule;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -190,7 +191,7 @@ class UserAdminController extends Controller
         $posting = DB::transaction(function () use ($user, $input, $request) {
             // Only the district pastorate moves; zone, church and unit postings stay. The old posting
             // ends through the postings service, so roles stay in step (D31).
-            $endsOn = $input['starts_on'] ?? now('Africa/Kampala')->toDateString();
+            $endsOn = $input['starts_on'] ?? ConferenceClock::today();
             $user->postings()->activePastorate()->get()
                 ->each(fn (Posting $p) => PostingService::end($p, $endsOn, $request->user(), 'moved'));
             $this->assertChurchInDistrict($input['church_id'] ?? null, (int) $input['district_id']);

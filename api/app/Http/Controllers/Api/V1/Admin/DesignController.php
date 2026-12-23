@@ -18,6 +18,7 @@ use App\Models\Submission;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\ReportingRules;
+use App\Support\ConferenceClock;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -156,7 +157,7 @@ class DesignController extends Controller
 
         $appliesFrom = $draft->definition['applies_from'] ?? null;
         $currentStart = Period::query()->where('cycle', $draft->definition['cycle'] ?? $form->cycle)
-            ->where('starts_on', '<=', now('Africa/Kampala')->toDateString())->orderByDesc('starts_on')->value('starts_on');
+            ->where('starts_on', '<=', ConferenceClock::today())->orderByDesc('starts_on')->value('starts_on');
         if (is_string($appliesFrom) && $currentStart !== null && $appliesFrom < Carbon::parse($currentStart)->toDateString()) {
             // D45: a version never reaches back into a period that is already over.
             throw AppException::invalid('invalid_applies_from', 'applies_from');

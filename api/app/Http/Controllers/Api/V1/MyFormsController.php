@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\ReportingRules;
 use App\Services\ReportScope;
 use App\Services\SubmissionService;
+use App\Support\ConferenceClock;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -41,7 +42,7 @@ class MyFormsController extends Controller
             'data' => $items,
             // The reminder window in force today (monthly cycle policy, D34), in the old list shape.
             'meta' => array_intersect_key(
-                ReportingRules::legacySettings((int) $user->conference_id, now('Africa/Kampala')->toDateString()),
+                ReportingRules::legacySettings((int) $user->conference_id, ConferenceClock::today()),
                 array_flip(['reminder_days_before', 'reminder_days_after']),
             ),
         ]);

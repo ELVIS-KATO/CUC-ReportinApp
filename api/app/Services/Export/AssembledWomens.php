@@ -7,18 +7,29 @@ use App\Models\Form;
 use App\Models\Period;
 use App\Models\Submission;
 use App\Models\Zone;
+use App\Services\Translations\FormLabels;
+use App\Services\Translations\Terms;
 
 /**
- * womens_ministries_q is a zone-subject form — the department's print/export assembles
- * the five zone rows (KMZ, CKZ, SKZ, EKZ, SBS — zone sort order) plus a totals row
- * (spec 10.6). Produces the same PaperData shape so the shared blades render it.
+ * The assembled export of a zone-subject form (spec 10.6; which forms: setting
+ * exports.assembled_forms): one row per zone or station, in zone sort order, plus a totals row.
+ * Produces the same PaperData shape so the shared blades render it.
  */
 final class AssembledWomens
 {
     /** @return array<string, mixed> */
-    public static function build(Form $form, Period $period): array
+    public static function build(Form $form, Period $period, string $locale = 'en'): array
     {
-        $definition = LabelTokens::apply($form->currentVersion?->definition ?? [], $period);
+        return PaperData::inLocale($locale, fn () => self::model($form, $period, $locale));
+    }
+
+    /** @return array<string, mixed> */
+    private static function model(Form $form, Period $period, string $locale): array
+    {
+        $definition = FormLabels::overlay($form->currentVersion?->definition ?? [], $form->key, (int) $form->conference_id);
+        $definition = LabelTokens::apply($definition, $period);
+        $letterhead = Letterhead::for((int) $form->conference_id, $locale);
+        $levels = $letterhead['level_names'];
 
         $fields = [];
         foreach ($definition['sections'] ?? [] as $section) {
@@ -29,7 +40,7 @@ final class AssembledWomens
             }
         }
 
-        $columns = ['Zone/Station'];
+        $columns = [$levels['zone'].'/'.$levels['station']];
         foreach ($fields as $field) {
             $columns[] = trim(($field['no'] ?? '') !== '' ? $field['no'].'. '.PaperData::label($field['label'] ?? null) : PaperData::label($field['label'] ?? null));
         }
@@ -70,23 +81,20 @@ final class AssembledWomens
         }
 
         return [
+            ...$letterhead,
             'form_title' => PaperData::label($definition['title'] ?? null) ?: $form->key.' (assembled)',
-            'conference' => 'Central Uganda Conference',
             'period_label' => $period->label,
-            'subject' => 'All zones',
+            'subject' => 'All '.mb_strtolower(Terms::get((int) $form->conference_id, 'level.zone.other', $locale)),
             'subject_level' => 'conference',
             'reference_no' => $form->key.'-'.$period->id,
             'status' => 'assembled',
             'submitted_by' => null,
             'submitted_at' => null,
             'received_at' => null,
-            'logo' => collect(['sda-logo.png', 'sda-logo.placeholder.png'])
-                ->map(fn ($n) => resource_path('brand/'.$n))
-                ->first(fn ($p) => is_file($p)),
             'orientation' => 'landscape',
             'sections' => [[
                 'key' => 'assembled',
-                'title' => PaperData::label($definition['title'] ?? null).' — all zones',
+                'title' => PaperData::label($definition['title'] ?? null).' — all '.mb_strtolower(Terms::get((int) $form->conference_id, 'level.zone.other', $locale)),
                 'review_panel' => false,
                 'tables' => [['columns' => $columns, 'rows' => $rows]],
             ]],

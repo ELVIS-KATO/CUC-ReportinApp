@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\Postings\PostingRules;
 use App\Services\Postings\PostingService;
 use App\Support\Access;
+use App\Support\ConferenceClock;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -67,7 +68,7 @@ final class ApprovalService
                 ->where('post_type', Posting::TYPE_DISTRICT)->lockForUpdate()->first()
                 ?? throw AppException::conflict('no_claim');
 
-            $claim->update(['status' => 'active', 'starts_on' => now('Africa/Kampala')->toDateString()]);
+            $claim->update(['status' => 'active', 'starts_on' => ConferenceClock::today()]);
             PostingService::assignRole($target, $claim->position === Posting::DISTRICT_PASTOR ? Access::DISTRICT_PASTOR : Access::ASSOCIATE_PASTOR);
             $warnings = PostingRules::warningsFor($claim);
             if ($claim->claims_zone_leadership && $claim->district?->zone_id) {
@@ -135,7 +136,7 @@ final class ApprovalService
             $target = $this->lockPending($approver, $targetId);
             $claim = $this->treasurerClaim($approver, $target);
             $warnings = PostingRules::warningsFor($claim);
-            $claim->update(['status' => 'active', 'starts_on' => now('Africa/Kampala')->toDateString()]);
+            $claim->update(['status' => 'active', 'starts_on' => ConferenceClock::today()]);
             PostingService::assignRole($target, Access::CHURCH_TREASURER);
             $target->update(['status' => 'approved', 'decided_by' => $approver->id, 'decided_at' => now(), 'decision_note' => null]);
 

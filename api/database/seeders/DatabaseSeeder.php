@@ -74,6 +74,7 @@ class DatabaseSeeder extends Seeder
             $this->seedConferenceStructure($conference);
             $this->seedAccounts($conference);
         });
+        ConferenceSettingsSeeder::forConference($conference->id, 'CUC');
 
         $this->call(FormSeeder::class);
         $this->call(ReportingPolicySeeder::class);

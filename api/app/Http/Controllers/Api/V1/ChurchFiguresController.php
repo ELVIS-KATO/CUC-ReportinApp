@@ -12,6 +12,7 @@ use App\Models\Submission;
 use App\Models\User;
 use App\Services\RecipientResolver;
 use App\Services\ReportScope;
+use App\Support\Settings\FigureSources;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -22,17 +23,13 @@ use Illuminate\Http\Request;
  */
 class ChurchFiguresController extends Controller
 {
-    private const STATS_FORM = 'secretary_stats_q';
-
-    private const TITHE_FORM = 'church_tithe_q';
-
-    /** Output column => [form key, metric field_key]. */
+    /** Output column => dashboard figure (its form and field are the `dashboard.figures` setting, D81). */
     private const FIGURES = [
-        'members' => [self::STATS_FORM, 'stats.6'],
-        'baptisms' => [self::STATS_FORM, 'stats.4a'],
-        'seventh_sabbath' => [self::STATS_FORM, 'stats.16b'],
-        'tithe_received' => [self::TITHE_FORM, 'tithe.total_received'],
-        'tithe_remitted' => [self::TITHE_FORM, 'tithe.total_remitted'],
+        'members' => 'membership',
+        'baptisms' => 'baptisms',
+        'seventh_sabbath' => 'seventh_sabbath',
+        'tithe_received' => 'tithe_received',
+        'tithe_remitted' => 'tithe_remitted',
     ];
 
     public function index(Request $request): JsonResponse
@@ -43,9 +40,12 @@ class ChurchFiguresController extends Controller
         ]);
         $district = District::query()->findOrFail((int) $request->query('district_id'));
         $period = Period::query()->findOrFail((int) $request->query('period_id'));
-        $forms = Form::query()->whereIn('key', [self::STATS_FORM, self::TITHE_FORM])->pluck('id', 'key');
+        $sources = collect(self::FIGURES)->map(fn ($figure) => [FigureSources::form($figure), FigureSources::field($figure)])
+            ->filter(fn ($source) => $source[0] !== null && $source[1] !== null);
+        $statsFormKey = FigureSources::form('statistics_report');
+        $forms = Form::query()->whereIn('key', $sources->pluck(0)->push($statsFormKey)->filter()->unique()->values())->pluck('id', 'key');
 
-        abort_unless($this->mayView($request->user(), $district, $period, $forms->get(self::STATS_FORM)), 403,
+        abort_unless($this->mayView($request->user(), $district, $period, $statsFormKey ? $forms->get($statsFormKey) : null), 403,
             'This district is outside your scope.');
 
         $churches = Church::query()
@@ -55,25 +55,24 @@ class ChurchFiguresController extends Controller
             ->get(['id', 'name', 'type']);
 
         $fieldToColumn = [];
-        foreach (self::FIGURES as $column => [$formKey, $fieldKey]) {
-            $fieldToColumn[($forms[$formKey] ?? 0).'|'.$fieldKey] = $column;
+        foreach ($sources as $column => [$formKey, $fieldKey]) {
+            $fieldToColumn[($forms[$formKey] ?? 0).'|'.$fieldKey][] = $column;
         }
 
         // Only submitted reports count — the same rule as the dashboard's submission status.
-        $values = $forms->isEmpty() ? collect() : Metric::query()
-            ->whereIn('form_id', $forms->values())
+        $values = $sources->isEmpty() ? collect() : Metric::query()
+            ->whereIn('form_id', $sources->map(fn ($source) => $forms[$source[0]] ?? 0)->unique()->values())
             ->where('period_id', $period->id)
             ->where('district_id', $district->id)
             ->whereNotNull('church_id')
             ->where('row_key', '!=', '_totals')
-            ->whereIn('field_key', array_column(self::FIGURES, 1))
+            ->whereIn('field_key', $sources->pluck(1)->unique()->values())
             ->whereIn('submission_id', Submission::query()->where('status', 'submitted')->select('id'))
             ->get(['form_id', 'field_key', 'church_id', 'value_num']);
 
         $byChurch = [];
         foreach ($values as $metric) {
-            $column = $fieldToColumn[$metric->form_id.'|'.$metric->field_key] ?? null;
-            if ($column !== null) {
+            foreach ($fieldToColumn[$metric->form_id.'|'.$metric->field_key] ?? [] as $column) {
                 $byChurch[$metric->church_id][$column] = ($byChurch[$metric->church_id][$column] ?? 0) + (float) $metric->value_num;
             }
         }

@@ -50,6 +50,7 @@ class DemoConferenceSeeder extends Seeder
                 Department::query()->firstOrCreate(['key' => $key], ['name' => $name, 'kind' => Department::KIND_OFFICE, 'sort' => ++$sort]);
             }
             Setting::query()->firstOrCreate(['key' => 'branding.display_name'], ['value' => 'Demo Conference']);
+            ConferenceSettingsSeeder::forConference($conference->id, 'DEMO');
 
             $zoneSpecs = [
                 ['code' => 'DZA', 'name' => 'Demo Zone A', 'type' => 'zone', 'districts' => ['Demo District A1', 'Demo District A2']],
@@ -80,6 +81,7 @@ class DemoConferenceSeeder extends Seeder
         });
 
         $this->call(FormSeeder::class);
+        $this->call(ReportingPolicySeeder::class);
         PeriodService::generate($conference->id);
         $this->seedReports($conference);
     }

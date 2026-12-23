@@ -25,6 +25,8 @@ use App\Models\SubmissionRevision;
 use App\Models\SubmissionRow;
 use App\Models\Target;
 use App\Models\User;
+use App\Support\Settings\FigureSources;
+use App\Support\Settings\Settings;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -839,7 +841,7 @@ final class SubmissionService
 
     /**
      * Months of the submission's quarter whose monthly report (the policy's
-     * send_gate_monthly_forms, today church_monthly) is neither submitted nor waived.
+     * send_gate_monthly_forms reporting policy) is neither submitted nor waived.
      * Returns [] for anything but a district-level quarterly submission, for the monthly
      * forms themselves, and for quarters that opened before the monthly form was first
      * published, so the rule only binds once the grid is live.
@@ -872,7 +874,7 @@ final class SubmissionService
      * @param  list<string>  $monthlyFormKeys
      * @return array<int, array{month: int, label: string, period_id: int}>
      */
-    public static function missingMonthlyMonthsFor(int $districtId, int $year, int $quarter, mixed $quarterStartsOn, array $monthlyFormKeys = ['church_monthly']): array
+    public static function missingMonthlyMonthsFor(int $districtId, int $year, int $quarter, mixed $quarterStartsOn, array $monthlyFormKeys): array
     {
         $firstMonth = ($quarter - 1) * 3 + 1;
         $monthPeriods = Period::query()->where('cycle', 'monthly')->where('year', $year)
@@ -1059,10 +1061,11 @@ final class SubmissionService
             $extras['prev_year_answers'] = $previous->answers ?? [];
         }
 
-        // The two system-counted columns only exist on church_monthly. From the quarterly version
+        // The two system-counted columns only exist on the President's report (figure source
+        // presidents_report, D81). From the quarterly version
         // (D70, D72: every column covers the reporting quarter) they count reports of periods inside
         // the report's quarter; the 2026 monthly version keeps counting the calendar year.
-        if ($submission->form->key === 'church_monthly' && $submission->district_id) {
+        if ($submission->form->key === FigureSources::form('presidents_report', (int) $submission->conference_id) && $submission->district_id) {
             $period = $submission->period;
             $year = $period->year;
             $quarterly = $period->cycle === 'quarterly';
@@ -1070,9 +1073,7 @@ final class SubmissionService
                 ? $q->where("{$table}.starts_on", '>=', $period->starts_on->toDateString())
                     ->where("{$table}.ends_on", '<=', $period->ends_on->toDateString())
                 : $q->where("{$table}.year", $year);
-            $statsForm = Form::withoutGlobalScope('conference')
-                ->where('conference_id', $submission->conference_id)
-                ->where('key', 'secretary_stats_q')->first();
+            $statsForm = self::sourceForm($submission, 'statistics_report');
             if ($statsForm) {
                 $extras['church_stats_counts'] = Metric::withoutGlobalScope('conference')
                     ->where('metrics.conference_id', $submission->conference_id)
@@ -1094,8 +1095,8 @@ final class SubmissionService
                 ->where('submissions.status', 'submitted')
                 ->whereNull('submissions.deleted_at')
                 // "Departmental" reports: forms owned by a department, never an officer's office
-                // (DESIGN 2.1: counts filter kind = department), so church_monthly, district_monthly
-                // and secretary_stats_q are not counted.
+                // (DESIGN 2.1: counts filter kind = department), so the officers' own reports
+                // (President's, district monthly, statistics) are not counted.
                 ->whereHas('form', fn ($q) => $q->withoutGlobalScope('conference')
                     ->whereHas('department', fn ($d) => $d->withoutGlobalScopes()->departmentsOnly()))
                 ->whereHas('period', fn ($q) => $inWindow($q->withoutGlobalScope('conference')
@@ -1203,9 +1204,7 @@ final class SubmissionService
     /** The district's most recent submitted Secretary's Statistical Report at or before this period. */
     private static function latestStatsSubmission(Submission $submission): ?Submission
     {
-        $statsForm = Form::withoutGlobalScope('conference')
-            ->where('conference_id', $submission->conference_id)
-            ->where('key', 'secretary_stats_q')->first();
+        $statsForm = self::sourceForm($submission, 'statistics_report');
         if (! $statsForm) {
             return null;
         }
@@ -1230,16 +1229,15 @@ final class SubmissionService
     }
 
     /**
-     * Sums of the subject's submitted district_monthly metrics inside this submission's
+     * Sums of the subject's submitted district monthly report metrics (figure source
+     * district_monthly_report, D81) inside this submission's
      * quarterly period — what monthly_sum() reads (e.g. 'e.e1' = Section E tithe received).
      *
      * @return array<string, mixed>
      */
     public static function monthlySums(Submission $submission): array
     {
-        $monthlyForm = Form::withoutGlobalScope('conference')
-            ->where('conference_id', $submission->conference_id)
-            ->where('key', 'district_monthly')->first();
+        $monthlyForm = self::sourceForm($submission, 'district_monthly_report');
         if (! $monthlyForm || $submission->period->cycle !== 'quarterly') {
             return [];
         }
@@ -1265,10 +1263,18 @@ final class SubmissionService
         return $rows->map(fn ($v) => $v === null ? null : $v + 0)->all();
     }
 
-    /** CUC-2026-M11-BUSEGA-0001: conference, year, cycle+number, subject, sequence. */
+    /** The form a figure source names (D81), in the submission's conference; null without a source. */
+    private static function sourceForm(Submission $submission, string $figure): ?Form
+    {
+        $key = FigureSources::form($figure, (int) $submission->conference_id);
+
+        return $key === null ? null : Form::withoutGlobalScope('conference')
+            ->where('conference_id', $submission->conference_id)->where('key', $key)->first();
+    }
+
+    /** PREFIX-2026-M11-BUSEGA-0001: prefix (setting org.reference_prefix), year, cycle+number, subject, sequence. */
     public static function referenceNo(Submission $submission): string
     {
-        $conference = $submission->conference;
         $period = $submission->period;
         $cycleCode = match ($period->cycle) {
             'monthly' => 'M'.str_pad((string) $period->number, 2, '0', STR_PAD_LEFT),
@@ -1285,7 +1291,9 @@ final class SubmissionService
             ->where('conference_id', $submission->conference_id)
             ->whereNotNull('reference_no')->count() + 1;
 
-        return sprintf('%s-%d-%s-%s-%04d', strtoupper($conference->slug ?? 'CUC'), $period->year, $cycleCode, substr($subject, 0, 12), $seq);
+        $prefix = Settings::instance()->referencePrefix((int) $submission->conference_id);
+
+        return sprintf('%s-%d-%s-%s-%04d', $prefix, $period->year, $cycleCode, substr($subject, 0, 12), $seq);
     }
 
     /**

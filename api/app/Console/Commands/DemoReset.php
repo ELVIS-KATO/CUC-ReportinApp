@@ -25,7 +25,7 @@ class DemoReset extends Command
         'app_notifications', 'announcement_reads', 'announcements', 'submissions', 'period_waivers', 'targets',
         'periods', 'reporting_policies', 'form_audiences', 'form_versions', 'forms', 'device_tokens', 'delegations', 'officer_assistants',
         'department_users', 'zone_leaders', 'postings', 'churches', 'districts', 'zones',
-        'departments', 'currencies', 'settings', 'backups', 'audit_logs', 'users',
+        'departments', 'currencies', 'translations', 'settings', 'backups', 'audit_logs', 'users',
     ];
 
     public function handle(): int

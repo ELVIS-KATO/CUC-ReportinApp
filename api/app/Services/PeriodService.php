@@ -3,16 +3,19 @@
 namespace App\Services;
 
 use App\Models\Period;
+use App\Support\FiscalCalendar;
 use Carbon\CarbonImmutable;
 
 /**
  * Creates reporting periods one year ahead (spec section 10, DESIGN 4.2, D59):
  *  - weekly:    one per Sabbath, number 1–53 = the Sabbath's index in its year, Sunday to Sabbath
- *               (the week start becomes a setting in phase 2), label "Sabbath 2 Jan 2027"
+ *               or Monday to Sunday (setting calendar.week_start, L7), label "Sabbath 2 Jan 2027"
  *  - monthly:   calendar months
  *  - quarterly: calendar quarters
  *  - biannual:  January–June and July–December
- *  - annual:    1 January to 31 December (the fiscal year start becomes a setting in phase 2)
+ *  - annual:    one per fiscal year (setting calendar.fiscal_year_start_month, L7; January: 1 January
+ *               to 31 December, label "Year 2027"); number 2 only for a second year starting in the
+ *               same calendar year after a change of the start month
  * Each period's due_on is its end plus the cycle's `due_rule` reporting policy effective at the
  * period's start (D33, D34; code default 5 days). Idempotent: re-running never duplicates (the unique
  * key is conference+cycle+year+number) and never changes a period that exists.
@@ -31,7 +34,8 @@ final class PeriodService
 
         for ($year = $now->year; $year <= $throughYear; $year++) {
             foreach (self::sabbaths($year) as $index => $sabbath) {
-                $make('weekly', $year, $index + 1, $sabbath->subDays(6), $sabbath, 'Sabbath '.$sabbath->format('j M Y'));
+                [$weekStart, $weekEnd] = FiscalCalendar::week($sabbath, $conferenceId);
+                $make('weekly', $year, $index + 1, $weekStart, $weekEnd, 'Sabbath '.$sabbath->format('j M Y'));
             }
             for ($month = 1; $month <= 12; $month++) {
                 $start = CarbonImmutable::create($year, $month, 1);
@@ -45,10 +49,34 @@ final class PeriodService
                 $start = CarbonImmutable::create($year, $startMonth, 1);
                 $make('biannual', $year, $half, $start, CarbonImmutable::create($year, $endMonth, 1)->endOfMonth()->startOfDay(), "{$name} {$year}");
             }
-            $make('annual', $year, 1, CarbonImmutable::create($year, 1, 1), CarbonImmutable::create($year, 12, 31), "Year {$year}");
+        }
+
+        // Fiscal years from the one holding 1 January of this year.
+        $start = FiscalCalendar::yearStart(CarbonImmutable::create($now->year, 1, 1)->toDateString(), $conferenceId);
+        $previousYear = null;
+        $number = 0;
+        while ($start->year <= $throughYear) {
+            $end = FiscalCalendar::yearEnd($start, $conferenceId);
+            $number = $start->year === $previousYear ? $number + 1 : 1;
+            $previousYear = $start->year;
+            $make('annual', $start->year, $number, $start, $end, self::fiscalLabel($start, $end));
+            $start = $end->addDay();
         }
 
         return $created;
+    }
+
+    /** "Year 2027" for a calendar year, "Year 2027/28" across two years, "Jan – Mar 2027" for a short year. */
+    public static function fiscalLabel(CarbonImmutable $start, CarbonImmutable $end): string
+    {
+        if ($start->month === 1 && $start->day === 1 && $end->month === 12 && $end->day === 31 && $start->year === $end->year) {
+            return "Year {$start->year}";
+        }
+        if ($end->year > $start->year && $end->eq($start->addYear()->subDay())) {
+            return 'Year '.$start->year.'/'.substr((string) $end->year, -2);
+        }
+
+        return $start->format('M').' – '.$end->format('M Y');
     }
 
     /** Every Saturday (the Sabbath) of a calendar year: 52, or 53 in some years. @return list<CarbonImmutable> */

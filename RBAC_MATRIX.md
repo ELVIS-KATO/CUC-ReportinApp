@@ -82,7 +82,7 @@ Legend: ✓ granted. "Officers" = President and Executive Treasurer (identical);
 | President / Exec. Secretary / Exec. Treasurer | Everything, routed reports, per-member giving (audited), read-only staff list | Return, mark received (Q44), edit church/district names and types, announcements | Any user-management or admin action; editing reports | D2, D19, D21, D29 |
 | Executive Treasurer (extra) | Read-only copy of every church's weekly report; ledgers, reconciliation, exceptions | Findings to treasurers; assign auditors | Editing church records | D39, D51 |
 | Church auditor | Assigned churches incl. per-member giving | Findings, mark period audited | Editing records | D51 |
-| IT admin | Accounts, structure, settings, form builder, edit requests, security, backups, audit — never report content or giving outside an audited intervention | Everything in the console | Set reporting policy; read reports | D19, D29, D33–D35, D43 |
+| IT admin | Accounts, structure, settings, form builder, edit requests, security, backups, audit — never report content or giving outside an audited intervention | Everything in the console | Read reports (send rules and reporting policy ARE IT admin settings, D33) | D19, D29, D33–D35, D43 |
 | System owner | Owner portal: health, logs, audit, platform info — no report content | Create/approve IT admins; maintenance | Report content, per-member giving | D20, D37, D48 |
 
 **Per-member giving (D2)** is readable only by: the church's treasurer, the district pastor and associates of that district, the officers, and auditors assigned to that church. Every read is audited. Nobody else, whatever "Seen by" ticks say (D27).

@@ -152,9 +152,11 @@ export default function MyFormsScreen() {
                 {t('forms.days_left', { count: daysLeft(hero.period.due_on) })}
               </Text>
               <Text style={[styles.heroDue, { color: theme.textSoft }]}>{t('common.due', { date: `${hero.period.due_on} 23:59` })}</Text>
-              <View style={styles.heroBtn}>
-                <NeuButton title={t('common.continue')} onPress={() => open(hero)} disabled={draft.isPending} />
-              </View>
+              {wide ? (
+                <View style={styles.heroBtn}>
+                  <NeuButton title={t('common.continue')} onPress={() => open(hero)} disabled={draft.isPending} />
+                </View>
+              ) : null}
             </View>
           </View>
           {!wide ? (

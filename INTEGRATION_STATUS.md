@@ -2,6 +2,28 @@
 
 What is done, in progress and open. Every agent updates this at the end of its work. Newest first.
 
+## Branch `p1/data-model` (phase 1: data model and permissions) — ready for review
+
+### Done
+- **Roles and grants** (D19, D37, D62): `system_owner`, `it_admin`, new `church_treasurer`; grant table in `api/app/Support/Access.php`, synced so removed grants are revoked. Officers lose user management, admin screens and the audit log (N9 toggle `Access::OFFICERS_READ_AUDIT_LOG`); the IT admin sees no report content (metadata index + audited, time-limited interventions only, names masked, D69).
+- **Postings for every post** (D24, D31, D38, D40, D63): district, church (treasurers), zone, unit (departments and officer offices); warnings to acknowledge instead of hard limits, "postings to fix", transfer tool, `postings:expire`.
+- **Recipients** (D27, D64, D74): `form_audiences` with section routing; only recipients return, receive, review, waive and approve interventions; per-unit receipts with auto receipt on first open (D75, `CUC_AUTO_RECEIPT_ON_OPEN`, default on).
+- **Reports**: church-level subject, D66 draft merge (`409 draft_conflict`, `draft.merged`), one sender (`409 already_sent`), send gate and due/reminder rules from effective-dated `reporting_policies` (D33–D35), edit window and edit requests (D26, D35, D50), treasury sign-off (D3), giving visible only per D2 with one audit per read.
+- **Reminders**: every day of the policy window (or every N days / listed weekdays), waived subjects skipped.
+- **Announcements**: audience kinds, inbox filtering, edit/hide/delete.
+- **President's report** (D70, D72): `church_monthly` v2 quarterly from 2027-01-01 (quarter-neutral headings); v1 in `api/database/forms/history/` governs 2026; key unchanged.
+- Docs: `DATABASE_SCHEMA.md`, `API_CONTRACT.md`, `RBAC_MATRIX.md` change logs; D75 in `DECISIONS.md`.
+
+### Tests
+Pest **302 passed** (1626 assertions, 1016 s) on `cuc_v3_testing` with `php artisan test --compact`; new `tests/Feature/Phase1Test.php` (25) and `Phase1RulesTest.php` (7); older tests updated to the phase 1 rules (IT admin instead of officers for admin routes, recipients only for return/receive, policy reminder window, Q4 2026 vs Q1 2027 send rule). `phpunit.xml` sets `memory_limit` 512M (the full run passed 128M late in the Excel exports). Pint clean on touched files; `tools/verify_forms.py`: 657 checked, 51 excepted, 0 problems. `composer audit`: 1 new medium advisory, `league/commonmark` < 2.11.1 (published 2026-12-22, not from this branch); fix with `composer update league/commonmark` in its own commit.
+
+### Open
+- Not run on `cuc_v3`: migration 1 deletes permission rows and migration 7 drops a unique index; run `php artisan migrate` on deploy after a backup.
+- Frontend (`app/`) follow-ups: renamed permissions and roles, removed support-access and reopen, officers lose admin screens, new endpoints (edits, edit requests, sign-off, interventions, postings, policies, audiences, treasurer registrations, staff).
+- `womens_ministries_q` v2 (district level) definition; prefill from other reports and camp-meeting running totals (p4/p5).
+- Luganda for the new strings.
+- Lead approvals: church_monthly v2 JSON and history file, `tools/verify_forms_exceptions.json` edit, new definition keys (`personal_data`, `member_name`, `applies_from`, `filler`, `requires_sign_off`, tokens `{qs}`/`{qe}`).
+
 ## Branch `p1/exports-and-defects` (stacked on PR #4) — ready for review
 
 ### Done

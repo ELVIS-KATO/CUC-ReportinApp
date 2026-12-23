@@ -63,6 +63,7 @@ return [
         'delegation_to_self' => 'You cannot grant a delegation to yourself.',
         'user_not_approved' => 'This account is not approved.',
         'requested_by_not_officer' => 'Name the officer who asked for this delegation.',
+        'requested_by_not_active' => 'The officer who asked for this delegation must have an approved, active account.',
         'district_required' => 'Choose the district.',
         'unknown_form' => 'Unknown form.',
         'no_changes' => 'Nothing was changed.',
@@ -172,5 +173,9 @@ return [
 
     'defaults' => [
         'rejection_reason' => 'Please contact the Conference office for details.',
+    ],
+
+    'delegation' => [
+        'all_forms' => 'all forms',
     ],
 ];

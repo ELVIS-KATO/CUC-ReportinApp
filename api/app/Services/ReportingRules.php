@@ -9,6 +9,7 @@ use App\Models\ReportingPolicy;
 use App\Models\User;
 use App\Support\CurrentConference;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 
 /**
  * Reporting policy values (D33–D35, docs/p1/DESIGN.md 5.1): the form's own row, else the cycle's
@@ -36,6 +37,14 @@ final class ReportingRules
 
     /** @var array<string, mixed> */
     private array $memo = [];
+
+    /**
+     * Every stored row of one key for one conference, newest first (effective_from, then id): read
+     * once per request, so resolving a list of forms and periods costs one query per key.
+     *
+     * @var array<string, Collection<int, ReportingPolicy>>
+     */
+    private array $rows = [];
 
     public static function instance(): self
     {
@@ -72,8 +81,9 @@ final class ReportingRules
     }
 
     /**
-     * Memoised per request: [value, stored?]. One lookup serves both resolve() and hasStored(), so
-     * Form::dueOn costs no query after the first row of a list (no N+1).
+     * Memoised per request: [value, stored?]. One lookup serves both resolve() and hasStored(), and
+     * every lookup of a key reads the same preloaded rows, so a list of forms and periods costs one
+     * query per key in all (no N+1).
      *
      * @return array{0: mixed, 1: bool}
      */
@@ -84,8 +94,9 @@ final class ReportingRules
             return $this->memo[$memoKey];
         }
         $start = self::startOf($period);
-        $row = $this->latest(fn ($q) => $q->where('scope', 'form')->where('form_id', $form->id), $key, $start)
-            ?? $this->latest(fn ($q) => $q->where('scope', 'cycle')->where('cycle', $period->cycle), $key, $start);
+        $rows = $this->rowsFor($key)->filter(fn (ReportingPolicy $r) => $r->effective_from->toDateString() <= $start);
+        $row = $rows->first(fn (ReportingPolicy $r) => $r->scope === 'form' && (int) $r->form_id === (int) $form->id)
+            ?? $rows->first(fn (ReportingPolicy $r) => $r->scope === 'cycle' && $r->cycle === $period->cycle);
 
         return $this->memo[$memoKey] = $row !== null ? [$row->value, true] : [self::default($key, $period->cycle), false];
     }
@@ -232,9 +243,20 @@ final class ReportingRules
         }
     }
 
-    private function latest(callable $scope, string $key, string $start): ?ReportingPolicy
+    /** The current conference's rows of $key (tenant scope applies), newest first. */
+    private function rowsFor(string $key): Collection
     {
-        return ReportingPolicy::query()->where('key', $key)->where('effective_from', '<=', $start)
-            ->where(fn ($q) => $scope($q))->orderByDesc('effective_from')->orderByDesc('id')->first();
+        $memoKey = (app(CurrentConference::class)->id() ?? 0).':'.$key;
+
+        return $this->rows[$memoKey] ??= ReportingPolicy::query()->where('key', $key)
+            ->orderByDesc('effective_from')->orderByDesc('id')->get();
+    }
+
+    /** Forget this request's memo after a policy row is written, so later reads see it. */
+    public static function forget(): void
+    {
+        if (app()->resolved(self::class)) {
+            app()->forgetInstance(self::class);
+        }
     }
 }

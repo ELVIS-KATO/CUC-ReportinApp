@@ -301,6 +301,11 @@ class OrgAdminController extends Controller
         if (! $officer || ! $officer->hasAnyRole(Access::OFFICERS)) {
             throw AppException::invalid('requested_by_not_officer', 'requested_by');
         }
+        // The officer who asked answers for the grant (D67): a pending, rejected or deactivated
+        // account cannot be named.
+        if (! $officer->isApproved()) {
+            throw AppException::invalid('requested_by_not_active', 'requested_by');
+        }
         $district = District::query()->find($input['scope_id']) ?? throw AppException::invalid('district_required', 'scope_id');
         $formId = null;
         if (isset($input['form_key'])) {
@@ -322,7 +327,7 @@ class OrgAdminController extends Controller
         // their name; the audit entry records that they were told.
         NotificationService::notify([$officer->id], $delegation->conference_id, 'delegation_granted', [
             'name' => $user->name, 'district' => $district->name,
-            'form' => $formId ? (string) Form::query()->whereKey($formId)->value('name') : 'all forms',
+            'form' => $formId ? (string) Form::query()->whereKey($formId)->value('name') : __('cuc.delegation.all_forms'),
             'until' => $delegation->expires_on?->toDateString(),
         ], ['delegation_id' => $delegation->id]);
         AuditLogger::record('delegation.create', $delegation->conference_id, $caller->id, 'user', $user->id, [

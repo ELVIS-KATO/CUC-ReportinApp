@@ -5,6 +5,7 @@ use App\Models\User;
 use App\Notifications\TemporaryPasswordNotification;
 use App\Support\Access;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
@@ -12,8 +13,8 @@ use Illuminate\Support\Facades\RateLimiter;
 
 // D76: passwords the IT admin sets are temporary.
 
-const D76_OWN_PASSWORD = 'My-own-passphrase-9';
-const D76_CHOSEN_TEMPORARY = 'Chosen-Temp-pass-4';
+const D76_OWN_PASSWORD = 'My-own-pass9';
+const D76_CHOSEN_TEMPORARY = 'Chosen-Tmp-4';
 
 beforeEach(function () {
     RateLimiter::clear('login:ip:127.0.0.1');
@@ -102,7 +103,7 @@ it('resets a password to a temporary one, chosen or generated, signs every devic
     Notification::assertSentTo($this->pastor, TemporaryPasswordNotification::class);
 
     $generated = d76Reset(($this->adminHeaders)(), $this->pastor);
-    expect($generated)->toStartWith('Tmp-')
+    expect($generated)->toMatch('/^[A-HJ-NP-Za-km-np-z2-9]{12}$/') // D79: 12 letters and digits, no look-alikes
         ->and(Hash::check($generated, $this->pastor->fresh()->password))->toBeTrue();
     Notification::assertSentToTimes($this->pastor, TemporaryPasswordNotification::class, 2);
 
@@ -182,6 +183,23 @@ it('expires an unused temporary password after 72 hours', function () {
 
     expect($this->pastor->tokens()->count())->toBe($tokensBefore)
         ->and(AuditLog::query()->where('action', 'auth.temporary_password_expired')->where('user_id', $this->pastor->id)->count())->toBe(1);
+});
+
+it('counts the 72 hours from when the IT admin sets the password, not from the first sign-in (D78)', function () {
+    $this->freezeSecond();
+    $setAt = now()->toImmutable();
+    d76Reset(($this->adminHeaders)(), $this->pastor, D76_CHOSEN_TEMPORARY);
+
+    // First used 70 hours later: the expiry does not move.
+    $this->travel(70)->hours();
+    d76SignIn($this->pastor->email, D76_CHOSEN_TEMPORARY);
+    expect($this->pastor->fresh()->password_temporary_until->equalTo($setAt->addHours(72)))->toBeTrue();
+
+    // 72 hours and one second after it was set, 2 hours after the first sign-in: expired.
+    $this->travel(2)->hours();
+    $this->travel(1)->seconds();
+    $this->postJson('/api/v1/auth/login', ['identifier' => $this->pastor->email, 'password' => D76_CHOSEN_TEMPORARY])
+        ->assertUnauthorized()->assertJsonPath('error.code', 'temporary_password_expired');
 });
 
 it('changing the temporary password clears it, signs out the other devices, keeps this one and audits it', function () {
@@ -271,7 +289,7 @@ it('leaves the self-service reset unaffected: it never sets a temporary password
         ->and($login->json('user.permissions'))->not->toBeEmpty();
 });
 
-it('does not expire an account flagged before D76 (no expiry recorded)', function () {
+it('does not expire a flagged account with no expiry recorded (only before the D77 migration)', function () {
     $user = ($this->temporaryUser)(Access::DISTRICT_PASTOR, false);
     $this->travel(30)->days();
 
@@ -291,4 +309,46 @@ it('guards every signed-in API route but me, logout and the password change', fu
 
     expect($signedIn->count())->toBeGreaterThan(50)
         ->and($unguarded)->toEqualCanonicalizing($open);
+});
+
+it('gives accounts flagged before D76 the configured 72 hours from the moment the D77 migration runs', function () {
+    $this->freezeSecond();
+    $flagged = ($this->temporaryUser)(Access::DISTRICT_PASTOR, false);
+    $flaggedDeleted = ($this->temporaryUser)(Access::DISTRICT_PASTOR, false);
+    $flaggedDeleted->delete();
+    $alreadyDated = ($this->temporaryUser)();
+    $datedUntil = $alreadyDated->password_temporary_until;
+    $updatedAt = DB::table('users')->where('id', $flagged->id)->value('updated_at');
+
+    $this->travel(5)->hours();
+    $migration = require database_path('migrations/2026_12_23_100002_expire_pre_d76_temporary_passwords.php');
+    $migration->up();
+
+    $until = fn (User $user) => User::withTrashed()->findOrFail($user->id)->password_temporary_until;
+    expect($until($flagged)->equalTo(now()->addHours(72)))->toBeTrue()
+        ->and($until($flaggedDeleted)->equalTo(now()->addHours(72)))->toBeTrue()
+        ->and($until($alreadyDated)->equalTo($datedUntil))->toBeTrue()
+        ->and($until($this->pastor))->toBeNull() // not flagged: untouched
+        ->and(DB::table('users')->where('id', $flagged->id)->value('updated_at'))->toBe($updatedAt);
+
+    // The account can still sign in to change its password until then, and not after.
+    $this->travel(72)->hours();
+    d76SignIn($flagged->email, D76_CHOSEN_TEMPORARY);
+    $this->travel(1)->seconds();
+    $this->postJson('/api/v1/auth/login', ['identifier' => $flagged->email, 'password' => D76_CHOSEN_TEMPORARY])
+        ->assertUnauthorized()->assertJsonPath('error.code', 'temporary_password_expired');
+
+    // down() leaves the expiries in place.
+    $migration->down();
+    expect($until($flagged))->not->toBeNull();
+});
+
+it('uses the configured hours in the D77 migration', function () {
+    $this->freezeSecond();
+    config(['auth.temporary_password_hours' => 24]);
+    $flagged = ($this->temporaryUser)(Access::DISTRICT_PASTOR, false);
+
+    (require database_path('migrations/2026_12_23_100002_expire_pre_d76_temporary_passwords.php'))->up();
+
+    expect($flagged->fresh()->password_temporary_until->equalTo(now()->addHours(24)))->toBeTrue();
 });

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToConference;
+use App\Services\ReportingRules;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -15,6 +16,14 @@ class ReportingPolicy extends Model
     protected $table = 'reporting_policies';
 
     protected $guarded = ['id', 'alive_key', 'policy_key', 'created_at', 'updated_at', 'deleted_at'];
+
+    /** A written row must be seen by the rest of the request (ReportingRules reads each key once). */
+    protected static function booted(): void
+    {
+        static::saved(fn () => ReportingRules::forget());
+        static::deleted(fn () => ReportingRules::forget());
+        static::restored(fn () => ReportingRules::forget());
+    }
 
     protected function casts(): array
     {

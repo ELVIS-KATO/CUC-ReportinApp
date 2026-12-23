@@ -4,9 +4,10 @@ namespace App\Services;
 
 use App\Models\User;
 use App\Notifications\TemporaryPasswordNotification;
+use App\Support\Rules\PasswordRule;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\RateLimiter;
-use Illuminate\Support\Str;
+use Random\Randomizer;
 
 /**
  * Temporary passwords (D76). Every password the IT admin sets, for a new account or a reset, is
@@ -16,10 +17,26 @@ use Illuminate\Support\Str;
  */
 final class TemporaryPasswordService
 {
-    /** A password for the IT admin to pass on when they do not choose one. */
+    /** Letters and digits that cannot be mistaken for each other when read aloud or copied: no 0 O o 1 l I. */
+    public const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+
+    /** The length of a generated password: 12, kept inside the configured rule (D79). */
+    private const LENGTH = 12;
+
+    /**
+     * A password for the IT admin to pass on when they do not choose one: 12 characters of
+     * ALPHABET with at least one letter and one number, so it satisfies PasswordRule (D79).
+     * Randomizer's default engine is the operating system's CSPRNG.
+     */
     public static function generate(): string
     {
-        return 'Tmp-'.Str::random(10).'1';
+        $length = max(PasswordRule::minLength(), min(self::LENGTH, PasswordRule::maxLength()));
+        $randomizer = new Randomizer;
+        do {
+            $password = $randomizer->getBytesFromString(self::ALPHABET, $length);
+        } while (! preg_match('/[A-Za-z]/', $password) || ! preg_match('/\d/', $password));
+
+        return $password;
     }
 
     /**

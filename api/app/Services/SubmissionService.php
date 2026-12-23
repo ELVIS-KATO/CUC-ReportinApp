@@ -50,7 +50,8 @@ final class SubmissionService
         if ($level === 'church') {
             $allowed = $form->filler === 'treasury'
                 ? $user->currentChurchIds()
-                : Church::query()->whereIn('district_id', $user->currentDistrictIds())->where('active', true)->pluck('id');
+                : $user->rememberPosting('pastorate_churches', fn () => Church::query()
+                    ->whereIn('district_id', $user->currentDistrictIds())->where('active', true)->pluck('id'));
             $churchId ??= $allowed->count() === 1 ? (int) $allowed->first() : null;
             if (! $churchId) {
                 throw AppException::invalid('church_required', 'church_id');
@@ -58,7 +59,7 @@ final class SubmissionService
             if (! $allowed->contains($churchId)) {
                 throw AppException::forbidden();
             }
-            $church = Church::query()->with('district')->findOrFail($churchId);
+            $church = $user->rememberPosting('church:'.$churchId, fn () => Church::query()->with('district')->findOrFail($churchId));
 
             return ['subject_type' => 'church', 'district_id' => $church->district_id, 'zone_id' => $church->district?->zone_id, 'church_id' => $church->id];
         }
@@ -73,7 +74,7 @@ final class SubmissionService
             return ['subject_type' => 'zone', 'district_id' => null, 'zone_id' => (int) $zoneId, 'church_id' => null];
         }
 
-        $posting = $user->postings()->activePastorate()->with('district')->first();
+        $posting = $user->activePastoratePosting();
         if (! $posting) {
             $districtId = self::delegatedScope($user, $form, 'district');
             $district = $districtId

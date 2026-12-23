@@ -54,14 +54,14 @@ it('creates a departmental account with a temporary password shown once', functi
 it('lets the admin choose the initial password for a new officer account', function () {
     $res = postJson('/api/v1/admin/users', [
         'name' => 'Exec Secretary', 'email' => 'execsec@example.test',
-        'role' => 'executive_secretary', 'password' => 'Chosen-Passw0rd',
+        'role' => 'executive_secretary', 'password' => 'Chosen-Pass0',
     ], $this->tokenHeaders($this->admin))->assertCreated();
 
     $user = User::where('email', 'execsec@example.test')->firstOrFail();
     expect($user->must_change_password)->toBeTrue()
         ->and($user->hasRole('executive_secretary'))->toBeTrue()
-        ->and(Hash::check('Chosen-Passw0rd', $user->password))->toBeTrue()
-        ->and($res->json('temporary_password'))->toBe('Chosen-Passw0rd');
+        ->and(Hash::check('Chosen-Pass0', $user->password))->toBeTrue()
+        ->and($res->json('temporary_password'))->toBe('Chosen-Pass0');
 });
 
 it('rejects a weak admin-chosen password', function () {
@@ -110,7 +110,7 @@ it('resets a password to a temporary one and forces a change', function () {
     Auth::forgetGuards(); // guard cache still holds the admin from the reset call
     getJson('/api/v1/my/forms', $headers)->assertForbidden();
     postJson('/api/v1/auth/password', [
-        'current_password' => $temporary, 'password' => 'New-Password1', 'password_confirmation' => 'New-Password1',
+        'current_password' => $temporary, 'password' => 'New-Passwd1', 'password_confirmation' => 'New-Passwd1',
     ], $headers)->assertOk();
     expect($this->pastor->fresh()->must_change_password)->toBeFalse();
 });

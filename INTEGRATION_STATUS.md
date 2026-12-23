@@ -2,6 +2,41 @@
 
 What is done, in progress and open. Every agent updates this at the end of its work. Newest first.
 
+## Branch `p1/data-model`: dashboard and list performance — ready for review
+
+### Done
+- **No query per form, period, district or zone** on `GET /dashboard`, `GET /my/forms`, `GET /me/summary` and `GET /submissions` (responses unchanged: every response for the four demo roles is byte-identical before and after on `cuc_v3_demo`). `DashboardService` reads the conference's forms, districts, zones and quarterly periods once per request and answers every count and sum with one grouped query; `Period::latestStartedByCycle()` finds the current period of every cycle in one query; My Forms and the profile summary read all the caller's reports in one query.
+- **Reporting policies**: `ReportingRules` reads each policy key once per request (all rows of the key, newest first) instead of two queries per form and period; a policy row saved, deleted or restored through the model clears the memo.
+- **Postings memo**: `User::withPostingMemo()` reads the user's current postings, delegations and seats once while a read-only endpoint runs (dashboard, My Forms, profile summary); outside it every call reads the database as before.
+- **Index**: migration `2026_12_23_200001_add_aggregate_index_to_metrics.php`, `metrics_aggregate_index (conference_id, form_id, field_key, row_key, period_id, district_id, deleted_at, value_num)`; the dashboard sums are answered from the index alone (EXPLAIN: `Using index`). Reversible. Run on `cuc_v3_demo` only (with `--path`); not on `cuc_v3`.
+- Queries per request on `cuc_v3_demo` (before → after): dashboard president 138 → 21, district pastor 165 → 24, departmental director 77 → 23, zone leader 139 → 22; reports list 24–44 → 17–19; My Forms 22–117 → 9–16; profile summary 23–88 → 10–12. Rows read by InnoDB per dashboard: about 23,000–25,000 → 750–2,900. DB time per dashboard with a warm cache: 45 ms president, 36 ms district pastor, 90–290 ms zone leader (the old code took 4.2 s for the president with the index in place); with a cold cache on this machine the times are disk reads (see Open).
+
+### Tests
+`tests/Feature/QueryBudgetTest.php` (new): the dashboard for the four roles stays within 25 queries and does not grow when forms (with their own due rules), districts, reports and figures are added; My Forms, the profile summary and the reports list likewise (20); figures, counts and due dates of the batched code checked. Pest **438 passed** (3533 assertions, 1695 s) on `cuc_v3_testing`; Pint clean on touched files; `composer audit`: no advisories.
+
+### Open
+- The local MariaDB has the XAMPP default `innodb_buffer_pool_size` of 16 MB, smaller than `metrics` and its indexes (about 23 MB on the demo copy), and the test suite rebuilds share the same server, so query times on this machine are mostly disk reads. Worth checking the production host's buffer pool size.
+- `GET /me/summary` "reports due" looks up the caller's report without the church (`church_id`) filter that My Forms uses, so for a church-level form with several churches it may pick another church's report. Unchanged here (results kept identical); a fix would change the count.
+
+## Branch `p1/data-model`: password rule and temporary-password follow-ups (D77, D78, D79) — ready for review
+
+### Done
+- **D79 password rule** (`App\Support\Rules\PasswordRule`): 8 to 12 characters (characters, not bytes; 72-byte bcrypt ceiling kept), at least one letter and one number, on every endpoint that sets a password (`POST /auth/register`, `POST /auth/reset-password`, `POST /auth/password`, `POST /admin/users`, `POST /admin/users/{id}/reset-password`). Limits in config `auth.password_min_length` / `auth.password_max_length` (env `AUTH_PASSWORD_MIN_LENGTH` / `AUTH_PASSWORD_MAX_LENGTH`, defaults 8 / 12). Each `422 validation_failed` message states the whole rule (exact texts in `API_CONTRACT.md` "Password rule (D79)"). Sign-in applies no rule: longer passwords set before D79 keep working.
+- **Generated temporary passwords**: 12 characters from letters and digits without `0 O o 1 l I`, at least one of each, from PHP's `Random\Randomizer` (CSPRNG); no more `Tmp-` prefix.
+- **D77**: data migration `2026_12_23_100002_expire_pre_d76_temporary_passwords.php` sets `password_temporary_until = now + auth.temporary_password_hours` for flagged accounts with no expiry (soft-deleted included; `down()` no-op).
+- **D78**: already the behaviour (expiry fixed when the IT admin sets the password); now asserted by a test.
+- **Review nits**: `API_CONTRACT.md` admin table row for `POST /admin/delegations` matches the detailed section; `POST /admin/delegations` refuses a `requested_by` officer whose account is not approved (`422 requested_by_not_active`, field `requested_by`); the "all forms" wording in the `delegation_granted` notification is the lang key `cuc.delegation.all_forms`.
+
+### For the app (app/)
+- Client-side checks should follow 8 to 12 characters with a letter and a number (register, reset, change, admin create/reset); show the server `error.message` as is. Sign-in must not check length.
+- Handle `422 requested_by_not_active` on the delegation form (field `requested_by`).
+
+### Tests
+`tests/Feature/Auth/PasswordRuleTest.php` (new), `TemporaryPasswordTest.php` (D77, D78), `Phase1ReviewFixesTest.php` (delegation officer status, all-forms wording), updated passwords in `AdminTest.php`, `PasswordResetTest.php`, `RegistrationTest.php`.
+
+### Open
+- The seeders' throwaway passwords (`Phase1-Throwaway1`, 17 characters) are set directly, not through the rule; they still sign in, but a user cannot choose such a password again. Left as they are; the Lead may want them shortened (the seeder prints the password it sets).
+
 ## Branch `p1/temp-passwords` (stacked on `p1/data-model`) — ready for review
 
 ### Done (D76)
@@ -12,8 +47,8 @@ What is done, in progress and open. Every agent updates this at the end of its w
 See the branch report: `tests/Feature/Auth/TemporaryPasswordTest.php` (Pest) and `app/tests/session.test.ts` (Vitest).
 
 ### Open
-- Accounts flagged with `must_change_password` before D76 have no expiry (`password_temporary_until` null) and keep working until changed; the Lead may want them given a 72 h window at deploy (a data change, needs the owner's yes).
-- The expiry runs from when the temporary password was set, not from the first sign-in: a user who signs in within 72 h but does not change it must change it in that session or ask for a new one. Confirm with the owner if "unused" should mean otherwise.
+- ~~Accounts flagged with `must_change_password` before D76 have no expiry~~: resolved by D77 (migration `2026_12_23_100002`).
+- ~~The expiry runs from when the temporary password was set~~: confirmed by D78.
 - The admin app screens (`features/admin`) do not yet show `temporary_password_expires_at` or offer a chosen password on reset; the API accepts both.
 
 ## Branch `p1/data-model` (phase 1: data model and permissions) — ready for review

@@ -61,6 +61,91 @@ class User extends Authenticatable
         return $this->hasMany(Posting::class);
     }
 
+    /**
+     * Read-only memo of this user's posting, delegation and seat lookups, on only inside
+     * withPostingMemo(). Null outside it: every call reads the database again, so a write is
+     * always seen.
+     *
+     * @var array<string, mixed>|null
+     */
+    private ?array $postingMemo = null;
+
+    /**
+     * Runs $callback with the user's postings, delegations and seats read once each. For read-only
+     * endpoints that check fill and view rights for a whole list of forms (My Forms, the dashboard,
+     * the profile summary, the reports list); nothing inside may change postings or delegations.
+     */
+    public function withPostingMemo(callable $callback): mixed
+    {
+        if ($this->postingMemo !== null) {
+            return $callback();
+        }
+        $this->postingMemo = [];
+        try {
+            return $callback();
+        } finally {
+            $this->postingMemo = null;
+        }
+    }
+
+    /** $resolve's value, read once while withPostingMemo() runs (collections are copied out). */
+    public function rememberPosting(string $key, callable $resolve): mixed
+    {
+        if ($this->postingMemo === null) {
+            return $resolve();
+        }
+        if (! array_key_exists($key, $this->postingMemo)) {
+            $this->postingMemo[$key] = $resolve();
+        }
+        $value = $this->postingMemo[$key];
+
+        return $value instanceof Collection ? clone $value : $value;
+    }
+
+    /**
+     * Inside withPostingMemo(): every current posting of the user, read in one query and shared by
+     * the zone, district, church, unit and pastorate lookups below. Null outside it.
+     */
+    private function memoCurrentPostings(): ?Collection
+    {
+        if ($this->postingMemo === null) {
+            return null;
+        }
+
+        return $this->postingMemo['current_postings'] ??= $this->postings()->current()->get();
+    }
+
+    /** @param Collection<int, Posting> $postings */
+    private static function postingIds(Collection $postings, string $column): Collection
+    {
+        return $postings->pluck($column)->filter()->map(fn ($id) => (int) $id)->unique()->values();
+    }
+
+    /** The district pastor and associate postings among $postings (Posting::activePastorate). */
+    private static function pastorateOf(Collection $postings): Collection
+    {
+        return $postings->where('post_type', Posting::TYPE_DISTRICT)->whereIn('position', Posting::PASTOR_POSITIONS)->values();
+    }
+
+    /** Does the user hold a current district pastor or associate posting? */
+    public function hasActivePastorate(): bool
+    {
+        $all = $this->memoCurrentPostings();
+
+        return $all !== null ? self::pastorateOf($all)->isNotEmpty() : $this->postings()->activePastorate()->exists();
+    }
+
+    /** The user's current district pastor or associate posting, with its district. */
+    public function activePastoratePosting(): ?Posting
+    {
+        $all = $this->memoCurrentPostings();
+        if ($all === null) {
+            return $this->postings()->activePastorate()->with('district')->first();
+        }
+
+        return $this->rememberPosting('pastorate_posting', fn () => self::pastorateOf($all)->first()?->loadMissing('district'));
+    }
+
     /** Current postings of one type (district, church, zone, unit). */
     public function currentPostings(string $type): HasMany
     {
@@ -70,25 +155,33 @@ class User extends Authenticatable
     /** Zones and stations this user currently leads (D38). */
     public function currentZoneIds(): Collection
     {
-        return $this->currentPostings(Posting::TYPE_ZONE)->pluck('zone_id')->filter()->map(fn ($id) => (int) $id)->unique()->values();
+        $all = $this->memoCurrentPostings();
+
+        return self::postingIds($all !== null ? $all->where('post_type', Posting::TYPE_ZONE) : $this->currentPostings(Posting::TYPE_ZONE)->get(['zone_id']), 'zone_id');
     }
 
     /** Districts this user currently pastors (district pastor or associate). */
     public function currentDistrictIds(): Collection
     {
-        return $this->postings()->activePastorate()->pluck('district_id')->filter()->map(fn ($id) => (int) $id)->unique()->values();
+        $all = $this->memoCurrentPostings();
+
+        return self::postingIds($all !== null ? self::pastorateOf($all) : $this->postings()->activePastorate()->get(['district_id']), 'district_id');
     }
 
     /** Churches where this user is currently treasurer or assistant treasurer (D63). */
     public function currentChurchIds(): Collection
     {
-        return $this->currentPostings(Posting::TYPE_CHURCH)->pluck('church_id')->filter()->map(fn ($id) => (int) $id)->unique()->values();
+        $all = $this->memoCurrentPostings();
+
+        return self::postingIds($all !== null ? $all->where('post_type', Posting::TYPE_CHURCH) : $this->currentPostings(Posting::TYPE_CHURCH)->get(['church_id']), 'church_id');
     }
 
     /** Units (departments and offices) this user currently holds a posting in (D40). */
     public function currentUnitIds(): Collection
     {
-        return $this->currentPostings(Posting::TYPE_UNIT)->pluck('department_id')->filter()->map(fn ($id) => (int) $id)->unique()->values();
+        $all = $this->memoCurrentPostings();
+
+        return self::postingIds($all !== null ? $all->where('post_type', Posting::TYPE_UNIT) : $this->currentPostings(Posting::TYPE_UNIT)->get(['department_id']), 'department_id');
     }
 
     public function delegations(): HasMany
@@ -109,9 +202,9 @@ class User extends Authenticatable
      */
     public function holdsAdminRole(): bool
     {
-        return DB::table('model_has_roles')->join('roles', 'roles.id', '=', 'model_has_roles.role_id')
+        return $this->rememberPosting('admin_role', fn () => DB::table('model_has_roles')->join('roles', 'roles.id', '=', 'model_has_roles.role_id')
             ->where('model_has_roles.model_type', self::class)->where('model_has_roles.model_id', $this->id)
-            ->whereIn('roles.name', Access::ADMIN_ROLES)->exists();
+            ->whereIn('roles.name', Access::ADMIN_ROLES)->exists());
     }
 
     public function isApproved(): bool
@@ -145,10 +238,10 @@ class User extends Authenticatable
 
         // Read across the tenant scope by the user's own conference, so the answer does not depend
         // on the conference currently in context.
-        return OfficerAssistant::withoutGlobalScope('conference')
+        return $this->rememberPosting('assistant_seats', fn () => OfficerAssistant::withoutGlobalScope('conference')
             ->where('conference_id', $this->conference_id)
             ->where('assistant_user_id', $this->id)
-            ->pluck('permissions')
+            ->pluck('permissions'))
             ->flatMap(fn (?array $json) => $json ?? Access::grants()[Access::OFFICER_ASSISTANT])
             ->contains($model->name);
     }

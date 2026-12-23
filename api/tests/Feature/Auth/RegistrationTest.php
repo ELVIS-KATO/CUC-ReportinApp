@@ -79,6 +79,7 @@ it('enforces the password rule and the data policy', function (array $bad) {
     'too short' => [['password' => 'abc123']],
     'no number' => [['password' => 'onlyletters']],
     'no letter' => [['password' => '1234567890']],
+    'over 12 characters (D79)' => [['password' => 'abcdefgh1234X']],
     'over 72 bytes' => [['password' => str_repeat('a1', 37)]],
     'policy not accepted' => [['accept_policy' => false]],
     'bad position' => [['position' => 'bishop']],

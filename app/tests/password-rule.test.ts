@@ -18,4 +18,11 @@ describe('password rule (D79)', () => {
     expect(passwordProblems('12345678')).toEqual(['letter']);
     expect(passwordProblems('abcdefgh')).toEqual(['number']);
   });
+  it('matches the server: only A-Z/a-z letters and 0-9 digits count', () => {
+    expect(passwordProblems('éééééééé1')).toEqual(['letter']);
+    expect(passwordProblems('abcdefg٣')).toEqual(['number']);
+  });
+  it('counts characters, not UTF-16 units, like the server', () => {
+    expect(passwordProblems('abc1😀😀😀😀😀')).toEqual([]);
+  });
 });

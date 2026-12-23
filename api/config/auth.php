@@ -127,4 +127,19 @@ return [
 
     'temporary_password_hours' => (int) env('AUTH_TEMPORARY_PASSWORD_HOURS', 72),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Password Length (D79)
+    |--------------------------------------------------------------------------
+    |
+    | Every password that is set (registration, IT admin, reset, change) must
+    | be this many characters long, with at least one letter and one number.
+    | Sign-in applies no rule, so older, longer passwords keep working.
+    |
+    */
+
+    'password_min_length' => (int) env('AUTH_PASSWORD_MIN_LENGTH', 8),
+
+    'password_max_length' => (int) env('AUTH_PASSWORD_MAX_LENGTH', 12),
+
 ];

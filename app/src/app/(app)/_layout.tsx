@@ -1,27 +1,34 @@
 import { Link, Redirect, router, Slot, usePathname } from 'expo-router';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { Colors, FontSize, Fonts, Radius } from '../../constants/theme';
+import { Breakpoint, Colors, FontSize, Fonts, Radius, elevation } from '../../constants/theme';
 import { useAuth } from '../../lib/auth';
 import { useTheme } from '../../lib/theme';
 import { listenForPushTaps } from '../../lib/push';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { NotificationBell } from '../../features/notifications/NotificationBell';
+import { useUnreadCount } from '../../features/notifications/api';
 import { SearchBox } from '../../features/search/SearchBox';
 import { useMyForms } from '../../features/forms/api';
 import { useOnline } from '../../offline/net';
 import { Avatar } from '../../ui/Avatar';
+import { Icon, type IconName } from '../../ui/Icon';
 import { OfflineBanner } from '../../ui/states';
 import { BrandLogo } from '../../ui/BrandLogo';
 import { LanguageToggle } from '../../ui/LanguageToggle';
 import { ThemeToggle } from '../../ui/ThemeToggle';
 
-const WIDE = 900;
+const SIDEBAR_OPEN = 248;
+const SIDEBAR_SLIM = 68;
 
-type NavItem = { href: string; labelKey: string; show: boolean };
+type NavItem = { href: string; labelKey: string; icon: IconName; show: boolean };
 
-/** Signed-in shell: glass sidebar on wide screens, bottom tab bar + FAB on phones (spec 7.8). */
+/**
+ * Signed-in shell. Tablet/PC: slim icon sidebar (collapsible, notification badge) plus a
+ * compact top bar with breadcrumb, context and avatar. Phone: compact top bar and a bottom
+ * tab bar with a "More" sheet for the rest of the menu (spec 7.8).
+ */
 export default function AppLayout() {
   const { user, loading, can } = useAuth();
   const { t } = useTranslation();
@@ -29,8 +36,13 @@ export default function AppLayout() {
   const pathname = usePathname();
   const online = useOnline();
   const { width } = useWindowDimensions();
-  const wide = width >= WIDE;
+  const wide = width >= Breakpoint.tablet;
+  const [expandedPref, setExpandedPref] = useState<boolean | null>(null);
+  const expanded = expandedPref ?? width >= Breakpoint.desktop;
+  const [moreOpen, setMoreOpen] = useState(false);
   const { data: myForms } = useMyForms();
+  const { data: unread } = useUnreadCount();
+  const unreadCount = unread ?? 0;
 
   // Tapping a native push notification deep-links to the report (spec 3 push behaviour).
   useEffect(() => {
@@ -48,22 +60,25 @@ export default function AppLayout() {
   const canFill = can('reports.fill.district') || can('reports.fill.zone') || user.roles.includes('delegated_user');
   const adminPerms = ['users.manage', 'departments.manage', 'delegations.manage', 'currencies.manage', 'settings.manage', 'targets.manage', 'audit.view', 'data.purge'];
   const items: NavItem[] = [
-    { href: '/(app)/dashboard', labelKey: 'nav.home', show: true },
-    { href: '/(app)/forms', labelKey: 'nav.my_forms', show: canFill },
-    { href: '/(app)/reports', labelKey: 'nav.reports', show: true },
-    { href: '/(app)/churches', labelKey: 'nav.churches', show: can('reports.fill.district') || can('structure.rename') },
-    { href: '/(app)/approvals', labelKey: 'nav.approvals', show: can('users.approve') },
-    { href: '/(app)/announcements', labelKey: 'nav.announcements', show: can('announcements.send') || can('reminders.send') },
-    { href: '/(app)/admin', labelKey: 'nav.admin', show: adminPerms.some((p) => can(p)) },
-    { href: '/(app)/backups', labelKey: 'nav.backups', show: can('backups.manage') },
-    { href: '/(app)/notifications', labelKey: 'nav.notifications', show: true },
-    { href: '/(app)/profile', labelKey: 'nav.profile', show: true },
+    { href: '/(app)/dashboard', labelKey: 'nav.home', icon: 'home', show: true },
+    { href: '/(app)/forms', labelKey: 'nav.my_forms', icon: 'forms', show: canFill },
+    { href: '/(app)/reports', labelKey: 'nav.reports', icon: 'reports', show: true },
+    { href: '/(app)/churches', labelKey: 'nav.churches', icon: 'churches', show: can('reports.fill.district') || can('structure.rename') },
+    { href: '/(app)/approvals', labelKey: 'nav.approvals', icon: 'approvals', show: can('users.approve') },
+    { href: '/(app)/announcements', labelKey: 'nav.announcements', icon: 'announcements', show: can('announcements.send') || can('reminders.send') },
+    { href: '/(app)/admin', labelKey: 'nav.admin', icon: 'admin', show: adminPerms.some((p) => can(p)) },
+    { href: '/(app)/backups', labelKey: 'nav.backups', icon: 'backups', show: can('backups.manage') },
+    { href: '/(app)/notifications', labelKey: 'nav.notifications', icon: 'bell', show: true },
+    { href: '/(app)/profile', labelKey: 'nav.profile', icon: 'user', show: true },
   ];
+  const visible = items.filter((i) => i.show);
 
-  // Phone tabs: Home, My Forms or Reports, Notifications, Profile.
-  const tabs = canFill
-    ? items.filter((i) => ['/(app)/dashboard', '/(app)/forms', '/(app)/notifications', '/(app)/profile'].includes(i.href))
-    : items.filter((i) => ['/(app)/dashboard', '/(app)/reports', '/(app)/notifications', '/(app)/profile'].includes(i.href));
+  // Phone tabs: Home, My Forms or Reports, Notifications, Profile — everything else lives under "More".
+  const tabHrefs = canFill
+    ? ['/(app)/dashboard', '/(app)/forms', '/(app)/notifications', '/(app)/profile']
+    : ['/(app)/dashboard', '/(app)/reports', '/(app)/notifications', '/(app)/profile'];
+  const tabs = visible.filter((i) => tabHrefs.includes(i.href));
+  const more = visible.filter((i) => !tabHrefs.includes(i.href));
 
   const urgent = (myForms ?? []).find((i) => ['returned', 'overdue', 'due_soon', 'draft'].includes(i.display_status));
 
@@ -72,46 +87,100 @@ export default function AppLayout() {
     return pathname === clean || pathname.startsWith(`${clean}/`);
   };
 
+  const posting = user.postings?.[0];
+  const context = posting ? `${posting.district.name} · ${posting.zone.name}` : user.conference?.name ?? '';
+  const current = visible.find((i) => isActive(i.href));
+
+  const badge = (n: number) => (n > 0 ? (
+    <View style={styles.badge}><Text style={styles.badgeText}>{n > 99 ? '99+' : n}</Text></View>
+  ) : null);
+
+  const railBg = resolved === 'dark' ? '#03101f' : Colors.navy;
+
   return (
-    <View style={[styles.root, { backgroundColor: theme.background }]}>
+    <View style={[styles.root, { backgroundColor: theme.page }]}>
       {wide ? (
-        <View style={[styles.sidebar, { backgroundColor: theme.glassFill, borderRightColor: theme.glassBorder }]}>
-          <View style={styles.brandRow}>
+        <View style={[styles.sidebar, { width: expanded ? SIDEBAR_OPEN : SIDEBAR_SLIM, backgroundColor: railBg }]}>
+          <View style={[styles.brandRow, !expanded && styles.brandRowSlim]}>
             <BrandLogo size={36} uri={user?.conference?.logo_url} />
-            <Text style={[styles.brand, { color: theme.text }]}>{t('common.app_name')}</Text>
+            {expanded ? <Text style={styles.brand} numberOfLines={1}>{t('common.app_name')}</Text> : null}
           </View>
           <View style={styles.sideNav}>
-            {items.filter((i) => i.show).map((i) => (
-              <Link key={i.href} href={i.href as never} asChild>
-                <Pressable
-                  style={StyleSheet.flatten([styles.sideItem, isActive(i.href) && styles.sideItemActive])}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: isActive(i.href) }}
-                >
-                  <Text style={[styles.sideText, { color: theme.textSoft }, isActive(i.href) && styles.sideTextActive]}>{t(i.labelKey)}</Text>
-                </Pressable>
-              </Link>
-            ))}
+            {visible.map((i) => {
+              const active = isActive(i.href);
+              return (
+                <Link key={i.href} href={i.href as never} asChild>
+                  <Pressable
+                    style={(state) => [
+                      styles.sideItem,
+                      !expanded && styles.sideItemSlim,
+                      (active || (state as { hovered?: boolean }).hovered) && styles.sideItemOn,
+                    ]}
+                    accessibilityRole="link"
+                    accessibilityLabel={i.href === '/(app)/notifications' && unreadCount > 0 ? `${t(i.labelKey)} (${unreadCount})` : t(i.labelKey)}
+                    accessibilityState={{ selected: active }}
+                  >
+                    {active ? <View style={styles.activeBar} /> : null}
+                    <View>
+                      <Icon name={i.icon} size={22} color={active ? '#ffffff' : '#d6dcf2'} />
+                      {i.href === '/(app)/notifications' && !expanded ? badge(unreadCount) : null}
+                    </View>
+                    {expanded ? (
+                      <Text style={[styles.sideText, active && styles.sideTextOn]} numberOfLines={1}>{t(i.labelKey)}</Text>
+                    ) : null}
+                    {expanded && i.href === '/(app)/notifications' ? <View style={{ marginLeft: 'auto' }}>{badge(unreadCount)}</View> : null}
+                  </Pressable>
+                </Link>
+              );
+            })}
           </View>
+          <View style={{ flex: 1 }} />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={expanded ? t('nav.collapse') : t('nav.expand')}
+            onPress={() => setExpandedPref(!expanded)}
+            style={[styles.sideItem, styles.collapse, !expanded && styles.sideItemSlim]}
+          >
+            <Icon name={expanded ? 'chevron-left' : 'chevron-right'} size={22} color="#d6dcf2" />
+            {expanded ? <Text style={styles.sideText}>{t('nav.collapse')}</Text> : null}
+          </Pressable>
         </View>
       ) : null}
 
       <View style={styles.main}>
-        <View style={[styles.topBar, { backgroundColor: theme.glassFill, borderBottomColor: theme.glassBorder }]}>
-          {!wide ? (
-            <View style={styles.brandRow}>
-              <BrandLogo size={28} uri={user?.conference?.logo_url} />
-              <Text style={[styles.brandSmall, { color: theme.text }]}>{t('common.app_name')}</Text>
+        <View style={[styles.topBar, elevation(theme, 1), { backgroundColor: theme.card, borderBottomColor: theme.border }]}>
+          {wide ? (
+            <View style={styles.crumbs} accessibilityRole="header">
+              <Text style={[styles.crumb, { color: theme.textSoft }]} numberOfLines={1}>{t('common.app_name')}</Text>
+              {current ? (
+                <>
+                  <Icon name="chevron-right" size={16} color={theme.textSoft} />
+                  <Text style={[styles.crumb, styles.crumbNow, { color: theme.text }]} numberOfLines={1}>{t(current.labelKey)}</Text>
+                </>
+              ) : null}
+            </View>
+          ) : (
+            <View style={styles.brandRowPhone}>
+              <BrandLogo size={32} uri={user?.conference?.logo_url} />
+              <View style={{ flexShrink: 1 }}>
+                <Text style={[styles.brandSmall, { color: theme.text }]} numberOfLines={1}>{t('common.app_name')}</Text>
+                {context ? <Text style={[styles.contextSmall, { color: theme.textSoft }]} numberOfLines={1}>{context}</Text> : null}
+              </View>
+            </View>
+          )}
+          <View style={{ flex: 1 }} />
+          {wide ? <SearchBox /> : null}
+          {wide && context ? (
+            <View style={[styles.contextChip, { borderColor: theme.border, backgroundColor: theme.hover }]}>
+              <Text style={[styles.contextText, { color: theme.text }]} numberOfLines={1}>{context}</Text>
             </View>
           ) : null}
-          {wide ? <SearchBox /> : null}
-          <View style={{ flex: 1 }} />
           <LanguageToggle />
           <ThemeToggle />
-          <NotificationBell />
+          {!wide ? <NotificationBell /> : null}
           <Link href={'/(app)/profile' as never} asChild>
             <Pressable accessibilityRole="button" accessibilityLabel={t('nav.profile')} style={styles.avatarWrap}>
-              <Avatar name={user.name} size={34} />
+              <Avatar name={user.name} size={36} />
             </Pressable>
           </Link>
         </View>
@@ -120,25 +189,52 @@ export default function AppLayout() {
           <Slot />
         </View>
         {!wide ? (
-          <View style={[styles.tabBar, { borderTopColor: resolved === 'dark' ? theme.glassBorder : 'rgba(0,51,101,0.1)', backgroundColor: theme.glassFill }]}>
-            {tabs.map((i) => (
-              <Link key={i.href} href={i.href as never} asChild>
-                <Pressable style={styles.tabItem} accessibilityRole="button" accessibilityState={{ selected: isActive(i.href) }}>
-                  <Text
-                    style={[
-                      styles.tabText,
-                      { color: theme.textSoft },
-                      isActive(i.href) && { color: theme.accent, fontFamily: Fonts.bodyBold },
-                    ]}
-                  >
-                    {t(i.labelKey)}
-                  </Text>
-                </Pressable>
-              </Link>
-            ))}
+          <View style={[styles.tabBar, { borderTopColor: theme.border, backgroundColor: theme.card }]}>
+            {tabs.map((i) => {
+              const active = isActive(i.href);
+              return (
+                <Link key={i.href} href={i.href as never} asChild>
+                  <Pressable style={styles.tabItem} accessibilityRole="link" accessibilityState={{ selected: active }}>
+                    <View style={[styles.tabPill, active && { backgroundColor: theme.hover }]}>
+                      <Icon name={i.icon} size={22} color={active ? theme.accent : theme.textSoft} />
+                      {i.href === '/(app)/notifications' ? badge(unreadCount) : null}
+                    </View>
+                    <Text style={[styles.tabText, { color: theme.textSoft }, active && { color: theme.accent, fontFamily: Fonts.bodyBold }]} numberOfLines={1}>
+                      {t(i.labelKey)}
+                    </Text>
+                  </Pressable>
+                </Link>
+              );
+            })}
+            {more.length > 0 ? (
+              <Pressable style={styles.tabItem} accessibilityRole="button" onPress={() => setMoreOpen(true)}>
+                <View style={styles.tabPill}><Icon name="more" size={22} color={theme.textSoft} /></View>
+                <Text style={[styles.tabText, { color: theme.textSoft }]}>{t('nav.more')}</Text>
+              </Pressable>
+            ) : null}
           </View>
         ) : null}
       </View>
+
+      <Modal visible={moreOpen} transparent animationType="fade" onRequestClose={() => setMoreOpen(false)}>
+        <View style={styles.sheetBackdrop}>
+          <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel={t('common.close')} onPress={() => setMoreOpen(false)} />
+          <View style={[styles.sheet, elevation(theme, 3), { backgroundColor: theme.card, borderColor: theme.border }]}>
+            <Text style={[styles.sheetTitle, { color: theme.text }]}>{t('nav.more')}</Text>
+            {more.map((i) => (
+              <Pressable
+                key={i.href}
+                accessibilityRole="link"
+                onPress={() => { setMoreOpen(false); router.push(i.href as never); }}
+                style={[styles.sheetItem, isActive(i.href) && { backgroundColor: theme.hover }]}
+              >
+                <Icon name={i.icon} size={22} color={theme.accent} />
+                <Text style={[styles.sheetText, { color: theme.text }]}>{t(i.labelKey)}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      </Modal>
 
       {!wide && urgent ? (
         <Pressable
@@ -160,41 +256,65 @@ export default function AppLayout() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, flexDirection: 'row' },
-  sidebar: {
-    width: 240,
-    paddingTop: 20,
-    paddingHorizontal: 12,
-    borderRightWidth: 1,
-  },
-  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 24, paddingHorizontal: 8 },
-  brand: { fontFamily: Fonts.headingExtra, color: Colors.navy, fontSize: FontSize.base },
+  sidebar: { paddingTop: 12, paddingHorizontal: 10, paddingBottom: 12 },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 20, paddingHorizontal: 6, minHeight: 44 },
+  brandRowSlim: { justifyContent: 'center', paddingHorizontal: 0 },
+  brand: { flex: 1, fontFamily: Fonts.headingExtra, color: '#ffffff', fontSize: FontSize.base },
   sideNav: { gap: 4 },
-  sideItem: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderRadius: Radius.control },
-  sideItemActive: { backgroundColor: Colors.navy },
-  sideText: { fontFamily: Fonts.bodySemi, fontSize: FontSize.sm },
-  sideTextActive: { color: Colors.white },
-  main: { flex: 1 },
+  sideItem: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 14, borderRadius: Radius.control, overflow: 'hidden' },
+  sideItemSlim: { justifyContent: 'center', paddingHorizontal: 0 },
+  sideItemOn: { backgroundColor: 'rgba(255,255,255,0.14)' },
+  activeBar: { position: 'absolute', left: 0, top: 8, bottom: 8, width: 3, borderRadius: 2, backgroundColor: Colors.mist },
+  sideText: { flexShrink: 1, fontFamily: Fonts.bodySemi, fontSize: FontSize.sm, color: '#d6dcf2' },
+  sideTextOn: { color: '#ffffff' },
+  collapse: { marginTop: 8 },
+  main: { flex: 1, minWidth: 0 },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 4,
     paddingHorizontal: 16,
-    paddingVertical: 10,
+    minHeight: 60,
     borderBottomWidth: 1,
+    zIndex: 10,
   },
-  brandSmall: { fontFamily: Fonts.heading, color: Colors.navy, fontSize: FontSize.base },
-  avatarWrap: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  crumbs: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
+  crumb: { fontSize: FontSize.sm, fontFamily: Fonts.body },
+  crumbNow: { fontFamily: Fonts.bodySemi },
+  brandRowPhone: { flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1 },
+  brandSmall: { fontFamily: Fonts.heading, fontSize: FontSize.sm },
+  contextSmall: { fontFamily: Fonts.body, fontSize: FontSize.xs },
+  contextChip: { maxWidth: 240, minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderRadius: Radius.control, borderWidth: 1, marginRight: 4 },
+  contextText: { fontSize: FontSize.sm, fontFamily: Fonts.bodySemi },
+  avatarWrap: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginLeft: 4 },
   body: { flex: 1 },
-  tabBar: {
-    flexDirection: 'row',
-    borderTopWidth: 1,
+  tabBar: { flexDirection: 'row', borderTopWidth: 1, paddingTop: 6, paddingBottom: 6 },
+  tabItem: { flex: 1, minHeight: 56, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  tabPill: { width: 56, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  tabText: { fontSize: 11, fontFamily: Fonts.bodySemi },
+  badge: {
+    position: 'absolute',
+    top: -6,
+    right: -8,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 4,
+    backgroundColor: '#c8102e',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  tabItem: { flex: 1, minHeight: 52, alignItems: 'center', justifyContent: 'center' },
-  tabText: { fontSize: FontSize.xs, fontFamily: Fonts.bodySemi },
+  badgeText: { color: '#ffffff', fontSize: 10, fontFamily: Fonts.bodyBold },
   offlineWrap: { paddingHorizontal: 16, paddingTop: 8 },
+  sheetBackdrop: { flex: 1, backgroundColor: 'rgba(3,16,31,0.5)', justifyContent: 'flex-end' },
+  sheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, padding: 16, paddingBottom: 28 },
+  sheetTitle: { fontFamily: Fonts.heading, fontSize: FontSize.lg, marginBottom: 8, paddingHorizontal: 8 },
+  sheetItem: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 12, borderRadius: Radius.control },
+  sheetText: { fontFamily: Fonts.bodySemi, fontSize: FontSize.base },
   fab: {
     position: 'absolute',
     right: 20,
-    bottom: 68,
+    bottom: 84,
     width: 56,
     height: 56,
     borderRadius: 28,

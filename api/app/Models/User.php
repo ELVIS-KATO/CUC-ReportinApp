@@ -120,8 +120,10 @@ class User extends Authenticatable
 
     /**
      * Officer assistants hold the full role grant, but each officer_assistants row narrows it:
-     * a permission passes only when some granting officer's permissions JSON lists it. A null
-     * JSON means "the role grant" (default read + export). All other roles are unaffected.
+     * a permission that comes only from the officer_assistant role passes only when some granting
+     * officer's permissions JSON lists it. A null JSON means "the role grant" (default read +
+     * export). With no live row (never seated through /admin/assistants, or revoked) the role
+     * grants nothing: fail closed. Permissions from the user's other roles are unaffected.
      */
     public function hasPermissionTo($permission, $guardName = null): bool
     {
@@ -131,16 +133,23 @@ class User extends Authenticatable
         if (! $this->hasRole(Access::OFFICER_ASSISTANT)) {
             return true;
         }
-        $name = $permission instanceof Permission ? $permission->name : (string) $permission;
-        $grants = OfficerAssistant::query()->where('assistant_user_id', $this->id)->pluck('permissions');
-        if ($grants->isEmpty()) {
-            return true; // role assignment alone, before any officer narrows it
+        $model = $this->filterPermission($permission, $guardName);
+        if ($this->hasDirectPermission($model)) {
+            return true;
+        }
+        $otherRoles = $model->roles->reject(fn ($role) => $role->name === Access::OFFICER_ASSISTANT);
+        if ($otherRoles->isNotEmpty() && $this->hasRole($otherRoles)) {
+            return true;
         }
 
-        return $grants
+        // Read across the tenant scope by the user's own conference, so the answer does not depend
+        // on the conference currently in context.
+        return OfficerAssistant::withoutGlobalScope('conference')
+            ->where('conference_id', $this->conference_id)
+            ->where('assistant_user_id', $this->id)
+            ->pluck('permissions')
             ->flatMap(fn (?array $json) => $json ?? Access::grants()[Access::OFFICER_ASSISTANT])
-            ->unique()
-            ->contains($name);
+            ->contains($model->name);
     }
 
     /** Permissions after officer-assistant narrowing — what /me and the app should gate on. */

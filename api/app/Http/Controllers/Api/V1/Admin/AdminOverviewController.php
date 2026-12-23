@@ -33,7 +33,7 @@ class AdminOverviewController extends Controller
 
         // ---- Needs-your-attention items (each individually gated) ----
         if ($user->can('users.approve')) {
-            $out['attention']['pending_approvals'] = User::query()->where('status', 'pending')->count();
+            $out['attention']['pending_approvals'] = User::query()->where('conference_id', $user->conference_id)->where('status', 'pending')->count();
         }
         if ($user->can('backups.manage')) {
             $last = Backup::query()->whereNotNull('downloaded_at')->orderByDesc('downloaded_at')->value('downloaded_at');
@@ -66,8 +66,8 @@ class AdminOverviewController extends Controller
         // ---- Section cards ----
         if ($user->can('users.manage')) {
             $out['users'] = [
-                'active' => User::query()->where('status', 'approved')->count(),
-                'pending' => User::query()->where('status', 'pending')->count(),
+                'active' => User::query()->where('conference_id', $user->conference_id)->where('status', 'approved')->count(),
+                'pending' => User::query()->where('conference_id', $user->conference_id)->where('status', 'pending')->count(),
             ];
         }
         if ($user->can('departments.manage') || $user->can('postings.manage') || $user->can('delegations.manage')) {

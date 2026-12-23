@@ -39,6 +39,8 @@ SO system owner · IT it admin · Off President, Executive Secretary, Executive 
 | interventions.request | ✓ | ✓ | | | | | | |
 | it_admins.manage, conferences.manage, demo.manage, system.portal | ✓ | | | | | | | |
 
+OA grants are a ceiling: each live `officer_assistants` row narrows them to its `permissions` JSON, and without a live row (never seated through `/admin/assistants`, or revoked) the OA role grants nothing (fail closed). `officer_assistant` and `delegated_user` are never assigned through `POST /admin/users`; seats come only from `/admin/assistants` and `/admin/delegations`.
+
 Per-member giving is further limited by `ChurchPolicy::viewGiving` (current church posting at that church, current pastorate of its district, or an officer); every allowed read is audited (`giving.view`).
 
 ## Today (phase 0)

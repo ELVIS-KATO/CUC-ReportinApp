@@ -41,7 +41,7 @@ class UserAdminController extends Controller
             ->where('conference_id', $request->user()->conference_id)
             ->with(['roles:id,name', 'postings' => fn ($q) => $q->where('status', 'active')->with('district.zone')])
             ->when($request->filled('search'), function (Builder $q) use ($request) {
-                $term = '%'.str_replace(['%', '_'], '', $request->input('search')).'%';
+                $term = '%'.addcslashes((string) $request->input('search'), '%_\\').'%';
                 $q->where(fn (Builder $w) => $w->where('name', 'like', $term)->orWhere('email', 'like', $term)->orWhere('phone', 'like', $term));
             })
             ->when($request->filled('status'), fn (Builder $q) => $q->where('status', $request->input('status')))
@@ -72,7 +72,11 @@ class UserAdminController extends Controller
             'name' => ['required', 'string', 'max:200'],
             'email' => ['required', 'email', 'max:200'],
             'phone' => ['nullable', 'string', 'max:32'],
-            'role' => ['required', 'string', 'in:'.implode(',', array_diff(array_keys(Access::ROLES), [Access::SYSTEM_OWNER, Access::IT_ADMIN, Access::DELEGATED_USER]))],
+            // Administrator roles are never assigned here; assistant seats and delegations are
+            // granted only through /admin/assistants and /admin/delegations, which record who asked.
+            'role' => ['required', 'string', 'in:'.implode(',', array_diff(array_keys(Access::ROLES), [
+                Access::SYSTEM_OWNER, Access::IT_ADMIN, Access::OFFICER_ASSISTANT, Access::DELEGATED_USER,
+            ]))],
             'district_id' => ['nullable', 'integer', 'exists:districts,id'],
             'position' => ['nullable', 'string', 'in:district_pastor,associate_pastor,church_treasurer,assistant_treasurer'],
             'church_id' => ['nullable', 'integer', 'exists:churches,id'],

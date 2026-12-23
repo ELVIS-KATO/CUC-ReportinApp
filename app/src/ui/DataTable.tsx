@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { Colors, FontSize, Fonts, Radius, Spacing } from '../constants/theme';
+import { FontSize, Fonts, Radius, Spacing } from '../constants/theme';
 import { useTheme } from '../lib/theme';
 import { GlassCard } from './GlassCard';
 
@@ -117,7 +117,7 @@ export function DataTable<Row>({
               accessibilityRole="button"
               disabled={exporting}
               onPress={() => void exportCsv()}
-              style={[styles.toolChip, { borderColor: theme.glassBorder, backgroundColor: theme.surface }, exporting && styles.dim]}
+              style={[styles.toolChip, { borderColor: theme.borderStrong, backgroundColor: theme.card }, exporting && styles.dim]}
             >
               <Text style={[styles.toolText, { color: theme.text }]}>{t('common.export_csv')}</Text>
             </Pressable>
@@ -126,7 +126,7 @@ export function DataTable<Row>({
             accessibilityRole="button"
             accessibilityState={{ expanded: chooserOpen }}
             onPress={() => setChooserOpen((o) => !o)}
-            style={[styles.toolChip, { borderColor: theme.glassBorder, backgroundColor: theme.surface }]}
+            style={[styles.toolChip, { borderColor: theme.borderStrong, backgroundColor: theme.card }]}
           >
             <Text style={[styles.toolText, { color: theme.text }]}>{t('common.columns')}</Text>
           </Pressable>
@@ -153,7 +153,7 @@ export function DataTable<Row>({
                 }
                 style={styles.chooserRow}
               >
-                <Text style={[styles.chooserMark, { color: on ? Colors.success : theme.textSoft }]}>{on ? '✓' : '○'}</Text>
+                <Text style={[styles.chooserMark, { color: on ? theme.good : theme.textSoft }]}>{on ? '✓' : '○'}</Text>
                 <Text style={[styles.chooserLabel, { color: theme.text }, locked && styles.dim]}>{c.label}</Text>
               </Pressable>
             );
@@ -162,8 +162,8 @@ export function DataTable<Row>({
       ) : null}
 
       {wide ? (
-        <GlassCard>
-          <View accessibilityRole="header" style={styles.tr}>
+        <GlassCard style={styles.tableCard}>
+          <View accessibilityRole="header" style={[styles.tr, styles.thRow, { backgroundColor: theme.hover, borderBottomColor: theme.border }]}>
             {visible.map((c) => (
               <Pressable
                 key={c.key}
@@ -173,7 +173,7 @@ export function DataTable<Row>({
                 onPress={() => pressHeader(c.key)}
                 style={{ flex: c.flex ?? 1 }}
               >
-                <Text style={[styles.th, { color: theme.accent }]} numberOfLines={1}>
+                <Text style={[styles.th, { color: theme.textSoft }]} numberOfLines={1}>
                   {c.label}
                   {sortKey === c.key ? arrow : ''}
                 </Text>
@@ -186,7 +186,8 @@ export function DataTable<Row>({
               accessibilityRole={onRowPress ? 'button' : undefined}
               onPress={onRowPress ? () => onRowPress(r) : undefined}
             >
-              <View style={[styles.tr, { borderBottomColor: theme.glassBorder }]}>
+              {(state) => (
+              <View style={[styles.tr, styles.bodyRow, { borderBottomColor: theme.border }, (state as { hovered?: boolean }).hovered && { backgroundColor: theme.hover }]}>
                 {visible.map((c) => (
                   <View key={c.key} style={{ flex: c.flex ?? 1 }}>
                     {c.render ? (
@@ -199,6 +200,7 @@ export function DataTable<Row>({
                   </View>
                 ))}
               </View>
+              )}
             </Pressable>
           ))}
         </GlassCard>
@@ -262,25 +264,28 @@ async function shareText(filename: string, contents: string): Promise<void> {
 const styles = StyleSheet.create({
   toolbar: { flexDirection: 'row', gap: 8, justifyContent: 'flex-end', marginBottom: Spacing(2) },
   toolChip: {
-    minHeight: 36,
-    paddingHorizontal: 12,
-    borderRadius: Radius.pill,
+    minHeight: 44,
+    paddingHorizontal: 14,
+    borderRadius: Radius.control,
     borderWidth: 1,
     justifyContent: 'center',
   },
   toolText: { fontSize: FontSize.xs, fontFamily: Fonts.bodyBold },
   chooser: { marginBottom: Spacing(2), padding: 12 },
-  chooserRow: { flexDirection: 'row', alignItems: 'center', minHeight: 36, gap: 10 },
+  chooserRow: { flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: 10 },
   chooserMark: { fontSize: FontSize.base, fontFamily: Fonts.bodyBold, width: 18 },
   chooserLabel: { fontSize: FontSize.sm, fontFamily: Fonts.body },
-  tr: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: 'rgba(0,51,101,0.08)' },
-  th: { fontSize: FontSize.xs, fontFamily: Fonts.headingExtra },
+  tableCard: { padding: 0 },
+  thRow: { minHeight: 44, paddingHorizontal: 16 },
+  bodyRow: { minHeight: 56, paddingHorizontal: 16 },
+  tr: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, gap: 12, borderBottomWidth: 1, borderBottomColor: 'transparent' },
+  th: { fontSize: FontSize.xs, fontFamily: Fonts.bodyBold, textTransform: 'uppercase', letterSpacing: 0.4 },
   td: { fontSize: FontSize.sm, fontFamily: Fonts.body },
-  card: { marginBottom: Spacing(2), padding: 14 },
+  card: { marginBottom: Spacing(3), padding: 16 },
   cardTitleRow: { marginBottom: 4 },
-  cardTitle: { fontSize: FontSize.base, fontFamily: Fonts.bodyBold },
+  cardTitle: { fontSize: FontSize.base, fontFamily: Fonts.heading },
   cardLine: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
-  cardLabel: { fontSize: FontSize.xs, fontFamily: Fonts.bodySemi, width: 90 },
+  cardLabel: { fontSize: FontSize.xs, fontFamily: Fonts.bodySemi, width: 96 },
   cardValue: { fontSize: FontSize.sm, fontFamily: Fonts.body, flex: 1 },
   dim: { opacity: 0.45 },
 });

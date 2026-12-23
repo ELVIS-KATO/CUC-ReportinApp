@@ -65,10 +65,10 @@ export default function Login() {
         />
         <NeuInput label={t('common.password')} secureTextEntry value={password} onChangeText={setPassword} onSubmitEditing={submit} />
         <NeuButton title={busy ? t('auth.signing_in') : t('common.sign_in')} onPress={submit} loading={busy} disabled={!identifier.trim() || !password} />
-        <Link href={'/forgot-password' as never} style={styles.link} accessibilityRole="link">
+        <Link href={'/forgot-password' as never} style={[styles.link, { color: theme.link }]} accessibilityRole="link">
           {t('auth.forgot_link')}
         </Link>
-        <Link href="/register" style={styles.link}>
+        <Link href="/register" style={[styles.link, { color: theme.link }]}>
           {t('auth.need_account')}
         </Link>
       </GlassCard>

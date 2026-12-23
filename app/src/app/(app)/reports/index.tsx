@@ -3,7 +3,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { Colors, Fonts, FontSize, Spacing } from '../../../constants/theme';
+import { Fonts, FontSize, Radius, Spacing, kpiTone, type KpiTone } from '../../../constants/theme';
 import { useOrgDirectory } from '../../../features/admin/api';
 import {
   filterParams,
@@ -26,6 +26,7 @@ import { useTheme } from '../../../lib/theme';
 import { DataTable, type DataColumn } from '../../../ui/DataTable';
 import { GlassCard } from '../../../ui/GlassCard';
 import { NeuSelect } from '../../../ui/NeuSelect';
+import { PageHeader } from '../../../ui/PageHeader';
 import { Screen } from '../../../ui/Screen';
 import { StatusBadge } from '../../../ui/StatusBadge';
 import { EmptyState, ErrorState, OfflineBanner, SkeletonBlock } from '../../../ui/states';
@@ -191,8 +192,7 @@ function GroupedReportsInbox() {
   return (
     <Screen>
       <View style={styles.page}>
-        <Text style={[styles.title, { color: theme.text }]} accessibilityRole="header">{t('reports.title')}</Text>
-        <Text style={[styles.subtitle, { color: theme.textSoft }]}>{subtitle}</Text>
+        <PageHeader title={t('reports.title')} description={subtitle} />
 
         <RecentSubmissions />
 
@@ -360,18 +360,21 @@ function RosterStatCards({ roster }: { roster: { expected: number; submitted: nu
   const { t } = useTranslation();
   const { theme } = useTheme();
   const pct = roster.expected ? Math.round((roster.submitted / roster.expected) * 100) : 0;
-  const card = (value: string, caption: string, valueColor: string, dark = false) => (
-    <GlassCard key={caption} style={[styles.statCard, dark && styles.statCardDark]}>
-      <Text style={[styles.statValue, { color: dark ? '#fff' : valueColor }]}>{value}</Text>
-      <Text style={[styles.statCaption, { color: dark ? 'rgba(255,255,255,0.75)' : theme.textSoft }]}>{caption}</Text>
-    </GlassCard>
-  );
+  const card = (value: string, caption: string, tone: KpiTone) => {
+    const c = kpiTone(tone, theme);
+    return (
+      <View key={caption} style={[styles.statCard, { backgroundColor: c.bg, borderColor: c.border }]}>
+        <Text style={[styles.statValue, { color: c.fg }]}>{value}</Text>
+        <Text style={[styles.statCaption, { color: c.fg }]}>{caption}</Text>
+      </View>
+    );
+  };
   return (
     <View style={styles.statRow}>
-      {card(String(roster.submitted), t('reports.status_submitted'), Colors.teal)}
-      {card(String(roster.late), t('reports.legend_late'), '#e0970e')}
-      {card(String(roster.missing), t('reports.status_missing'), '#c1333f')}
-      {card(`${pct}%`, t('reports.of_districts', { count: roster.expected }), '#fff', true)}
+      {card(String(roster.submitted), t('reports.status_submitted'), 'green')}
+      {card(String(roster.late), t('reports.legend_late'), 'amber')}
+      {card(String(roster.missing), t('reports.status_missing'), 'red')}
+      {card(`${pct}%`, t('reports.of_districts', { count: roster.expected }), 'blue')}
     </View>
   );
 }
@@ -423,13 +426,10 @@ function reportColumns(t: (key: string) => string): DataColumn<Submission>[] {
 
 const styles = StyleSheet.create({
   statRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 16 },
-  statCard: { paddingVertical: 14, paddingHorizontal: 22, minWidth: 120, flexGrow: 1, flexBasis: 120 },
-  statCardDark: { backgroundColor: Colors.navy },
+  statCard: { paddingVertical: 14, paddingHorizontal: 18, minWidth: 120, flexGrow: 1, flexBasis: 120, borderRadius: Radius.tile, borderWidth: 1 },
   statValue: { fontSize: FontSize.xl, fontFamily: Fonts.headingExtra },
   statCaption: { fontSize: FontSize.xs, fontFamily: Fonts.body, marginTop: 2 },
-  page: { width: '100%', maxWidth: 1360, alignSelf: 'center' },
-  title: { fontSize: FontSize.xxl, fontFamily: Fonts.headingExtra },
-  subtitle: { fontSize: 13, fontFamily: Fonts.body, marginTop: 6, marginBottom: 18 },
+  page: { width: '100%' },
   filterBar: { paddingVertical: 16, paddingHorizontal: 20, flexDirection: 'row', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' },
   select: { flex: 1, minWidth: 150, marginBottom: 0 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
@@ -438,11 +438,11 @@ const styles = StyleSheet.create({
   summary: { marginLeft: 'auto' },
   hint: { marginBottom: Spacing(3) },
   pager: { flexDirection: 'row', justifyContent: 'center', gap: 24, marginVertical: 14 },
-  pagerText: { fontWeight: '700' },
+  pagerText: { fontWeight: '700', paddingVertical: 12, paddingHorizontal: 8 },
   pagerOff: { opacity: 0.35 },
   recentCard: { paddingVertical: 12, paddingHorizontal: 16, marginBottom: 14 },
   recentTitle: { fontSize: FontSize.base, fontFamily: Fonts.headingExtra, marginBottom: 6 },
-  recentRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, borderTopWidth: 1, borderTopColor: 'rgba(0,51,101,0.08)' },
+  recentRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, paddingVertical: 8, borderTopWidth: 1, borderTopColor: 'rgba(0,51,101,0.08)' },
   recentRowPressed: { opacity: 0.6 },
   recentRowMain: { flex: 1, minWidth: 0 },
   recentForm: { fontSize: FontSize.sm, fontFamily: Fonts.bodySemi },

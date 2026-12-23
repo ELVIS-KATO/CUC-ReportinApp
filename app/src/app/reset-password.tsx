@@ -61,7 +61,7 @@ export default function ResetPassword() {
             <Text style={[styles.body, { color: theme.textSoft }]}>{t('auth.reset_body', { email })}</Text>
             {error ? <Text accessibilityRole="alert" style={styles.errorBanner}>{error}</Text> : null}
             {linkExpired ? (
-              <Link href={'/forgot-password' as never} style={styles.link} accessibilityRole="link">
+              <Link href={'/forgot-password' as never} style={[styles.link, { color: theme.link }]} accessibilityRole="link">
                 {t('auth.reset_request_new')}
               </Link>
             ) : null}
@@ -94,12 +94,12 @@ export default function ResetPassword() {
         ) : (
           <>
             <Text accessibilityRole="alert" style={styles.errorBanner}>{t('auth.reset_invalid_link')}</Text>
-            <Link href={'/forgot-password' as never} style={styles.link} accessibilityRole="link">
+            <Link href={'/forgot-password' as never} style={[styles.link, { color: theme.link }]} accessibilityRole="link">
               {t('auth.reset_request_new')}
             </Link>
           </>
         )}
-        <Link href={'/login' as never} style={styles.link} accessibilityRole="link">
+        <Link href={'/login' as never} style={[styles.link, { color: theme.link }]} accessibilityRole="link">
           {t('auth.forgot_back')}
         </Link>
       </GlassCard>

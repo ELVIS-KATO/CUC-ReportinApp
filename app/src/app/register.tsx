@@ -220,7 +220,7 @@ export default function Register() {
 
           <NeuButton title={t('auth.submit_registration')} onPress={submit} loading={busy} disabled={!valid} />
           <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/login' as never))} style={styles.backRow} accessibilityRole="button">
-            <Text style={styles.backLink}>{t('auth.back_to_signin')}</Text>
+            <Text style={[styles.backLink, { color: theme.link }]}>{t('auth.back_to_signin')}</Text>
           </Pressable>
         </GlassCard>
       </View>

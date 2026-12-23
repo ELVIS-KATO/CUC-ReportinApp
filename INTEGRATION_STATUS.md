@@ -2,6 +2,20 @@
 
 What is done, in progress and open. Every agent updates this at the end of its work. Newest first.
 
+## Branch `p1/temp-passwords` (stacked on `p1/data-model`) — ready for review
+
+### Done (D76)
+- **API**: migration `2026_12_23_100001_add_password_temporary_until_to_users.php` (`users.password_temporary_until`, reversible). Every password the IT admin sets (`POST /admin/users`, `POST /admin/users/{id}/reset-password`, which now accepts an optional chosen `password`) is temporary for 72 h (config `auth.temporary_password_hours`), audited `auth.temporary_password_set` (by whom, reason, expiry; never the password) and emailed to the user, queued after commit, without the password (`TemporaryPasswordNotification`). Sign-in with it is audited (`auth.login` `meta.temporary_password`); after expiry `401 temporary_password_expired` (audited, only after the right password). While it is in force, middleware `password.changed` (prioritised before route-model binding) lets through only `GET /me` (minimal profile, empty lists), `POST /auth/password` and `POST /auth/logout`; everything else, `GET /me/summary` and `PATCH /me/preferences` included, is `403 password_change_required`. `POST /auth/password` (`PasswordChangeService`) clears the flag and expiry, revokes the other tokens, clears the sign-in lockout, refuses the same password (`422 password_unchanged`), is throttled (6/min per account) and audits `was_temporary`. Self-service reset clears the expiry too and never sets one.
+- **App**: `lib/session.ts` (`homeFor`, the `password_change_required` signal); the API client signals any `403 password_change_required` and the auth provider flags the session, so the shell routes to "Choose a new password" from any screen; the screen (`app/change-password.tsx`) cannot be skipped (no back gesture, guard redirects, only "Sign out"), shows who is signed in and when the temporary password expires, words the known errors in i18n, matches the sign-in screen (logo, language and theme toggles, glass card, light/dark). Sign-in words `temporary_password_expired`. Push registration waits until the password is changed. Strings in `en.json`/`lg.json` (Luganda: English placeholders listed in `docs/luganda-review.md`).
+
+### Tests
+See the branch report: `tests/Feature/Auth/TemporaryPasswordTest.php` (Pest) and `app/tests/session.test.ts` (Vitest).
+
+### Open
+- Accounts flagged with `must_change_password` before D76 have no expiry (`password_temporary_until` null) and keep working until changed; the Lead may want them given a 72 h window at deploy (a data change, needs the owner's yes).
+- The expiry runs from when the temporary password was set, not from the first sign-in: a user who signs in within 72 h but does not change it must change it in that session or ask for a new one. Confirm with the owner if "unused" should mean otherwise.
+- The admin app screens (`features/admin`) do not yet show `temporary_password_expires_at` or offer a chosen password on reset; the API accepts both.
+
 ## Branch `p1/data-model` (phase 1: data model and permissions) — ready for review
 
 ### Done

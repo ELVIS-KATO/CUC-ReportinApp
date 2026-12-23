@@ -17,6 +17,126 @@ The agreed contract between `api/` and `app/`. The backend engineer documents ev
 | 2026-12-23 | p1 | `POST /auth/login`, `GET /me`, `POST /auth/password`, `POST /admin/users`, `POST /admin/users/{id}/reset-password`, every other signed-in route | Temporary passwords (see "Temporary passwords (D76)"): passwords the IT admin sets expire after 72 h unused (`401 temporary_password_expired`); while one is in force only `GET /me` (minimal), `POST /auth/password` and `POST /auth/logout` answer, everything else is `403 password_change_required` (now also `GET /me/summary` and `PATCH /me/preferences`); `me`/login add `password_temporary_until`; `POST /auth/password` adds `422 password_unchanged` and a throttle; reset-password accepts an optional `password` and both admin routes return `temporary_password_expires_at`; the user is emailed (no password). | D46, D76 |
 | 2026-12-23 | p1 | `POST /auth/register`, `POST /auth/reset-password`, `POST /auth/password`, `POST /admin/users`, `POST /admin/users/{id}/reset-password`, `POST /auth/login`, `POST /admin/delegations` | Password rule is now 8 to 12 characters with at least one letter and one number (see "Password rule (D79)"; before: 8 to 72 bytes); limits are config `auth.password_min_length` / `auth.password_max_length`; the `422 validation_failed` message states the rule. Sign-in applies no rule (longer existing passwords keep working). Generated temporary passwords are 12 letters and digits without look-alike characters (no `Tmp-` prefix). Temporary passwords flagged before D76 (no expiry) now expire 72 h after the D77 migration runs. `POST /admin/delegations`: `422 requested_by_not_active` when the officer named in `requested_by` is not approved. | D77, D78, D79 |
 | 2026-12-23 | p2 | `GET /config`, `GET /i18n/{locale}`, `GET/PUT /admin/settings`, `POST/DELETE /admin/settings/logo`, `GET/PUT /admin/translations`, `GET /forms/{key}`, `GET /submissions/{id}`, PDF/Excel exports, `GET /forms/{key}/periods/{period}/assembled.(pdf\|xlsx)`, `GET /dashboard`, `GET /admin/churches/import/template`, backups | Phase 2A (see "Phase 2A: settings, configuration and translations"): new public `GET /config` and `GET /i18n/{locale}`; the settings registry on `GET/PUT /admin/settings` (new `groups`, `PUT {values}`; the old `settings` object and shortcut fields stay); logo PNG/JPEG/WebP only (SVG refused); translations admin; form-label overlays on the form, the report and its prints (`?locale=`); the assembled export follows the `exports.assembled_forms` setting; dashboard money unit is the conference currency and "this year" is the fiscal year; reference prefix, backup file prefix and import template from settings and data. No field removed. | D6, D29, D33, D43, D46, D80, D81, D82, L2–L13, L16 |
+| 2026-12-24 | p2 | new `/admin/structure/*`, new `PUT /districts/{id}`; changed `GET/POST/PUT /churches`, `POST /admin/churches/import`, `GET /directory/registration`, `GET /directory/org`, `GET /i18n/en`, `GET/PUT /admin/translations` (`term`), `GET /admin/postings/to-fix`, every list of churches of a district or districts of a zone for a period | Phase 2B (see "Phase 2B: structure"): the IT admin's structure console (zones and stations, districts, churches, types: create, edit, move from a date with a preview, retire, restore, tree, history); dated placements decide which churches and districts a period lists; church and district types are a list (`church_type.<key>`, `district_type.<key>` terms); church `active` and district `status` are now derived from `retired_on` (still sent, same values). No field removed. | D29, D31, D38, D42, L17–L22, L55–L66 |
+
+## Phase 2B: structure (2026-12-24)
+
+Design: `docs/p2/DESIGN.md` section 10 (L17–L22). Lead decisions proposed while building it (D84): L55–L66 below, for the owner's review. Permission `structure.manage` (IT admin) for every `/admin/structure/*` route; officers keep `structure.rename`, pastors their own district's church register (phase 1 rules, unchanged).
+
+### Placements, retirement and "the structure on a date"
+- Every church has dated **placements** (`church_placements`: district, `from_date` inclusive, `to_date` exclusive or null) and every district has dated **zone placements** (`district_placements`). Existing churches and districts start with one open placement from the conference's earliest period start (the "epoch"). `churches.district_id` and `districts.zone_id` stay as the placement in force **today** (fast reads).
+- **Listed on a date T**: a church belongs to district D on T when its placement valid on T is D and it is not retired on T (`retired_on` null or after T); a district belongs to zone Z on T the same way; a zone is listed when not retired on T. **A period lists what is listed on its start date** (L17). Every reader that lists the churches of a district or the districts of a zone for a period follows this rule: the district church grid (`/districts/{id}/overview`, `/church-grid`, `/churches/{church}/monthly`), the rows a new draft starts with ("rows from data"), church counts by type (`church_count.*` prefills, formula counts), `districts_in_zone`, the "every church filled" rule, church-level subjects (which churches a pastor may fill for that period, and the district and zone stored on the draft), `GET /reports/church-figures`, `GET /dashboard` (district, zone and church breakdowns at the selected quarter's start), `GET /reports/districts`, the grouped `GET /submissions` roster, reminders, the overdue sweep, `POST /admin/reminders` and the assembled zone export. Lists with no period (pickers, the registration directory, "Postings to fix", `GET /churches`) use today.
+- When nothing moves or retires, every answer is the same as in phase 1 (tests prove it).
+- **Sent reports are never rewritten.** A report keeps the district and zone it was made under. Reading the previous report of the same subject (carry-forward, statistics, monthly sums) follows the subject (`district:<id>`, `zone:<id>`, `church:<id>`), so a moved church or district keeps its history.
+- **`active` and `status` (L57).** `retired_on` is the only stored state. `churches.active` and `districts.status` are removed from the database; every payload that sent them still sends them, derived: church `active` = not retired today; district `status` = `active` | `retired`.
+
+### The date rule for moves, retirements and restores (L18, L56)
+`min_date` = the latest of: the start of the item's placement in force today, and the day after the start of the latest period that has a **sent report** (submitted or returned, `first_submitted_at` set) of anything the change touches:
+
+| Change | Reports that set `min_date` |
+|---|---|
+| Church moves district A → B | the church's own reports; district reports of A and of B |
+| District moves zone A → B | the district's reports; its churches' own reports; zone reports of A and of B |
+| Church retires or is restored | the church's own reports; its district's reports |
+| District retires or is restored | the district's reports; its churches' own reports; its zone's reports |
+| Zone (or station) retires or is restored | the zone's reports |
+
+A date earlier than `min_date` answers `422 date_too_early {min_date, blocked_by: [{submission_id, form: {key, title}, period: {id, label}, subject: {type, id, name}, status}]}` (at most 10 rows; no report content). `suggested_date` (previews) = the later of `min_date` and the first day of the current month (conference timezone).
+
+**What follows the change.** For every period starting on or after the date:
+- **Drafts** (`status = draft`) follow: a moved church's own drafts take the new district and its zone; a moved district's drafts and its churches' own drafts take the new zone. A moved church's row leaves the old district's drafts (church tables and blocks, with its row status) and joins the new district's draft of the same form and period with its values; when the new district has no draft yet and the row holds any value, that draft is started for it (no prefilled user name). A restored church's empty row is added to its district's drafts; a retired church's row is removed from them. A new church's empty row is added to its district's open drafts.
+- **Sent and returned reports stay** where they were sent (the rule above guarantees none of them is for such a period).
+- A move dated today or earlier changes the current placement at once; a later date is applied by the scheduler (`structure:apply-moves`, daily 00:05 conference time), audited `church.move_applied` / `district.move_applied` with user null.
+- A move cuts the timeline at its date: later placements (a pending move) are replaced; adjacent placements with the same parent merge. Moving back to the current parent with the pending date therefore cancels a pending move.
+
+### Types (L20, L58)
+`structure_types`: `level` `church` | `district`, `key` (`/^[a-z][a-z0-9_]{0,15}$/`, unique per level and conference, never reused, never changed), English `name`, `sort`, `retired_on`. Seeded church types: `organised` "Organized church", `company` "Company", `branch` "Sabbath School branch"; no district types (districts have an optional `type`). A retired type stays on the records that have it (and may be kept on them when they are edited) but cannot be chosen for a new church or district or a type change (`422 type_retired`); an unknown key is `422 validation_failed` on `type`. Luganda names: `term` translations `church_type.<key>` and `district_type.<key>` on `PUT /admin/translations` (English names are changed on the types endpoints, so `church_type.*` and `district_type.*` in `en` are refused there, like `department.*`). `GET /i18n/en` `term` adds `church_type.<key>` and `district_type.<key>` for every type (retired included); the translations version changes when a type is added, renamed, retired or restored.
+
+### Objects
+- **zone** `{id, code, name, type: zone|station, sort, retired_on, status: active|retired}`
+- **district** `{id, zone_id, zone, name, type, type_name, retired_on, status: active|retired, pending_move: {zone_id, zone, from_date}|null}` (`type` a district type key or null; `zone` the name)
+- **church** `{id, district_id, district, zone_id, zone, name, type, type_name, sort, location, contact_name, contact_phone, contact_email, retired_on, active, pending_move: {district_id, district, from_date}|null}`
+- **type** `{id, level, key, name, sort, retired_on, in_use}` (`in_use` = records of that type, retired records included)
+
+`retired_on` is a date or null; `status`/`active` are today's state.
+
+### `GET /admin/structure/tree?on=&include_retired=0|1&search=`
+Zones (and stations) → districts → churches as listed on `on` (`Y-m-d`, default today): `{on, zones: [zone + {districts: [district + {churches: [church…]}]}], unplaced: {districts: [...], churches: [...]}, warnings: [code], counts: {zones, stations, districts, churches}}`. Retired items are left out unless `include_retired=1` (then shown with `retired_on`, under the parent they were in). `unplaced` holds items with no placement on `on` (created from a later date, or in a gap). `search` (case-insensitive, literal) keeps the zones, districts and churches whose name or code matches, with their parents. Order: zones by `sort`, then `id`; districts and churches by name. `warnings`: `multiple_stations` when more than one station is listed (L22).
+
+### Zones (and the station)
+- `POST /admin/structure/zones {code, name, type: zone|station, sort?, acknowledge_warnings?}` → `201 {zone, warnings}`. `code` `/^[A-Z0-9]{1,16}$/` (upper-cased on save), unique among the conference's zones (retired included): `422 zone_code_taken`. `name` 1–200.
+- `PUT /admin/structure/zones/{id} {code?, name?, type?, sort?, acknowledge_warnings?}` → `{zone, warnings}`.
+- A zone saved as a station while another station is listed answers `409 structure_warnings {warnings: ["multiple_stations"]}` until `acknowledge_warnings: true` (then saved; `warnings` repeats the code) (L22, D31 style).
+- `POST /admin/structure/zones/{id}/retire/preview {retired_on}` and `POST /admin/structure/zones/{id}/retire {retired_on}`; `POST /admin/structure/zones/{id}/restore {from_date?}`. See "Retire and restore".
+
+### Districts
+- `POST /admin/structure/districts {zone_id, name, type?, from_date?}` → `201 {district}`. `name` 1–200, unique in the zone among districts placed there today or later (retired included): `422 district_name_taken`. `zone_id` a listed zone (`422 parent_retired` for a retired zone). `from_date` (default the epoch): the first day the district is listed.
+- `PUT /admin/structure/districts/{id} {name?, type?}` (`type` null clears it).
+- `POST /admin/structure/districts/{id}/move/preview {zone_id, from_date}` → the move preview; `POST /admin/structure/districts/{id}/move {zone_id, from_date}` → `{district, applied: true|false (false = waits for its date), preview}`. Refused: `422 same_parent` (the district is already in that zone on that date), `422 parent_retired`, `422 item_retired`, `422 date_too_early`, `422 district_name_taken`.
+- Retire / restore as below.
+
+### Churches
+- `POST /admin/structure/churches {district_id, name, type, sort?, location?, contact_name?, contact_phone?, contact_email?, from_date?}` → `201 {church}`. `name` 1–200, unique in the district (the district's churches today plus any moving in): `422 church_name_taken`. `type` an active church type. `location` ≤ 200, `contact_name` ≤ 120, `contact_phone` (normalised like account phones, else `422 invalid_phone`), `contact_email` an email ≤ 191; all optional, `""` clears. `from_date` default the epoch.
+- `PUT /admin/structure/churches/{id} {name?, type?, sort?, location?, contact_name?, contact_phone?, contact_email?}` → `{church}`.
+- `POST /admin/structure/churches/{id}/move/preview {district_id, from_date}`; `POST /admin/structure/churches/{id}/move {district_id, from_date}` → `{church, applied, preview}`. Same refusals as districts (`church_name_taken` instead of `district_name_taken`).
+
+**Move preview** (200, no change saved):
+```json
+{ "item": {"kind": "church", "id": 41, "name": "Kasubi Church"},
+  "from": {"id": 2, "name": "Makerere"}, "to": {"id": 7, "name": "Masaka"},
+  "from_date": "2026-12-01", "min_date": "2026-10-02", "suggested_date": "2026-12-01",
+  "allowed": true, "applies": "now",
+  "moves":  {"drafts": {"count": 2, "items": [{"submission_id": 90, "form": {"key": "church_monthly", "title": "…"}, "period": {"id": 12, "label": "Q4 2026"}, "subject": {"type": "district", "id": 2, "name": "Makerere"}, "status": "draft", "how": "row"}]}},
+  "stays":  {"sent": {"count": 14, "items": [ …same shape, at most 10… ]}, "earlier_drafts": {"count": 0, "items": []}},
+  "blocked_by": [],
+  "postings": [{"posting_id": 5, "user": "J. Pastor", "position": "associate_pastor", "code": "church_outside_district"}],
+  "children": {"churches": 12} }
+```
+`applies`: `now` (date today or earlier) or `on_date`. `how`: `subject` (the draft's own district or zone changes) or `row` (a church row moves between district drafts). `stays.sent`: sent reports of the item and of the old parent (for a church: the church's own and the old district's reports) that stay; `earlier_drafts`: drafts of periods that started before the date (they stay). `blocked_by`: sent reports for periods starting on or after the date (non-empty → `allowed: false`, and the move would answer `422 date_too_early`). `postings`: current postings that will point at a church outside its district after the move (D31; fixed with the transfer tool, never changed by the move). `children` (district moves): churches that move with the district. Lists carry form titles, period labels, subjects and statuses only, never report content.
+
+### Retire and restore (L19)
+- `POST /admin/structure/{zones|districts|churches}/{id}/retire/preview {retired_on}` → `{item, retired_on, min_date, suggested_date, allowed, blocked_by, active_children: {count, items: [{kind, id, name}]}, drafts: {count, items}}` (`drafts`: draft rows or drafts that leave lists from that date).
+- `POST /admin/structure/{zones|districts|churches}/{id}/retire {retired_on}` → `{zone|district|church}`. `retired_on` (`Y-m-d`, required) is the first day the item is no longer listed. Refused: `422 already_retired`, `422 date_too_early`, `422 has_active_children {count, items}` (a zone or district with children still listed on or after that date: districts of the zone, churches of the district; move or retire them first). A retired church's row is removed from its district's drafts of periods starting on or after the date; its own drafts stay.
+- `POST /admin/structure/{zones|districts|churches}/{id}/restore {from_date?}` → the item. `from_date` (default `min_date`) is the first day it is listed again; the periods between `retired_on` and `from_date` keep not listing it (for churches and districts the placement gets a gap; a zone has no placements, so a restored zone is listed again on every date). Refused: `422 not_retired`, `422 date_too_early`, `422 parent_retired` (restore the zone or district first).
+- Retired items stay on past reports, in filters for past periods and in history. Rows are never deleted.
+- Types: `POST /admin/structure/types/{id}/retire` (retired from today) and `POST /admin/structure/types/{id}/restore`; no date rule (types do not change which churches a period lists).
+
+### Types
+- `GET /admin/structure/types?level=church|district&include_retired=1` → `{data: [type]}` ordered by `sort`, then `name`.
+- `POST /admin/structure/types {level, key, name, sort?}` → `201 {type}`; `422 type_key_taken` (also for a retired type's key).
+- `PUT /admin/structure/types/{id} {name?, sort?}` → `{type}` (the key never changes).
+
+### History (L21)
+`GET /admin/structure/{zones|districts|churches|types}/{id}/history` → `{item, placements: [{parent: {id, name}, from_date, to_date}], data: [{id, action, at, by: {id, name}|null, before, after, from_date|null, retired_on|null}]}` newest first, from the audit log of that item (phase 1 `church.create` / `church.update` entries included; `before`/`after` null on entries written before phase 2B). `placements` only for churches (districts) and districts (zones). Every create, edit (including officers' renames and pastors' register edits), type change, move, scheduled move, retire and restore of a zone, district, church or type writes one audit entry with `before` and `after` (the changed fields only: `code`, `name`, `type`, `sort`, `location`, `contact_*`, `district_id`/`zone_id` with names, `retired_on`, `from_date`). Actions: `zone.create|update|retire|restore`, `district.create|update|move|move_applied|retire|restore`, `church.create|update|move|move_applied|retire|restore`, `structure_type.create|update|retire|restore`, `churches.import` (summary, as before).
+
+### Officers and pastors (phase 1 rights, now audited with before and after)
+- `GET /churches?district=&active=`: unchanged, today's register; rows add `zone_id`, `type_name`, `retired_on`, `location`, `contact_*`, `pending_move`. `active` is derived (filter `active=1` keeps churches not retired today).
+- `POST /churches {district_id, name, type, active?, sort?, location?, contact_*?}`: pastors for their own district, the IT admin anywhere (unchanged). `type` must be an active church type. `active: false` creates it retired from the epoch (never listed, as in phase 1).
+- `PUT /churches/{id} {name?, type?, active?, sort?, location?, contact_*?, district_id?, from_date?}`: officers name and type anywhere; pastors their own district's churches (all fields but `district_id`); `district_id` (IT admin only, as before) is a move from `from_date` (default `min_date`, the earliest allowed). `active: false` retires the church from `min_date` (the earliest date no sent report covers, so it leaves the current period's grid as in phase 1 when that period is not yet sent); `active: true` restores it from `min_date`. Audit `church.update` (or `church.retire` / `church.restore`), meta adds `before`, `after`; a move keeps the phase 1 keys `from_district_id`, `to_district_id` and adds `from_date`.
+- `PUT /districts/{id} {name?, type?}` (new): officers (`structure.rename` with `reports.view.all`) and the IT admin rename a district or change its type (D29). Same rules and audit as `PUT /admin/structure/districts/{id}`. Others `403`.
+- `POST /admin/churches/import`: `type` must be a church type key (retired types only for rows that already have it); an existing church's `active` column `0` retires it from `min_date`, `1` restores it; new rows with `0` are created retired from the epoch. One audit entry per changed church (before and after) besides the `churches.import` summary.
+
+### Directory and postings
+- `GET /directory/registration`: zones (and stations) and districts listed today; each district adds `churches: [{id, name}]` (listed today, by name), for the D25 cascade (associate pastors and treasurers pick a church). Registration refuses a retired district (`422 district_not_in_zone`) or church (`422 church_required`).
+- `GET /directory/org`: unchanged shape, every zone and district (retired included); zones add `retired_on`, `status`; districts add `retired_on`, `type`; district `status` is derived (`active` | `retired`).
+- `GET /admin/postings/to-fix`: retired zones, districts and churches are left out; adds code `church_outside_district` for current postings whose church is not in the posting's district today (after a church move).
+
+### Errors (new)
+`422 date_too_early {min_date, blocked_by}`, `422 same_parent`, `422 parent_retired`, `422 item_retired`, `422 already_retired`, `422 not_retired`, `422 has_active_children {count, items}`, `422 type_retired`, `422 type_key_taken`, `422 zone_code_taken`, `422 district_name_taken`, `409 structure_warnings {warnings}`. Field errors use `422 validation_failed` as usual.
+
+### Lead decisions taken while designing 2B (D84, for the owner's review)
+- **L55. The date rule.** "Earliest open period" (L18) is made exact: a change may not be dated on or before the start of a period that already has a sent report of anything the change touches (table above). Reason: sent reports are never rewritten, and every list of a period reads the structure on its start date, so a period with a sent report must keep seeing the old structure.
+- **L56. Dates are chosen; phase 1 routes take the earliest allowed date.** The structure console requires the date (the preview suggests one). `PUT /churches` `district_id` / `active` and the import's `active` column, which had no date in phase 1, use `min_date`, which keeps phase 1's effect (the change reaches the current period unless its report was sent).
+- **L57. `retired_on` is the only stored state.** `churches.active` and `districts.status` are dropped (data moved: inactive rows are retired from the epoch, so they stay out of every list as before); payloads still carry them, derived.
+- **L58. Type keys never change and are never reused.** Records store the key; renaming changes the name only.
+- **L59. Drafts follow, rows too.** A moved church's row goes with it into the new district's draft (started for it when the row holds values), so nothing typed is lost; a retired church's row leaves the drafts from its date.
+- **L60. A move cuts the timeline.** A later pending move is replaced; moving back with the same date cancels it. No separate cancel route.
+- **L61. Restore leaves a gap.** Periods between retirement and restoration keep not listing a church or district. Zones have no placements: a restored zone is listed on every date again.
+- **L62. Church location and contacts** (D29): optional `location`, `contact_name`, `contact_phone`, `contact_email` on churches.
+- **L63. Officers rename districts** with the new `PUT /districts/{id}` (D29); zones are renamed by the IT admin only.
+- **L64. Registration lists churches** per district (`GET /directory/registration`) for the D25 cascade.
+- **L65. Zone leaders' report access is unchanged.** Who may read a report still follows the stored zone of the report and today's districts of the zone (phase 1); only lists and counts for a period follow the dated placements.
+- **L66. Giving by name for a moved church** keeps the phase 1 rule (the church's current district's pastors, its treasurers, the officers); reports sent before the move are read by the new district's pastors too. Open for the owner.
 
 ## Phase 2A: settings, configuration and translations (2026-12-23)
 

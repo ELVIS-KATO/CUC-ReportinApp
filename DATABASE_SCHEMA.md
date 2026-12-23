@@ -29,13 +29,15 @@ Every new migration is described here **before** it is written: date, phase, fil
 | 2026-12-22 | p1 | `2026_12_22_000014_add_audience_kind_to_announcements.php` | `announcements.audience_kind` (default `everyone`), `edited_at`, `edited_by`, `hidden_at`, `hidden_by`. Backfill `{}`→`everyone`, exactly the three officer roles→`officers`, else `legacy`. | D40 |
 | 2026-12-22 | p1 | `2026_12_22_000015_add_answers_version_to_draft_field_edits.php` | `draft_field_edits.answers_version` int unsigned null; index `(submission_id, field_path)`. | D66 |
 | 2026-12-22 | p1 | `2026_12_22_000016_create_submission_receipts.php` | New table; backfill one `manual` row per submission already marked received, for the form's owner unit. | D64, D74, D75 |
+| 2026-12-23 | p1 | `2026_12_22_000017_add_requested_by_to_delegations.php` | `delegations.requested_by` bigint unsigned null FK→users, after `granted_by` (the officer who asked for the delegation). Existing rows keep null. `down()` drops the FK and column. | DESIGN 1.3, D67 (review F7) |
+| 2026-12-23 | p1 | edits to **unrun** `000001`, `000006`, `000013`, `000014` | Review fixes made before any phase 1 migration has run in production (`migrate:status` on `cuc_v3`: all phase 1 migrations Pending). `000001`: permission names, grants and the treasurer grant are frozen constants in the migration (no longer read from `App\Support\Access`). `000006`: routing read from the frozen copy `database/data/p1/form_routing.2026-12-22.json` (logic inlined, no seeder call); generated `audience_key` = `relation:audience:coalesce(department_id,0):coalesce(section_key,'*')`, unique `(form_id, audience_key, alive_key)` (the old unique let NULL `department_id`/`section_key` rows repeat). `000013`: generated `policy_key` = `scope:coalesce(cycle,''):coalesce(form_id,0)`, unique `(conference_id, policy_key, key, effective_from, alive_key)` (same NULL issue); starting rows inlined with frozen constants; an empty reminder list maps to 0 days on that side and both empty to `enabled: false`. `000014`: the backfill maps old role keys (`conference_admin`, `platform_owner`) in stored legacy audiences to the new keys. | Review P1-DS-02, P1-DS-08, P1-DS-10, F14 |
 
 ## Tables added in phase 1
 
 All tenant tables: `conference_id` FK with the global scope; soft deletes; `alive_key` where a unique must ignore deleted rows.
 
 ### `form_audiences`
-`id, conference_id, form_id FK, department_id FK null (unit: department or office), audience varchar(16) unit|zone_leaders, relation varchar(16) recipient|viewer, section_key varchar(64) null, created_by FK users null, timestamps, deleted_at, alive_key`; unique `(form_id, relation, audience, department_id, section_key, alive_key)`. Sent to = `recipient` rows; Seen by = `viewer` rows; a `section_key` limits the row to one section. The owner unit is `forms.department_id`.
+`id, conference_id, form_id FK, department_id FK null (unit: department or office), audience varchar(16) unit|zone_leaders, relation varchar(16) recipient|viewer, section_key varchar(64) null, created_by FK users null, timestamps, deleted_at, alive_key`; generated `audience_key`; unique `(form_id, audience_key, alive_key)`. Sent to = `recipient` rows; Seen by = `viewer` rows; a `section_key` limits the row to one section. The owner unit is `forms.department_id`.
 
 ### `submission_changes`
 `id, conference_id, submission_id FK, revision_id FK submission_revisions null, field_path varchar(255), old_value json null, new_value json null, user_id FK, reason varchar(16) edit_window|edit_grant|correction, created_at, updated_at, deleted_at`; index `(submission_id, created_at)`.
@@ -50,7 +52,7 @@ All tenant tables: `conference_id` FK with the global scope; soft deletes; `aliv
 `id, conference_id, submission_id FK, requested_by FK users, requester_kind varchar(12) it_admin|system_owner, reason text, status varchar(12) pending|approved|refused|cancelled|expired|revoked, decided_by FK null, decided_at null, decision_note varchar(500) null, grant_hours smallint null, expires_at timestamp null, timestamps, deleted_at`; index `(submission_id, status)`.
 
 ### `reporting_policies`
-`id, conference_id, scope varchar(8) cycle|form, cycle varchar(16) null, form_id FK null, key varchar(48), value json, effective_from date, created_by FK users null, note varchar(255) null, timestamps, deleted_at, alive_key`; unique `(conference_id, scope, cycle, form_id, key, effective_from, alive_key)`.
+`id, conference_id, scope varchar(8) cycle|form, cycle varchar(16) null, form_id FK null, key varchar(48), value json, effective_from date, created_by FK users null, note varchar(255) null, timestamps, deleted_at, alive_key, policy_key (generated)`; unique `(conference_id, policy_key, key, effective_from, alive_key)`.
 
 ### `submission_receipts`
 `id, conference_id, submission_id FK, department_id FK (receiving unit), received_by FK users null (null = system), received_at, source varchar(8) manual|auto, timestamps, deleted_at, alive_key`; unique `(submission_id, department_id, alive_key)`.
@@ -63,6 +65,7 @@ All tenant tables: `conference_id` FK with the global scope; soft deletes; `aliv
 - `period_waivers`: `subject_type`, `zone_id`, `church_id`, `subject_key`; `district_id` nullable.
 - `announcements`: `audience_kind`, `edited_at`, `edited_by`, `hidden_at`, `hidden_by`.
 - `draft_field_edits.answers_version`.
+- `delegations.requested_by` (FK users, null).
 
 
 ## Baseline tables

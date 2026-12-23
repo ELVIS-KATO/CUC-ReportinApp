@@ -128,6 +128,12 @@ Facts (main at `4d2c847`): `submissions` and `metrics` already store `district_i
 
 **Acceptance (2B).** Pest: a church moved from a date appears in the new district's grid for periods from that date and in the old district's before; sent reports keep their district; drafts follow; back-dated moves are refused; retiring hides from new periods and keeps past reports readable; types retire without changing past records; every change audited with before and after; tenant scoping. Vitest for the tree and the move preview. Screenshots at 1440 and 390 px, light and dark.
 
+**Lead decisions taken while building 2B (D84).**
+- **L58. Dates are typed.** Move, retire and restore dates are a `YYYY-MM-DD` box checked on the device, with the API's earliest allowed date offered as a one-tap choice. A calendar picker comes with the phase 3 date picker (L30), without a new library.
+- **L59. Preview before confirm.** A move or retirement can be confirmed only after its preview has been run for the chosen target and date; changing either clears the preview.
+- **L60. Retired items leave new choices.** Pickers hide retired zones, districts, churches and types; only filters over past periods still show them.
+- **L61. One place per name.** English type names are edited on the Types tab; Luganda names on the Terminology screen (`term` namespace).
+
 ## 11. Lead decisions taken while building 2A (D84)
 
 - **L34. Sentences keep their wording.** Sentences that contain a level word ("Report for the whole district", "{{count}} districts") stay bundled app labels, which the IT admin can edit on the Translations screen. Only name-like labels (column heads, filters, pickers, group labels, role and department chips) read the terms. Reason: templating every sentence with a term breaks Luganda grammar and the existing translations.

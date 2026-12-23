@@ -32,6 +32,11 @@ final class ReceiptService
             // same unit's receipt or the same revision number.
             $submission = Submission::withoutGlobalScope('conference')->lockForUpdate()->findOrFail($submission->id);
             if ($submission->status !== 'submitted') {
+                // Returned or reopened between the open and the lock: an automatic receipt simply
+                // does not happen (the GET still shows the report); a manual one is refused.
+                if ($source === 'auto') {
+                    return $submission;
+                }
                 throw AppException::invalid('not_submitted', 'submission');
             }
             $new = self::record($submission, $units->all(), $source === 'manual' ? $actor->id : null, $source);

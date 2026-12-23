@@ -9,17 +9,13 @@ import {
   usePatchChurchMonthly,
   type ChurchMonthlyColumn,
 } from '../../../../features/reports/districtApi';
+import { useConfig } from '../../../../lib/ConfigProvider';
 import { useTheme } from '../../../../lib/theme';
 import { GlassCard } from '../../../../ui/GlassCard';
 import { NeuButton } from '../../../../ui/NeuButton';
 import { ProgressBar } from '../../../../ui/ProgressBar';
 import { Screen } from '../../../../ui/Screen';
 import { ErrorState, SkeletonBlock } from '../../../../ui/states';
-
-function money(v: number | null | undefined): string {
-  if (v == null) return '—';
-  return `UGX ${Math.round(v).toLocaleString('en-US')}`;
-}
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 
@@ -35,6 +31,7 @@ export default function ChurchEntryScreen() {
   const month = typeof params.month === 'string' ? params.month : '';
   const { t } = useTranslation();
   const { theme } = useTheme();
+  const { money } = useConfig();
 
   const data = useChurchMonthly(districtId, churchId, month);
   const patch = usePatchChurchMonthly(districtId, churchId, month);

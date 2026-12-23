@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Colors, FontSize, Radius } from '../constants/theme';
 import { api, ApiError } from '../lib/api';
+import { useTerms } from '../i18n/useTerms';
 import { isValidPassword, passwordErrorText, passwordRuleText } from '../lib/passwordRule';
 import { useTheme } from '../lib/theme';
 import { GlassCard } from '../ui/GlassCard';
@@ -18,6 +19,7 @@ type Directory = { conferences: { id: number; name: string; zones: Zone[] }[] };
 
 export default function Register() {
   const { t } = useTranslation();
+  const terms = useTerms();
   const { theme } = useTheme();
   const [zones, setZones] = useState<Zone[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -149,7 +151,7 @@ export default function Register() {
             </Pressable>
           ))}
 
-          <Text style={[styles.sectionLabel, { color: theme.textSoft }]}>{t('auth.zone_station')}</Text>
+          <Text style={[styles.sectionLabel, { color: theme.textSoft }]}>{`${terms.level('zone')} / ${terms.level('station').toLowerCase()}`}</Text>
           <View style={styles.zoneRow}>
             {zones.map((z) => (
               <Pressable

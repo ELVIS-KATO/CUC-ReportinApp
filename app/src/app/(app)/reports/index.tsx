@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { useTerms } from '../../../i18n/useTerms';
 
 import { Fonts, FontSize, Radius, Spacing, kpiTone, type KpiTone } from '../../../constants/theme';
 import { useOrgDirectory } from '../../../features/admin/api';
@@ -80,6 +81,7 @@ export default function ReportsScreen() {
 function GroupedReportsInbox() {
   const { can } = useAuth();
   const { t } = useTranslation();
+  const terms = useTerms();
   const { theme } = useTheme();
   const isOfficer = can('reports.view.all');
   const isDeptUser = can('reports.view.seen_by');
@@ -164,7 +166,7 @@ function GroupedReportsInbox() {
     selectedForm?.name,
     filters.year ?? chosenPeriod?.year,
     chosenPeriod && selectedForm?.cycle !== 'annual' ? periodShort(selectedForm?.cycle, chosenPeriod) : null,
-    zoneFilterName ?? t('reports.all_zones'),
+    zoneFilterName ?? t('reports.all_zones', { zones: terms.level('zone', 2).toLowerCase() }),
   ].filter(Boolean).join(' · ');
   const drillCrumbs = isGrouped && crumbs.length ? ` › ${crumbs.join(' › ')}` : '';
   const subtitle = `${contextLine}${drillCrumbs}`;
@@ -223,9 +225,9 @@ function GroupedReportsInbox() {
           />
           <NeuSelect
             style={styles.select}
-            label={t('reports.filter_zone')}
+            label={terms.level('zone')}
             value={filters.zone ? String(filters.zone) : ''}
-            options={[{ value: '', label: t('reports.all_zones') }, ...(zones.data ?? []).map((z) => ({ value: String(z.id), label: z.name }))]}
+            options={[{ value: '', label: t('reports.all_zones', { zones: terms.level('zone', 2).toLowerCase() }) }, ...(zones.data ?? []).map((z) => ({ value: String(z.id), label: z.name }))]}
             onChange={(v) => set({ zone: v ? Number(v) : undefined })}
           />
           <View style={styles.chips}>
@@ -239,7 +241,7 @@ function GroupedReportsInbox() {
           {canGroup ? (
             <>
               <Text style={[styles.small, { color: theme.textSoft }]}>{t('reports.group_by')}</Text>
-              <ReportChip label={t('reports.group_zone')} selected={view === 'zone'} onPress={() => setView('zone')} />
+              <ReportChip label={`${terms.level('zone')} › ${terms.level('district')} › ${terms.level('church')}`} selected={view === 'zone'} onPress={() => setView('zone')} />
               {isOfficer ? (
                 <ReportChip label={t('reports.group_department')} selected={view === 'department'} onPress={() => setView('department')} />
               ) : null}

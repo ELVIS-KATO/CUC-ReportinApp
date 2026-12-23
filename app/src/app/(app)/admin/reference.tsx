@@ -8,6 +8,7 @@ import { useAdminMutation, useCurrencies, useSettings, useTargets } from '../../
 import { parseReminderDays } from '../../../features/admin/reminderDays';
 import { pickFileWeb, postFile } from '../../../features/admin/upload';
 import { api } from '../../../lib/api';
+import { useTerms } from '../../../i18n/useTerms';
 import { useAuth } from '../../../lib/auth';
 import { useTheme } from '../../../lib/theme';
 import { GlassCard } from '../../../ui/GlassCard';
@@ -145,6 +146,7 @@ function CurrenciesTab() {
 
 function TargetsTab() {
   const { t } = useTranslation();
+  const terms = useTerms();
   const { theme } = useTheme();
   const { data, isLoading } = useTargets();
   const [form, setForm] = useState({ form_key: 'church_tithe_q', field_key: '', scope_type: 'conference', year: String(new Date().getFullYear()), quarter: '', value: '' });
@@ -163,7 +165,7 @@ function TargetsTab() {
       </View>
       <View style={styles.inline}>
         <SegmentedControl
-          options={[{ value: 'conference', label: t('common.conference') }, { value: 'zone', label: t('common.zone') }, { value: 'district', label: t('common.district') }]}
+          options={[{ value: 'conference', label: t('common.conference') }, { value: 'zone', label: terms.level('zone') }, { value: 'district', label: terms.level('district') }]}
           value={form.scope_type}
           onChange={(v) => set('scope_type', v)}
         />

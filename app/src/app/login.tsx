@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { Colors, FontSize, Fonts } from '../constants/theme';
 import { ApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { useConfig } from '../lib/ConfigProvider';
 import { homeFor } from '../lib/session';
 import { useTheme } from '../lib/theme';
 import { BrandLogo } from '../ui/BrandLogo';
@@ -20,6 +21,7 @@ export default function Login() {
   const { signIn } = useAuth();
   const { reset } = useLocalSearchParams<{ reset?: string }>();
   const { t } = useTranslation();
+  const { appName } = useConfig();
   const { theme } = useTheme();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -48,12 +50,12 @@ export default function Login() {
       </View>
       <View style={styles.logoBar}>
         <BrandLogo size={72} />
-        <Text style={[styles.brand, { color: theme.text }]}>{t('common.app_name')}</Text>
+        <Text style={[styles.brand, { color: theme.text }]}>{appName}</Text>
         <Text style={[styles.brandSub, { color: theme.textSoft }]}>Central Uganda Conference</Text>
       </View>
 
       <GlassCard style={styles.card}>
-        <Text style={[styles.heading, { color: theme.text }]}>{t('auth.login_title')}</Text>
+        <Text style={[styles.heading, { color: theme.text }]}>{t('auth.login_title', { app: appName })}</Text>
         {reset === '1' && !error ? <Text accessibilityRole="alert" style={styles.successBanner}>{t('auth.reset_success')}</Text> : null}
         {error ? <Text style={styles.errorBanner}>{error}</Text> : null}
         <NeuInput

@@ -5,6 +5,8 @@ import { useTranslation } from 'react-i18next';
 
 import { Colors, Fonts, FontSize, Radius, Spacing } from '../../constants/theme';
 import { useAuth } from '../../lib/auth';
+import { useTerms } from '../../i18n/useTerms';
+import { useConfig } from '../../lib/ConfigProvider';
 import { useTheme } from '../../lib/theme';
 import { GlassCard } from '../../ui/GlassCard';
 import { NeuButton } from '../../ui/NeuButton';
@@ -30,11 +32,6 @@ function pad(n: number) {
 function currentMonthParam(): string {
   const now = new Date();
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
-}
-
-function money(v: number | null | undefined): string {
-  if (v == null) return '—';
-  return `UGX ${Math.round(v).toLocaleString('en-US')}`;
 }
 
 type Tab = 'churches' | 'quarterly' | 'history';
@@ -173,6 +170,8 @@ function MonthStrip({
 /** Churches tab: the monthly grid with per-church actions and the submit card. */
 function ChurchesTab({ districtId, month }: { districtId: number | undefined; month: string }) {
   const { t } = useTranslation();
+  const terms = useTerms();
+  const { money, currency } = useConfig();
   const { theme } = useTheme();
   const grid = useChurchGrid(districtId, month);
   const submit = useSubmitChurchGrid(districtId, month);
@@ -212,9 +211,9 @@ function ChurchesTab({ districtId, month }: { districtId: number | undefined; mo
     <View style={styles.tabBody}>
       <GlassCard style={styles.tableCard}>
         <View style={[styles.row, styles.headRow, { borderColor: theme.glassBorder }]}>
-          <Text style={[styles.headCell, styles.colName, { color: theme.textSoft }]}>{t('reports.col_church')}</Text>
+          <Text style={[styles.headCell, styles.colName, { color: theme.textSoft }]}>{terms.level('church')}</Text>
           <Text style={[styles.headCell, styles.colNum, { color: theme.textSoft }]}>{t('reports.col_members')}</Text>
-          <Text style={[styles.headCell, styles.colNum, { color: theme.textSoft }]}>{t('reports.col_tithe_received')}</Text>
+          <Text style={[styles.headCell, styles.colNum, { color: theme.textSoft }]}>{t('reports.col_tithe_received', { currency: currency.code })}</Text>
           <Text style={[styles.headCell, styles.colNum, { color: theme.textSoft }]}>{t('reports.col_baptisms')}</Text>
           <Text style={[styles.headCell, styles.colStatus, { color: theme.textSoft }]}>{t('reports.filter_status')}</Text>
           <Text style={[styles.headCell, styles.colAction, { color: theme.textSoft }]}> </Text>

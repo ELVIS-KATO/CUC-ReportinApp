@@ -7,6 +7,7 @@ import { Colors, FontSize } from '../../../constants/theme';
 import { useAdminUser, useAdminUsers, useDepartments, useOrgDirectory, useUserAction, type TemporaryPassword } from '../../../features/admin/api';
 import { useChurches } from '../../../features/churches/api';
 import { copyText } from '../../../lib/copy';
+import { useTerms } from '../../../i18n/useTerms';
 import { formatDateTime } from '../../../lib/format';
 import { isValidPassword, passwordErrorText, passwordRuleText } from '../../../lib/passwordRule';
 import { ApiError } from '../../../lib/api';
@@ -34,6 +35,7 @@ const FILTER_ROLES = [...ROLES, 'officer_assistant', 'delegated_user', 'system_o
 export default function AdminUsers() {
   const { can } = useAuth();
   const { t } = useTranslation();
+  const terms = useTerms();
   const { theme } = useTheme();
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
@@ -73,7 +75,7 @@ export default function AdminUsers() {
       <NeuSelect
         label={t('common.role')}
         value={role}
-        options={[{ value: '', label: t('common.all') }, ...FILTER_ROLES.map((r) => ({ value: r, label: t(`roles.${r}`, r.replace(/_/g, ' ')) }))]}
+        options={[{ value: '', label: t('common.all') }, ...FILTER_ROLES.map((r) => ({ value: r, label: terms.role(r) }))]}
         onChange={setRole}
       />
       <View style={{ height: 10 }} />
@@ -106,6 +108,7 @@ export default function AdminUsers() {
 function UserDetail({ id, onClose, onNotice, onIssued }: { id: number | null; onClose: () => void; onNotice: (m: string) => void; onIssued: (name: string, r: TemporaryPassword) => void }) {
   const { can } = useAuth();
   const { t, i18n } = useTranslation();
+  const terms = useTerms();
   const { theme } = useTheme();
   const { data: user } = useAdminUser(id);
   const [chosenPw, setChosenPw] = useState('');
@@ -134,7 +137,7 @@ function UserDetail({ id, onClose, onNotice, onIssued }: { id: number | null; on
         <>
           <Text style={[styles.meta, { color: theme.textSoft }]}>{user.email}{user.phone ? ` · ${user.phone}` : ''}</Text>
           <Text style={[styles.meta, { color: theme.textSoft }]}>{t('admin.roles_line', { roles: user.roles.join(', ') || '—' })}</Text>
-          {user.departments?.length ? <Text style={[styles.meta, { color: theme.textSoft }]}>{t('admin.departments_line', { list: user.departments.map((d) => d.name).join(', ') })}</Text> : null}
+          {user.departments?.length ? <Text style={[styles.meta, { color: theme.textSoft }]}>{t('admin.departments_line', { list: user.departments.map((d) => terms.department(d.key, d.name)).join(', ') })}</Text> : null}
           {user.password_temporary_until ? (
             <Text style={[styles.meta, { color: theme.textSoft }]}>{t('admin.password_temporary_until', { date: formatDateTime(user.password_temporary_until, i18n.language) })}</Text>
           ) : null}
@@ -225,6 +228,7 @@ function UserDetail({ id, onClose, onNotice, onIssued }: { id: number | null; on
 
 function CreateAccount({ visible, onClose, onCreated }: { visible: boolean; onClose: () => void; onCreated: (name: string, r: TemporaryPassword) => void }) {
   const { t } = useTranslation();
+  const terms = useTerms();
   const { theme } = useTheme();
   const actions = useUserAction();
   const zones = useOrgDirectory().data ?? [];
@@ -271,7 +275,7 @@ function CreateAccount({ visible, onClose, onCreated }: { visible: boolean; onCl
       <View style={styles.pickRow}>
         {ROLES.map((r) => (
           <Pressable key={r} onPress={() => set('role', r)} style={chip(form.role === r)} accessibilityRole="button" accessibilityState={{ selected: form.role === r }}>
-            <Text style={chipText(form.role === r)}>{t(`roles.${r}`, r.replace(/_/g, ' '))}</Text>
+            <Text style={chipText(form.role === r)}>{terms.role(r)}</Text>
           </Pressable>
         ))}
       </View>
@@ -281,7 +285,7 @@ function CreateAccount({ visible, onClose, onCreated }: { visible: boolean; onCl
           <View style={styles.pickRow}>
             {(departments ?? []).map((d) => (
               <Pressable key={d.id} onPress={() => set('department_id', d.id)} style={chip(form.department_id === d.id)} accessibilityRole="button" accessibilityState={{ selected: form.department_id === d.id }}>
-                <Text style={chipText(form.department_id === d.id)}>{d.name}</Text>
+                <Text style={chipText(form.department_id === d.id)}>{terms.department(d.key, d.name)}</Text>
               </Pressable>
             ))}
           </View>
@@ -289,7 +293,7 @@ function CreateAccount({ visible, onClose, onCreated }: { visible: boolean; onCl
       ) : null}
       {['district_pastor', 'associate_pastor'].includes(form.role) ? (
         <>
-          <Text style={[styles.section, { color: theme.text }]}>{t('common.district')}</Text>
+          <Text style={[styles.section, { color: theme.text }]}>{terms.level('district')}</Text>
           <View style={styles.pickRow}>
             {districts.map((d) => (
               <Pressable key={d.id} onPress={() => { set('district_id', d.id); set('church_id', 0); set('zone_leader', false); }} style={chip(form.district_id === d.id)} accessibilityRole="button" accessibilityState={{ selected: form.district_id === d.id }}>
@@ -332,7 +336,7 @@ function CreateAccount({ visible, onClose, onCreated }: { visible: boolean; onCl
       ) : null}
       {form.role === 'zone_leader' ? (
         <>
-          <Text style={[styles.section, { color: theme.text }]}>{t('common.zone')}</Text>
+          <Text style={[styles.section, { color: theme.text }]}>{terms.level('zone')}</Text>
           <View style={styles.pickRow}>
             {zones.map((z) => (
               <Pressable key={z.id} onPress={() => { set('zone_id', z.id); set('district_id', 0); }} style={chip(form.zone_id === z.id)} accessibilityRole="button" accessibilityState={{ selected: form.zone_id === z.id }}>

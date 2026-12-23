@@ -8,6 +8,7 @@ import { useAdminOverview } from '../../../features/admin/overview';
 import en from '../../../i18n/en.json';
 import lg from '../../../i18n/lg.json';
 import { useAuth } from '../../../lib/auth';
+import { useTerms } from '../../../i18n/useTerms';
 import { useTheme } from '../../../lib/theme';
 import { GlassCard } from '../../../ui/GlassCard';
 import { Screen } from '../../../ui/Screen';
@@ -49,13 +50,14 @@ function lgPendingCount(node: unknown, other: unknown): number {
 export default function AdminIndex() {
   const { can, user } = useAuth();
   const { t } = useTranslation();
+  const terms = useTerms();
   const { theme } = useTheme();
   const { width } = useWindowDimensions();
   const wide = width >= WIDE;
   const { data: ov } = useAdminOverview();
 
   const role = user?.roles[0];
-  const roleLabel = role ? t(`roles.${role}`, role.replace(/_/g, ' ')).replace(/\b\w/g, (c) => c.toUpperCase()) : '';
+  const roleLabel = role ? terms.role(role) : '';
 
   const attention: { text: string; action: string; href: string; warn?: boolean }[] = [];
   const a = ov?.attention;

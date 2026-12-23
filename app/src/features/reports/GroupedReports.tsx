@@ -8,6 +8,8 @@ import { Colors, Fonts, FontSize, Radius } from '../../constants/theme';
 import type { Submission } from '../forms/types';
 import { GlassCard } from '../../ui/GlassCard';
 import { StatusBadge } from '../../ui/StatusBadge';
+import { useTerms } from '../../i18n/useTerms';
+import { useConfig } from '../../lib/ConfigProvider';
 import { useChurchFigures, type ChurchFigureRow, type ReportGroup, type RosterStatus } from './api';
 import { downloadExport } from './download';
 import { useReportsPalette, type ReportsPalette } from './palette';
@@ -408,6 +410,8 @@ const COLUMNS: { key: keyof ChurchFigureRow; label: string; flex: number; numeri
 
 function ChurchTable({ districtId, periodId, p }: { districtId: number; periodId?: number; p: ReportsPalette }) {
   const { t } = useTranslation();
+  const { currency } = useConfig();
+  const terms = useTerms();
   const figures = useChurchFigures(districtId, periodId);
   if (figures.isLoading) return <ActivityIndicator color={p.submitted} style={styles.loading} />;
   if (figures.error) return <Text style={[styles.small, { color: '#c1333f' }]}>{t('reports.figures_failed')}</Text>;
@@ -433,7 +437,7 @@ function ChurchTable({ districtId, periodId, p }: { districtId: number; periodId
               role="columnheader"
               style={[styles.th, { flex: c.flex, color: p.theme.textSoft }, c.numeric && styles.num]}
             >
-              {t(c.label)}
+              {c.key === 'name' ? terms.level('church') : t(c.label, { currency: currency.code })}
             </Text>
           ))}
         </View>

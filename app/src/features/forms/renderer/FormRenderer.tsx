@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Colors, FontSize, Radius } from '../../../constants/theme';
 import { useTheme } from '../../../lib/theme';
+import { useTerms } from '../../../i18n/useTerms';
 import { NeuButton } from '../../../ui/NeuButton';
 import { NeuSelect } from '../../../ui/NeuSelect';
 import { SegmentedControl } from '../../../ui/SegmentedControl';
@@ -307,6 +308,7 @@ function GridTable({ section, data, set, prefix, ...props }: { section: SectionD
  *  same cell paths, so the choice is a pure entry aid and never affects data. */
 function ChurchTable({ section, data, prefix, ...props }: { section: SectionDef; data: any; prefix: string } & RendererProps) {
   const { t } = useTranslation();
+  const terms = useTerms();
   const { resolved, theme } = useTheme();
   const headColor = resolved === 'dark' ? theme.text : Colors.navy;
   const columns = section.columns ?? [];
@@ -404,7 +406,7 @@ function ChurchTable({ section, data, prefix, ...props }: { section: SectionDef;
           </View>
         ) : null}
         <View style={styles.gridRow}>
-          <Text style={[styles.gridHead, styles.gridRowLabel, { color: headColor }]}>{t('common.church')}</Text>
+          <Text style={[styles.gridHead, styles.gridRowLabel, { color: headColor }]}>{terms.level('church')}</Text>
           {columns.map((c) => (
             <Text key={c.key} style={[styles.gridHead, { color: headColor }]}>{label(c.label)}</Text>
           ))}
@@ -448,7 +450,7 @@ function ChurchTable({ section, data, prefix, ...props }: { section: SectionDef;
   const perChurch = activeRow ? (
     <View>
       <NeuSelect
-        label={t('common.church')}
+        label={terms.level('church')}
         value={activeRow}
         options={rowKeys.map((rk) => ({ value: rk, label: churchName(rk) }))}
         onChange={setSelectedRow}

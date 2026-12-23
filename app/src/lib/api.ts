@@ -5,7 +5,7 @@ import { emitPasswordChangeRequired, isPasswordChangeRequired } from './session'
 import { clearToken, getToken } from './storage';
 
 /**
- * Base URL of the Laravel API. Overridable per build in app.json extra.apiBaseUrl;
+ * Base URL of the Laravel API. Overridable per build in app.config.ts extra.apiBaseUrl;
  * in development it defaults to the host machine of the Metro bundler so a phone on
  * the same network reaches `php artisan serve --host 0.0.0.0`.
  */
@@ -35,7 +35,7 @@ function resolveBaseUrl(): string {
 
   if (__DEV__) {
     // On web, `hostUri` is undefined — the web manifest is inlined at build time
-    // from app.json and carries no dev-server host. Deriving the API host from the
+    // from app.config.ts and carries no dev-server host. Deriving the API host from the
     // browser's own location lets a phone on the same Wi-Fi reach the dev API.
     if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.hostname) {
       return `http://${window.location.hostname}:8000/api/v1`;

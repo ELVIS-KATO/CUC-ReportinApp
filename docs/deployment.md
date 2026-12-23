@@ -194,14 +194,32 @@ Verify it fires: `tail ~/api/storage/logs/laravel.log` after a minute, or check
 
 Two layers:
 
-1. **Runtime (no deploy needed):** Admin → Conference settings accepts a
-   PNG/SVG ≤ 1 MB logo upload; it replaces the placeholder in the app header
+1. **Runtime (no deploy needed):** Admin → Settings accepts a
+   PNG, JPEG or WebP logo of 1 MB or less (SVG is refused since phase 2: it could carry script); it replaces the placeholder in the app header
    and generated PDFs immediately.
 2. **Before release:** the placeholder files must be replaced with the real
    artwork — `app/assets/brand/sda-logo.placeholder.{png,svg}` (app bundle)
    and `api/resources/brand/sda-logo.placeholder.{png,svg}` (PDFs/exports).
    This is a code change → rebuild `app/dist` (`npx expo export`) and re-run
    `build-package.sh --rebuild`.
+
+
+### 11a. Build-time brand file (`app/brand.json`, phase 2, L15)
+
+The native app's name, slug and URL scheme cannot change at run time, so they are build
+configuration, read by `app/app.config.ts` from `app/brand.json`:
+
+| Key | CUC value | Notes |
+|---|---|---|
+| `name` | `CUC Reporting` | Name under the icon on the phone |
+| `slug` | `cuc-reporting` | Expo project slug |
+| `scheme` | `cucreporting` | Deep-link scheme. Set once per deployment: changing it after release breaks links already sent |
+| `splashBackgroundColor` | `#003365` | Copy of the navy brand token in `app/src/constants/theme.ts`; change both together |
+| `adaptiveIconBackgroundColor` | `#e8ebf7` | Copy of the `neuBase` token |
+
+A copy of the app for another field edits only this file before building. Everything else the
+user sees (conference name, app name inside the app, logo, letterhead, level names, currency,
+timezone, translations) is a setting the IT admin edits in the app, with no build.
 
 ## 12. Verification checklist
 

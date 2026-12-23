@@ -102,9 +102,9 @@ export default function DesignForms() {
           <Text style={[styles.fieldLabel, { color: theme.textSoft }]}>{t('admin.cycle')}</Text>
           <SegmentedControl
             options={[
-              { value: 'monthly', label: t('admin.cycle_monthly') },
+              { value: 'weekly', label: t('admin.cycle_weekly') }, { value: 'monthly', label: t('admin.cycle_monthly') },
               { value: 'quarterly', label: t('admin.cycle_quarterly') },
-              { value: 'biannual', label: t('admin.cycle_biannual') },
+              { value: 'biannual', label: t('admin.cycle_biannual') }, { value: 'annual', label: t('admin.cycle_annual') },
             ]}
             value={form.cycle}
             onChange={(cycle) => setForm({ ...form, cycle })}

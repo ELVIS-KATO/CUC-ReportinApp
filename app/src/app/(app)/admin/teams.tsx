@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Colors, FontSize } from '../../../constants/theme';
 import {
-  useAdminMutation, useAssistants, useDelegations, useDepartmentMembers, useDepartments,
+  useAdminMutation, useAdminUsers, useAssistants, useDelegations, useDepartmentMembers, useDepartments,
   useOrgDirectory, useZoneLeaders,
 } from '../../../features/admin/api';
 import { api, ApiError } from '../../../lib/api';
@@ -17,6 +17,17 @@ import { NeuButton } from '../../../ui/NeuButton';
 import { Screen } from '../../../ui/Screen';
 import { SegmentedControl } from '../../../ui/SegmentedControl';
 import { SkeletonBlock } from '../../../ui/states';
+
+type DelegationInput = { user_id: number; requested_by: number; scope_type: 'district'; scope_id: number; form_key?: string; expires_on: string };
+
+const DELEGATION_ERRORS = ['delegation_to_self', 'it_admin_role_conflict', 'user_not_approved', 'district_required', 'unknown_form', 'requested_by_not_officer'];
+
+/** Server error code -> translated message; anything else keeps the server text. */
+export function delegationError(e: unknown, t: (k: string) => string): string {
+  const code = e instanceof ApiError ? e.code : undefined;
+  if (code && DELEGATION_ERRORS.includes(code)) return t(`admin.delegation_error.${code}`);
+  return e instanceof Error ? e.message : String(e);
+}
 
 export default function AdminTeams() {
   const { can } = useAuth();
@@ -234,42 +245,48 @@ function DelegationsTab() {
   const { data, isLoading } = useDelegations();
   const zones = useOrgDirectory().data ?? [];
   const districts = zones.flatMap((z) => z.districts);
+  const presidents = useAdminUsers({ role: 'president' }).data?.data ?? [];
+  const secretaries = useAdminUsers({ role: 'executive_secretary' }).data?.data ?? [];
+  const treasurers = useAdminUsers({ role: 'executive_treasurer' }).data?.data ?? [];
+  const officers = [...presidents, ...secretaries, ...treasurers].filter((u, i, all) => all.findIndex((x) => x.id === u.id) === i);
   const [userId, setUserId] = useState('');
-  const [scopeType, setScopeType] = useState('district');
+  const [requestedBy, setRequestedBy] = useState(0);
   const [scopeId, setScopeId] = useState(0);
   const [expires, setExpires] = useState('');
   const [formKey, setFormKey] = useState('');
-  const create = useAdminMutation((b: Record<string, unknown>) => api('admin/delegations', { method: 'POST', body: b }), ['admin-delegations']);
+  const create = useAdminMutation((b: DelegationInput) => api('admin/delegations', { method: 'POST', body: b }), ['admin-delegations']);
   const revoke = useAdminMutation((id: number) => api(`admin/delegations/${id}/revoke`, { method: 'POST' }), ['admin-delegations']);
   const [err, setErr] = useState<string | null>(null);
 
-  const scopeOptions = scopeType === 'zone' ? zones.map((z) => ({ id: z.id, name: z.name })) : districts;
   const inputStyle = [styles.input, { color: theme.text, backgroundColor: theme.inputBg, borderColor: theme.glassBorder }];
+  const expiresOk = /^\d{4}-\d{2}-\d{2}$/.test(expires) && expires > new Date().toISOString().slice(0, 10);
 
   return (
     <>
       <Text style={[styles.section, { color: theme.text }]}>{t('admin.new_delegation')}</Text>
       <TextInput value={userId} onChangeText={setUserId} placeholder={t('admin.user_id')} placeholderTextColor={theme.textSoft} style={inputStyle} keyboardType="number-pad" accessibilityLabel={t('admin.user_id')} />
-      <SegmentedControl
-        options={[{ value: 'district', label: t('common.district') }, { value: 'zone', label: t('common.zone') }, { value: 'conference', label: t('common.conference') }]}
-        value={scopeType}
-        onChange={(v) => { setScopeType(v); setScopeId(0); }}
-      />
-      {scopeType !== 'conference' ? (
-        <View style={[styles.chips, { marginTop: 8 }]}>
-          {scopeOptions.map((o) => (
-            <Pressable key={o.id} onPress={() => setScopeId(o.id)} style={[styles.chip, { borderColor: theme.glassBorder }, scopeId === o.id && styles.chipOn]} accessibilityRole="button" accessibilityState={{ selected: scopeId === o.id }}>
-              <Text style={[styles.chipText, { color: theme.textSoft }, scopeId === o.id && styles.chipTextOn]}>{o.name}</Text>
-            </Pressable>
-          ))}
-        </View>
-      ) : null}
-      <TextInput value={formKey} onChangeText={setFormKey} placeholder={t('admin.delegation_form_key')} placeholderTextColor={theme.textSoft} style={[inputStyle, { marginTop: 8 }]} autoCapitalize="none" />
-      <TextInput value={expires} onChangeText={setExpires} placeholder={t('admin.delegation_expires')} placeholderTextColor={theme.textSoft} style={inputStyle} />
-      <NeuButton title={t('common.grant')} disabled={!userId || (scopeType !== 'conference' && !scopeId)} onPress={() => {
+      <Text style={[styles.meta, { color: theme.textSoft, marginTop: 8 }]}>{t('admin.delegation_requested_by')}</Text>
+      <View style={styles.chips}>
+        {officers.map((o) => (
+          <Pressable key={o.id} onPress={() => setRequestedBy(o.id)} style={[styles.chip, { borderColor: theme.glassBorder }, requestedBy === o.id && styles.chipOn]} accessibilityRole="button" accessibilityState={{ selected: requestedBy === o.id }}>
+            <Text style={[styles.chipText, { color: theme.textSoft }, requestedBy === o.id && styles.chipTextOn]}>{o.name}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <Text style={[styles.meta, { color: theme.textSoft }]}>{t('admin.delegation_district')}</Text>
+      <View style={styles.chips}>
+        {districts.map((o) => (
+          <Pressable key={o.id} onPress={() => setScopeId(o.id)} style={[styles.chip, { borderColor: theme.glassBorder }, scopeId === o.id && styles.chipOn]} accessibilityRole="button" accessibilityState={{ selected: scopeId === o.id }}>
+            <Text style={[styles.chipText, { color: theme.textSoft }, scopeId === o.id && styles.chipTextOn]}>{o.name}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <TextInput value={formKey} onChangeText={setFormKey} placeholder={t('admin.delegation_form_key')} placeholderTextColor={theme.textSoft} style={[inputStyle, { marginTop: 8 }]} autoCapitalize="none" accessibilityLabel={t('admin.delegation_form_key')} />
+      <TextInput value={expires} onChangeText={setExpires} placeholder={t('admin.delegation_expires')} placeholderTextColor={theme.textSoft} style={[inputStyle, { marginTop: 8 }]} accessibilityLabel={t('admin.delegation_expires')} />
+      <NeuButton title={t('common.grant')} disabled={!userId || !requestedBy || !scopeId || !expiresOk} onPress={() => {
         setErr(null);
-        create.mutateAsync({ user_id: Number(userId), scope_type: scopeType, scope_id: scopeId || undefined, form_key: formKey || undefined, expires_on: expires || undefined })
-          .then(() => { setUserId(''); setFormKey(''); setExpires(''); }).catch((e) => setErr(e.message));
+        create.mutateAsync({ user_id: Number(userId), requested_by: requestedBy, scope_type: 'district', scope_id: scopeId, form_key: formKey || undefined, expires_on: expires })
+          .then(() => { setUserId(''); setFormKey(''); setExpires(''); setRequestedBy(0); setScopeId(0); }).catch((e) => setErr(delegationError(e, t)));
       }} />
       {err ? <Text style={styles.error}>{err}</Text> : null}
       <Text style={[styles.section, { color: theme.text }]}>{t('admin.delegations')}</Text>

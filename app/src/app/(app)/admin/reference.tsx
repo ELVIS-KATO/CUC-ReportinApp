@@ -61,18 +61,20 @@ function SettingsTab() {
       <Text style={[styles.section, { color: theme.text }]}>{t('common.conference')}</Text>
       <TextInput value={name ?? data.name} onChangeText={setName} placeholder={t('admin.conference_name')} placeholderTextColor={theme.textSoft} style={inputStyle} accessibilityLabel={t('admin.conference_name')} />
       <TextInput value={offset ?? String(data.due_offset_days)} onChangeText={setOffset} placeholder={t('admin.due_offset_placeholder')} placeholderTextColor={theme.textSoft} style={inputStyle} keyboardType="number-pad" accessibilityLabel={t('admin.due_offset_placeholder')} />
-      <TextInput value={remindBefore ?? (data.reminder_days_before ?? []).join(', ')} onChangeText={setRemindBefore} placeholder={t('admin.reminder_days_before_placeholder')} placeholderTextColor={theme.textSoft} style={inputStyle} keyboardType="numbers-and-punctuation" accessibilityLabel={t('admin.reminder_days_before_placeholder')} />
-      <TextInput value={remindAfter ?? (data.reminder_days_after ?? []).join(', ')} onChangeText={setRemindAfter} placeholder={t('admin.reminder_days_after_placeholder')} placeholderTextColor={theme.textSoft} style={inputStyle} keyboardType="numbers-and-punctuation" accessibilityLabel={t('admin.reminder_days_after_placeholder')} />
+      <Text style={[styles.meta, { color: theme.textSoft }]}>{t('admin.reminder_window_hint')}</Text>
+      <TextInput value={remindBefore ?? String((data.reminder_days_before ?? [])[0] ?? '')} onChangeText={setRemindBefore} placeholder={t('admin.reminder_days_before_placeholder')} placeholderTextColor={theme.textSoft} style={inputStyle} keyboardType="number-pad" accessibilityLabel={t('admin.reminder_days_before_placeholder')} />
+      <TextInput value={remindAfter ?? String((data.reminder_days_after ?? [])[0] ?? '')} onChangeText={setRemindAfter} placeholder={t('admin.reminder_days_after_placeholder')} placeholderTextColor={theme.textSoft} style={inputStyle} keyboardType="number-pad" accessibilityLabel={t('admin.reminder_days_after_placeholder')} />
       <Text style={[styles.meta, { color: theme.textSoft }]}>{t('admin.language_currency', { language: data.default_language, currency: data.default_currency })}</Text>
       <View style={styles.btnRow}>
         <NeuButton title={t('common.save')} onPress={() => {
           setErr(null);
-          const parseDays = (raw: string) => raw.split(',').map((s) => s.trim()).filter((s) => s !== '').map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n <= 30);
+          // The server keeps one value per side (the window ends); blank = none on that side.
+          const parseDays = (raw: string) => { const n = Number(raw.trim()); return raw.trim() !== '' && Number.isInteger(n) && n >= 0 && n <= 30 ? [n] : []; };
           save.mutateAsync({
             name: name ?? data.name,
             due_offset_days: Number(offset ?? data.due_offset_days),
-            reminder_days_before: parseDays(remindBefore ?? (data.reminder_days_before ?? []).join(', ')),
-            reminder_days_after: parseDays(remindAfter ?? (data.reminder_days_after ?? []).join(', ')),
+            reminder_days_before: parseDays(remindBefore ?? String((data.reminder_days_before ?? [])[0] ?? '')),
+            reminder_days_after: parseDays(remindAfter ?? String((data.reminder_days_after ?? [])[0] ?? '')),
           })
             .then(() => setMsg(t('common.saved'))).catch((e) => setErr(e.message));
         }} />

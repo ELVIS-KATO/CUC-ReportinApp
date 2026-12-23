@@ -587,7 +587,7 @@
     "via_officer": "via {{name}}",
     "new_delegation": "New delegation",
     "delegation_form_key": "Form key (blank = all forms)",
-    "delegation_expires": "Expires on (YYYY-MM-DD, optional)",
+    "delegation_expires": "Expires on (YYYY-MM-DD, after today)",
     "all_forms": "all forms",
     "expires_on": "expires {{date}}",
     "revoked": "revoked",
@@ -618,8 +618,8 @@
     "targets": "Targets",
     "conference_name": "Conference name",
     "due_offset_placeholder": "Due-date offset in days (applies to periods not yet generated)",
-    "reminder_days_before_placeholder": "Reminder days before deadline (comma-separated, e.g. 7, 3, 1 — empty disables; default 7)",
-    "reminder_days_after_placeholder": "Reminder days after deadline (comma-separated, e.g. 5 — empty disables; default 5)",
+    "reminder_days_before_placeholder": "Remind from this many days before the deadline (blank = none)",
+    "reminder_days_after_placeholder": "Keep reminding until this many days after the deadline (blank = none)",
     "language_currency": "Language: {{language}} · Currency: {{currency}}",
     "upload_logo": "Upload logo (png/svg ≤1MB)",
     "logo_updated": "Logo updated.",
@@ -748,6 +748,19 @@
       "station_director_has_district": "A station director normally has no district.",
       "zone_leader_without_pastorate": "A zone leader is normally also a district pastor in the zone.",
       "church_outside_district": "The church is outside this district."
+    },
+    "delegation_requested_by": "Requested by (officer)",
+    "delegation_district": "District",
+    "reminder_window_hint": "One reminder window per cycle: start reminding this many days before the due date, and keep reminding until this many days after. Leave a box empty for none.",
+    "cycle_weekly": "Weekly",
+    "cycle_annual": "Annual",
+    "delegation_error": {
+      "delegation_to_self": "You cannot delegate to yourself.",
+      "it_admin_role_conflict": "An IT admin or system owner cannot hold a delegation.",
+      "user_not_approved": "That user is not approved yet.",
+      "district_required": "Choose a district of this conference.",
+      "unknown_form": "That form key does not exist.",
+      "requested_by_not_officer": "The requester must be an officer of this conference."
     }
   },
   "states": {

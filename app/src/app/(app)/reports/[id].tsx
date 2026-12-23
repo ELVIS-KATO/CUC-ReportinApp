@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { Colors, FontSize, Fonts, Radius } from '../../../constants/theme';
 import { useRevisions, useSubmission, useWorkflowAction } from '../../../features/forms/api';
 import { FormRenderer } from '../../../features/forms/renderer/FormRenderer';
+import { formatDateTime } from '../../../lib/format';
 import { label } from '../../../features/forms/types';
 import { downloadExport } from '../../../features/reports/download';
 import { ApiError } from '../../../lib/api';
@@ -23,7 +24,7 @@ export default function ReportDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const numId = Number(id);
   const { can } = useAuth();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { theme } = useTheme();
   const { data: submission, isLoading, error, refetch } = useSubmission(numId);
   const { data: revisions } = useRevisions(numId);
@@ -99,7 +100,7 @@ export default function ReportDetailScreen() {
           <Text style={[styles.actionsTitle, { color: theme.accent }]}>{t('reports.receipts')}</Text>
           {submission.receipts.map((r, i) => (
             <Text key={i} style={[styles.sub, { color: theme.text }]}>
-              {typeof r.unit === 'string' ? r.unit : r.unit.name ?? r.unit.key} · {t(r.source === 'auto' ? 'reports.receipt_auto' : 'reports.receipt_manual')} · {r.at}
+              {typeof r.unit === 'string' ? r.unit : r.unit.name ?? r.unit.key} · {t(r.source === 'auto' ? 'reports.receipt_auto' : 'reports.receipt_manual')} · {formatDateTime(r.at, i18n.language)}
             </Text>
           ))}
         </GlassCard>

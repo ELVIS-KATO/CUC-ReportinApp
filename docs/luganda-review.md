@@ -55,3 +55,6 @@ Currently English copy in `lg.json`; needs a Luganda-speaking officer.
 - `fill.conflict_title`, `fill.conflict_hint`, `fill.conflict_theirs`, `fill.conflict_someone`, `fill.conflict_mine`, `fill.conflict_apply`
 - `admin.posting_warnings_title`, `admin.posting_confirm_anyway`, `admin.posting_warning.*`
 - `roles.it_admin`, `roles.system_owner`, `roles.church_treasurer`
+- `admin.delegation_requested_by`, `admin.delegation_district`, `admin.delegation_expires`, `admin.delegation_error.*`
+- `admin.reminder_window_hint`, `admin.reminder_days_before_placeholder`, `admin.reminder_days_after_placeholder`
+- `admin.cycle_weekly`, `admin.cycle_annual`

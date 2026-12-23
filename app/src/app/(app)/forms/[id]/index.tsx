@@ -377,7 +377,7 @@ export default function FillScreen() {
 
   return (
     <Screen>
-      <ConflictModal conflicts={conflicts} onResolve={resolveConflicts} onClose={() => setConflicts(null)} />
+      <ConflictModal conflicts={conflicts} definition={definition} onResolve={resolveConflicts} onClose={() => setConflicts(null)} />
       <View style={styles.topRow}>
         <Pressable accessibilityRole="button" onPress={() => router.push('/(app)/forms' as never)}>
           <Text style={[styles.backLink, { color: theme.textSoft }]}>‹ {t('forms.title')}</Text>

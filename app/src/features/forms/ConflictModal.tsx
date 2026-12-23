@@ -5,6 +5,8 @@ import { useTranslation } from 'react-i18next';
 import { FontSize, Fonts, Radius } from '../../constants/theme';
 import { useTheme } from '../../lib/theme';
 import { Modal } from '../../ui/Modal';
+import { fieldLabelForPath } from './fieldLabel';
+import type { FormDefinition } from './types';
 import { NeuButton } from '../../ui/NeuButton';
 
 /** One path both people changed (409 draft_conflict, D66). */
@@ -23,10 +25,12 @@ const show = (v: unknown) => (v === null || v === undefined || v === '' ? '—' 
 /** Asks, per field, whether to keep the other person's value or your own. */
 export function ConflictModal({
   conflicts,
+  definition,
   onResolve,
   onClose,
 }: {
   conflicts: DraftConflict[] | null;
+  definition?: Pick<FormDefinition, 'sections'> | null;
   onResolve: (choices: Record<string, ConflictChoice>) => void;
   onClose: () => void;
 }) {
@@ -42,7 +46,7 @@ export function ConflictModal({
       <Text style={[styles.hint, { color: theme.textSoft }]}>{t('fill.conflict_hint')}</Text>
       {list.map((c) => (
         <View key={c.path} style={[styles.row, { borderColor: theme.glassBorder }]}>
-          <Text style={[styles.path, { color: theme.text }]}>{c.path}</Text>
+          <Text style={[styles.path, { color: theme.text }]}>{fieldLabelForPath(definition, c.path)}</Text>
           {(['theirs', 'mine'] as const).map((k) => {
             const on = choices[c.path] === k;
             return (

@@ -4,6 +4,10 @@ namespace App\Services\Export;
 
 use App\Models\Submission;
 use App\Models\SubmissionRevision;
+use App\Models\User;
+use App\Services\GivingAccess;
+use App\Services\SectionVisibility;
+use App\Services\SignOffService;
 
 /**
  * Normalises a submission (definition + stored answers) into one print model that
@@ -13,13 +17,17 @@ use App\Models\SubmissionRevision;
 final class PaperData
 {
     /** @return array<string, mixed> */
-    public static function build(Submission $submission, ?\App\Models\User $viewer = null): array
+    public static function build(Submission $submission, ?User $viewer = null): array
     {
         $definition = $submission->formVersion->definition;
         $answers = $submission->answers ?? [];
         if ($viewer !== null) {
             // Section visibility (§10): the export shows only what this viewer may see.
-            [$definition, $answers] = \App\Services\SectionVisibility::filter($definition, $answers, $viewer, $submission);
+            [$definition, $answers] = SectionVisibility::filter($definition, $answers, $viewer, $submission);
+            // D2: an export that carries per-member giving is a read, audited once.
+            if (GivingAccess::givingSections($definition) !== []) {
+                GivingAccess::record($viewer, $submission, 'export');
+            }
         }
 
         $sections = [];
@@ -44,13 +52,20 @@ final class PaperData
             'form_title' => self::label($definition['title'] ?? null) ?: $submission->form->key,
             'conference' => $submission->conference?->name ?? 'Central Uganda Conference',
             'period_label' => $submission->period?->label ?? '',
-            'subject' => $submission->district?->name ?? $submission->zone?->name ?? '',
+            'subject' => $submission->church ? $submission->church->name.' ('.$submission->district?->name.')' : ($submission->district?->name ?? $submission->zone?->name ?? ''),
             'subject_level' => $submission->subject_type,
             'reference_no' => $submission->reference_no ?? '—',
             'status' => $submission->status,
             'submitted_by' => $submission->submitter?->name,
             'submitted_at' => $submission->submitted_at?->format('Y-m-d H:i'),
             'received_at' => $submission->received_at?->format('Y-m-d H:i'),
+            // D50: an edited report says so (never "late" or "on time", D53).
+            'edited' => $submission->edit_count > 0 ? [
+                'count' => $submission->edit_count,
+                'at' => $submission->last_edited_at?->format('Y-m-d H:i'),
+                'by' => $submission->lastEditor?->name,
+            ] : null,
+            'sign_off' => $submission->form->requires_sign_off ? SignOffService::summary($submission) : null,
             'logo' => self::logo($submission),
             'orientation' => ($definition['print']['orientation'] ?? 'portrait') === 'landscape' ? 'landscape' : 'portrait',
             'sections' => $sections,
@@ -146,6 +161,7 @@ final class PaperData
                 if ($type === 'heading') {
                     $rows[] = ['*heading*', self::label($field['label'] ?? null)];
                 }
+
                 continue;
             }
             $text = ($field['no'] ?? '') !== '' ? ($field['no'].'. ') : '';
@@ -166,6 +182,7 @@ final class PaperData
                 if ($type === 'heading') {
                     $rows[] = ['*heading*', self::label($row['label'] ?? null)];
                 }
+
                 continue;
             }
             $text = ($row['no'] ?? '') !== '' ? ($row['no'].'. ') : '';

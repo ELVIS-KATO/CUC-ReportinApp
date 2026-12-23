@@ -39,6 +39,24 @@ return [
         'church_name_taken' => 'A church with this name already exists in that district.',
         'too_many_requests' => 'Too many requests. Please wait a moment and try again.',
         'invalid_reset_token' => 'This password reset link is not valid or has expired. Please ask for a new one.',
+        'already_sent' => 'This report was already sent by :name.',
+        'someone' => 'someone else',
+        'draft_conflict' => 'Someone else changed the same fields while you were editing. Choose which values to keep.',
+        'posting_warnings' => 'This posting breaks the usual pattern. Check the warnings and confirm to save it.',
+        'send_gate_closed' => 'This report cannot be sent yet: :reason',
+        'edit_window_closed' => 'The time to edit this report has ended. Ask to edit it instead.',
+        'edit_request_pending' => 'A request to edit this report is already waiting for a decision.',
+        'edit_request_not_needed' => 'This report can still be edited without a request.',
+        'intervention_pending' => 'A request to open this report is already open.',
+        'intervention_not_live' => 'This access is not approved or has ended.',
+        'not_a_recipient' => 'Only the office or department that receives this report can do this.',
+        'not_pending' => 'This request has already been decided.',
+        'invalid_post_type' => 'Unknown kind of post.',
+        'invalid_position' => 'That position does not fit this kind of post.',
+        'posting_target_required' => 'Choose where this person is posted.',
+        'invalid_policy_value' => 'That value is not valid for this rule.',
+        'not_a_treasury_form' => 'Only treasury reports are confirmed.',
+        'church_required' => 'Choose the church this report is for.',
     ],
 
     'password_reset' => [
@@ -90,6 +108,34 @@ return [
         'report_reminder' => [
             'title' => 'Reminder: :form for :subject',
             'body' => 'Please submit the :period report for :subject (due :due).',
+        ],
+        'draft.merged' => [
+            'title' => 'Shared draft merged: :form',
+            'body' => 'Your changes to the :form draft for :subject were merged with :name\'s. :resolved',
+        ],
+        'report_edited' => [
+            'title' => ':form edited for :subject',
+            'body' => ':name edited :reference after sending it.',
+        ],
+        'report_reopened' => [
+            'title' => ':form reopened for :subject',
+            'body' => ':reference was reopened for correction until :until.',
+        ],
+        'report_review_requested' => [
+            'title' => 'Please review :form for :subject',
+            'body' => ':name asked you to review :reference: :note',
+        ],
+        'edit_request_decided' => [
+            'title' => 'Your request to edit :form was :decision',
+            'body' => ':reference (:subject). :note',
+        ],
+        'intervention_requested' => [
+            'title' => 'Technical access requested: :form',
+            'body' => ':name asks to open :reference (:subject) to fix a technical problem: :reason',
+        ],
+        'intervention_decided' => [
+            'title' => 'Technical access :decision',
+            'body' => ':reference (:subject). :note',
         ],
     ],
 

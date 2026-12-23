@@ -4,13 +4,16 @@ namespace App\Console\Commands;
 
 use App\Models\AppNotification;
 use App\Models\Conference;
-use App\Models\DepartmentUser;
 use App\Models\District;
 use App\Models\Form;
 use App\Models\Period;
+use App\Models\PeriodWaiver;
+use App\Models\Posting;
 use App\Models\Submission;
 use App\Models\User;
+use App\Models\Zone;
 use App\Services\NotificationService;
+use App\Services\RecipientResolver;
 use App\Support\Access;
 use App\Support\CurrentConference;
 use Illuminate\Console\Command;
@@ -49,24 +52,32 @@ class NotifyOverdue extends Command
             return;
         }
 
-        $forms = Form::query()->where('status', 'published')->get();
+        $forms = Form::query()->where('status', 'published')->with('versions')->get();
         $districts = District::query()->where('status', 'active')->with('zone')->get();
         $officers = $this->officers();
 
         foreach ($periods as $period) {
-            foreach ($forms->where('cycle', $period->cycle) as $form) {
-                if (! $form->dueOn($period)->endOfDay()->isPast()) {
+            foreach ($forms as $form) {
+                $version = $form->versionForPeriod($period);
+                if (! $version || ! $form->dueOn($period)->endOfDay()->isPast()) {
                     continue;
                 }
-                $subjects = $form->subject_level === 'district'
+                // Church-level forms are chased by the reminders only (one per church would flood officers).
+                $level = $version->subject_level ?? $form->subject_level;
+                if ($level === 'church') {
+                    continue;
+                }
+                $subjects = $level === 'district'
                     ? $districts->map(fn (District $d) => ['type' => 'district', 'id' => $d->id, 'district' => $d])
-                    : \App\Models\Zone::query()->get()->map(fn ($z) => ['type' => 'zone', 'id' => $z->id, 'zone' => $z]);
+                    : Zone::query()->get()->map(fn ($z) => ['type' => 'zone', 'id' => $z->id, 'zone' => $z]);
 
+                // Submitted or waived subjects are done (D64).
                 $missing = Submission::query()
                     ->where('form_id', $form->id)
                     ->where('period_id', $period->id)
                     ->where('status', 'submitted')
                     ->pluck('subject_key')
+                    ->merge(PeriodWaiver::query()->where('form_id', $form->id)->where('period_id', $period->id)->pluck('subject_key'))
                     ->all();
 
                 foreach ($subjects as $subject) {
@@ -99,7 +110,7 @@ class NotifyOverdue extends Command
         if ($subject['type'] === 'district') {
             $pastors = User::query()
                 ->where('status', 'approved')
-                ->whereHas('postings', fn ($q) => $q->where('status', 'active')->where('district_id', $subject['id']))
+                ->whereHas('postings', fn ($q) => $q->activePastorate()->where('district_id', $subject['id']))
                 ->get(['id', 'name', 'phone', 'email']);
         }
 
@@ -108,15 +119,14 @@ class NotifyOverdue extends Command
             'name' => $u->name, 'phone' => $u->phone, 'email' => $u->email,
         ])->values()->all()];
 
-        $departmentMembers = $form->department_id
-            ? User::query()->whereIn('id', DepartmentUser::query()->where('department_id', $form->department_id)->select('user_id'))->get()
-            : collect();
+        // The form's recipients (D64) follow up, with the pastors' contacts.
+        $departmentMembers = RecipientResolver::recipientUsers($form);
 
-        $zoneLeader = isset($subject['district'])
-            ? User::query()->whereHas('zoneLeaderships', fn ($q) => $q->whereNull('ends_on')->where('zone_id', $subject['district']->zone_id))->get()
-            : User::query()->whereHas('zoneLeaderships', fn ($q) => $q->whereNull('ends_on')->where('zone_id', $subject['id']))->get();
+        $zoneId = isset($subject['district']) ? $subject['district']->zone_id : $subject['id'];
+        $zoneLeader = User::query()->where('status', 'approved')
+            ->whereHas('postings', fn ($q) => $q->current()->where('post_type', Posting::TYPE_ZONE)->where('zone_id', $zoneId))->get();
 
-        NotificationService::notify($officers->merge($departmentMembers), $conference->id, 'report_overdue', $replace, $withContacts);
+        NotificationService::notify($officers->merge($departmentMembers)->unique('id'), $conference->id, 'report_overdue', $replace, $withContacts);
         NotificationService::notify($zoneLeader->merge($pastors), $conference->id, 'report_overdue', $replace, $data);
     }
 

@@ -2,6 +2,9 @@
 
 namespace App\Providers;
 
+use App\Services\ReportingRules;
+use App\Support\CurrentConference;
+use App\Support\IdleTokens;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -14,7 +17,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        $this->app->scoped(\App\Support\CurrentConference::class);
+        $this->app->scoped(CurrentConference::class);
+        // Per-request memo of reporting-policy values (D33-D35).
+        $this->app->scoped(ReportingRules::class);
     }
 
     /**
@@ -22,7 +27,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        \App\Support\IdleTokens::register();
+        IdleTokens::register();
 
         // Forgot and reset password share one budget: 5 requests a minute per IP address (D46).
         RateLimiter::for('password-reset', fn (Request $request) => Limit::perMinute(5)->by('password-reset:'.$request->ip()));

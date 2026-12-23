@@ -21,8 +21,9 @@ class DemoReset extends Command
     /** Conference-scoped tables, children before parents. Audit rows go too — it is a demo. */
     private const TABLES = [
         'attachments', 'draft_field_edits', 'submission_revisions', 'corrections', 'metrics',
-        'app_notifications', 'announcement_reads', 'announcements', 'submissions', 'targets',
-        'periods', 'form_versions', 'forms', 'device_tokens', 'delegations', 'officer_assistants',
+        'submission_receipts', 'submission_changes', 'submission_signoffs', 'edit_requests', 'interventions',
+        'app_notifications', 'announcement_reads', 'announcements', 'submissions', 'period_waivers', 'targets',
+        'periods', 'reporting_policies', 'form_audiences', 'form_versions', 'forms', 'device_tokens', 'delegations', 'officer_assistants',
         'department_users', 'zone_leaders', 'postings', 'churches', 'districts', 'zones',
         'departments', 'currencies', 'settings', 'backups', 'audit_logs', 'users',
     ];

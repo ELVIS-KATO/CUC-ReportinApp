@@ -3,31 +3,36 @@
 namespace App\Console\Commands;
 
 use App\Models\AppNotification;
+use App\Models\Church;
 use App\Models\Conference;
 use App\Models\District;
 use App\Models\Form;
 use App\Models\Period;
-use App\Models\Setting;
+use App\Models\PeriodWaiver;
+use App\Models\Posting;
 use App\Models\Submission;
 use App\Models\User;
 use App\Models\Zone;
 use App\Services\NotificationService;
+use App\Services\ReportingRules;
 use App\Support\CurrentConference;
+use Carbon\CarbonInterface;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
 
 /**
- * Daily "deadline approaching / just passed" sweep. For every published form and period,
- * pastors (district-level forms) and zone leaders (zone-level forms) without a submitted
- * report get one report_reminder notification on each configured offset day — N days before
- * the due date and N days after it. Officers are intentionally skipped; the overdue sweep
- * already covers them. Idempotent per day: data.key carries the Kampala date.
+ * Daily "deadline approaching / just passed" sweep (D34). The reporting policy's `reminders` rule
+ * gives a window around each due date (start_days_before … continue_days_after); inside it the
+ * reporters of every subject without a submitted report get one report_reminder on every
+ * `every_days`-th day (optionally only on the listed weekdays). Waived subjects are skipped.
+ * Officers are intentionally skipped; the overdue sweep covers them. Idempotent per day: data.key
+ * carries the Kampala date.
  */
 class NotifyReminders extends Command
 {
     protected $signature = 'reports:notify-reminders';
 
-    protected $description = 'Remind pastors and zone leaders of upcoming or just-passed report deadlines';
+    protected $description = 'Remind reporters of upcoming or just-passed report deadlines';
 
     /** Scan periods ending within this window — no ancient history, no far future. */
     private const WINDOW_BACK_DAYS = 90;
@@ -48,12 +53,6 @@ class NotifyReminders extends Command
 
     private function sweep(Conference $conference): void
     {
-        $before = $this->dayList('reporting.reminder_days_before', [7]);
-        $after = $this->dayList('reporting.reminder_days_after', [5]);
-        if ($before === [] && $after === []) {
-            return;
-        }
-
         // All day arithmetic in Africa/Kampala — the business timezone deadlines mean.
         $today = Carbon::now('Africa/Kampala')->startOfDay();
 
@@ -65,40 +64,67 @@ class NotifyReminders extends Command
             return;
         }
 
-        $forms = Form::query()->where('status', 'published')->get();
+        $forms = Form::query()->where('status', 'published')->with('versions')->get();
         $districts = District::query()->where('status', 'active')->get();
         // Zones have no status column — the global scope already excludes soft-deleted ones.
         $zones = Zone::query()->get();
 
         foreach ($periods as $period) {
-            foreach ($forms->where('cycle', $period->cycle) as $form) {
+            foreach ($forms as $form) {
+                $version = $form->versionForPeriod($period);
+                if (! $version) {
+                    continue;
+                }
                 $due = $form->dueOn($period);
-                $matches = collect($before)->contains(fn (int $n) => $due->copy()->subDays($n)->toDateString() === $today->toDateString())
-                    || collect($after)->contains(fn (int $n) => $due->copy()->addDays($n)->toDateString() === $today->toDateString());
-                if (! $matches) {
+                if (! self::firesToday(ReportingRules::value($form, $period, 'reminders'), $due, $today)) {
                     continue;
                 }
 
-                $subjects = $form->subject_level === 'district'
-                    ? $districts->map(fn (District $d) => ['type' => 'district', 'id' => $d->id, 'name' => $d->name])
-                    : $zones->map(fn (Zone $z) => ['type' => 'zone', 'id' => $z->id, 'name' => $z->name]);
+                $level = $version->subject_level ?? $form->subject_level;
+                $subjects = match ($level) {
+                    'zone' => $zones->map(fn (Zone $z) => ['type' => 'zone', 'id' => $z->id, 'name' => $z->name]),
+                    'church' => Church::query()->where('active', true)->whereIn('district_id', $districts->pluck('id'))->get()
+                        ->map(fn (Church $c) => ['type' => 'church', 'id' => $c->id, 'name' => $c->name]),
+                    default => $districts->map(fn (District $d) => ['type' => 'district', 'id' => $d->id, 'name' => $d->name]),
+                };
 
-                $submitted = Submission::query()
-                    ->where('form_id', $form->id)
-                    ->where('period_id', $period->id)
-                    ->where('status', 'submitted')
-                    ->pluck('subject_key')
+                $done = Submission::query()->where('form_id', $form->id)->where('period_id', $period->id)
+                    ->where('status', 'submitted')->pluck('subject_key')
+                    ->merge(PeriodWaiver::query()->where('form_id', $form->id)->where('period_id', $period->id)->pluck('subject_key'))
                     ->all();
 
                 foreach ($subjects as $subject) {
                     $subjectKey = "{$subject['type']}:{$subject['id']}";
-                    if (in_array($subjectKey, $submitted, true)) {
+                    if (in_array($subjectKey, $done, true)) {
                         continue;
                     }
                     $this->remind($conference, $form, $period, $subject, $subjectKey, $due, $today);
                 }
             }
         }
+    }
+
+    /**
+     * Inside [due - start_days_before, due + continue_days_after], on every every_days-th day counted
+     * from the window's first day, and on a listed weekday when weekdays is set.
+     *
+     * @param  array{start_days_before?: int, every_days?: int, continue_days_after?: int, weekdays?: list<string>|null}  $rule
+     */
+    public static function firesToday(array $rule, CarbonInterface $due, CarbonInterface $today): bool
+    {
+        $due = $due->copy()->startOfDay();
+        $start = $due->copy()->subDays((int) ($rule['start_days_before'] ?? 7));
+        $end = $due->copy()->addDays((int) ($rule['continue_days_after'] ?? 5));
+        if ($today->lt($start) || $today->gt($end)) {
+            return false;
+        }
+        $every = max(1, (int) ($rule['every_days'] ?? 1));
+        if ((int) $start->diffInDays($today) % $every !== 0) {
+            return false;
+        }
+        $weekdays = $rule['weekdays'] ?? null;
+
+        return empty($weekdays) || in_array(strtolower($today->format('D')), $weekdays, true);
     }
 
     private function remind(Conference $conference, Form $form, Period $period, array $subject, string $subjectKey, Carbon $due, Carbon $today): void
@@ -108,11 +134,14 @@ class NotifyReminders extends Command
             return;
         }
 
-        $recipients = $subject['type'] === 'district'
-            ? User::query()->where('status', 'approved')
-                ->whereHas('postings', fn ($q) => $q->where('status', 'active')->where('district_id', $subject['id']))->get()
-            : User::query()->where('status', 'approved')
-                ->whereHas('zoneLeaderships', fn ($q) => $q->whereNull('ends_on')->where('zone_id', $subject['id']))->get();
+        $postings = match ($subject['type']) {
+            'church' => $form->filler === 'treasury'
+                ? fn ($q) => $q->current()->where('post_type', Posting::TYPE_CHURCH)->where('church_id', $subject['id'])
+                : fn ($q) => $q->activePastorate()->where('district_id', Church::query()->whereKey($subject['id'])->value('district_id')),
+            'zone' => fn ($q) => $q->current()->where('post_type', Posting::TYPE_ZONE)->where('zone_id', $subject['id']),
+            default => fn ($q) => $q->activePastorate()->where('district_id', $subject['id']),
+        };
+        $recipients = User::query()->where('status', 'approved')->whereHas('postings', $postings)->get();
         if ($recipients->isEmpty()) {
             return;
         }
@@ -121,28 +150,5 @@ class NotifyReminders extends Command
             ['form' => $form->name, 'subject' => $subject['name'], 'period' => $period->label, 'due' => $due->toDateString()],
             ['key' => $key, 'form' => $form->key, 'period_id' => $period->id, 'subject_key' => $subjectKey]);
         $this->sent += $recipients->count();
-    }
-
-    /**
-     * JSON-array-of-ints setting with the same storage pattern as reporting.due_offset_days.
-     * Missing/invalid rows fall back to the default; an empty array disables that direction.
-     *
-     * @return array<int, int>
-     */
-    private function dayList(string $key, array $default): array
-    {
-        $raw = Setting::query()->where('key', $key)->value('value');
-        if ($raw === null) {
-            return $default;
-        }
-        $decoded = is_array($raw) ? $raw : json_decode((string) $raw, true);
-        if (! is_array($decoded)) {
-            return $default;
-        }
-
-        return array_values(array_filter(array_map(
-            fn ($v) => is_numeric($v) ? max(0, min(30, (int) $v)) : null,
-            $decoded,
-        ), fn ($v) => $v !== null));
     }
 }

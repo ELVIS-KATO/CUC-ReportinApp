@@ -6,6 +6,7 @@ use App\Models\AppNotification;
 use App\Models\User;
 use App\Services\BackupService;
 use App\Services\NotificationService;
+use App\Support\Access;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
@@ -32,14 +33,14 @@ class RemindBackup extends Command
             return self::SUCCESS;
         }
 
-        // Users holding backups.manage — conference_admin per Access::grants (spatie role,
+        // Users holding backups.manage — it_admin per Access::grants (spatie role,
         // team-scoped; the join sidesteps the per-request team context).
         $admins = User::query()
             ->where('users.status', 'approved')
             ->whereIn('users.id', DB::table('model_has_roles')
                 ->join('roles', 'roles.id', '=', 'model_has_roles.role_id')
                 ->where('model_has_roles.model_type', User::class)
-                ->where('roles.name', 'conference_admin')
+                ->where('roles.name', Access::IT_ADMIN)
                 ->select('model_has_roles.model_id'))
             ->get();
         if ($admins->isEmpty()) {

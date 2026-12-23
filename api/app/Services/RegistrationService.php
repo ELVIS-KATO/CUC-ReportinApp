@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Exceptions\AppException;
+use App\Models\Church;
 use App\Models\District;
 use App\Models\Posting;
 use App\Models\User;
@@ -36,6 +37,17 @@ final class RegistrationService
         }
         $conferenceId = $district->conference_id;
 
+        // D37: treasurers claim one church of the district; their pastors approve them.
+        $isTreasurer = in_array($input['position'], Posting::TREASURER_POSITIONS, true);
+        $church = null;
+        if ($isTreasurer) {
+            $church = Church::withoutGlobalScope('conference')->where('district_id', $district->id)
+                ->where('active', true)->find($input['church_id'] ?? 0);
+            if (! $church) {
+                throw AppException::invalid('church_required', 'church_id');
+            }
+        }
+
         $exists = User::query()->where('conference_id', $conferenceId)
             ->where(fn ($q) => $q->where('email', $email)->orWhere('phone', $phone))->exists();
         if ($exists) {
@@ -43,7 +55,7 @@ final class RegistrationService
         }
 
         try {
-            return app(CurrentConference::class)->within($conferenceId, fn () => DB::transaction(function () use ($input, $phone, $email, $district, $conferenceId) {
+            return app(CurrentConference::class)->within($conferenceId, fn () => DB::transaction(function () use ($input, $phone, $email, $district, $conferenceId, $isTreasurer, $church) {
                 $user = User::query()->create([
                     'conference_id' => $conferenceId,
                     'name' => trim($input['name']),
@@ -60,8 +72,31 @@ final class RegistrationService
                     ->whereIn('status', ['active', 'pending'])
                     ->exists();
 
+                if ($isTreasurer) {
+                    Posting::query()->create([
+                        'user_id' => $user->id,
+                        'post_type' => Posting::TYPE_CHURCH,
+                        'district_id' => $district->id,
+                        'church_id' => $church->id,
+                        'position' => $input['position'],
+                        'status' => 'pending',
+                    ]);
+                    $approvers = User::query()->where('status', 'approved')
+                        ->whereHas('postings', fn ($q) => $q->activePastorate()->where('district_id', $district->id))
+                        ->pluck('id')->all();
+                    Notifier::send($approvers, $conferenceId, 'registration_pending',
+                        ['name' => $user->name, 'district' => $district->name.' · '.$church->name],
+                        ['user_id' => $user->id, 'district_id' => $district->id, 'church_id' => $church->id]);
+                    AuditLogger::record('auth.register', $conferenceId, $user->id, 'user', $user->id, [
+                        'district_id' => $district->id, 'church_id' => $church->id, 'position' => $input['position'],
+                    ]);
+
+                    return ['user' => $user, 'flagged_conflict' => false];
+                }
+
                 Posting::query()->create([
                     'user_id' => $user->id,
+                    'post_type' => Posting::TYPE_DISTRICT,
                     'district_id' => $district->id,
                     'position' => $input['position'],
                     // Only a district pastor can carry the zone/station leadership claim.

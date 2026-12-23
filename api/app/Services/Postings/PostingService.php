@@ -1,0 +1,234 @@
+<?php
+
+namespace App\Services\Postings;
+
+use App\Exceptions\AppException;
+use App\Models\Church;
+use App\Models\Department;
+use App\Models\EditRequest;
+use App\Models\Posting;
+use App\Models\User;
+use App\Services\AuditLogger;
+use App\Support\Access;
+use App\Support\CurrentConference;
+use Illuminate\Support\Facades\DB;
+use Spatie\Permission\PermissionRegistrar;
+
+/**
+ * Opening, ending and transferring postings (D31). Roles follow postings: opening a posting assigns
+ * its role, ending the last posting of that kind removes it. Every change is audited.
+ */
+final class PostingService
+{
+    /**
+     * Open a posting. Breaking the usual pattern answers 409 posting_warnings unless acknowledged.
+     *
+     * @param  array<string, mixed>  $attributes  user_id, post_type, position, district_id?, church_id?, zone_id?, department_id?, starts_on?, ends_on?, status?
+     */
+    public static function open(array $attributes, ?User $actor, bool $acknowledge = false): Posting
+    {
+        $posting = new Posting(self::normalise($attributes));
+        self::validate($posting);
+        $warnings = PostingRules::warningsFor($posting);
+        if ($warnings !== [] && ! $acknowledge) {
+            throw new AppException(409, 'posting_warnings', details: ['warnings' => $warnings]);
+        }
+
+        return DB::transaction(function () use ($posting, $actor, $warnings) {
+            $posting->save();
+            if ($posting->status === 'active') {
+                self::assignRole($posting->user, self::roleFor($posting));
+            }
+            AuditLogger::record('posting.open', $posting->conference_id, $actor?->id, 'posting', $posting->id, [
+                'user_id' => $posting->user_id, 'post_type' => $posting->post_type, 'position' => $posting->position,
+                'target' => self::target($posting), 'starts_on' => $posting->starts_on?->toDateString(),
+                'acknowledged_warnings' => $warnings,
+            ]);
+
+            $posting->warnings = $warnings;
+
+            return $posting;
+        });
+    }
+
+    /** End a posting on a date (kept as history). Ending on or before today ends it now. */
+    public static function end(Posting $posting, ?string $endsOn, ?User $actor, ?string $reason = null): Posting
+    {
+        $endsOn ??= now('Africa/Kampala')->toDateString();
+
+        return DB::transaction(function () use ($posting, $endsOn, $actor, $reason) {
+            $posting->ends_on = $endsOn;
+            $posting->ended_by = $actor?->id;
+            $posting->end_reason = $reason;
+            if ($endsOn <= now('Africa/Kampala')->toDateString()) {
+                $posting->status = 'ended';
+            }
+            $posting->save();
+            if ($posting->status === 'ended') {
+                self::dropRoleIfLast($posting);
+            }
+            AuditLogger::record('posting.end', $posting->conference_id, $actor?->id, 'posting', $posting->id, [
+                'user_id' => $posting->user_id, 'ends_on' => $endsOn, 'reason' => $reason,
+            ]);
+
+            return $posting;
+        });
+    }
+
+    /**
+     * D31 transfer tool: end one posting and open the same post for another person, in one
+     * transaction. Drafts and pending reports belong to the subject, so the new holder sees them at
+     * once; the old holder's open edit requests move to the new holder.
+     *
+     * @param  array{ends_on: string, to_user_id: int, starts_on: string, position?: string, church_id?: int}  $input
+     */
+    public static function transfer(Posting $from, array $input, User $actor, bool $acknowledge = false): Posting
+    {
+        return DB::transaction(function () use ($from, $input, $actor, $acknowledge) {
+            self::end($from, $input['ends_on'], $actor, 'transfer');
+            $to = self::open([
+                'user_id' => $input['to_user_id'],
+                'post_type' => $from->post_type,
+                'position' => $input['position'] ?? $from->position,
+                'district_id' => $from->district_id,
+                'church_id' => $input['church_id'] ?? $from->church_id,
+                'zone_id' => $from->zone_id,
+                'department_id' => $from->department_id,
+                'starts_on' => $input['starts_on'],
+                'handover_from_id' => $from->id,
+            ], $actor, $acknowledge);
+            EditRequest::query()->where('requested_by', $from->user_id)->where('status', 'pending')
+                ->update(['requested_by' => $to->user_id]);
+            AuditLogger::record('posting.transfer', $from->conference_id, $actor->id, 'posting', $to->id, [
+                'from_posting_id' => $from->id, 'from_user_id' => $from->user_id, 'to_user_id' => $to->user_id,
+            ]);
+
+            return $to;
+        });
+    }
+
+    /** Nightly: active postings whose end date has passed are marked ended and their roles synced. */
+    public static function expire(): int
+    {
+        $today = now('Africa/Kampala')->toDateString();
+        $expired = Posting::query()->where('status', 'active')->whereNotNull('ends_on')->where('ends_on', '<', $today)->get();
+        foreach ($expired as $posting) {
+            $posting->update(['status' => 'ended']);
+            self::dropRoleIfLast($posting);
+        }
+
+        return $expired->count();
+    }
+
+    /** The role a posting confers (D38: a station director is a zone_leader posted to a station). */
+    public static function roleFor(Posting $posting): string
+    {
+        return match ($posting->post_type) {
+            Posting::TYPE_DISTRICT => $posting->position === Posting::ASSOCIATE_PASTOR ? Access::ASSOCIATE_PASTOR : Access::DISTRICT_PASTOR,
+            Posting::TYPE_CHURCH => Access::CHURCH_TREASURER,
+            Posting::TYPE_ZONE => Access::ZONE_LEADER,
+            default => self::unitRole($posting),
+        };
+    }
+
+    public static function assignRole(User $user, string $role): void
+    {
+        self::withTeam($user, function () use ($user, $role) {
+            $user->unsetRelation('roles');
+            if (! $user->hasRole($role)) {
+                $user->assignRole($role);
+            }
+        });
+    }
+
+    private static function unitRole(Posting $posting): string
+    {
+        $unit = Department::query()->find($posting->department_id);
+        if ($unit?->isOffice() && in_array($unit->key, Access::OFFICERS, true)) {
+            return $unit->key;
+        }
+
+        return Access::DEPARTMENTAL_DIRECTOR;
+    }
+
+    private static function dropRoleIfLast(Posting $posting): void
+    {
+        $role = self::roleFor($posting);
+        $user = $posting->user()->first();
+        if (! $user) {
+            return;
+        }
+        $stillHolds = Posting::query()->where('user_id', $user->id)->whereKeyNot($posting->id)
+            ->where('status', 'active')
+            ->get()->contains(fn (Posting $p) => self::roleFor($p) === $role);
+        if (! $stillHolds) {
+            self::withTeam($user, function () use ($user, $role) {
+                $user->unsetRelation('roles');
+                if ($user->hasRole($role)) {
+                    $user->removeRole($role);
+                }
+            });
+        }
+    }
+
+    private static function withTeam(User $user, callable $callback): void
+    {
+        $registrar = app(PermissionRegistrar::class);
+        $previous = $registrar->getPermissionsTeamId();
+        $registrar->setPermissionsTeamId($user->conference_id ?? 0);
+        try {
+            $callback();
+        } finally {
+            $registrar->setPermissionsTeamId($previous);
+        }
+    }
+
+    /** @param array<string, mixed> $a */
+    private static function normalise(array $a): array
+    {
+        $a['position'] = Posting::normalisePosition((string) ($a['position'] ?? ''));
+        $a['status'] ??= 'active';
+        $a['starts_on'] ??= now('Africa/Kampala')->toDateString();
+        if (($a['post_type'] ?? null) === Posting::TYPE_CHURCH && ! empty($a['church_id']) && empty($a['district_id'])) {
+            $a['district_id'] = Church::query()->whereKey($a['church_id'])->value('district_id');
+        }
+        if (($a['post_type'] ?? null) === Posting::TYPE_DISTRICT && ($a['position'] ?? null) !== Posting::ASSOCIATE_PASTOR) {
+            $a['church_id'] = null;
+        }
+
+        return array_intersect_key($a, array_flip([
+            'conference_id', 'user_id', 'post_type', 'position', 'district_id', 'church_id', 'zone_id', 'department_id',
+            'status', 'starts_on', 'ends_on', 'handover_from_id', 'claims_zone_leadership', 'legacy_source', 'legacy_id',
+        ]));
+    }
+
+    private static function validate(Posting $p): void
+    {
+        $allowed = Posting::POSITIONS[$p->post_type] ?? null;
+        if ($allowed === null) {
+            throw AppException::invalid('invalid_post_type', 'post_type');
+        }
+        if (! in_array($p->position, $allowed, true)) {
+            throw AppException::invalid('invalid_position', 'position');
+        }
+        $required = match ($p->post_type) {
+            Posting::TYPE_DISTRICT => 'district_id',
+            Posting::TYPE_CHURCH => 'church_id',
+            Posting::TYPE_ZONE => 'zone_id',
+            default => 'department_id',
+        };
+        if (empty($p->{$required})) {
+            throw AppException::invalid('posting_target_required', $required);
+        }
+        $user = User::query()->find($p->user_id);
+        if (! $user || $user->conference_id !== (app(CurrentConference::class)->id() ?? $user->conference_id)) {
+            throw AppException::notFound();
+        }
+        $p->conference_id ??= $user->conference_id;
+    }
+
+    private static function target(Posting $p): ?int
+    {
+        return $p->district_id ?? $p->church_id ?? $p->zone_id ?? $p->department_id;
+    }
+}

@@ -5,33 +5,35 @@ namespace App\Services;
 use App\Exceptions\AppException;
 use App\Models\Posting;
 use App\Models\User;
+use App\Services\Postings\PostingRules;
+use App\Services\Postings\PostingService;
 use App\Support\Access;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Spatie\Permission\PermissionRegistrar;
 
 /**
- * Deciding on registrations (section 11.4). Callers are authorised by the users.approve permission
- * in the controller; this service enforces the business rules and the conference boundary.
+ * Deciding on registrations (section 11.4, D19, D31, D37). Pastor registrations are decided by the
+ * IT admin (users.approve); treasurer registrations by the pastorate of the church's district
+ * (treasurers.approve). A post that is already held is shown as a warning, never refused (D31:
+ * overlap is allowed during handovers; the to-fix list shows it until resolved).
  */
 final class ApprovalService
 {
-    /** Registrations of the approver's conference still waiting for a decision, oldest first. */
+    /** Pastor registrations of the approver's conference waiting for a decision, oldest first. */
     public function pending(User $approver): Collection
     {
         $users = User::query()
             ->where('conference_id', $approver->conference_id)
             ->where('status', 'pending')
+            ->whereHas('postings', fn ($q) => $q->where('status', 'pending')->where('post_type', Posting::TYPE_DISTRICT))
             ->with(['postings' => fn ($q) => $q->where('status', 'pending')->with('district.zone')])
             ->oldest()
             ->limit(100)
             ->get();
 
-        $activePastorDistricts = Posting::query()
-            ->where('position', 'district_pastor')->where('status', 'active')
-            ->pluck('district_id')->flip();
-        $ledZones = \App\Models\ZoneLeader::query()->whereNull('ends_on')->pluck('zone_id')->flip();
+        $activePastorDistricts = Posting::query()->activePastorate()
+            ->where('position', Posting::DISTRICT_PASTOR)->pluck('district_id')->flip();
+        $ledZones = Posting::query()->current()->where('post_type', Posting::TYPE_ZONE)->pluck('zone_id')->flip();
 
         return $users->map(function (User $u) use ($activePastorDistricts, $ledZones) {
             $claim = $u->postings->first();
@@ -47,7 +49,8 @@ final class ApprovalService
                 'zone' => $claim?->district?->zone?->name,
                 'zone_type' => $claim?->district?->zone?->type,
                 'position' => $claim?->position,
-                'conflict' => $claim?->position === 'district_pastor' && $activePastorDistricts->has($claim->district_id),
+                // Warnings only (D31): approving adds a second holder until the old one is ended.
+                'conflict' => $claim?->position === Posting::DISTRICT_PASTOR && $activePastorDistricts->has($claim->district_id),
                 'claims_zone_leadership' => $claimsZone,
                 'zone_leadership_conflict' => $claimsZone && $claim?->district?->zone_id !== null
                     && $ledZones->has($claim->district->zone_id),
@@ -57,57 +60,33 @@ final class ApprovalService
 
     public function approve(User $approver, int $targetId): User
     {
-        try {
-            return DB::transaction(function () use ($approver, $targetId) {
-                $target = $this->lockPending($approver, $targetId);
+        return DB::transaction(function () use ($approver, $targetId) {
+            $target = $this->lockPending($approver, $targetId);
 
-                $claim = Posting::query()->where('user_id', $target->id)->where('status', 'pending')->lockForUpdate()->first()
-                    ?? throw AppException::conflict('no_claim');
+            $claim = Posting::query()->where('user_id', $target->id)->where('status', 'pending')
+                ->where('post_type', Posting::TYPE_DISTRICT)->lockForUpdate()->first()
+                ?? throw AppException::conflict('no_claim');
 
-                if ($claim->position === 'district_pastor') {
-                    $taken = Posting::query()->where('district_id', $claim->district_id)
-                        ->where('position', 'district_pastor')->where('status', 'active')
-                        ->where('user_id', '!=', $target->id)->exists();
-                    if ($taken) {
-                        throw AppException::conflict('district_pastor_taken', ['district_id' => $claim->district_id]);
-                    }
-                }
+            $claim->update(['status' => 'active', 'starts_on' => now('Africa/Kampala')->toDateString()]);
+            PostingService::assignRole($target, $claim->position === Posting::DISTRICT_PASTOR ? Access::DISTRICT_PASTOR : Access::ASSOCIATE_PASTOR);
+            $warnings = PostingRules::warningsFor($claim);
+            if ($claim->claims_zone_leadership && $claim->district?->zone_id) {
+                $zonePosting = PostingService::open([
+                    'conference_id' => $target->conference_id, 'user_id' => $target->id,
+                    'post_type' => Posting::TYPE_ZONE, 'position' => Posting::ZONE_LEADER,
+                    'zone_id' => $claim->district->zone_id,
+                ], $approver, true);
+                $warnings = [...$warnings, ...$zonePosting->warnings];
+            }
+            $target->update(['status' => 'approved', 'decided_by' => $approver->id, 'decided_at' => now(), 'decision_note' => null]);
 
-                // A zone/station leadership claim can only be honoured when the seat is free;
-                // the approver ends the current leadership in Teams first, exactly like a
-                // district pastorate that is already taken.
-                if ($claim->claims_zone_leadership) {
-                    $zoneId = $claim->district?->zone_id;
-                    $led = \App\Models\ZoneLeader::query()->where('zone_id', $zoneId)->whereNull('ends_on')->exists();
-                    if ($led) {
-                        throw AppException::conflict('zone_leader_taken', ['zone_id' => $zoneId]);
-                    }
-                }
+            Notifier::send([$target->id], $target->conference_id, 'account_approved');
+            AuditLogger::record('user.approve', $approver->conference_id, $approver->id, 'user', $target->id, [
+                'district_id' => $claim->district_id, 'position' => $claim->position, 'warnings' => array_values(array_unique($warnings)),
+            ]);
 
-                $claim->update(['status' => 'active', 'starts_on' => now()->toDateString()]);
-                $this->assignRole($target, $claim->position === 'district_pastor' ? Access::DISTRICT_PASTOR : Access::ASSOCIATE_PASTOR);
-                if ($claim->claims_zone_leadership && $claim->district?->zone_id) {
-                    \App\Models\ZoneLeader::create([
-                        'conference_id' => $target->conference_id,
-                        'zone_id' => $claim->district->zone_id,
-                        'user_id' => $target->id,
-                        'starts_on' => now()->toDateString(),
-                    ]);
-                    $this->assignRole($target, Access::ZONE_LEADER);
-                }
-                $target->update(['status' => 'approved', 'decided_by' => $approver->id, 'decided_at' => now(), 'decision_note' => null]);
-
-                Notifier::send([$target->id], $target->conference_id, 'account_approved');
-                AuditLogger::record('user.approve', $approver->conference_id, $approver->id, 'user', $target->id, [
-                    'district_id' => $claim->district_id, 'position' => $claim->position,
-                ]);
-
-                return $target;
-            });
-        } catch (UniqueConstraintViolationException) {
-            // Two approvals racing for one district: the database index has the final word.
-            throw AppException::conflict('district_pastor_taken');
-        }
+            return $target;
+        });
     }
 
     public function reject(User $approver, int $targetId, ?string $reason): User
@@ -115,16 +94,86 @@ final class ApprovalService
         return DB::transaction(function () use ($approver, $targetId, $reason) {
             $target = $this->lockPending($approver, $targetId);
 
-            Posting::query()->where('user_id', $target->id)->where('status', 'pending')->update(['status' => 'rejected']);
-            $target->update(['status' => 'rejected', 'decided_by' => $approver->id, 'decided_at' => now(), 'decision_note' => $reason]);
+            return $this->rejectLocked($approver, $target, $reason);
+        });
+    }
 
-            Notifier::send([$target->id], $target->conference_id, 'account_rejected', [
-                'reason' => $reason ?: __('cuc.defaults.rejection_reason'),
+    // ---- Treasurer registrations (D37) ----
+
+    /** Treasurer claims on churches of the approver's districts. */
+    public function pendingTreasurers(User $approver): Collection
+    {
+        $districts = $approver->currentDistrictIds();
+
+        return Posting::query()->where('status', 'pending')->where('post_type', Posting::TYPE_CHURCH)
+            ->whereIn('district_id', $districts)
+            ->whereHas('user', fn ($q) => $q->where('status', 'pending'))
+            ->with(['user', 'church', 'district'])->oldest()->limit(100)->get()
+            ->map(fn (Posting $p) => [
+                'id' => $p->user->id,
+                'name' => $p->user->name,
+                'email' => $p->user->email,
+                'phone' => $p->user->phone,
+                'requested_at' => $p->user->created_at?->toIso8601String(),
+                'district' => $p->district?->name,
+                'church' => $p->church ? ['id' => $p->church->id, 'name' => $p->church->name] : null,
+                'position' => $p->position,
+                'warnings' => PostingRules::warningsFor($p),
+            ])->values();
+    }
+
+    public function approveTreasurer(User $approver, int $targetId): User
+    {
+        return DB::transaction(function () use ($approver, $targetId) {
+            $target = $this->lockPending($approver, $targetId);
+            $claim = $this->treasurerClaim($approver, $target);
+            $warnings = PostingRules::warningsFor($claim);
+            $claim->update(['status' => 'active', 'starts_on' => now('Africa/Kampala')->toDateString()]);
+            PostingService::assignRole($target, Access::CHURCH_TREASURER);
+            $target->update(['status' => 'approved', 'decided_by' => $approver->id, 'decided_at' => now(), 'decision_note' => null]);
+
+            Notifier::send([$target->id], $target->conference_id, 'account_approved');
+            AuditLogger::record('user.approve', $approver->conference_id, $approver->id, 'user', $target->id, [
+                'church_id' => $claim->church_id, 'position' => $claim->position, 'warnings' => $warnings,
             ]);
-            AuditLogger::record('user.reject', $approver->conference_id, $approver->id, 'user', $target->id, ['reason' => $reason]);
 
             return $target;
         });
+    }
+
+    public function rejectTreasurer(User $approver, int $targetId, ?string $reason): User
+    {
+        return DB::transaction(function () use ($approver, $targetId, $reason) {
+            $target = $this->lockPending($approver, $targetId);
+            $this->treasurerClaim($approver, $target);
+
+            return $this->rejectLocked($approver, $target, $reason);
+        });
+    }
+
+    private function treasurerClaim(User $approver, User $target): Posting
+    {
+        $claim = Posting::query()->where('user_id', $target->id)->where('status', 'pending')
+            ->where('post_type', Posting::TYPE_CHURCH)->lockForUpdate()->first()
+            ?? throw AppException::notFound();
+        if (! $approver->currentDistrictIds()->contains((int) $claim->district_id)) {
+            throw AppException::forbidden();
+        }
+
+        return $claim;
+    }
+
+    private function rejectLocked(User $approver, User $target, ?string $reason): User
+    {
+        Posting::query()->where('user_id', $target->id)->where('status', 'pending')->update(['status' => 'rejected']);
+        $target->update(['status' => 'rejected', 'decided_by' => $approver->id, 'decided_at' => now(), 'decision_note' => $reason]);
+
+        Notifier::send([$target->id], $target->conference_id, 'account_rejected', [
+            'reason' => $reason ?: __('cuc.defaults.rejection_reason'),
+        ]);
+        AuditLogger::record('user.reject', $approver->conference_id, $approver->id, 'user', $target->id, ['reason' => $reason]);
+
+        return $target;
     }
 
     private function lockPending(User $approver, int $targetId): User
@@ -139,15 +188,5 @@ final class ApprovalService
         }
 
         return $target;
-    }
-
-    private function assignRole(User $user, string $role): void
-    {
-        $registrar = app(PermissionRegistrar::class);
-        $previous = $registrar->getPermissionsTeamId();
-        $registrar->setPermissionsTeamId($user->conference_id);
-        $user->unsetRelation('roles');
-        $user->assignRole($role);
-        $registrar->setPermissionsTeamId($previous);
     }
 }

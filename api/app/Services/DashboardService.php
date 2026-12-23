@@ -2,8 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\Church;
 use App\Models\Department;
-use App\Models\DepartmentUser;
 use App\Models\District;
 use App\Models\Form;
 use App\Models\Metric;
@@ -87,7 +87,7 @@ final class DashboardService
         if ($user->hasPermissionTo('reports.view.all')) {
             return 'conference';
         }
-        $leadsZone = $user->zoneLeaderships()->whereNull('ends_on')->exists();
+        $leadsZone = $user->currentZoneIds()->isNotEmpty();
         $pastorsDistrict = $user->hasPermissionTo('reports.view.district')
             && $user->postings()->activePastorate()->exists();
         // A zone leader is always a district pastor too: with both hats the user
@@ -101,7 +101,7 @@ final class DashboardService
         if ($user->hasPermissionTo('reports.view.district')) {
             return 'district';
         }
-        if ($user->hasPermissionTo('reports.view.owned_forms')) {
+        if ($user->hasPermissionTo('reports.view.seen_by')) {
             return 'department';
         }
 
@@ -114,9 +114,9 @@ final class DashboardService
         return match ($view) {
             'conference', 'department' => District::query()->where('status', 'active')->pluck('id'),
             'zone' => District::query()
-                ->whereIn('zone_id', $user->zoneLeaderships()->whereNull('ends_on')->pluck('zone_id'))
+                ->whereIn('zone_id', $user->currentZoneIds())
                 ->where('status', 'active')->pluck('id'),
-            'district' => $user->postings()->where('status', 'active')->pluck('district_id'),
+            'district' => $user->currentDistrictIds(),
             'delegated' => self::delegatedDistrictIds($user),
             default => collect(),
         };
@@ -126,7 +126,7 @@ final class DashboardService
     {
         return match ($view) {
             'conference', 'department' => Zone::query()->pluck('id'),
-            'zone' => $user->zoneLeaderships()->whereNull('ends_on')->pluck('zone_id'),
+            'zone' => $user->currentZoneIds(),
             default => collect(),
         };
     }
@@ -152,7 +152,7 @@ final class DashboardService
     {
         $forms = Form::query()->where('status', 'published')->get();
         if ($view === 'department') {
-            $departmentIds = DepartmentUser::query()->where('user_id', $user->id)->pluck('department_id');
+            $departmentIds = $user->currentUnitIds();
             $forms = $forms->whereIn('department_id', $departmentIds);
         }
         if ($view === 'delegated') {
@@ -616,12 +616,12 @@ final class DashboardService
     private static function statusTitle(User $user): string
     {
         $names = Department::query()
-            ->whereIn('id', DepartmentUser::query()->where('user_id', $user->id)->pluck('department_id'))
+            ->whereIn('id', $user->currentUnitIds())
             ->orderBy('name')->pluck('name');
         if ($names->isNotEmpty()) {
             return $names->join(' · ');
         }
-        $district = $user->postings()->where('status', 'active')->with('district')->first()?->district?->name;
+        $district = $user->postings()->activePastorate()->with('district')->first()?->district?->name;
 
         return $district ?? '';
     }
@@ -717,7 +717,7 @@ final class DashboardService
     /** Active churches of the given districts, ordered the same as ChurchFiguresController. */
     private static function churchesOf(Collection $districtIds): Collection
     {
-        return \App\Models\Church::query()
+        return Church::query()
             ->whereIn('district_id', $districtIds)
             ->where('active', true)
             ->orderBy('sort')->orderBy('name')
@@ -846,5 +846,4 @@ final class DashboardService
             ->values()
             ->all();
     }
-
 }

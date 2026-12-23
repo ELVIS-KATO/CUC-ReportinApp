@@ -8,7 +8,8 @@ use Carbon\Carbon;
 /**
  * Template labels: printed forms carry phrases like "Tithe performance Jan –
  * Sept 2026" where Sept is the reporting month. Definitions store tokens —
- * {m} reporting month's short name, {y} year, {nq} ordinal of the next quarter —
+ * {m} reporting month's short name, {y} year, {nq} ordinal of the next quarter,
+ * {qs} and {qe} the first and last month of the period's quarter (D72) —
  * and this substitutes them for the submission's period before the definition
  * reaches the app (and before verify_forms.py compares against the source).
  */
@@ -34,7 +35,11 @@ final class LabelTokens
         // (September → 4th, December → 1st of next year).
         $nextQuarter = ((intdiv($month - 1, 3) + 1) % 4) + 1;
 
+        $quarterStart = intdiv($month - 1, 3) * 3 + 1;
+
         return [
+            '{qs}' => Carbon::create(2000, $quarterStart, 1)->format('M'),
+            '{qe}' => Carbon::create(2000, $quarterStart + 2, 1)->format('M'),
             '{m}' => Carbon::create()->month($month)->format('M'),
             '{y}' => (string) $period->year,
             '{nq}' => self::ordinal($nextQuarter),

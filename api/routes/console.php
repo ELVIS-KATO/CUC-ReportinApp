@@ -2,6 +2,10 @@
 
 use Illuminate\Support\Facades\Schedule;
 
+// Phase 1: postings end on their date; a form version that applies today takes over the form row.
+Schedule::command('postings:expire')->dailyAt('00:15')->timezone('Africa/Kampala');
+Schedule::command('forms:apply-versions')->dailyAt('00:20')->timezone('Africa/Kampala');
+
 Schedule::command('reports:notify-reminders')->dailyAt('06:30')->timezone('Africa/Kampala');
 Schedule::command('reports:notify-overdue')->dailyAt('07:00')->timezone('Africa/Kampala');
 

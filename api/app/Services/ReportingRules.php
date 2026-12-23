@@ -1,0 +1,145 @@
+<?php
+
+namespace App\Services;
+
+use App\Exceptions\AppException;
+use App\Models\Form;
+use App\Models\Period;
+use App\Models\ReportingPolicy;
+use App\Models\User;
+use Illuminate\Support\Carbon;
+
+/**
+ * Reporting policy values (D33–D35, docs/p1/DESIGN.md 5.1): the form's own row, else the cycle's
+ * row, else the code default; each the latest row effective on or before the period's start, so a
+ * change never alters a period already open. Memoised per request (registered as a scoped
+ * singleton).
+ */
+final class ReportingRules
+{
+    public const SEND_GATES = ['any_time', 'after_period_end', 'after_monthlies', 'after_period_end_and_monthlies'];
+
+    public const KEYS = ['send_gate', 'send_gate_monthly_forms', 'due_rule', 'reminders', 'edit_window_hours'];
+
+    public const CYCLES = ['weekly', 'monthly', 'quarterly', 'biannual', 'annual'];
+
+    /** Code defaults. Weekly and annual (N8, recommended, unconfirmed): due 5 days after; weekly any time, annual after the end. */
+    public const DEFAULTS = [
+        'send_gate' => ['weekly' => 'any_time', 'monthly' => 'any_time', 'quarterly' => 'after_period_end', 'biannual' => 'after_period_end', 'annual' => 'after_period_end'],
+        'send_gate_monthly_forms' => ['church_monthly'],
+        'due_rule' => ['type' => 'days_after_end', 'days' => 5],
+        'reminders' => ['start_days_before' => 7, 'every_days' => 1, 'continue_days_after' => 5, 'weekdays' => null],
+        'reminders.weekly' => ['start_days_before' => 2, 'every_days' => 1, 'continue_days_after' => 5, 'weekdays' => ['fri', 'sat']],
+        'edit_window_hours' => 48,
+    ];
+
+    /** @var array<string, mixed> */
+    private array $memo = [];
+
+    public static function instance(): self
+    {
+        return app(self::class);
+    }
+
+    public static function value(Form $form, Period $period, string $key): mixed
+    {
+        return self::instance()->resolve($form, $period, $key);
+    }
+
+    public function resolve(Form $form, Period $period, string $key): mixed
+    {
+        $memoKey = "{$form->id}:{$period->id}:{$key}";
+        if (array_key_exists($memoKey, $this->memo)) {
+            return $this->memo[$memoKey];
+        }
+        $start = self::startOf($period);
+        $row = $this->latest(fn ($q) => $q->where('scope', 'form')->where('form_id', $form->id), $key, $start)
+            ?? $this->latest(fn ($q) => $q->where('scope', 'cycle')->where('cycle', $period->cycle), $key, $start);
+
+        return $this->memo[$memoKey] = $row !== null ? $row->value : self::default($key, $period->cycle);
+    }
+
+    /** True when a stored row (form or cycle) decides the key, false when it is the code default. */
+    public function hasStored(Form $form, Period $period, string $key): bool
+    {
+        $start = self::startOf($period);
+
+        return ($this->latest(fn ($q) => $q->where('scope', 'form')->where('form_id', $form->id), $key, $start)
+            ?? $this->latest(fn ($q) => $q->where('scope', 'cycle')->where('cycle', $period->cycle), $key, $start)) !== null;
+    }
+
+    /** The date a period's rules are read at; an unsaved period without a start uses its end. */
+    private static function startOf(Period $period): string
+    {
+        return ($period->starts_on ?? $period->ends_on ?? now('Africa/Kampala'))->toDateString();
+    }
+
+    public static function default(string $key, ?string $cycle): mixed
+    {
+        if ($key === 'send_gate') {
+            return self::DEFAULTS['send_gate'][$cycle] ?? 'any_time';
+        }
+        if ($key === 'reminders' && $cycle === 'weekly') {
+            return self::DEFAULTS['reminders.weekly'];
+        }
+
+        return self::DEFAULTS[$key];
+    }
+
+    /** The first day of the first period of $cycle that starts after today: when a change takes effect. */
+    public static function nextEffectiveFrom(string $cycle): string
+    {
+        $today = now('Africa/Kampala')->toDateString();
+        $next = Period::query()->where('cycle', $cycle)->where('starts_on', '>', $today)->orderBy('starts_on')->value('starts_on');
+
+        return $next ? Carbon::parse($next)->toDateString() : now('Africa/Kampala')->addDay()->toDateString();
+    }
+
+    /**
+     * Store a policy value from the next period on (D33) and audit before/after.
+     */
+    public static function put(User $actor, string $scope, ?string $cycle, ?Form $form, string $key, mixed $value, ?string $note = null): ReportingPolicy
+    {
+        self::assertValid($key, $value);
+        $cycle = $scope === 'form' ? $form->cycle : $cycle;
+        $from = self::nextEffectiveFrom($cycle);
+        $before = ReportingPolicy::query()->where('scope', $scope)->where('cycle', $scope === 'cycle' ? $cycle : null)
+            ->where('form_id', $form?->id)->where('key', $key)->where('effective_from', '<=', $from)
+            ->orderByDesc('effective_from')->value('value');
+
+        $row = ReportingPolicy::query()->updateOrCreate(
+            ['scope' => $scope, 'cycle' => $scope === 'cycle' ? $cycle : null, 'form_id' => $form?->id, 'key' => $key, 'effective_from' => $from],
+            ['value' => $value, 'created_by' => $actor->id, 'note' => $note],
+        );
+        AuditLogger::record('reporting_policy.update', $actor->conference_id, $actor->id, 'reporting_policy', $row->id, [
+            'scope' => $scope, 'cycle' => $cycle, 'form' => $form?->key, 'key' => $key,
+            'before' => $before, 'after' => $value, 'effective_from' => $from,
+        ]);
+        app()->forgetScopedInstances();
+
+        return $row;
+    }
+
+    public static function assertValid(string $key, mixed $value): void
+    {
+        $ok = match ($key) {
+            'send_gate' => is_string($value) && in_array($value, self::SEND_GATES, true),
+            'send_gate_monthly_forms' => is_array($value) && array_filter($value, fn ($v) => ! is_string($v)) === [],
+            'due_rule' => is_array($value) && ($value['type'] ?? null) === 'days_after_end' && is_int($value['days'] ?? null) && $value['days'] >= 0 && $value['days'] <= 120,
+            'reminders' => is_array($value) && is_int($value['start_days_before'] ?? null) && is_int($value['every_days'] ?? null)
+                && $value['every_days'] >= 1 && is_int($value['continue_days_after'] ?? null)
+                && (! isset($value['weekdays']) || (is_array($value['weekdays']) && array_diff($value['weekdays'], ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']) === [])),
+            'edit_window_hours' => is_int($value) && $value >= 0 && $value <= 24 * 30,
+            default => false,
+        };
+        if (! $ok) {
+            throw AppException::invalid('invalid_policy_value', 'value');
+        }
+    }
+
+    private function latest(callable $scope, string $key, string $start): ?ReportingPolicy
+    {
+        return ReportingPolicy::query()->where('key', $key)->where('effective_from', '<=', $start)
+            ->where(fn ($q) => $scope($q))->orderByDesc('effective_from')->orderByDesc('id')->first();
+    }
+}

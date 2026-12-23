@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Circle, G, Line, Path, Polyline, Rect, Svg, Text as SvgText } from 'react-native-svg';
+
+import { lineRange } from './chartScale';
 import { useTranslation } from 'react-i18next';
 
 import { FontSize, Fonts, Radius } from '../constants/theme';
@@ -103,10 +105,28 @@ export function ChartCard({ title, kind, data = [], series = [], labels = [], pr
         );
       }
       case 'line': {
-        const toPts = (vals: number[]) =>
-          vals
-            .map((v, i) => `${10 + (i / Math.max(1, vals.length - 1)) * (FW - 20)},${height - 30 - (v / max) * (height - 56)}`)
-            .join(' ');
+        // Each line is scaled to its own padded range, so a small series (baptisms) next to a
+        // large one (membership) is not drawn flat; the latest value is labelled instead of an axis.
+        const xAt = (i: number, n: number) => 10 + (i / Math.max(1, n - 1)) * (FW - 20);
+        const yAt = (v: number, vals: number[]) => {
+          const { lo, hi } = lineRange(vals);
+          return height - 30 - ((v - lo) / (hi - lo)) * (height - 56);
+        };
+        const toPts = (vals: number[]) => vals.map((v, i) => `${xAt(i, vals.length)},${yAt(v, vals)}`).join(' ');
+        const endLabel = (vals: number[], color: string, key: string) =>
+          vals.length > 0 ? (
+            <SvgText
+              key={key}
+              x={xAt(vals.length - 1, vals.length) - 4}
+              y={yAt(vals[vals.length - 1], vals) - 8}
+              fontSize={11}
+              fontWeight="600"
+              fill={color}
+              textAnchor="end"
+            >
+              {vals[vals.length - 1].toLocaleString()}
+            </SvgText>
+          ) : null;
         if (series.length > 0) {
           // multi-series: first solid with an area fill, the rest dashed — with legend
           const area = (vals: number[]) => {
@@ -128,6 +148,7 @@ export function ChartCard({ title, kind, data = [], series = [], labels = [], pr
                       strokeLinecap="round"
                       strokeDasharray={si === 0 ? undefined : '6 4'}
                     />
+                    {endLabel(s.data, s.color ?? seriesColor(si), `end-${si}`)}
                   </G>
                 ))}
                 {labels.map((label, i) => (
@@ -162,6 +183,7 @@ export function ChartCard({ title, kind, data = [], series = [], labels = [], pr
             <Path d={`M 10 ${height - 30} L ${pts.replace(/ /g, ' L ')} L ${lastX} ${height - 30} Z`} fill={palette(0)} opacity={0.15} />
             <Polyline points={pts} fill="none" stroke={palette(0)} strokeWidth={8} opacity={0.15} strokeLinecap="round" />
             <Polyline points={pts} fill="none" stroke={palette(0)} strokeWidth={2.5} strokeLinecap="round" />
+            {endLabel(data.map((d) => d.value), palette(0), 'end')}
             {data.map((d, i) => (
               <SvgText
                 key={`${d.label}-${i}`}

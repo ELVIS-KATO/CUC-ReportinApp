@@ -17,7 +17,13 @@ export function HistoryDialog({ kind, item, onClose }: { kind: HistoryKind; item
   const q = useStructureHistory(kind, item.id);
   const entries = q.data?.data ?? [];
   return (
-    <Dialog visible title={t('structure.history_title', { name: item.name })} onClose={onClose}>
+    <Dialog visible title={t('structure.history_title', { name: item.name })} onClose={onClose}
+      footer={(
+        <>
+        <NeuButton title={t('common.close')} variant="secondary" onPress={onClose} />
+        </>
+      )}
+    >
       {q.isLoading ? <SkeletonBlock lines={4} /> : null}
       {q.error ? <ErrorState message={q.error.message} onRetry={() => void q.refetch()} /> : null}
       {q.data?.placements && q.data.placements.length > 0 ? (
@@ -48,9 +54,6 @@ export function HistoryDialog({ kind, item, onClose }: { kind: HistoryKind; item
           </View>
         );
       })}
-      <View style={dialogStyles.buttons}>
-        <NeuButton title={t('common.close')} variant="secondary" onPress={onClose} />
-      </View>
     </Dialog>
   );
 }

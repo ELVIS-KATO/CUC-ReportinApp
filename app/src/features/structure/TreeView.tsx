@@ -33,7 +33,7 @@ function Row({ row, selected, onSelect, onToggle, drill }: { row: TreeRow; selec
       <Pressable onPress={onSelect} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected }} style={styles.main}>
         <Text style={[styles.name, { color: row.retired ? theme.textSoft : theme.text }, row.retired && styles.struck]} numberOfLines={2}>{row.name}</Text>
         <Text style={[styles.sub, { color: theme.textSoft }]} numberOfLines={1}>
-          {level}{row.sub ? ` · ${row.sub}` : ''}{row.childCount > 0 && drill ? ` · ${row.childCount}` : ''}
+          {level}{row.sub ? ` · ${row.sub}` : ''}
         </Text>
       </Pressable>
       <View style={styles.tags}>

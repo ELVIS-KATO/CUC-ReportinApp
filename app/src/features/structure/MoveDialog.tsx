@@ -91,7 +91,18 @@ export function MoveDialog({ kind, item, tree, onClose, onDone }: Props) {
   const levelName = kind === 'district' ? terms.level('zone') : terms.level('district');
 
   return (
-    <Dialog visible title={t('structure.move_title', { name: item.name })} onClose={onClose}>
+    <Dialog visible title={t('structure.move_title', { name: item.name })} onClose={onClose}
+      footer={(
+        <>
+        <NeuButton title={t('common.cancel')} variant="secondary" onPress={onClose} />
+        {!preview ? (
+          <NeuButton title={t('structure.preview')} onPress={() => void runPreview()} disabled={target === null || !dateOk || busy} loading={busy} />
+        ) : (
+          <NeuButton title={t('structure.confirm_move')} onPress={() => void confirm()} disabled={!canConfirmMove(preview, busy)} loading={busy} />
+        )}
+        </>
+      )}
+    >
       <Text style={[dialogStyles.line, { color: theme.textSoft }]}>{t('structure.move_intro')}</Text>
       {kind === 'church' ? (
         <NeuSelect
@@ -138,14 +149,6 @@ export function MoveDialog({ kind, item, tree, onClose, onDone }: Props) {
 
       {preview ? <PreviewBody preview={preview} kind={kind} groups={groups} onUseDate={applyDate} /> : null}
 
-      <View style={dialogStyles.buttons}>
-        <NeuButton title={t('common.cancel')} variant="secondary" onPress={onClose} />
-        {!preview ? (
-          <NeuButton title={t('structure.preview')} onPress={() => void runPreview()} disabled={target === null || !dateOk || busy} loading={busy} />
-        ) : (
-          <NeuButton title={t('structure.confirm_move')} onPress={() => void confirm()} disabled={!canConfirmMove(preview, busy)} loading={busy} />
-        )}
-      </View>
     </Dialog>
   );
 }

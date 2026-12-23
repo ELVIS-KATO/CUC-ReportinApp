@@ -59,7 +59,18 @@ export function RetireDialog({ kind, item, onClose, onDone }: Props) {
   const applyDate = (d: string) => { setDate(d); setMinDate(null); void run(d); };
 
   return (
-    <Dialog visible title={t('structure.retire_title', { name: item.name })} onClose={onClose}>
+    <Dialog visible title={t('structure.retire_title', { name: item.name })} onClose={onClose}
+      footer={(
+        <>
+        <NeuButton title={t('common.cancel')} variant="secondary" onPress={onClose} />
+        {!preview ? (
+          <NeuButton title={t('structure.preview')} onPress={() => void run()} disabled={!dateOk || busy} loading={busy} />
+        ) : (
+          <NeuButton title={t('structure.confirm_retire')} variant="danger" onPress={() => void confirm()} disabled={!canConfirmRetire(preview, busy)} loading={busy} />
+        )}
+        </>
+      )}
+    >
       <Text style={[dialogStyles.line, { color: theme.textSoft }]}>{t('structure.retire_intro')}</Text>
       <DateField
         label={t('structure.retire_date')}
@@ -99,14 +110,6 @@ export function RetireDialog({ kind, item, onClose, onDone }: Props) {
           <Text style={[dialogStyles.line, { color: theme.textSoft }]}>{t('structure.retire_keeps')}</Text>
         </View>
       ) : null}
-      <View style={dialogStyles.buttons}>
-        <NeuButton title={t('common.cancel')} variant="secondary" onPress={onClose} />
-        {!preview ? (
-          <NeuButton title={t('structure.preview')} onPress={() => void run()} disabled={!dateOk || busy} loading={busy} />
-        ) : (
-          <NeuButton title={t('structure.confirm_retire')} variant="danger" onPress={() => void confirm()} disabled={!canConfirmRetire(preview, busy)} loading={busy} />
-        )}
-      </View>
     </Dialog>
   );
 }
@@ -137,7 +140,14 @@ export function RestoreDialog({ kind, item, onClose, onDone }: Props) {
   };
 
   return (
-    <Dialog visible title={t('structure.restore_title', { name: item.name })} onClose={onClose}>
+    <Dialog visible title={t('structure.restore_title', { name: item.name })} onClose={onClose}
+      footer={(
+        <>
+        <NeuButton title={t('common.cancel')} variant="secondary" onPress={onClose} />
+        <NeuButton title={t('structure.confirm_restore')} onPress={() => confirm()} disabled={!dateOk || write.restore.isPending} loading={write.restore.isPending} />
+        </>
+      )}
+    >
       <Text style={[dialogStyles.line, { color: theme.textSoft }]}>{t('structure.restore_intro')}</Text>
       <DateField label={t('structure.restore_date')} value={date} onChange={(v) => { setDate(v); setError(null); setMinDate(null); }} error={!dateOk ? t('structure.date_invalid') : undefined} helper={t('structure.restore_date_help')} />
       <ErrorLine>{error}</ErrorLine>
@@ -147,10 +157,6 @@ export function RestoreDialog({ kind, item, onClose, onDone }: Props) {
           <NeuButton title={t('structure.use_date', { date: minDate })} variant="secondary" onPress={() => { setDate(minDate); confirm(minDate); }} />
         </View>
       ) : null}
-      <View style={dialogStyles.buttons}>
-        <NeuButton title={t('common.cancel')} variant="secondary" onPress={onClose} />
-        <NeuButton title={t('structure.confirm_restore')} onPress={() => confirm()} disabled={!dateOk || write.restore.isPending} loading={write.restore.isPending} />
-      </View>
     </Dialog>
   );
 }

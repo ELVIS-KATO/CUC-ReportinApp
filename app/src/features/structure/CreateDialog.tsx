@@ -67,7 +67,14 @@ export function CreateDialog({ kind, parent, onClose, onDone }: Props) {
 
   const levelName = kind === 'zone' ? terms.level(zoneType) : terms.level(kind);
   return (
-    <Dialog visible title={t('structure.add_title', { level: levelName })} onClose={onClose}>
+    <Dialog visible title={t('structure.add_title', { level: levelName })} onClose={onClose}
+      footer={(
+        <>
+        <NeuButton title={t('common.cancel')} variant="secondary" onPress={onClose} />
+        <NeuButton title={t('common.save')} onPress={() => submit(false)} disabled={!valid || write.create.isPending} loading={write.create.isPending} />
+        </>
+      )}
+    >
       {parent ? <Text style={[dialogStyles.line, { color: theme.textSoft }]}>{t('structure.add_in', { parent: parent.name })}</Text> : null}
       {kind === 'zone' ? (
         <SegmentedControl
@@ -93,10 +100,6 @@ export function CreateDialog({ kind, parent, onClose, onDone }: Props) {
       {kind !== 'zone' ? <DateField label={t('structure.listed_from')} value={fromDate} onChange={setFromDate} error={!dateOk ? t('structure.date_invalid') : undefined} helper={t('structure.listed_from_help')} /> : null}
       <ErrorLine>{error}</ErrorLine>
       <WarningsDialog codes={warn} busy={write.create.isPending} onClose={() => setWarn(null)} onConfirm={() => submit(true)} />
-      <View style={dialogStyles.buttons}>
-        <NeuButton title={t('common.cancel')} variant="secondary" onPress={onClose} />
-        <NeuButton title={t('common.save')} onPress={() => submit(false)} disabled={!valid || write.create.isPending} loading={write.create.isPending} />
-      </View>
     </Dialog>
   );
 }

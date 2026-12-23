@@ -14,13 +14,14 @@ import type { RefList, SentRef } from './api';
 import { hiddenCount, knownError } from './model';
 
 /** A dialog whose body scrolls when the preview is long (the shared Modal does not scroll). */
-export function Dialog({ visible, title, onClose, children }: { visible: boolean; title: string; onClose: () => void; children: ReactNode }) {
+export function Dialog({ visible, title, onClose, children, footer }: { visible: boolean; title: string; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
   const { height } = useWindowDimensions();
   return (
     <Modal visible={visible} title={title} onClose={onClose}>
       <ScrollView style={{ maxHeight: Math.max(240, height * 0.62) }} keyboardShouldPersistTaps="handled">
         {children}
       </ScrollView>
+      {footer ? <View style={dialogStyles.buttons}>{footer}</View> : null}
     </Modal>
   );
 }
@@ -97,14 +98,20 @@ export function WarningsDialog({ codes, onConfirm, onClose, busy }: { codes: str
   const { t } = useTranslation();
   const { theme } = useTheme();
   return (
-    <Dialog visible={codes !== null} title={t('structure.warnings_title')} onClose={onClose}>
+    <Dialog
+      visible={codes !== null}
+      title={t('structure.warnings_title')}
+      onClose={onClose}
+      footer={(
+        <>
+          <NeuButton title={t('common.cancel')} variant="secondary" onPress={onClose} />
+          <NeuButton title={t('structure.confirm_anyway')} onPress={onConfirm} loading={busy} />
+        </>
+      )}
+    >
       {(codes ?? []).map((c) => (
         <Text key={c} style={[styles.warning, { color: theme.text }]}>• {t(`structure.warning.${c}`, { defaultValue: c.replace(/_/g, ' ') })}</Text>
       ))}
-      <View style={styles.buttons}>
-        <NeuButton title={t('common.cancel')} variant="secondary" onPress={onClose} />
-        <NeuButton title={t('structure.confirm_anyway')} onPress={onConfirm} loading={busy} />
-      </View>
     </Dialog>
   );
 }

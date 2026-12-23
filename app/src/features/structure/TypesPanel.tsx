@@ -75,7 +75,7 @@ function TypeSection({ level, title, hint, onNotice }: { level: 'church' | 'dist
       {hint ? <Text style={[styles.hint, { color: theme.textSoft }]}>{hint}</Text> : null}
       {q.isLoading ? <SkeletonBlock lines={3} /> : null}
       {q.error ? <ErrorState message={q.error.message} onRetry={() => void q.refetch()} /> : null}
-      {q.data && types.length === 0 ? <Text style={[styles.hint, { color: theme.textSoft }]}>{t('structure.no_types')}</Text> : null}
+      {q.data && types.length === 0 && !hint ? <Text style={[styles.hint, { color: theme.textSoft }]}>{t('structure.no_types')}</Text> : null}
 
       {adding ? (
         <View style={[styles.addBox, { borderColor: theme.border }]}>

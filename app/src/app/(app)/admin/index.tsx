@@ -108,13 +108,23 @@ export default function AdminIndex() {
       ],
     },
     {
+      key: 'settings', glyph: '⚙', title: t('settings.card_title'), hint: t('settings.card_hint'),
+      stat: null,
+      show: can('settings.manage'),
+      chips: [
+        { label: t('settings.chip_organisation'), href: '/(app)/admin/settings?section=organisation' },
+        { label: t('settings.chip_calendar'), href: '/(app)/admin/settings?section=calendar' },
+        { label: t('settings.nav_translations'), href: '/(app)/admin/translations' },
+        { label: t('settings.nav_terminology'), href: '/(app)/admin/terminology' },
+      ],
+    },
+    {
       key: 'reference', glyph: '⇄', title: t('admin.reference_title'), hint: t('admin.reference_hint'),
       stat: ov?.reference ? t(ov.reference.targets_set ? 'admin.stat_reference' : 'admin.stat_reference_unset', { code: ov.reference.default_currency ?? '—', year: ov.reference.targets_year }) : null,
-      show: can('currencies.manage') || can('settings.manage') || can('targets.manage'),
+      show: can('currencies.manage') || can('targets.manage'),
       chips: [
         ...(can('currencies.manage') ? [{ label: t('admin.chip_currencies'), href: '/(app)/admin/reference?tab=currencies' }] : []),
         ...(can('targets.manage') ? [{ label: t('admin.chip_targets'), href: '/(app)/admin/reference?tab=targets' }] : []),
-        ...(can('settings.manage') ? [{ label: t('admin.chip_logo'), href: '/(app)/admin/reference?tab=settings' }] : []),
         ...(can('users.manage') ? [{ label: t('admin.chip_churches'), href: '/(app)/churches' }] : []),
       ],
     },

@@ -11,11 +11,13 @@ import { label } from '../../../features/forms/types';
 import { downloadExport } from '../../../features/reports/download';
 import { ApiError } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth';
+import { useConfig } from '../../../lib/ConfigProvider';
 import { useTheme } from '../../../lib/theme';
 import { GlassCard } from '../../../ui/GlassCard';
 import { Modal } from '../../../ui/Modal';
 import { NeuButton } from '../../../ui/NeuButton';
 import { Screen } from '../../../ui/Screen';
+import { SegmentedControl } from '../../../ui/SegmentedControl';
 import { StatusBadge } from '../../../ui/StatusBadge';
 import { ErrorState, OfflineBanner, SkeletonBlock } from '../../../ui/states';
 
@@ -33,6 +35,10 @@ export default function ReportDetailScreen() {
   const [returnOpen, setReturnOpen] = useState(false);
   const [note, setNote] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
+  // Prints default to English (the paper originals); the choice shows only when more than one language is enabled.
+  const { config } = useConfig();
+  const enabledLanguages = config.languages.enabled;
+  const [exportLocale, setExportLocale] = useState<string>('en');
 
   const doReturn = action('return');
   const doReceived = action('received');
@@ -57,7 +63,7 @@ export default function ReportDetailScreen() {
   const exportFile = async (format: 'pdf' | 'xlsx') => {
     setActionError(null);
     try {
-      await downloadExport(`submissions/${numId}/${format}`, `${submission.reference_no ?? `submission-${numId}`}.${format === 'pdf' ? 'pdf' : 'xlsx'}`);
+      await downloadExport(`submissions/${numId}/${format}${exportLocale ? `?locale=${exportLocale}` : ''}`, `${submission.reference_no ?? `submission-${numId}`}.${format === 'pdf' ? 'pdf' : 'xlsx'}`);
     } catch (e) {
       setActionError(e instanceof Error ? e.message : 'Export failed');
     }
@@ -120,6 +126,15 @@ export default function ReportDetailScreen() {
           ) : null}
           {canExport ? <NeuButton title={t('reports.download_pdf')} variant="secondary" onPress={() => void exportFile('pdf')} /> : null}
           {canExport ? <NeuButton title={t('reports.download_xlsx')} variant="secondary" onPress={() => void exportFile('xlsx')} /> : null}
+          {canExport && enabledLanguages.length > 1 ? (
+            <View accessibilityLabel={t('reports.download_language')}>
+              <SegmentedControl
+                options={enabledLanguages.map((l) => ({ value: l, label: l.toUpperCase() }))}
+                value={exportLocale}
+                onChange={setExportLocale}
+              />
+            </View>
+          ) : null}
         </View>
       ) : null}
 

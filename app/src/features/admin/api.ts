@@ -167,14 +167,6 @@ export function useCurrencies() {
   });
 }
 
-export function useSettings() {
-  return useQuery({
-    queryKey: ['admin-settings'],
-    queryFn: () => api<{ settings: { name: string; logo_url: string | null; default_language: string; default_currency: string; due_offset_days: number; reminder_days_before: number[]; reminder_days_after: number[] } }>('admin/settings'),
-    select: (d) => d.settings,
-  });
-}
-
 export function useTargets(form?: string) {
   return useQuery({
     queryKey: ['admin-targets', form ?? 'all'],

@@ -455,7 +455,8 @@
     "receipt_auto": "opened",
     "receipt_manual": "marked received",
     "filter_week": "Week",
-    "filter_year_cycle": "Annual report"
+    "filter_year_cycle": "Annual report",
+    "download_language": "Print language"
   },
   "notifications": {
     "title": "Notifications",
@@ -879,5 +880,230 @@
     "conflict_someone": "Someone",
     "conflict_mine": "Your value",
     "conflict_apply": "Keep my choices"
+  },
+  "settings": {
+    "title": "Settings",
+    "description": "Organisation details, calendar, money, languages and dashboard figures. Everything here is data, not code.",
+    "nav_settings": "Settings",
+    "nav_translations": "Translations",
+    "nav_terminology": "Terminology",
+    "card_title": "Settings and translations",
+    "card_hint": "Organisation and letterhead, calendar, money, languages, dashboard figures, and the wording of the app.",
+    "chip_organisation": "Organisation",
+    "chip_calendar": "Calendar",
+    "groups": {
+      "organisation": "Organisation and letterhead",
+      "calendar": "Calendar",
+      "money": "Money",
+      "languages": "Languages",
+      "dashboard": "Dashboard figures",
+      "exports": "Exports",
+      "session": "Session",
+      "backups": "Backups",
+      "reminders": "Deadlines and reminders"
+    },
+    "intro": {
+      "organisation": "The name, app name and letterhead shown in the app and printed on every report. Changes show in the app at once.",
+      "calendar": "Reporting periods follow these settings. A change to the week start or the fiscal year applies from the next period of that kind; periods already open are never changed.",
+      "money": "The default currency and the notes and coins offered when a treasurer counts cash.",
+      "languages": "The languages people can choose in the app. English stays as the fallback.",
+      "dashboard": "Which form and field feed each figure on the dashboard. Pick a form first, then the field.",
+      "exports": "Forms that can be exported as one assembled document for a period.",
+      "session": "How long a signed-in person can be idle before they are asked to sign in again.",
+      "backups": "The name and number of database backups kept."
+    },
+    "items": {
+      "org_name": {
+        "label": "Organisation name",
+        "help": "Printed at the top of every report."
+      },
+      "org_short_name": {
+        "label": "Short name",
+        "help": "Used in the app name, reference numbers and print footers."
+      },
+      "org_app_name": {
+        "label": "App name",
+        "help": "Shown in the title bar and on the sign-in page."
+      },
+      "org_reference_prefix": {
+        "label": "Reference number prefix",
+        "help": "Tokens {short_name} and {name}. Only letters, numbers and dashes are kept. Empty uses the conference code."
+      },
+      "org_letterhead_address": {
+        "label": "Letterhead: address"
+      },
+      "org_letterhead_phone": {
+        "label": "Letterhead: phone"
+      },
+      "org_letterhead_email": {
+        "label": "Letterhead: email"
+      },
+      "org_letterhead_website": {
+        "label": "Letterhead: website",
+        "help": "Starts with http:// or https://."
+      },
+      "pdf_office_use_label": {
+        "label": "Office-use label",
+        "help": "Printed after review panels. Tokens {short_name} and {name}."
+      },
+      "pdf_footer_text": {
+        "label": "Print footer",
+        "help": "The reference number is added after it. Tokens {short_name} and {name}."
+      },
+      "calendar_timezone": {
+        "label": "Time zone",
+        "help": "Used for today's date, due dates and reminders."
+      },
+      "calendar_week_start": {
+        "label": "Week starts on"
+      },
+      "calendar_fiscal_year_start_month": {
+        "label": "Fiscal year starts in"
+      },
+      "calendar_cycles": {
+        "label": "Reporting cycles offered",
+        "help": "The form builder offers only these cycles."
+      },
+      "money_default_currency": {
+        "label": "Default currency"
+      },
+      "money_denominations": {
+        "label": "Notes and coins",
+        "help": "Per currency, highest first."
+      },
+      "money_fund_columns": {
+        "label": "Fund columns"
+      },
+      "languages_enabled": {
+        "label": "Enabled languages"
+      },
+      "languages_default": {
+        "label": "Default language",
+        "help": "Used before a person chooses their own."
+      },
+      "dashboard_figures": {
+        "label": "Figure sources"
+      },
+      "exports_assembled_forms": {
+        "label": "Assembled export forms",
+        "help": "Zone forms that can be exported for all churches together."
+      },
+      "session_idle_timeout_minutes": {
+        "label": "Idle timeout (minutes)",
+        "help": "Between 5 and 1440."
+      },
+      "backups_file_prefix": {
+        "label": "Backup file name prefix",
+        "help": "Lowercase letters, numbers and dashes."
+      },
+      "backups_retention": {
+        "label": "Backups to keep",
+        "help": "Between 1 and 100."
+      }
+    },
+    "opt": {
+      "en": "English",
+      "lg": "Luganda",
+      "sunday": "Sunday to Sabbath",
+      "monday": "Monday to Sunday",
+      "weekly": "Weekly",
+      "monthly": "Monthly",
+      "quarterly": "Quarterly",
+      "biannual": "Half-yearly",
+      "annual": "Annual"
+    },
+    "figures": {
+      "membership": "Membership",
+      "baptisms": "Baptisms",
+      "seventh_sabbath": "Seventh Sabbath",
+      "tithe_received": "Tithe received",
+      "tithe_remitted": "Tithe remitted",
+      "statistics_report": "Statistics report",
+      "church_grid": "Church grid report",
+      "presidents_report": "President's report",
+      "district_monthly_report": "District monthly report"
+    },
+    "figure_kind": {
+      "number": "Number",
+      "money": "Money",
+      "report": "Whole report"
+    },
+    "figure_form": "Form",
+    "figure_field": "Field",
+    "figure_no_form": "No form (no data)",
+    "figure_pick_field": "Choose a field",
+    "figure_field_manual": "Type the field as section.field (for example stats.6).",
+    "figure_needs_church_table": "This form has no church table section, so the server will refuse it.",
+    "figures_note": "A figure with no form shows no data on the dashboard.",
+    "applies_next": "A change applies from the next period.",
+    "pending": "Saved: {{value}}. Applies from {{date}}.",
+    "period_in_use": "A report already exists in a period this change would move.",
+    "fix_fields": "Please correct the highlighted fields.",
+    "save_failed": "Could not save. Please try again.",
+    "number_required": "Enter a whole number.",
+    "logo": "Logo",
+    "logo_help": "PNG, JPEG or WebP, up to 1 MB. Applies at once, without Save.",
+    "logo_remove": "Remove logo",
+    "logo_removed": "Logo removed.",
+    "logo_type": "Choose a PNG, JPEG or WebP image.",
+    "logo_size": "The logo must be 1 MB or smaller.",
+    "preview_title": "Letterhead preview",
+    "preview_body": "Report body",
+    "preview_reference": "reference {{no}}",
+    "preview_note": "As the PDF prints it. Prints never use glass effects.",
+    "tz_search": "Search time zones",
+    "tz_none": "No time zone matches.",
+    "denominations_none": "No currency has notes and coins yet.",
+    "add_denomination": "Add a note or coin for {{code}}",
+    "denomination_invalid": "Enter a positive number.",
+    "remove_denomination": "Remove {{value}} {{code}}",
+    "remove_currency": "Remove {{code}}",
+    "add_currency": "Add {{code}}",
+    "fund_columns_note": "Fund columns are set up with the treasurer work (phase 11) and cannot be changed here yet.",
+    "fund_columns_none": "No fund columns yet."
+  },
+  "translations": {
+    "title": "Translations",
+    "description": "English and Luganda side by side. Saved wording shows in the app, in prints and in notifications. Luganda is never filled in automatically.",
+    "ns_app": "App",
+    "ns_term": "Terms",
+    "ns_form": "Form",
+    "pick_form": "Form",
+    "pick_form_placeholder": "Choose a form",
+    "search": "Search keys and text",
+    "missing_only": "Missing Luganda only ({{count}})",
+    "missing": "Missing Luganda",
+    "overridden": "Changed",
+    "not_translated": "Not translated yet",
+    "english_copy": "The bundled Luganda is still the English text.",
+    "default_is": "Original: {{text}}",
+    "unsaved_one": "{{count}} unsaved change",
+    "unsaved_other": "{{count}} unsaved changes",
+    "no_changes": "No changes yet. Clear a box to go back to the original wording.",
+    "discard": "Discard changes",
+    "saved": "Saved {{saved}}, cleared {{removed}}.",
+    "fix_rows": "Some rows were refused. Check the marked rows.",
+    "empty": "Nothing to show.",
+    "count": "Showing {{shown}} of {{total}}",
+    "show_more": "Show more"
+  },
+  "terminology": {
+    "title": "Terminology",
+    "description": "The names of levels, roles and departments, in every enabled language. The app, prints and notifications use these names.",
+    "group_level": "Levels",
+    "hint_level": "Singular and plural for each level of the structure.",
+    "group_role": "Roles",
+    "hint_role": "What each role is called. What a role may do is not changed here.",
+    "group_department": "Departments",
+    "hint_department": "English names are changed on the Departments screen; other languages are changed here.",
+    "group_other": "Other terms",
+    "hint_other": "",
+    "level_zone": "Zone",
+    "level_station": "Station",
+    "level_district": "District",
+    "level_church": "Church",
+    "singular": "singular",
+    "plural": "plural",
+    "edit_on_departments": "Edit on the Departments screen"
   }
 }

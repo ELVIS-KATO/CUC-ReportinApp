@@ -49,3 +49,55 @@ No new library is added.
 ## 3. Acceptance
 
 The gallery; the treasurer sample screens; the measurements of L24 (with what could not be measured stated); a contrast check (a Vitest test computing WCAG ratios for every text/surface pair in both themes, glass included); screenshots per L33; a description of the frame-rate check that needs an Android phone; Vitest, `tsc`, lint, `npm audit --omit=dev`; the Pest suite unchanged.
+
+## 4. Lead decisions from the build and review (L91–L105)
+
+Taken during the phase 3 build and its review (48 findings, 42 confirmed by a verifier and fixed or recorded here). Pending the owner's review, like L23–L33.
+
+**L91. Amber as text.** A separate token `warnText` carries amber text: light `#8a5200` (at least 4.5:1 on every light surface), dark the same as `warn`. `warn` and the amber chart colour stay as they are (the brand and light palette do not change, L29). Text is held to 4.5:1 in both themes with no exemptions. Chart fills in light (amber `#e0a43a`, green `#4aa37b`) are below 3:1 on the page tint. They are accepted because charts sit on cards and every series also carries its label or value (colour is never the only cue, WCAG 1.4.1).
+
+**L92. Fixed colours ratchet.** `app/tests/no-fixed-colours.test.ts` freezes each file's count of the fixed light palette (`Colors.white`, `navy`, `teal`, `ink`, `inkSoft`, `mist`, `danger`, `success`, `warning`). The form-filling files are at 0. About 130 uses remain in 29 files (admin, profile, approvals, sign-in family, reports). Each later phase converts the files it touches and lowers their baselines; a baseline never goes up. Brand areas use `OnBrand`, letterhead previews use `Paper`.
+
+**L93. Light surface layers.** In light, `surface1` to `surface3` are all white (the light palette is fixed). The steps come from borders and elevation. Strictly rising luminance is required in dark only.
+
+**L94. Periods in pickers.** A Sabbath week runs Sunday to Saturday and ends on the Sabbath. A fiscal year that starts in January is named by its year ("2026"). Otherwise it is named by the year it starts in; that name is provisional until the owner sets a fiscal start other than January. A picked period is always matched to the API's period records by its start and end dates, never by its number or label.
+
+**L95. Toasts.** Errors are announced assertively and everything else politely. A toast with an action stays until it is dismissed.
+
+**L96. Roles for screen readers.** The segmented control is a radio group. `DataTable` keeps button roles for sortable headers, so the e2e name lookups stay as they are, until an accessibility pass moves it to grid roles.
+
+**L97. Menus.**
+- The IT admin sees Staff (read-only; the role holds `staff.view`).
+- Officer assistants get the generic menu built from their permissions.
+- The system owner sees Home and Admin until phase 10 builds the owner portal.
+- Reports appears only with a `reports.view.*` or `reports.fill.*` permission (D2, D62).
+- Notifications and Profile are in the top bar only. Their pages still open by URL.
+
+**L98. Gallery access.** The gallery and the treasurer sample screens open for the IT admin or the system owner, and only in a development build or an export built with `EXPO_PUBLIC_GALLERY=1` (a review build for the owner). Production builds for the host never set the flag. The gallery code ships as route chunks that load only when opened (the treasurer chunk is about 29 KB gzip). Leaving it out of production bundles is not worth a build split now.
+
+**L99. Treasurer samples (sample rules only, replaced in phase 11).**
+- Cash book column 19 is calculated as 50% of the combined offering, marked as an open question (P50).
+- Local funds are the amount received less the trust funds remitted.
+- Other currencies are never converted (P56).
+- A cash declaration difference is a warning, not a block (P58).
+- The district pastor signs after the treasurer, with the deposit slip attached (paper Note 2).
+- "Banked after the due day" and "not banked" appear in the app only (D53).
+- History opens each week as a read-only paper cash book. The monthly tithe register (INVENTORY 19) is deferred to phase 11.
+
+**L100. Screenshot data.** `app/e2e/screenshots.spec.ts` uses a mocked API (`app/e2e/p3-mocks.ts`, with roles copied from `Access.php`) in place of the L33 demo accounts. That keeps it fast and stable, and it covers all seven role shells, the church treasurer included. A screenshot run against the real e2e API is part of the final full run (D85).
+
+**L101. Start-up time.**
+- What fails: the throttled web profile (4x CPU, 1.6 Mbps, 150 ms) takes 11.4 s cold and 8.9 s warm against the 3 s target (docs/p3/MEASUREMENTS.md). Unthrottled it is under 1 s. This is recorded as a failing measurement, not hidden.
+- The planned fixes:
+  - long cache headers for `_expo/static` in the host config (`deploy/`, backend);
+  - leaving the unused Inter weights out of the export;
+  - a leaner first-paint bundle.
+- When: a performance pass before the final full run. The phone figure is the owner's procedure in MEASUREMENTS section 4.
+
+**L102. Autosave size.** Every autosave sends the whole answers document. One body is at most about 35 KB for an 80-church district, under the 50 KB target (L24). A filling session is several hundred KB. Phase 4 (form definition v2) decides with the backend whether a save sends only the changed values.
+
+**L103. npm audit.** `npm audit --omit=dev` reports 7 advisories (5 moderate, 2 high), in `minimatch` in the Expo toolchain and `domutils`/`css-what` under `react-native-svg`. The only npm fix is a breaking downgrade, so nothing is force-fixed (L38). The SVG parser only reads the app's own bundled images. Revisit at each Expo SDK patch upgrade.
+
+**L104. Phone tab labels.** With five tabs at 390 px, a label shrinks to fit (10 px minimum) and then wraps to two lines. It is never cut off and gets no new shorter wording.
+
+**L105. Staff postings shape.** `GET /staff` returns `postings: [{post_type, position, target}]`, as the controller already does. `API_CONTRACT.md` says so.

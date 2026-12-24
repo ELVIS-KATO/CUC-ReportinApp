@@ -2,6 +2,38 @@
 
 What is done, in progress and open. Every agent updates this at the end of its work. Newest first.
 
+## Branch `p3/design-system` (phase 3, stacked on `p2/structure`): design system, glass, dark theme, motion, shell — ready for review
+
+### Done (app/ only; Lead decisions L23–L33, L91–L105 in `docs/p3/DESIGN.md`)
+- **Theme**: surface tokens `surface0`–`surface3`, glass, rail, focus, status and report tokens; `warnText` for amber text (L91); every hex literal outside `constants/theme.ts` gone; a ratchet test on the fixed light palette (L92).
+- **Glass (L26, L27)**: `GlassSurface` gives web blur where `backdrop-filter` works, iOS `expo-glass-effect` when both availability checks pass, and solid on Android, in lite look and with reduce transparency. Used on the top bar, sidebar, tab bar, dialogs, sheets and dashboard cards; forms stay solid. Lite look is detected by default on low-memory devices.
+- **Print**: the print stylesheet hides the chrome, makes glass solid, lets the page flow over several sheets and switches to the light theme while printing.
+- **Motion (L28)**: `useMotion()` with 150–250 ms presets, all off with reduce motion; one `Overlay` frame for every dialog and sheet; screen fade; KPI count-up 250 ms. The reduce-motion and reduce-transparency flags are shared across mounts.
+- **Components (L30)**: underline inputs (O3), date picker (sheet or popover, typed entry), period picker (L94), combobox (single or multi, keyboard), select pane, toasts (L95), tiles, table upgrades, focus rings, 44 px targets. Popovers move focus in and back.
+- **Shell (L23, L97)**: menus per role, with Notifications and the profile menu in the top bar; read-only Staff page (`GET /staff`, L105); responsive rules for 390, 768 and 1440 px; the rotate hint on landscape forms (L33).
+- **Gallery and treasurer samples (L31, L32, L98, L99)**: `/gallery` with every component in every state; treasurer screens covering Home, This Sabbath (paper cash book), Cash declaration, Givers, History (paper view per week) and the Executive view. They use sample data only and are reachable from the gallery only.
+- **Proof**:
+  - `docs/p3/MEASUREMENTS.md` (L24): bundle sizes, start-up, report size, the Android procedure;
+  - `app/e2e/screenshots.spec.ts` (L33, L100) and `app/e2e/p3-interactions.spec.ts`;
+  - 174 screenshots in `design/p3/` (gitignored).
+
+### Tests (D85: targeted)
+- `npx tsc --noEmit`: clean.
+- `npx expo lint`: 0 errors, 2 old warnings (`src/i18n/index.ts`).
+- `npx vitest run`: 32 files, 412 tests passed.
+- Playwright against a gallery export with the mocked API: `p3-interactions` 3/3, `screenshots` 20/20.
+- Pest: not run. No API change.
+
+### Open
+- Throttled web start-up fails the 3 s target (11.4 s cold; L101). A performance pass is due before the final full run.
+- About 130 fixed-palette colour uses remain in 29 files (L92). Convert them as screens are touched.
+- 319 new Luganda placeholders (`docs/luganda-review.md`).
+- Native iOS and Android, screen readers and the real API are not checked. The phone procedure is in MEASUREMENTS section 4.
+- Autosave sends the whole document (L102, phase 4).
+- npm audit: 7 advisories (L103).
+- Fiscal-year naming when the fiscal year does not start in January (L94).
+- Monthly tithe register history (phase 11).
+
 ## Branch `p2/structure` (PR 2B): CUC's structure managed by the IT admin, API part — ready for review
 
 ### Done

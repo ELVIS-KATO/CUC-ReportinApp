@@ -7,12 +7,13 @@ import { FontSize, Fonts, Radius } from '../../../constants/theme';
 import { CreateDialog } from '../../../features/structure/CreateDialog';
 import { DetailPanel } from '../../../features/structure/DetailPanel';
 import { useStructureTree } from '../../../features/structure/api';
-import { defaultExpanded, flattenTree, levelRows, parentRef, toggleKey, type NodeRef } from '../../../features/structure/model';
+import { flattenTree, levelRows, parentRef, todayIn, toggleKey, type NodeRef } from '../../../features/structure/model';
 import { DrillList, WideTree } from '../../../features/structure/TreeView';
 import { TypesPanel } from '../../../features/structure/TypesPanel';
 import { Banner, ToggleChip } from '../../../features/settings/parts';
 import { useTerms } from '../../../i18n/useTerms';
 import { useAuth } from '../../../lib/auth';
+import { useConfig } from '../../../lib/ConfigProvider';
 import { useTheme } from '../../../lib/theme';
 import { ApiError } from '../../../lib/api';
 import { GlassCard } from '../../../ui/GlassCard';
@@ -30,6 +31,8 @@ export default function AdminStructure() {
   const { t } = useTranslation();
   const { theme } = useTheme();
   const terms = useTerms();
+  const { config } = useConfig();
+  const today = todayIn(config.signed_in?.calendar.timezone ?? 'UTC');
   const { width } = useWindowDimensions();
   const wide = width >= WIDE;
   const params = useLocalSearchParams<{ tab?: string }>();
@@ -37,7 +40,7 @@ export default function AdminStructure() {
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
   const [showRetired, setShowRetired] = useState(false);
-  const [open, setOpen] = useState<Set<string>>(defaultExpanded);
+  const [open, setOpen] = useState<Set<string>>(() => new Set());
   const [selected, setSelected] = useState<NodeRef | null>(null);
   const [drill, setDrill] = useState<NodeRef | null>(null);
   const [adding, setAdding] = useState(false);
@@ -53,7 +56,7 @@ export default function AdminStructure() {
     return () => clearTimeout(id);
   }, [notice]);
 
-  const tree = useStructureTree({ includeRetired: showRetired, search });
+  const tree = useStructureTree({ includeRetired: showRetired, search }, can('structure.manage'));
   const data = tree.data;
   // The first time the tree arrives, open the zones so the districts show; after that the admin decides.
   const opened = useRef(false);
@@ -64,8 +67,8 @@ export default function AdminStructure() {
     }
   }, [data]);
   const searching = search.trim() !== '';
-  const rows = useMemo(() => flattenTree(data, open, searching), [data, open, searching]);
-  const phoneRows = useMemo(() => levelRows(data, drill), [data, drill]);
+  const rows = useMemo(() => flattenTree(data, open, searching, today), [data, open, searching, today]);
+  const phoneRows = useMemo(() => levelRows(data, drill, today), [data, drill, today]);
 
   if (!can('structure.manage')) return <Redirect href="/(app)/admin" />;
 

@@ -24,7 +24,10 @@ export type TreeRow = {
   /** A district's or church's type key, so the screen can show the name in the active language. */
   typeKey: string | null;
   station: boolean;
+  /** Retired today or earlier (L60); a later `retired_on` keeps the item in use. */
   retired: boolean;
+  /** The date a scheduled retirement starts, while it is still in the future. */
+  retiresOn: string | null;
   pendingMove: boolean;
   unplaced: boolean;
   childCount: number;
@@ -33,31 +36,36 @@ export type TreeRow = {
 
 type AnyNode = TreeZone | TreeDistrict | StructureChurch;
 
-function zoneRow(z: TreeZone, expanded: boolean): TreeRow {
+/** Retired today or earlier. A `retired_on` in the future is only scheduled: the item stays fully usable until then (L60). */
+export function isRetired(item: { retired_on?: string | null }, today: string): boolean {
+  return !!item.retired_on && item.retired_on <= today;
+}
+
+/** The scheduled retirement date while it is still ahead, else null. */
+export function retiresOn(item: { retired_on?: string | null }, today: string): string | null {
+  return item.retired_on && item.retired_on > today ? item.retired_on : null;
+}
+
+function zoneRow(z: TreeZone, expanded: boolean, today: string): TreeRow {
   return {
     key: `zone:${z.id}`, ref: { kind: 'zone', id: z.id }, depth: 0, name: z.name, sub: z.code, typeKey: null,
-    station: z.type === 'station', retired: !!z.retired_on, pendingMove: false, unplaced: false,
+    station: z.type === 'station', retired: isRetired(z, today), retiresOn: retiresOn(z, today), pendingMove: false, unplaced: false,
     childCount: z.districts.length, expanded,
   };
 }
 
-function districtRow(d: { id: number; name: string; type_name: string | null; type: string | null; retired_on: string | null; pending_move: unknown }, depth: number, children: number, expanded: boolean, unplaced: boolean): TreeRow {
+function districtRow(d: { id: number; name: string; type_name: string | null; type: string | null; retired_on: string | null; pending_move: unknown }, depth: number, children: number, expanded: boolean, unplaced: boolean, today: string): TreeRow {
   return {
     key: `district:${d.id}`, ref: { kind: 'district', id: d.id }, depth, name: d.name, sub: d.type_name ?? d.type ?? '', typeKey: d.type,
-    station: false, retired: !!d.retired_on, pendingMove: !!d.pending_move, unplaced, childCount: children, expanded,
+    station: false, retired: isRetired(d, today), retiresOn: retiresOn(d, today), pendingMove: !!d.pending_move, unplaced, childCount: children, expanded,
   };
 }
 
-function churchRow(c: StructureChurch, depth: number, unplaced: boolean): TreeRow {
+function churchRow(c: StructureChurch, depth: number, unplaced: boolean, today: string): TreeRow {
   return {
     key: `church:${c.id}`, ref: { kind: 'church', id: c.id }, depth, name: c.name, sub: c.type_name ?? c.type, typeKey: c.type,
-    station: false, retired: !!c.retired_on, pendingMove: !!c.pending_move, unplaced, childCount: 0, expanded: false,
+    station: false, retired: isRetired(c, today), retiresOn: retiresOn(c, today), pendingMove: !!c.pending_move, unplaced, childCount: 0, expanded: false,
   };
-}
-
-/** Zones and the station whose districts are shown by default (everything is closed except the first level). */
-export function defaultExpanded(): Set<string> {
-  return new Set();
 }
 
 export function toggleKey(set: Set<string>, key: string): Set<string> {
@@ -71,22 +79,22 @@ export function toggleKey(set: Set<string>, key: string): Set<string> {
  * The visible rows of the tree on a wide screen. While searching, the API already keeps only matches with their parents,
  * so every branch is shown open; otherwise the admin's open branches decide.
  */
-export function flattenTree(tree: StructureTree | undefined, open: Set<string>, searching: boolean): TreeRow[] {
+export function flattenTree(tree: StructureTree | undefined, open: Set<string>, searching: boolean, today: string): TreeRow[] {
   if (!tree) return [];
   const rows: TreeRow[] = [];
   for (const z of tree.zones) {
     const zOpen = searching || open.has(`zone:${z.id}`);
-    rows.push(zoneRow(z, zOpen));
+    rows.push(zoneRow(z, zOpen, today));
     if (!zOpen) continue;
     for (const d of z.districts) {
       const dOpen = searching || open.has(`district:${d.id}`);
-      rows.push(districtRow(d, 1, d.churches.length, dOpen, false));
+      rows.push(districtRow(d, 1, d.churches.length, dOpen, false, today));
       if (!dOpen) continue;
-      for (const c of d.churches) rows.push(churchRow(c, 2, false));
+      for (const c of d.churches) rows.push(churchRow(c, 2, false, today));
     }
   }
-  for (const d of tree.unplaced.districts) rows.push(districtRow(d, 0, 0, false, true));
-  for (const c of tree.unplaced.churches) rows.push(churchRow(c, 0, true));
+  for (const d of tree.unplaced.districts) rows.push(districtRow(d, 0, 0, false, true, today));
+  for (const c of tree.unplaced.churches) rows.push(churchRow(c, 0, true, today));
   return rows;
 }
 
@@ -131,19 +139,19 @@ export function parentRef(tree: StructureTree | undefined, ref: NodeRef): NodeRe
 }
 
 /** Rows shown at one level of the phone's drill-down list: the zones at the top, then a zone's districts, then a district's churches. */
-export function levelRows(tree: StructureTree | undefined, parent: NodeRef | null): TreeRow[] {
+export function levelRows(tree: StructureTree | undefined, parent: NodeRef | null, today: string): TreeRow[] {
   if (!tree) return [];
   if (!parent) {
-    const rows = tree.zones.map((z) => zoneRow(z, false));
-    for (const d of tree.unplaced.districts) rows.push(districtRow(d, 0, 0, false, true));
-    for (const c of tree.unplaced.churches) rows.push(churchRow(c, 0, true));
+    const rows = tree.zones.map((z) => zoneRow(z, false, today));
+    for (const d of tree.unplaced.districts) rows.push(districtRow(d, 0, 0, false, true, today));
+    for (const c of tree.unplaced.churches) rows.push(churchRow(c, 0, true, today));
     return rows;
   }
   if (parent.kind === 'zone') {
-    return (findZone(tree, parent.id)?.districts ?? []).map((d) => districtRow(d, 0, d.churches.length, false, false));
+    return (findZone(tree, parent.id)?.districts ?? []).map((d) => districtRow(d, 0, d.churches.length, false, false, today));
   }
   if (parent.kind === 'district') {
-    return (findDistrict(tree, parent.id)?.churches ?? []).map((c) => churchRow(c, 0, false));
+    return (findDistrict(tree, parent.id)?.churches ?? []).map((c) => churchRow(c, 0, false, today));
   }
   return [];
 }
@@ -159,7 +167,10 @@ export function pathTo(tree: StructureTree | undefined, ref: NodeRef): NodeRef[]
   return out;
 }
 
-/** Zones (and the station) a move may target, never a retired one. */
+/**
+ * Zones (and the station) a move may target: none retired, and none with a retirement date either, because the API refuses
+ * a parent that retires later (`parent_retired`, L83) while still letting the item itself be used until then.
+ */
 export function moveZones(tree: StructureTree | undefined): { id: number; name: string; station: boolean }[] {
   return (tree?.zones ?? []).filter((z) => !z.retired_on).map((z) => ({ id: z.id, name: z.name, station: z.type === 'station' }));
 }
@@ -167,6 +178,27 @@ export function moveZones(tree: StructureTree | undefined): { id: number; name: 
 export function moveDistricts(tree: StructureTree | undefined, zoneId: number | null): { id: number; name: string }[] {
   if (zoneId === null) return [];
   return (findZone(tree, zoneId)?.districts ?? []).filter((d) => !d.retired_on).map((d) => ({ id: d.id, name: d.name }));
+}
+
+/**
+ * The parents an item may move to. The current parent is left out, except while a move is pending: choosing it with the
+ * pending move's date cancels that move (L67).
+ */
+export function withoutCurrent<T extends { id: number }>(options: T[], currentId: number | null | undefined, pending: boolean): T[] {
+  return pending || currentId === undefined || currentId === null ? options : options.filter((o) => o.id !== currentId);
+}
+
+/**
+ * What the move dialog asks the tree for: never the console's search or its "show retired" switch (B1), so the targets are
+ * every listed zone and district, as on the chosen date.
+ */
+export function moveTreeParams(date: string): { includeRetired: false; search: ''; on?: string } {
+  return isIsoDate(date) ? { includeRetired: false, search: '', on: date } : { includeRetired: false, search: '' };
+}
+
+/** The `from_date` a restore sends: nothing when the box is empty (the earliest allowed date applies). */
+export function restoreFromDate(date: string): string | undefined {
+  return date === '' ? undefined : date;
 }
 
 /** The zone that holds a district today (for pre-selecting the cascade). */
@@ -227,9 +259,24 @@ export function retirePreviewGroups(p: RetirePreview): PreviewGroup[] {
   return groups.filter((g) => g.list.count > 0 || g.list.items.length > 0);
 }
 
-/** Moving is possible only when the API allows the date and the chosen target differs from the current parent. */
+/** A preview the admin asked for, kept with the target and date it belongs to. */
+export type ShownPreview<P> = { key: string; preview: P };
+
+export const previewKey = (target: number | null, date: string) => `${target}|${date}`;
+
+/** L59: a preview belongs to the target and date it was asked for; changing either hides it. */
+export function activePreview<P>(shown: ShownPreview<P> | null, target: number | null, date: string): P | null {
+  return shown && shown.key === previewKey(target, date) ? shown.preview : null;
+}
+
+/** The preview itself allows the move (an allowed date, no refusal, no sent report in the way) and nothing is running. */
 export function canConfirmMove(p: MovePreview | null, busy: boolean): boolean {
   return !!p && p.allowed && !p.refusal && p.blocked_by.length === 0 && !busy;
+}
+
+/** Confirm needs a preview for exactly the current target and date (L59). */
+export function canConfirmMoveFor(shown: ShownPreview<MovePreview> | null, target: number | null, date: string, busy: boolean): boolean {
+  return canConfirmMove(activePreview(shown, target, date), busy);
 }
 
 export function canConfirmRetire(p: RetirePreview | null, busy: boolean): boolean {
@@ -273,8 +320,22 @@ export function activeChildren(error: unknown): { count: number; items: { kind: 
 
 /** Codes of the structure rules the screen words itself; anything else shows the API's own message. */
 export const KNOWN_ERRORS = [
-  'same_parent', 'parent_retired', 'item_retired', 'already_retired', 'not_retired', 'has_active_children', 'type_retired',
+  'same_parent', 'parent_retired', 'item_retired', 'subject_retired', 'post_retired', 'already_retired', 'not_retired', 'has_active_children', 'type_retired',
   'type_key_taken', 'zone_code_taken', 'district_name_taken', 'church_name_taken', 'date_too_early', 'invalid_phone',
+] as const;
+
+/** Refusals for a retired district, church or zone: a new draft (`subject_retired`), a posting (`item_retired`, `post_retired`). */
+export const RETIRED_ERRORS = ['item_retired', 'subject_retired', 'post_retired'] as const;
+
+/** The translation key for a retired-item refusal, else null (so other screens can show it as a sentence). */
+export function retiredErrorKey(error: unknown): string | null {
+  const code = errorCode(error);
+  return code && (RETIRED_ERRORS as readonly string[]).includes(code) ? `structure.err.${code}` : null;
+}
+
+/** Everything a structure change can make stale: the console's own lists, the other screens' pickers and the terms (`config`). */
+export const STRUCTURE_QUERY_KEYS = [
+  'structure-tree', 'structure-types', 'structure-history', 'churches', 'directory-org', 'admin-users', 'admin-zone-leaders', 'config',
 ] as const;
 
 export function errorCode(error: unknown): string | null {

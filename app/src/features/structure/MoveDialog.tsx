@@ -9,22 +9,25 @@ import { useTheme } from '../../lib/theme';
 import { NeuButton } from '../../ui/NeuButton';
 import { NeuSelect } from '../../ui/NeuSelect';
 import { Banner } from '../settings/parts';
-import { previewMove, useStructureWrite, type MovePreview, type StructureTree } from './api';
+import { previewMove, useStructureTree, useStructureWrite, type MovePreview } from './api';
 import {
-  canConfirmMove, dateTooEarly, isIsoDate, moveDistricts, moveZones, movePreviewGroups, todayIn, zoneOfDistrict,
+  activePreview, canConfirmMoveFor, dateTooEarly, isIsoDate, moveDistricts, moveTreeParams, moveZones, movePreviewGroups, previewKey, todayIn,
+  withoutCurrent, type ShownPreview,
 } from './model';
 import { Dialog, DateField, dialogStyles, ErrorLine, errorText, GroupBlock, refusalText } from './parts';
 
 type Props = {
   kind: 'district' | 'church';
+  /** `zone_id` is the district's own zone or the church's zone; `district_id` the church's district. */
   item: { id: number; name: string; zone_id?: number; district_id?: number };
-  tree: StructureTree | undefined;
+  /** A scheduled move of this item: choosing the current parent with its date cancels it (L67). */
+  pending?: { to: string; from_date: string } | null;
   onClose: () => void;
   onDone: (message: string) => void;
 };
 
 /** Move a district to another zone or a church to another district: target (D25 cascade), date, preview, confirm. */
-export function MoveDialog({ kind, item, tree, onClose, onDone }: Props) {
+export function MoveDialog({ kind, item, pending = null, onClose, onDone }: Props) {
   const { t } = useTranslation();
   const { theme } = useTheme();
   const terms = useTerms();
@@ -32,21 +35,29 @@ export function MoveDialog({ kind, item, tree, onClose, onDone }: Props) {
   const write = useStructureWrite();
   const timeZone = config.signed_in?.calendar.timezone ?? 'UTC';
 
-  const currentZone = kind === 'district' ? (item.zone_id ?? null) : zoneOfDistrict(tree, item.district_id ?? -1);
-  const [zoneId, setZoneId] = useState<number | null>(kind === 'church' ? currentZone : null);
+  const [zoneChoice, setZoneChoice] = useState<number | null>(null);
   const [districtId, setDistrictId] = useState<number | null>(null);
-  const [date, setDate] = useState(() => todayIn(timeZone));
-  const [shown, setShown] = useState<{ key: string; preview: MovePreview } | null>(null);
+  // A pending move opens on its own date, so choosing "keep here" cancels it.
+  const [date, setDate] = useState(() => pending?.from_date ?? todayIn(timeZone));
+  const [shown, setShown] = useState<ShownPreview<MovePreview> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [minDate, setMinDate] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-
-  const zones = useMemo(() => moveZones(tree), [tree]);
-  const districts = useMemo(() => moveDistricts(tree, zoneId).filter((d) => d.id !== item.district_id), [tree, zoneId, item.district_id]);
-  const target = kind === 'district' ? zoneId : districtId;
-  // A preview belongs to the target and date it was asked for; changing either hides it.
-  const preview = shown && shown.key === `${target}|${date}` ? shown.preview : null;
   const dateOk = isIsoDate(date);
+
+  // The targets come from this dialog's own unfiltered tree, never the console's search-filtered one.
+  const tree = useStructureTree(moveTreeParams(date));
+
+  // A church starts in its own zone; the district is picked in it.
+  const zoneId = kind === 'church' ? (zoneChoice ?? item.zone_id ?? null) : zoneChoice;
+  const keep = pending !== null;
+  const zones = useMemo(() => moveZones(tree.data), [tree.data]);
+  const districts = useMemo(() => withoutCurrent(moveDistricts(tree.data, zoneId), item.district_id, keep), [tree.data, zoneId, item.district_id, keep]);
+  const zoneOptions = useMemo(() => withoutCurrent(zones, item.zone_id, keep), [zones, item.zone_id, keep]);
+  const target = kind === 'district' ? zoneId : districtId;
+  const preview = activePreview(shown, target, date);
+  const keepLabel = (name: string) => (pending ? t('structure.keep_here', { name }) : name);
+  const keepHelp = pending ? t('structure.keep_here_help', { date: pending.from_date }) : undefined;
 
   const runPreview = async (forDate = date) => {
     if (target === null) return;
@@ -54,7 +65,7 @@ export function MoveDialog({ kind, item, tree, onClose, onDone }: Props) {
     setError(null);
     try {
       const body = kind === 'district' ? { zone_id: target, from_date: forDate } : { district_id: target, from_date: forDate };
-      setShown({ key: `${target}|${forDate}`, preview: await previewMove(kind, item.id, body) });
+      setShown({ key: previewKey(target, forDate), preview: await previewMove(kind, item.id, body) });
     } catch (e) {
       const early = dateTooEarly(e);
       if (early) setMinDate(early.minDate);
@@ -79,6 +90,7 @@ export function MoveDialog({ kind, item, tree, onClose, onDone }: Props) {
       const res = await write.move.mutateAsync({ kind, id: item.id, body });
       onDone(t(res.applied ? 'structure.moved_now' : 'structure.moved_later', { name: item.name, date }));
     } catch (e) {
+      setShown(null); // a failed confirm needs a fresh preview before it can be tried again
       const early = dateTooEarly(e);
       if (early) setMinDate(early.minDate);
       setError(errorText(t, e));
@@ -98,7 +110,7 @@ export function MoveDialog({ kind, item, tree, onClose, onDone }: Props) {
         {!preview ? (
           <NeuButton title={t('structure.preview')} onPress={() => void runPreview()} disabled={target === null || !dateOk || busy} loading={busy} />
         ) : (
-          <NeuButton title={t('structure.confirm_move')} onPress={() => void confirm()} disabled={!canConfirmMove(preview, busy)} loading={busy} />
+          <NeuButton title={t('structure.confirm_move')} onPress={() => void confirm()} disabled={!canConfirmMoveFor(shown, target, date, busy)} loading={busy} />
         )}
         </>
       )}
@@ -109,7 +121,7 @@ export function MoveDialog({ kind, item, tree, onClose, onDone }: Props) {
           label={terms.level('zone')}
           value={zoneId === null ? null : String(zoneId)}
           options={zones.map((z) => ({ value: String(z.id), label: z.name }))}
-          onChange={(v) => { setZoneId(Number(v)); setDistrictId(null); }}
+          onChange={(v) => { setZoneChoice(Number(v)); setDistrictId(null); }}
           placeholder={t('structure.pick', { level: terms.level('zone') })}
         />
       ) : null}
@@ -117,20 +129,27 @@ export function MoveDialog({ kind, item, tree, onClose, onDone }: Props) {
         <NeuSelect
           label={terms.level('district')}
           value={districtId === null ? null : String(districtId)}
-          options={districts.map((d) => ({ value: String(d.id), label: d.name }))}
+          options={districts.map((d) => ({ value: String(d.id), label: d.id === item.district_id ? keepLabel(d.name) : d.name }))}
           onChange={(v) => setDistrictId(Number(v))}
           disabled={zoneId === null}
           placeholder={t('structure.pick', { level: terms.level('district') })}
+          helper={keepHelp}
         />
       ) : (
         <NeuSelect
           label={levelName}
           value={zoneId === null ? null : String(zoneId)}
-          options={zones.filter((z) => z.id !== item.zone_id).map((z) => ({ value: String(z.id), label: z.station ? `${z.name} · ${terms.level('station')}` : z.name }))}
-          onChange={(v) => setZoneId(Number(v))}
+          options={zoneOptions.map((z) => {
+            const name = z.station ? `${z.name} · ${terms.level('station')}` : z.name;
+            return { value: String(z.id), label: z.id === item.zone_id ? keepLabel(name) : name };
+          })}
+          onChange={(v) => setZoneChoice(Number(v))}
           placeholder={t('structure.pick', { level: levelName })}
+          helper={keepHelp}
         />
       )}
+      {tree.isLoading ? <Text style={[dialogStyles.line, { color: theme.textSoft }]}>{t('common.loading')}</Text> : null}
+      {tree.error ? <ErrorLine>{tree.error.message}</ErrorLine> : null}
       <DateField
         label={t('structure.move_date')}
         value={date}
@@ -148,7 +167,6 @@ export function MoveDialog({ kind, item, tree, onClose, onDone }: Props) {
       ) : null}
 
       {preview ? <PreviewBody preview={preview} kind={kind} groups={groups} onUseDate={applyDate} /> : null}
-
     </Dialog>
   );
 }
@@ -156,6 +174,7 @@ export function MoveDialog({ kind, item, tree, onClose, onDone }: Props) {
 function PreviewBody({ preview, kind, groups, onUseDate }: { preview: MovePreview; kind: 'district' | 'church'; groups: ReturnType<typeof movePreviewGroups>; onUseDate: (d: string) => void }) {
   const { t } = useTranslation();
   const { theme } = useTheme();
+  const terms = useTerms();
   return (
     <View style={styles.preview}>
       <Text style={[styles.headline, { color: theme.text }]}>
@@ -184,7 +203,7 @@ function PreviewBody({ preview, kind, groups, onUseDate }: { preview: MovePrevie
         <View style={[styles.postings, { borderColor: theme.warn }]}>
           <Text style={[styles.headline, { color: theme.text }]}>{t('structure.postings_title')}</Text>
           {preview.postings.map((p) => (
-            <Text key={p.posting_id} style={[dialogStyles.line, { color: theme.text }]}>• {t('structure.posting_line', { user: p.user, position: p.position.replace(/_/g, ' ') })}</Text>
+            <Text key={p.posting_id} style={[dialogStyles.line, { color: theme.text }]}>• {t('structure.posting_line', { user: p.user, position: terms.role(p.position) })}</Text>
           ))}
           <Text style={[dialogStyles.line, { color: theme.textSoft }]}>{t('structure.postings_hint')}</Text>
         </View>

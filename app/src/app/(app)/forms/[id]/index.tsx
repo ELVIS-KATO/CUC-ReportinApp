@@ -23,6 +23,7 @@ import { ProgressBar } from '../../../../ui/ProgressBar';
 import { Screen } from '../../../../ui/Screen';
 import { StatusBadge } from '../../../../ui/StatusBadge';
 import { ErrorState, OfflineBanner, SkeletonBlock } from '../../../../ui/states';
+import { retiredErrorKey } from '../../../../features/structure/model';
 
 type SyncState = 'idle' | 'saving' | 'saved' | 'failed' | 'offline';
 
@@ -338,7 +339,7 @@ export default function FillScreen() {
     return (
       <Screen>
         {draft.isError ? (
-          <ErrorState message={draft.error instanceof Error ? draft.error.message : t('fill.start_failed')} />
+          <ErrorState message={retiredErrorKey(draft.error) ? t(retiredErrorKey(draft.error) as string) : draft.error instanceof Error ? draft.error.message : t('fill.start_failed')} />
         ) : (
           <SkeletonBlock height={200} />
         )}

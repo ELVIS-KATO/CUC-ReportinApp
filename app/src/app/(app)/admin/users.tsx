@@ -21,6 +21,7 @@ import { NeuSelect } from '../../../ui/NeuSelect';
 import { Screen } from '../../../ui/Screen';
 import { SegmentedControl } from '../../../ui/SegmentedControl';
 import { EmptyState, ErrorState, OfflineBanner, SkeletonBlock } from '../../../ui/states';
+import { retiredErrorKey } from '../../../features/structure/model';
 
 // Roles an account can be created with. The API refuses it_admin and system_owner (D19),
 // officer_assistant (seats come from Teams > assistants) and delegated_user (Teams > delegations).
@@ -126,7 +127,7 @@ function UserDetail({ id, onClose, onNotice, onIssued }: { id: number | null; on
   const districts = zones.flatMap((z) => z.districts);
   const run = (p: Promise<unknown>, msg: string) => {
     setErr(null);
-    p.then(() => onNotice(msg)).catch((e) => setErr(e instanceof Error ? e.message : t('common.failed')));
+    p.then(() => onNotice(msg)).catch((e) => setErr(failText(t, e)));
   };
 
   const inputStyle = [styles.input, { color: theme.text, backgroundColor: theme.inputBg, borderColor: theme.glassBorder }];
@@ -226,6 +227,12 @@ function UserDetail({ id, onClose, onNotice, onIssued }: { id: number | null; on
   );
 }
 
+/** A retired district, church or zone is worded as a sentence; any other failure shows the message it came with. */
+function failText(t: (key: string) => string, e: unknown): string {
+  const key = retiredErrorKey(e);
+  return key ? t(key) : e instanceof Error ? e.message : t('common.failed');
+}
+
 function CreateAccount({ visible, onClose, onCreated }: { visible: boolean; onClose: () => void; onCreated: (name: string, r: TemporaryPassword) => void }) {
   const { t } = useTranslation();
   const terms = useTerms();
@@ -250,7 +257,7 @@ function CreateAccount({ visible, onClose, onCreated }: { visible: boolean; onCl
       church_id: form.role === 'associate_pastor' && form.church_id ? form.church_id : undefined,
       zone_leader: form.role === 'district_pastor' && form.zone_leader ? true : undefined,
       password: form.password || undefined,
-    }).then((r) => onCreated(form.name, r)).catch((e) => setErr(e.message));
+    }).then((r) => onCreated(form.name, r)).catch((e) => setErr(failText(t, e)));
   };
 
   const inputStyle = [styles.input, { color: theme.text, backgroundColor: theme.inputBg, borderColor: theme.glassBorder }];

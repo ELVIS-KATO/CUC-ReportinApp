@@ -1,6 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api } from '../../lib/api';
+import { useConfig } from '../../lib/ConfigProvider';
+import { todayIn } from '../structure/model';
+import { withoutRetired, type OrgZone } from './orgFilter';
 
 /** Admin-suite endpoints (R5) — every hook mirrors one API group, gated by its permission. */
 
@@ -94,23 +97,16 @@ export function useUserAction() {
   };
 }
 
-export type OrgDistrict = { id: number; name: string; type?: string | null; retired_on?: string | null; status?: string };
-export type OrgZone = { id: number; code: string; name: string; type?: string; retired_on?: string | null; status?: string; districts: OrgDistrict[] };
-
-/**
- * Zones and districts for pickers. `GET /directory/org` lists retired ones too (past reports keep them), so they are left out
- * unless the screen filters past periods (`includeRetired`): a retired item is never offered for a new choice (D29).
- */
-export function withoutRetired(zones: OrgZone[]): OrgZone[] {
-  return zones.filter((z) => !z.retired_on).map((z) => ({ ...z, districts: z.districts.filter((d) => !d.retired_on) }));
-}
+export type { OrgDistrict, OrgZone } from './orgFilter';
 
 export function useOrgDirectory(options: { includeRetired?: boolean } = {}) {
   const includeRetired = options.includeRetired ?? false;
+  const { config } = useConfig();
+  const today = todayIn(config.signed_in?.calendar.timezone ?? 'UTC');
   return useQuery({
     queryKey: ['directory-org'],
     queryFn: () => api<{ zones: OrgZone[] }>('directory/org'),
-    select: (d) => (includeRetired ? d.zones : withoutRetired(d.zones)),
+    select: (d) => (includeRetired ? d.zones : withoutRetired(d.zones, today)),
     staleTime: 300_000,
   });
 }

@@ -19,7 +19,7 @@ import {
 import { CreateDialog } from './CreateDialog';
 import { HistoryDialog } from './HistoryDialog';
 import { MoveDialog } from './MoveDialog';
-import { findNode, isZoneCode, structureWarnings, todayIn, typeChoices, type NodeRef } from './model';
+import { findNode, isRetired, isZoneCode, retiresOn, structureWarnings, todayIn, typeChoices, type NodeRef } from './model';
 import { dialogStyles, ErrorLine, errorText, WarningsDialog } from './parts';
 import { RestoreDialog, RetireDialog } from './RetireDialog';
 
@@ -31,6 +31,8 @@ export function DetailPanel({ refNode, tree, onNotice }: { refNode: NodeRef; tre
   const { t } = useTranslation();
   const { theme } = useTheme();
   const terms = useTerms();
+  const { config } = useConfig();
+  const today = todayIn(config.signed_in?.calendar.timezone ?? 'UTC');
   const node = findNode(tree, refNode) as Item | undefined;
   const [dialog, setDialog] = useState<Dialogs>(null);
 
@@ -42,7 +44,8 @@ export function DetailPanel({ refNode, tree, onNotice }: { refNode: NodeRef; tre
     );
   }
 
-  const retired = !!node.retired_on;
+  const retired = isRetired(node, today);
+  const retiring = retiresOn(node, today);
   const isZone = refNode.kind === 'zone';
   const station = isZone && (node as Zone).type === 'station';
   const levelName = isZone ? terms.level(station ? 'station' : 'zone') : terms.level(refNode.kind);
@@ -63,15 +66,16 @@ export function DetailPanel({ refNode, tree, onNotice }: { refNode: NodeRef; tre
         <View style={styles.tags}>
           {station ? <Tag label={terms.level('station')} tone="info" /> : null}
           {retired ? <Tag label={t('structure.retired_on', { date: node.retired_on })} tone="warn" /> : null}
+          {retiring ? <Tag label={t('structure.retires_on', { date: retiring })} tone="warn" /> : null}
         </View>
       </View>
 
       {pending ? <Banner tone="info">{t('structure.pending_move', { to: pendingTarget ?? '', date: pending.from_date })}</Banner> : null}
 
-      <ItemForm key={`${refNode.kind}:${refNode.id}:${JSON.stringify(node)}`} refNode={refNode} node={node} disabled={retired} onSaved={() => onNotice(t('structure.saved'))} />
+      <ItemForm key={`${refNode.kind}:${refNode.id}`} refNode={refNode} node={node} disabled={retired} onSaved={() => onNotice(t('structure.saved'))} />
 
       <View style={styles.actions}>
-        {addKind ? <NeuButton title={t('structure.add_child', { level: terms.level(addKind) })} variant="secondary" onPress={() => setDialog('add')} disabled={retired} /> : null}
+        {addKind ? <NeuButton title={t('structure.add_child', { level: terms.level(addKind) })} variant="secondary" onPress={() => setDialog('add')} disabled={retired || !!retiring} /> : null}
         {!isZone ? <NeuButton title={t('structure.move')} variant="secondary" onPress={() => setDialog('move')} disabled={retired} /> : null}
         {retired
           ? <NeuButton title={t('structure.restore')} onPress={() => setDialog('restore')} />
@@ -83,7 +87,7 @@ export function DetailPanel({ refNode, tree, onNotice }: { refNode: NodeRef; tre
         <MoveDialog
           kind={refNode.kind as 'district' | 'church'}
           item={{ id: node.id, name: node.name, zone_id: (node as District).zone_id, district_id: (node as StructureChurch).district_id }}
-          tree={tree}
+          pending={pending ? { to: pendingTarget ?? '', from_date: pending.from_date } : null}
           onClose={() => setDialog(null)}
           onDone={done}
         />
@@ -142,7 +146,12 @@ function ItemForm({ refNode, node, disabled, onSaved }: { refNode: NodeRef; node
     }
     if (acknowledge) body.acknowledge_warnings = true;
     write.update.mutate({ kind, id: node.id, body }, {
-      onSuccess: () => { setWarn(null); onSaved(); },
+      onSuccess: () => {
+        setWarn(null);
+        // What the server stored is the trimmed value; show that, so the form reads as saved.
+        setValues((s) => ({ ...s, ...Object.fromEntries(changed.map((k) => [k, k === 'sort' ? String(Number(s[k]) || 0) : k === 'code' ? s[k].trim().toUpperCase() : s[k].trim()])) }));
+        onSaved();
+      },
       onError: (e) => {
         const codes = structureWarnings(e);
         if (codes) { setWarn(codes); return; }

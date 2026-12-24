@@ -8,6 +8,8 @@ import { useChurches, useSaveChurch, useTypeChoices, type Church } from '../../f
 import { ApiError } from '../../lib/api';
 import { useTerms } from '../../i18n/useTerms';
 import { useAuth } from '../../lib/auth';
+import { useConfig } from '../../lib/ConfigProvider';
+import { isRetired, todayIn } from '../../features/structure/model';
 import { useTheme } from '../../lib/theme';
 import { GlassCard } from '../../ui/GlassCard';
 import { Modal } from '../../ui/Modal';
@@ -25,6 +27,11 @@ export default function ChurchesScreen() {
   const { t } = useTranslation();
   const { theme } = useTheme();
   const terms = useTerms();
+  const { config } = useConfig();
+  const today = todayIn(config.signed_in?.calendar.timezone ?? 'UTC');
+  /** " · Retired on …" once retired; " · Retires on …" while it is only scheduled (the church stays usable until then). */
+  const retirementNote = (on: string | null | undefined) =>
+    !on ? '' : ` · ${t(isRetired({ retired_on: on }, today) ? 'structure.retired_on' : 'structure.retires_on', { date: on })}`;
   const canPickDistrict = can('structure.manage') || can('reports.view.all');
   const canMove = can('structure.manage');
   const [districtId, setDistrictId] = useState<number | undefined>(undefined);
@@ -116,9 +123,9 @@ export default function ChurchesScreen() {
           <GlassCard style={styles.row}>
             <View style={{ flex: 1 }}>
               <Text style={[styles.name, { color: theme.text }]}>{c.name}</Text>
-              <Text style={[styles.meta, { color: theme.textSoft }]}>{c.type_name ?? terms.typeName('church', c.type)}{c.district ? ` · ${c.district}` : ''}{c.retired_on ? ` · ${t('structure.retired_on', { date: c.retired_on })}` : ''}</Text>
+              <Text style={[styles.meta, { color: theme.textSoft }]}>{terms.typeName('church', c.type, c.type_name ?? undefined)}{c.district ? ` · ${c.district}` : ''}{retirementNote(c.retired_on)}</Text>
             </View>
-            <Text style={[styles.state, { color: theme.textSoft }, c.active && styles.stateActive]}>
+            <Text style={[styles.state, { color: c.active ? theme.good : theme.textSoft }]}>
               {c.active ? t('churches_page.active') : t('churches_page.inactive')}
             </Text>
           </GlassCard>
@@ -206,7 +213,6 @@ const styles = StyleSheet.create({
   name: { fontFamily: Fonts.bodySemi, fontSize: FontSize.base },
   meta: { fontSize: FontSize.xs, fontFamily: Fonts.body, marginTop: 2 },
   state: { fontSize: FontSize.xs, fontFamily: Fonts.bodySemi },
-  stateActive: { color: '#1e7f5c' },
   input: {
     minHeight: 44, borderRadius: Radius.control, borderWidth: 1, borderColor: '#7d8aa3',
     paddingHorizontal: 12, fontSize: FontSize.sm, fontFamily: Fonts.body, marginBottom: 10,

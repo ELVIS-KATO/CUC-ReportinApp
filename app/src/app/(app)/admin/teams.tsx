@@ -18,6 +18,7 @@ import { NeuButton } from '../../../ui/NeuButton';
 import { Screen } from '../../../ui/Screen';
 import { SegmentedControl } from '../../../ui/SegmentedControl';
 import { SkeletonBlock } from '../../../ui/states';
+import { retiredErrorKey } from '../../../features/structure/model';
 
 type DelegationInput = { user_id: number; requested_by: number; scope_type: 'district'; scope_id: number; form_key?: string; expires_on: string };
 
@@ -135,7 +136,8 @@ function ZoneLeadersTab() {
           setWarn({ codes: (e.details as { warnings?: string[] } | undefined)?.warnings ?? [], body });
         } else {
           setWarn(null);
-          setErr(e.message);
+          const retired = retiredErrorKey(e);
+          setErr(retired ? t(retired) : e.message);
         }
       });
   };

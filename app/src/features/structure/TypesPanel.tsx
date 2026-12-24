@@ -44,6 +44,7 @@ function TypeSection({ level, title, hint, onNotice }: { level: 'church' | 'dist
   const [error, setError] = useState<string | null>(null);
   const [history, setHistory] = useState<StructureType | null>(null);
   const [editing, setEditing] = useState<{ id: number; name: string } | null>(null);
+  const [retiring, setRetiring] = useState<StructureType | null>(null);
 
   const types = q.data ?? [];
   const keyValue = keyTouched ? key : suggestTypeKey(name);
@@ -125,12 +126,29 @@ function TypeSection({ level, title, hint, onNotice }: { level: 'church' | 'dist
                   {retired ? (
                     <NeuButton title={t('structure.restore')} variant="secondary" onPress={() => write.restore.mutate({ kind: 'type', id: ty.id }, { onSuccess: () => onNotice(t('structure.restored_done', { name: ty.name })), onError: (e) => setError(errorText(t, e)) })} />
                   ) : (
-                    <NeuButton title={t('structure.retire')} variant="secondary" onPress={() => write.retireType.mutate(ty.id, { onSuccess: () => onNotice(t('structure.retired_done', { name: ty.name, date: t('structure.today') })), onError: (e) => setError(errorText(t, e)) })} />
+                    <NeuButton title={t('structure.retire')} variant="secondary" onPress={() => { setError(null); setRetiring(ty); }} />
                   )}
                   <NeuButton title={t('structure.history')} variant="ghost" onPress={() => setHistory(ty)} />
                 </>
               )}
             </View>
+            {retiring?.id === ty.id ? (
+              <View style={[styles.confirmBox, { borderColor: theme.warn }]}>
+                <Text style={[styles.hint, { color: theme.text, marginTop: 0 }]}>{t('structure.retire_type_confirm', { name: ty.name, count: ty.in_use })}</Text>
+                <View style={dialogStyles.buttons}>
+                  <NeuButton title={t('common.cancel')} variant="secondary" onPress={() => setRetiring(null)} />
+                  <NeuButton
+                    title={t('structure.confirm_retire')}
+                    variant="danger"
+                    loading={write.retireType.isPending}
+                    onPress={() => write.retireType.mutate(ty.id, {
+                      onSuccess: () => { setRetiring(null); onNotice(t('structure.retired_done', { name: ty.name, date: t('structure.today') })); },
+                      onError: (e) => { setRetiring(null); setError(errorText(t, e)); },
+                    })}
+                  />
+                </View>
+              </View>
+            ) : null}
           </View>
         );
       })}
@@ -149,5 +167,6 @@ const styles = StyleSheet.create({
   name: { fontFamily: Fonts.bodySemi, fontSize: FontSize.base },
   addBox: { borderWidth: 1, borderRadius: 8, padding: 12, marginVertical: 10 },
   typeRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, borderTopWidth: StyleSheet.hairlineWidth, paddingVertical: 10 },
+  confirmBox: { width: '100%', borderWidth: 1, borderRadius: 8, padding: 10 },
   typeActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });

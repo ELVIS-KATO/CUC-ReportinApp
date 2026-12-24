@@ -27,7 +27,7 @@ export const TREE = {
         church(101, 'Wandegeya Company', D1, Z1, { type: 'company', type_name: 'Company', pending_move: { district_id: 11, district: 'Mengo', from_date: '2027-01-05' } }),
         church(102, 'Old Mulago Branch', D1, Z1, { type: 'branch', type_name: 'Sabbath School branch', retired_on: '2026-06-30', active: false }),
       ]),
-      dist(D2, Z1, [church(103, 'Mengo Central', D2, Z1)]),
+      dist(D2, Z1, [church(103, 'Mengo Central', D2, Z1, { retired_on: '2027-03-31' })]),
     ] },
     { id: 2, code: 'KS', name: 'Kampala Station', type: 'station', sort: 2, retired_on: null, status: 'active', districts: [dist(D3, Z2, [church(104, 'Rubaga Cathedral', D3, Z2)])] },
   ],
@@ -101,3 +101,24 @@ export const REGISTRATION = { conferences: [{ id: 1, name: 'Central Uganda Confe
     { id: 11, name: 'Mengo', churches: [{ id: 103, name: 'Mengo Central' }] },
   ] },
 ] }] };
+
+/** A move that the preview refuses (a report already sent for a later period), for the refusal screenshot. */
+export const MOVE_REFUSED = {
+  ...MOVE_PREVIEW, to: { id: 12, name: 'Rubaga' }, allowed: false, refusal: 'date_too_early', min_date: '2027-01-02', suggested_date: '2027-01-02',
+  moves: { drafts: { count: 0, items: [] } },
+  blocked_by: [ref(80, 'Church monthly report', 'December 2026', 'Makerere', 'submitted', 'subject')],
+};
+
+/** Moving a church with a pending move back to its current district: the preview that cancels it (L67). */
+export const MOVE_CANCEL = {
+  ...MOVE_PREVIEW, item: { kind: 'church', id: 101, name: 'Wandegeya Company' }, from: { id: 10, name: 'Makerere' }, to: { id: 10, name: 'Makerere' },
+  from_date: '2027-01-05', suggested_date: '2027-01-05', applies: 'on_date',
+  moves: { drafts: { count: 0, items: [] } }, stays: { sent: { count: 0, items: [] }, earlier_drafts: { count: 0, items: [] } }, postings: [],
+};
+
+/** `GET /churches?district=10` rows (the register), with a church that retires later and one already retired. */
+export const CHURCHES = [
+  { id: 100, district_id: 10, district: 'Makerere', zone: 'Central Zone', zone_id: 1, name: 'Kasubi Church', type: 'organised', type_name: 'Organized church', active: true, retired_on: null, sort: 1 },
+  { id: 101, district_id: 10, district: 'Makerere', zone: 'Central Zone', zone_id: 1, name: 'Wandegeya Company', type: 'company', type_name: 'Company', active: true, retired_on: '2027-03-31', sort: 2 },
+  { id: 102, district_id: 10, district: 'Makerere', zone: 'Central Zone', zone_id: 1, name: 'Old Mulago Branch', type: 'branch', type_name: 'Sabbath School branch', active: false, retired_on: '2026-06-30', sort: 3 },
+];

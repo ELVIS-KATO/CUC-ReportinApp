@@ -44,8 +44,8 @@ export default function Register() {
   const POSITIONS: { key: RegisterPosition; label: string; hint: string }[] = [
     { key: 'district_pastor', label: t('auth.position_district_pastor'), hint: t('auth.position_pastor_hint') },
     { key: 'associate_pastor', label: t('auth.position_associate'), hint: t('auth.position_associate_hint') },
-    { key: 'church_treasurer', label: terms.role('church_treasurer'), hint: t('auth.position_treasurer_hint') },
-    { key: 'assistant_treasurer', label: terms.role('assistant_treasurer'), hint: t('auth.position_assistant_treasurer_hint') },
+    { key: 'church_treasurer', label: t('auth.position_church_treasurer'), hint: t('auth.position_treasurer_hint') },
+    { key: 'assistant_treasurer', label: t('auth.position_assistant_treasurer'), hint: t('auth.position_assistant_treasurer_hint') },
   ];
 
   useEffect(() => {
@@ -151,7 +151,7 @@ export default function Register() {
             <Pressable
               key={p.key}
               onPress={() => { setPosition(p.key); if (p.key !== 'district_pastor') setClaimsLeadership(false); if (churchStep(p.key) === 'none') setChurchId(null); }}
-              style={[styles.choice, { backgroundColor: theme.inputBg, borderColor: theme.glassBorder }, position === p.key && styles.choiceActive]}
+              style={[styles.choice, { backgroundColor: theme.inputBg, borderColor: theme.glassBorder }, position === p.key && { borderColor: theme.accent, backgroundColor: theme.hover }]}
               accessibilityRole="radio"
               accessibilityState={{ selected: position === p.key }}
             >
@@ -170,11 +170,11 @@ export default function Register() {
                   setDistrictId(null);
                   setChurchId(null);
                 }}
-                style={[styles.chip, { backgroundColor: theme.inputBg, borderColor: theme.glassBorder }, zoneId === z.id && styles.chipActive]}
+                style={[styles.chip, { backgroundColor: theme.inputBg, borderColor: theme.glassBorder }, zoneId === z.id && { backgroundColor: theme.accent, borderColor: theme.accent }]}
                 accessibilityRole="button"
                 accessibilityState={{ selected: zoneId === z.id }}
               >
-                <Text style={[styles.chipText, { color: theme.text }, zoneId === z.id && styles.chipTextActive]}>{z.name}</Text>
+                <Text style={[styles.chipText, { color: zoneId === z.id ? theme.card : theme.text }]}>{z.name}</Text>
               </Pressable>
             ))}
           </View>
@@ -187,7 +187,7 @@ export default function Register() {
                   <Pressable
                     key={d.id}
                     onPress={() => { setDistrictId(d.id); setChurchId(null); }}
-                    style={[styles.districtRow, { borderColor: theme.glassBorder }, districtId === d.id && styles.districtRowActive]}
+                    style={[styles.districtRow, { borderColor: theme.glassBorder }, districtId === d.id && { borderColor: theme.accent, backgroundColor: theme.hover }]}
                     accessibilityRole="button"
                     accessibilityState={{ selected: districtId === d.id }}
                   >
@@ -213,7 +213,7 @@ export default function Register() {
                     <Pressable
                       key={c.id}
                       onPress={() => setChurchId(churchId === c.id && churchStep(position) === 'optional' ? null : c.id)}
-                      style={[styles.districtRow, { borderColor: theme.glassBorder }, churchId === c.id && styles.districtRowActive]}
+                      style={[styles.districtRow, { borderColor: theme.glassBorder }, churchId === c.id && { borderColor: theme.accent, backgroundColor: theme.hover }]}
                       accessibilityRole="button"
                       accessibilityState={{ selected: churchId === c.id }}
                     >
@@ -238,11 +238,11 @@ export default function Register() {
                   <Pressable
                     key={key}
                     onPress={() => setClaimsLeadership(val)}
-                    style={[styles.chip, { backgroundColor: theme.inputBg, borderColor: theme.glassBorder }, claimsLeadership === val && styles.chipActive]}
+                    style={[styles.chip, { backgroundColor: theme.inputBg, borderColor: theme.glassBorder }, claimsLeadership === val && { backgroundColor: theme.accent, borderColor: theme.accent }]}
                     accessibilityRole="button"
                     accessibilityState={{ selected: claimsLeadership === val }}
                   >
-                    <Text style={[styles.chipText, { color: theme.text }, claimsLeadership === val && styles.chipTextActive]}>{t(`common.${key}`)}</Text>
+                    <Text style={[styles.chipText, { color: claimsLeadership === val ? theme.card : theme.text }]}>{t(`common.${key}`)}</Text>
                   </Pressable>
                 ))}
               </View>
@@ -253,7 +253,7 @@ export default function Register() {
           ) : null}
 
           <Pressable onPress={() => setAccepted(!accepted)} style={styles.policyRow} accessibilityRole="checkbox" accessibilityState={{ checked: accepted }}>
-            <View style={[styles.checkbox, accepted && styles.checkboxOn]}>{accepted ? <Text style={styles.tick}>✓</Text> : null}</View>
+            <View style={[styles.checkbox, { borderColor: theme.accent }, accepted && { backgroundColor: theme.accent }]}>{accepted ? <Text style={[styles.tick, { color: theme.card }]}>✓</Text> : null}</View>
             <Text style={[styles.policyText, { color: theme.text }]}>
               {t('auth.policy_accept')}
             </Text>
@@ -281,9 +281,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     borderWidth: 1,
   },
-  chipActive: { backgroundColor: Colors.navy, borderColor: Colors.navy },
   chipText: { fontSize: FontSize.sm, fontWeight: '600' },
-  chipTextActive: { color: Colors.white },
   districtList: { maxHeight: 220 },
   districtRow: {
     paddingVertical: 10,
@@ -292,7 +290,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     marginBottom: 6,
   },
-  districtRowActive: { borderColor: Colors.navy, backgroundColor: 'rgba(0,51,101,0.08)' },
   districtName: { fontSize: FontSize.base },
   choice: {
     borderRadius: Radius.control,
@@ -300,7 +297,6 @@ const styles = StyleSheet.create({
     padding: 12,
     marginBottom: 8,
   },
-  choiceActive: { borderColor: Colors.navy, backgroundColor: 'rgba(0,51,101,0.08)' },
   choiceTitle: { fontWeight: '700', fontSize: FontSize.base },
   choiceHint: { fontSize: FontSize.xs, marginTop: 2 },
   policyRow: { flexDirection: 'row', alignItems: 'flex-start', marginVertical: 14, gap: 10 },
@@ -309,13 +305,11 @@ const styles = StyleSheet.create({
     height: 24,
     borderRadius: 8,
     borderWidth: 2,
-    borderColor: Colors.navy,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 1,
   },
-  checkboxOn: { backgroundColor: Colors.navy },
-  tick: { color: Colors.white, fontWeight: '800' },
+  tick: { fontWeight: '800' },
   policyText: { flex: 1, fontSize: FontSize.sm },
   errorBanner: {
     color: Colors.danger,

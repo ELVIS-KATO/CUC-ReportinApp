@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import path from 'node:path';
 
-import { ADMIN, CONFIG, HISTORY, MOVE_PREVIEW, ORG, RETIRE_BLOCKED, TERM_EN, TREE, TYPES } from './p2b-mocks';
+import { ADMIN, CHURCH_META, CHURCHES, CONFIG, HISTORY, MOVE_CANCEL, MOVE_PREVIEW, MOVE_REFUSED, ORG, REGISTRATION, RETIRE_BLOCKED, TERM_EN, TREE, TYPES } from './p2b-mocks';
 
 /**
  * Phase 2B screenshots with a mocked API (no backend needed). Skipped in the default e2e run.
@@ -14,14 +14,14 @@ const API = 'http://api.test/api/v1';
 const VIEWS = [{ size: '1440', width: 1440, height: 1000 }, { size: '390', width: 390, height: 1500 }];
 const SCHEMES = ['light', 'dark'] as const;
 
-async function mockApi(page: Page) {
+async function mockApi(page: Page, signedIn = true) {
   page.on('pageerror', (e) => console.log('PAGEERROR', e.message));
   page.on('console', (m) => { if (m.type() === 'error') console.log('CONSOLE', m.text().slice(0, 300)); });
-  await page.context().addInitScript((api) => {
-    window.localStorage.setItem('cuc_api_base', api);
-    window.localStorage.setItem('auth.token', 'test-token');
+  await page.context().addInitScript(([api, signed]) => {
+    window.localStorage.setItem('api_base', api as string);
+    if (signed) window.localStorage.setItem('auth.token', 'test-token');
     window.localStorage.setItem('cuc_pref_theme', 'system');
-  }, API);
+  }, [API, signedIn] as const);
   await page.route(`${API}/**`, async (route) => {
     const req = route.request();
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
@@ -42,7 +42,12 @@ async function mockApi(page: Page) {
     }
     if (p === 'admin/structure/types') return json({ data: TYPES.filter((t) => t.level === (url.searchParams.get('level') ?? t.level)) });
     if (p.endsWith('/history')) return json(HISTORY);
-    if (p.endsWith('/move/preview')) return json(MOVE_PREVIEW);
+    if (p.endsWith('/move/preview')) {
+      const body = (req.postDataJSON() ?? {}) as { district_id?: number };
+      return json(body.district_id === 12 ? MOVE_REFUSED : p.includes('/churches/101/') ? MOVE_CANCEL : MOVE_PREVIEW);
+    }
+    if (p === 'directory/registration') return json(REGISTRATION);
+    if (p === 'churches') return json({ data: CHURCHES, meta: CHURCH_META });
     if (p.endsWith('/retire/preview')) return json(RETIRE_BLOCKED);
     if (p === 'directory/org') return json(ORG);
     if (p === 'admin/overview') return json({ attention: {}, users: {}, teams: {}, reference: {}, forms: {}, system: {} });
@@ -51,10 +56,10 @@ async function mockApi(page: Page) {
   });
 }
 
-async function shoot(page: Page, route: string, name: string, ready: string | RegExp, prep?: (p: Page) => Promise<void>) {
+async function shoot(page: Page, route: string, name: string, ready: string | RegExp, prep?: (p: Page) => Promise<void>, tall = false) {
   for (const scheme of SCHEMES) {
     for (const v of VIEWS) {
-      await page.setViewportSize({ width: v.width, height: v.height });
+      await page.setViewportSize({ width: v.width, height: tall ? 1500 : v.height });
       await page.emulateMedia({ colorScheme: scheme });
       await page.goto(route, { waitUntil: 'load' });
       try {
@@ -83,6 +88,25 @@ const selectKasubi = async (p: Page) => {
   await expect(p.getByRole('button', { name: 'Move', exact: true })).toBeVisible();
 };
 
+/** Opens a church of Makerere in the tree (wide: expand the district; phone: drill down). */
+const selectChurch = (name: RegExp) => async (p: Page) => {
+  const wide = (p.viewportSize()?.width ?? 0) >= 900;
+  if (wide) {
+    await p.getByRole('button', { name: 'Open Makerere' }).click();
+    await p.getByRole('button', { name }).first().click();
+  } else {
+    await p.getByRole('button', { name: /^Central Zone, Zone/ }).click();
+    await p.getByRole('button', { name: /^Makerere, District/ }).first().click();
+    await p.getByRole('button', { name }).first().click();
+  }
+  await expect(p.getByRole('button', { name: 'History', exact: true })).toBeVisible();
+};
+
+const openMove = async (p: Page) => {
+  await p.getByRole('button', { name: 'Move', exact: true }).click();
+  await expect(p.getByText(/Choose where it goes/)).toBeVisible();
+};
+
 test.describe('p2b screenshots', () => {
   test.skip(!ENABLED, 'set P2_SHOTS=1 to take the phase 2B screenshots');
   test.setTimeout(900_000);
@@ -92,7 +116,7 @@ test.describe('p2b screenshots', () => {
     await shoot(page, '/admin/structure', 'structure-tree', /Zones and the station/);
     await shoot(page, '/admin/structure', 'structure-detail', /Zones and the station/, async (p) => { await selectKasubi(p); });
     await shoot(page, '/admin/structure', 'structure-search', /Zones and the station/, async (p) => {
-      await p.getByLabel('Search').first().fill('kasubi');
+      await p.getByPlaceholder('Search by name or code').fill('kasubi');
       await p.waitForTimeout(1200);
     });
     await shoot(page, '/admin/structure', 'structure-move-preview', /Zones and the station/, async (p) => {
@@ -117,5 +141,97 @@ test.describe('p2b screenshots', () => {
       await expect(p.getByText(/items under it are still listed/).first()).toBeVisible();
     });
     await shoot(page, '/admin/structure?tab=types', 'structure-types', /Church types/);
+  });
+
+  test('structure dialogs', async ({ page }) => {
+    await mockApi(page);
+    // The console searched for a church: the move targets must still list the other districts (B1).
+    await shoot(page, '/admin/structure', 'structure-move-after-search', /Zones and the station/, async (p) => {
+      await p.getByPlaceholder('Search by name or code').fill('kasubi');
+      await p.waitForTimeout(1200);
+      if ((p.viewportSize()?.width ?? 0) >= 900) await p.getByRole('button', { name: /^Kasubi Church, Church/ }).first().click();
+      else {
+        await p.getByRole('button', { name: /^Central Zone, Zone/ }).click();
+        await p.getByRole('button', { name: /^Makerere, District/ }).first().click();
+        await p.getByRole('button', { name: /^Kasubi Church, Church/ }).first().click();
+      }
+      await openMove(p);
+      await p.getByRole('button', { name: /Choose district/i }).click();
+      await expect(p.getByRole('button', { name: 'Mengo' }).last()).toBeVisible();
+    });
+    await shoot(page, '/admin/structure', 'structure-move-refusal', /Zones and the station/, async (p) => {
+      await selectChurch(/^Kasubi Church, Church/)(p);
+      await openMove(p);
+      await p.getByRole('button', { name: /Central Zone/ }).last().click();
+      await p.getByRole('button', { name: 'Kampala Station' }).last().click();
+      await p.getByRole('button', { name: /Choose district/i }).click();
+      await p.getByRole('button', { name: 'Rubaga' }).last().click();
+      await p.getByRole('button', { name: 'Preview', exact: true }).click();
+      await expect(p.getByText(/That date is too early/).first()).toBeVisible();
+    });
+    await shoot(page, '/admin/structure', 'structure-move-pending-list', /Zones and the station/, async (p) => {
+      await selectChurch(/^Wandegeya Company, Church/)(p);
+      await openMove(p);
+      await p.getByRole('button', { name: /Choose district/i }).click();
+      await expect(p.getByRole('button', { name: /keep here/ })).toBeVisible();
+    });
+    await shoot(page, '/admin/structure', 'structure-move-pending-cancel', /Zones and the station/, async (p) => {
+      await selectChurch(/^Wandegeya Company, Church/)(p);
+      await openMove(p);
+      await p.getByRole('button', { name: /Choose district/i }).click();
+      await p.getByRole('button', { name: /keep here/ }).click();
+      await p.getByRole('button', { name: 'Preview', exact: true }).click();
+      await expect(p.getByText(/The move waits for/)).toBeVisible();
+    });
+    await shoot(page, '/admin/structure', 'structure-restore', /Zones and the station/, async (p) => {
+      await selectChurch(/^Old Mulago Branch, Church/)(p);
+      await p.getByRole('button', { name: 'Restore', exact: true }).click();
+      await expect(p.getByText(/appears in lists again/)).toBeVisible();
+    });
+    await shoot(page, '/admin/structure', 'structure-retires-later', /Zones and the station/, async (p) => {
+      const wide = (p.viewportSize()?.width ?? 0) >= 900;
+      if (wide) { await p.getByRole('button', { name: 'Open Mengo' }).click(); await p.getByRole('button', { name: /^Mengo Central, Church/ }).first().click(); }
+      else {
+        await p.getByRole('button', { name: /^Central Zone, Zone/ }).click();
+        await p.getByRole('button', { name: /^Mengo, District/ }).first().click();
+        await p.getByRole('button', { name: /^Mengo Central, Church/ }).first().click();
+      }
+      await expect(p.getByText('Retires on 2027-03-31').first()).toBeVisible();
+    });
+    await shoot(page, '/admin/structure?tab=types', 'structure-types-retire-confirm', /Church types/, async (p) => {
+      await p.getByRole('button', { name: 'Retire', exact: true }).first().click();
+      await expect(p.getByText(/is no longer offered for new records/)).toBeVisible();
+    });
+  });
+
+  test('registration and churches register', async ({ page }) => {
+    await mockApi(page, false);
+    const positions: [string, RegExp][] = [
+      ['district-pastor', /District Pastor/], ['associate', /Associate Pastor/], ['treasurer', /^Church Treasurer/], ['assistant-treasurer', /^Assistant Treasurer/],
+    ];
+    for (const [name, label] of positions) {
+      await shoot(page, '/register', `register-${name}`, /Register|Your position/i, async (p) => {
+        await p.getByRole('radio', { name: label }).click();
+        await p.getByRole('button', { name: 'Central Zone' }).click();
+        await p.getByRole('button', { name: 'Makerere' }).click();
+        await p.waitForTimeout(300);
+      }, true);
+    }
+  });
+
+  test('churches register type picker', async ({ page }) => {
+    await mockApi(page);
+    await shoot(page, '/churches', 'churches-register', /Church register|Churches/i, async (p) => {
+      await p.getByRole('button', { name: 'Central Zone' }).first().click();
+      await p.getByRole('button', { name: 'Makerere' }).first().click();
+      await expect(p.getByText('Kasubi Church').first()).toBeVisible();
+    });
+    await shoot(page, '/churches', 'churches-type-picker', /Church register|Churches/i, async (p) => {
+      await p.getByRole('button', { name: 'Central Zone' }).first().click();
+      await p.getByRole('button', { name: 'Makerere' }).first().click();
+      await p.getByText('Kasubi Church').first().click();
+      await p.getByRole('button', { name: /Organized church/ }).last().click();
+      await expect(p.getByRole('button', { name: /Company/ }).last()).toBeVisible();
+    });
   });
 });

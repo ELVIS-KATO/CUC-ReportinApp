@@ -14,6 +14,8 @@ class ApiError extends Error {
   }
 }
 
+const TODAY = '2026-12-24';
+
 const church = (id: number, name: string, districtId: number, extra: Record<string, unknown> = {}) => ({
   id, district_id: districtId, district: 'D', zone_id: 1, zone: 'Z', name, type: 'organised', type_name: 'Organized church', sort: 0,
   location: null, contact_name: null, contact_phone: null, contact_email: null, retired_on: null, active: true, pending_move: null, ...extra,
@@ -42,7 +44,7 @@ const tree = {
 
 describe('tree rows', () => {
   it('shows only the zones when nothing is open', () => {
-    const rows = flattenTree(tree, new Set(), false);
+    const rows = flattenTree(tree, new Set(), false, TODAY);
     expect(rows.filter((r) => r.depth === 0 && !r.unplaced).map((r) => r.name)).toEqual(['Central', 'Kampala Station', 'Old Zone']);
     expect(rows.some((r) => r.ref.kind === 'district')).toBe(false);
   });
@@ -50,13 +52,13 @@ describe('tree rows', () => {
   it('opens a zone, then a district, and keeps the order and depth', () => {
     let open = toggleKey(new Set(), 'zone:1');
     open = toggleKey(open, 'district:10');
-    const rows = flattenTree(tree, open, false);
+    const rows = flattenTree(tree, open, false, TODAY);
     expect(rows.map((r) => `${r.depth}:${r.name}`).slice(0, 6)).toEqual(['0:Central', '1:Makerere', '2:Kasubi', '2:Old Church', '1:Mengo', '0:Kampala Station']);
     expect(toggleKey(open, 'zone:1').has('zone:1')).toBe(false);
   });
 
   it('marks the station, retired items and the unplaced ones', () => {
-    const rows = flattenTree(tree, new Set(['zone:1', 'district:10']), false);
+    const rows = flattenTree(tree, new Set(['zone:1', 'district:10']), false, TODAY);
     expect(rows.find((r) => r.name === 'Kampala Station')?.station).toBe(true);
     expect(rows.find((r) => r.name === 'Old Church')?.retired).toBe(true);
     expect(rows.find((r) => r.name === 'Old Zone')?.retired).toBe(true);
@@ -64,13 +66,13 @@ describe('tree rows', () => {
   });
 
   it('shows every branch while searching, because the API already kept only matches and their parents', () => {
-    const rows = flattenTree(tree, new Set(), true);
+    const rows = flattenTree(tree, new Set(), true, TODAY);
     expect(rows.map((r) => r.name)).toContain('Kasubi');
     expect(rows.find((r) => r.name === 'Makerere')?.expanded).toBe(true);
   });
 
   it('returns nothing without a tree', () => {
-    expect(flattenTree(undefined, new Set(), false)).toEqual([]);
+    expect(flattenTree(undefined, new Set(), false, TODAY)).toEqual([]);
   });
 });
 
@@ -86,10 +88,10 @@ describe('lookup and the phone drill-down', () => {
   });
 
   it('lists one level at a time and builds the breadcrumb', () => {
-    expect(levelRows(tree, null).map((r) => r.name)).toEqual(['Central', 'Kampala Station', 'Old Zone', 'Future Church']);
-    expect(levelRows(tree, { kind: 'zone', id: 1 }).map((r) => r.name)).toEqual(['Makerere', 'Mengo']);
-    expect(levelRows(tree, { kind: 'district', id: 10 }).map((r) => r.name)).toEqual(['Kasubi', 'Old Church']);
-    expect(levelRows(tree, { kind: 'church', id: 100 })).toEqual([]);
+    expect(levelRows(tree, null, TODAY).map((r) => r.name)).toEqual(['Central', 'Kampala Station', 'Old Zone', 'Future Church']);
+    expect(levelRows(tree, { kind: 'zone', id: 1 }, TODAY).map((r) => r.name)).toEqual(['Makerere', 'Mengo']);
+    expect(levelRows(tree, { kind: 'district', id: 10 }, TODAY).map((r) => r.name)).toEqual(['Kasubi', 'Old Church']);
+    expect(levelRows(tree, { kind: 'church', id: 100 }, TODAY)).toEqual([]);
     expect(pathTo(tree, { kind: 'church', id: 100 })).toEqual([{ kind: 'zone', id: 1 }, { kind: 'district', id: 10 }, { kind: 'church', id: 100 }]);
   });
 });

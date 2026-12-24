@@ -7,7 +7,7 @@ import { useTheme } from '../../lib/theme';
 import { NeuButton } from '../../ui/NeuButton';
 import { Banner } from '../settings/parts';
 import { previewRetire, useStructureWrite, type Kind, type RetirePreview } from './api';
-import { activeChildren, canConfirmRetire, dateTooEarly, isIsoDate, retirePreviewGroups, todayIn } from './model';
+import { activeChildren, canConfirmRetire, dateTooEarly, isIsoDate, restoreFromDate, retirePreviewGroups, todayIn } from './model';
 import { Dialog, DateField, dialogStyles, ErrorLine, errorText, GroupBlock, refusalText } from './parts';
 
 type Props = { kind: Kind; item: { id: number; name: string }; onClose: () => void; onDone: (message: string) => void };
@@ -30,6 +30,7 @@ export function RetireDialog({ kind, item, onClose, onDone }: Props) {
   const run = async (forDate = date) => {
     setBusy(true);
     setError(null);
+    setKids(null);
     try {
       setShown({ key: forDate, preview: await previewRetire(kind, item.id, forDate) });
     } catch (e) {
@@ -48,6 +49,7 @@ export function RetireDialog({ kind, item, onClose, onDone }: Props) {
       await write.retire.mutateAsync({ kind, id: item.id, retired_on: date });
       onDone(t('structure.retired_done', { name: item.name, date }));
     } catch (e) {
+      setShown(null); // a failed confirm needs a fresh preview before it can be tried again
       setKids(activeChildren(e));
       const early = dateTooEarly(e);
       if (early) setMinDate(early.minDate);
@@ -124,7 +126,7 @@ export function RetireDialog({ kind, item, onClose, onDone }: Props) {
   );
 }
 
-/** Restore from a date (blank = the earliest the API allows). */
+/** Restore from a date (blank = the earliest allowed date). */
 export function RestoreDialog({ kind, item, onClose, onDone }: Props) {
   const { t } = useTranslation();
   const { theme } = useTheme();
@@ -134,10 +136,10 @@ export function RestoreDialog({ kind, item, onClose, onDone }: Props) {
   const [minDate, setMinDate] = useState<string | null>(null);
   const dateOk = date === '' || isIsoDate(date);
 
-  const confirm = (from?: string) => {
+  const confirm = () => {
     setError(null);
     write.restore.mutate(
-      { kind, id: item.id, from_date: from ?? (date || undefined) },
+      { kind, id: item.id, from_date: restoreFromDate(date) },
       {
         onSuccess: () => onDone(t('structure.restored_done', { name: item.name })),
         onError: (e) => {
@@ -164,7 +166,7 @@ export function RestoreDialog({ kind, item, onClose, onDone }: Props) {
       {minDate ? (
         <View style={dialogStyles.row}>
           <Text style={[dialogStyles.line, { color: theme.text, marginBottom: 0 }]}>{t('structure.earliest', { date: minDate })}</Text>
-          <NeuButton title={t('structure.use_date', { date: minDate })} variant="secondary" onPress={() => { setDate(minDate); confirm(minDate); }} />
+          <NeuButton title={t('structure.use_date', { date: minDate })} variant="secondary" onPress={() => setDate(minDate)} />
         </View>
       ) : null}
     </Dialog>

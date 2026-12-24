@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { FontSize, Fonts } from '../../constants/theme';
 import { formatDateTime } from '../../lib/format';
 import { useTerms } from '../../i18n/useTerms';
+import { useConfig } from '../../lib/ConfigProvider';
 import { useTheme } from '../../lib/theme';
 import { NeuButton } from '../../ui/NeuButton';
 import { ErrorState, SkeletonBlock } from '../../ui/states';
@@ -13,12 +14,19 @@ import { Dialog, dialogStyles } from './parts';
 
 /** Who changed what and when, with before → after, newest first (L21). */
 export function HistoryDialog({ kind, item, onClose }: { kind: HistoryKind; item: { id: number; name: string }; onClose: () => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { theme } = useTheme();
   const terms = useTerms();
+  const { config } = useConfig();
+  const timeZone = config.signed_in?.calendar.timezone;
   const typeLevel = kind === 'district' ? 'district' : 'church';
   const q = useStructureHistory(kind, item.id);
   const entries = q.data?.data ?? [];
+  // Level words follow the organisation's terms (L34); the other field names are bundled labels.
+  const fieldLabel = (field: string) =>
+    field === 'district' || field === 'zone'
+      ? terms.level(field)
+      : t(`structure.field.${field}`, { defaultValue: field.replace(/_/g, ' ') });
   return (
     <Dialog visible title={t('structure.history_title', { name: item.name })} onClose={onClose}
       footer={(
@@ -46,12 +54,12 @@ export function HistoryDialog({ kind, item, onClose }: { kind: HistoryKind; item
           <View key={e.id} style={[styles.block, { borderColor: theme.border }]}>
             <Text style={[styles.head, { color: theme.text }]}>{t(`structure.action.${actionKey(e.action)}`, { defaultValue: e.action })}</Text>
             <Text style={[dialogStyles.line, { color: theme.textSoft }]}>
-              {formatDateTime(e.at)} · {e.by?.name ?? t('structure.by_system')}
+              {formatDateTime(e.at, i18n.language, timeZone)} · {e.by?.name ?? t('structure.by_system')}
               {e.from_date ? ` · ${t('structure.from_date', { date: e.from_date })}` : ''}
             </Text>
             {changes.map((c) => (
               <Text key={c.field} style={[dialogStyles.line, { color: theme.text }]}>
-                <Text style={dialogStyles.strong}>{t(`structure.field.${c.field}`, { defaultValue: c.field.replace(/_/g, ' ') })}</Text>: {c.from} → {c.to}
+                <Text style={dialogStyles.strong}>{fieldLabel(c.field)}</Text>: {c.from} → {c.to}
               </Text>
             ))}
           </View>

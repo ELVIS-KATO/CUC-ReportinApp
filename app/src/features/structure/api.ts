@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api } from '../../lib/api';
+import { STRUCTURE_QUERY_KEYS } from './model';
 
 /** Phase 2B (API_CONTRACT "Phase 2B: structure"): the IT admin's structure console. All routes need `structure.manage`. */
 
@@ -71,13 +72,14 @@ export type History = {
 
 const PATH: Record<HistoryKind, string> = { zone: 'zones', district: 'districts', church: 'churches', type: 'types' };
 
-export function useStructureTree(params: { includeRetired: boolean; search: string; on?: string }) {
+export function useStructureTree(params: { includeRetired: boolean; search: string; on?: string }, enabled = true) {
   const qs = new URLSearchParams();
   if (params.on) qs.set('on', params.on);
   if (params.includeRetired) qs.set('include_retired', '1');
   if (params.search.trim()) qs.set('search', params.search.trim());
   return useQuery({
     queryKey: ['structure-tree', params.includeRetired, params.search.trim(), params.on ?? ''],
+    enabled,
     queryFn: () => api<StructureTree>(`admin/structure/tree?${qs}`),
     placeholderData: (previous) => previous,
   });
@@ -107,9 +109,7 @@ export function useStructureHistory(kind: HistoryKind, id: number | null) {
 export function useInvalidateStructure() {
   const qc = useQueryClient();
   return () => {
-    for (const key of ['structure-tree', 'structure-types', 'structure-history', 'churches', 'directory-org', 'church-types', 'admin-users', 'admin-zone-leaders']) {
-      void qc.invalidateQueries({ queryKey: [key] });
-    }
+    for (const key of STRUCTURE_QUERY_KEYS) void qc.invalidateQueries({ queryKey: [key] });
   };
 }
 

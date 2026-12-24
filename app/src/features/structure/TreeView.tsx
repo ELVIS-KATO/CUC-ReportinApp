@@ -15,7 +15,7 @@ function Row({ row, selected, onSelect, onToggle, drill }: { row: TreeRow; selec
   const terms = useTerms();
   const level = row.ref.kind === 'zone' ? terms.level(row.station ? 'station' : 'zone') : terms.level(row.ref.kind);
   const sub = row.typeKey ? terms.typeName(row.ref.kind === 'district' ? 'district' : 'church', row.typeKey, row.sub) : row.sub;
-  const label = `${row.name}, ${level}${row.retired ? `, ${t('structure.retired')}` : ''}`;
+  const label = `${row.name}, ${level}${row.retired ? `, ${t('structure.retired')}` : ''}${row.retiresOn ? `, ${t('structure.retires_on', { date: row.retiresOn })}` : ''}`;
   return (
     <View style={[styles.row, { paddingLeft: 8 + row.depth * 20, backgroundColor: selected ? theme.hover : 'transparent', borderColor: theme.border }]}>
       {!drill ? (
@@ -40,6 +40,7 @@ function Row({ row, selected, onSelect, onToggle, drill }: { row: TreeRow; selec
       <View style={styles.tags}>
         {row.station ? <Tag label={terms.level('station')} tone="info" /> : null}
         {row.retired ? <Tag label={t('structure.retired')} tone="warn" /> : null}
+        {row.retiresOn ? <Tag label={t('structure.retires_on', { date: row.retiresOn })} tone="warn" /> : null}
         {row.pendingMove ? <Tag label={t('structure.pending')} tone="info" /> : null}
         {row.unplaced ? <Tag label={t('structure.unplaced')} tone="warn" /> : null}
       </View>
@@ -53,7 +54,7 @@ export function WideTree({ rows, selected, onSelect, onToggle }: { rows: TreeRow
   const { t } = useTranslation();
   if (rows.length === 0) return <EmptyState title={t('structure.empty')} hint={t('structure.empty_hint')} />;
   return (
-    <View accessibilityRole="list">
+    <View>
       {rows.map((row) => (
         <Row key={row.key} row={row} selected={sameRef(selected, row.ref)} onSelect={() => onSelect(row.ref)} onToggle={() => onToggle(row.key)} />
       ))}
@@ -115,7 +116,7 @@ function nameOf(tree: StructureTree | undefined, r: NodeRef): string {
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth, minHeight: 52, paddingRight: 6, gap: 4 },
-  chevron: { width: 32, height: 44, alignItems: 'center', justifyContent: 'center' },
+  chevron: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   main: { flex: 1, paddingVertical: 8, minHeight: 44, justifyContent: 'center' },
   name: { fontFamily: Fonts.bodySemi, fontSize: FontSize.sm },
   struck: { textDecorationLine: 'line-through' },

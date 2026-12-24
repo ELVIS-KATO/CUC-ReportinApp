@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import type { MovePreview, RetirePreview, StructureTree } from '../src/features/structure/api';
 import {
-  actionKey, canConfirmMove, canConfirmRetire, dateTooEarly, describeChanges, findNode, flattenTree, hiddenCount, isIsoDate, isTypeKey,
+  actionKey, activeChildren, canConfirmMove, canConfirmRetire, dateTooEarly, describeChanges, findNode, flattenTree, hiddenCount, isIsoDate, isTypeKey,
   isZoneCode, knownError, levelRows, moveDistricts, moveZones, movePreviewGroups, parentRef, pathTo, retirePreviewGroups, structureWarnings,
-  suggestTypeKey, toggleKey, todayIn, typeChoices, typeKeysFromTerms, zoneOfDistrict,
+  previewRefusal, suggestTypeKey, toggleKey, todayIn, typeChoices, typeOffered, zoneOfDistrict,
 } from '../src/features/structure/model';
 
 /** Same fields as lib/api.ts ApiError (which cannot load in node because it imports React Native). */
@@ -106,7 +106,7 @@ describe('move targets (D25 cascade)', () => {
 const ref = (id: number) => ({ submission_id: id, form: { key: 'f', title: 'Church monthly' }, period: { id: 1, label: 'Q4 2026' }, subject: { type: 'district', id: 2, name: 'Makerere' }, status: 'draft' });
 const preview = (extra: Partial<MovePreview> = {}): MovePreview => ({
   item: { kind: 'church', id: 100, name: 'Kasubi' }, from: { id: 10, name: 'Makerere' }, to: { id: 11, name: 'Mengo' },
-  from_date: '2026-12-01', min_date: '2026-10-02', suggested_date: '2026-12-01', allowed: true, applies: 'now',
+  from_date: '2026-12-01', min_date: '2026-10-02', suggested_date: '2026-12-01', allowed: true, refusal: null, applies: 'now',
   moves: { drafts: { count: 2, items: [ref(1), ref(2)] } },
   stays: { sent: { count: 14, items: [ref(3)] }, earlier_drafts: { count: 0, items: [] } },
   blocked_by: [], postings: [], ...extra,
@@ -127,6 +127,15 @@ describe('move preview mapping', () => {
     expect(canConfirmMove(blocked, false)).toBe(false);
   });
 
+  it('disables Confirm when the preview carries a refusal, and exposes the code', () => {
+    const refused = preview({ allowed: false, refusal: 'same_parent' });
+    expect(canConfirmMove(refused, false)).toBe(false);
+    expect(canConfirmMove(preview({ refusal: 'parent_retired' }), false)).toBe(false);
+    expect(previewRefusal(refused)).toBe('same_parent');
+    expect(previewRefusal(preview())).toBeNull();
+    expect(previewRefusal(null)).toBeNull();
+  });
+
   it('confirms only an allowed preview that is not busy', () => {
     expect(canConfirmMove(preview(), false)).toBe(true);
     expect(canConfirmMove(preview(), true)).toBe(false);
@@ -135,12 +144,13 @@ describe('move preview mapping', () => {
 
   it('maps a retire preview and blocks while active children remain', () => {
     const p: RetirePreview = {
-      item: { kind: 'district', id: 10, name: 'Makerere' }, retired_on: '2026-12-31', min_date: '2026-10-02', suggested_date: '2026-12-01', allowed: true,
+      item: { kind: 'district', id: 10, name: 'Makerere' }, retired_on: '2026-12-31', min_date: '2026-10-02', suggested_date: '2026-12-01', allowed: true, refusal: null,
       blocked_by: [], active_children: { count: 2, items: [{ kind: 'church', id: 100, name: 'Kasubi' }] }, drafts: { count: 1, items: [ref(1)] },
     };
     expect(retirePreviewGroups(p).map((g) => g.key)).toEqual(['moves']);
     expect(canConfirmRetire(p, false)).toBe(false);
     expect(canConfirmRetire({ ...p, active_children: { count: 0, items: [] } }, false)).toBe(true);
+    expect(canConfirmRetire({ ...p, active_children: { count: 0, items: [] }, refusal: 'already_retired' }, false)).toBe(false);
   });
 });
 
@@ -164,6 +174,20 @@ describe('warnings and errors from the API', () => {
     expect(dateTooEarly(new ApiError(422, 'same_parent', 'x'))).toBeNull();
   });
 
+  it('reads count and items from a has_active_children refusal', () => {
+    const items = [{ kind: 'church', id: 100, name: 'Kasubi' }];
+    expect(activeChildren(new ApiError(422, 'has_active_children', 'x', {}, { count: 12, items }))).toEqual({ count: 12, items });
+    expect(activeChildren(new ApiError(422, 'has_active_children', 'x'))).toEqual({ count: 0, items: [] });
+    expect(activeChildren(new ApiError(422, 'date_too_early', 'x'))).toBeNull();
+  });
+
+  it('reads blocked_by rows of a date_too_early refusal as the contract sends them', () => {
+    const blocked = { submission_id: 9, form: { key: 'church_monthly', title: 'Church monthly' }, period: { id: 12, label: 'Q4 2026' }, subject: { type: 'church', id: 41, name: 'Kasubi' }, status: 'submitted' };
+    const e = new ApiError(422, 'date_too_early', 'x', {}, { min_date: '2026-12-01', blocked_by: [blocked] });
+    expect(dateTooEarly(e)?.blockedBy[0].subject.name).toBe('Kasubi');
+    expect(dateTooEarly(new ApiError(422, 'date_too_early', 'x', {}, null))).toBeNull();
+  });
+
   it('knows the structure rules it words itself', () => {
     expect(knownError(new ApiError(422, 'zone_code_taken', 'x'))).toBe('zone_code_taken');
     expect(knownError(new ApiError(422, 'validation_failed', 'x'))).toBeNull();
@@ -178,6 +202,22 @@ describe('history', () => {
 
   it('shows empty values as a dash and handles a create', () => {
     expect(describeChanges({ before: null, after: { name: 'New', location: null } })).toEqual([{ field: 'name', from: '—', to: 'New' }]);
+  });
+
+  it('shows names, never ids, where the history keeps both', () => {
+    expect(describeChanges({
+      before: { district_id: 2, district: 'Makerere', zone_id: 1, zone: 'Central' },
+      after: { district_id: 7, district: 'Masaka', zone_id: 1, zone: 'Central' },
+    })).toEqual([{ field: 'district', from: 'Makerere', to: 'Masaka' }]);
+    expect(describeChanges({ before: null, after: { district_id: 7, district: null } })).toEqual([]);
+    expect(describeChanges({ before: null, after: { zone_id: 3 } })).toEqual([]);
+  });
+
+  it('shows the type by name, in the language the screen gives', () => {
+    const entry = { before: { type: 'company', type_name: 'Company' }, after: { type: 'organised', type_name: 'Organized church' } };
+    expect(describeChanges(entry)).toEqual([{ field: 'type', from: 'Company', to: 'Organized church' }]);
+    expect(describeChanges(entry, (key, name) => `${key}:${name}`)).toEqual([{ field: 'type', from: 'company:Company', to: 'organised:Organized church' }]);
+    expect(describeChanges({ before: { type: 'company', type_name: 'Company' }, after: { type: null, type_name: null } })).toEqual([{ field: 'type', from: 'Company', to: '—' }]);
   });
 
   it('lists no changes for entries written before phase 2B', () => {
@@ -197,14 +237,25 @@ describe('types', () => {
     { key: 'branch', name: 'Sabbath School branch', retired_on: '2026-01-01' },
   ];
 
-  it('offers active types and keeps a record\'s own retired type', () => {
-    expect(typeChoices(types, null).map((o) => o.value)).toEqual(['organised', 'company']);
-    expect(typeChoices(types, 'branch').map((o) => o.value)).toEqual(['organised', 'company', 'branch']);
-    expect(typeChoices(types, 'gone').at(-1)).toEqual({ value: 'gone', label: 'gone' });
+  it('offers types not retired on or before today and keeps a record\'s own retired type', () => {
+    const today = '2026-12-24';
+    expect(typeChoices(types, null, today).map((o) => o.value)).toEqual(['organised', 'company']);
+    expect(typeChoices(types, 'branch', today).map((o) => o.value)).toEqual(['organised', 'company', 'branch']);
+    expect(typeChoices(types, 'gone', today).at(-1)).toEqual({ value: 'gone', label: 'gone' });
   });
 
-  it('reads type keys from the terms', () => {
-    expect(typeKeysFromTerms({ 'church_type.organised': 'x', 'church_type.branch': 'y', 'district_type.big': 'z', 'role.x': 'r' }, 'church')).toEqual(['organised', 'branch']);
+  it('hides a type retired today but still offers one retired later', () => {
+    expect(typeOffered({ retired_on: '2026-12-24' }, '2026-12-24')).toBe(false);
+    expect(typeOffered({ retired_on: '2026-12-25' }, '2026-12-24')).toBe(true);
+    expect(typeOffered({ retired_on: null }, '2026-12-24')).toBe(true);
+    expect(typeChoices([{ key: 'a', name: 'A', retired_on: '2027-01-01' }], null, '2026-12-24')).toEqual([{ value: 'a', label: 'A' }]);
+  });
+
+  it('shows type names in the active language and keeps the API order', () => {
+    const label = (key: string, name: string) => (key === 'company' ? 'Ekibiina' : name);
+    expect(typeChoices(types, null, '2026-12-24', label)).toEqual([
+      { value: 'organised', label: 'Organized church' }, { value: 'company', label: 'Ekibiina' },
+    ]);
   });
 
   it('validates keys and suggests one from the English name', () => {

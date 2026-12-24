@@ -21,6 +21,8 @@ export type TreeRow = {
   name: string;
   /** Short second line: code, type, parent. */
   sub: string;
+  /** A district's or church's type key, so the screen can show the name in the active language. */
+  typeKey: string | null;
   station: boolean;
   retired: boolean;
   pendingMove: boolean;
@@ -33,7 +35,7 @@ type AnyNode = TreeZone | TreeDistrict | StructureChurch;
 
 function zoneRow(z: TreeZone, expanded: boolean): TreeRow {
   return {
-    key: `zone:${z.id}`, ref: { kind: 'zone', id: z.id }, depth: 0, name: z.name, sub: z.code,
+    key: `zone:${z.id}`, ref: { kind: 'zone', id: z.id }, depth: 0, name: z.name, sub: z.code, typeKey: null,
     station: z.type === 'station', retired: !!z.retired_on, pendingMove: false, unplaced: false,
     childCount: z.districts.length, expanded,
   };
@@ -41,14 +43,14 @@ function zoneRow(z: TreeZone, expanded: boolean): TreeRow {
 
 function districtRow(d: { id: number; name: string; type_name: string | null; type: string | null; retired_on: string | null; pending_move: unknown }, depth: number, children: number, expanded: boolean, unplaced: boolean): TreeRow {
   return {
-    key: `district:${d.id}`, ref: { kind: 'district', id: d.id }, depth, name: d.name, sub: d.type_name ?? d.type ?? '',
+    key: `district:${d.id}`, ref: { kind: 'district', id: d.id }, depth, name: d.name, sub: d.type_name ?? d.type ?? '', typeKey: d.type,
     station: false, retired: !!d.retired_on, pendingMove: !!d.pending_move, unplaced, childCount: children, expanded,
   };
 }
 
 function churchRow(c: StructureChurch, depth: number, unplaced: boolean): TreeRow {
   return {
-    key: `church:${c.id}`, ref: { kind: 'church', id: c.id }, depth, name: c.name, sub: c.type_name ?? c.type,
+    key: `church:${c.id}`, ref: { kind: 'church', id: c.id }, depth, name: c.name, sub: c.type_name ?? c.type, typeKey: c.type,
     station: false, retired: !!c.retired_on, pendingMove: !!c.pending_move, unplaced, childCount: 0, expanded: false,
   };
 }
@@ -227,11 +229,16 @@ export function retirePreviewGroups(p: RetirePreview): PreviewGroup[] {
 
 /** Moving is possible only when the API allows the date and the chosen target differs from the current parent. */
 export function canConfirmMove(p: MovePreview | null, busy: boolean): boolean {
-  return !!p && p.allowed && p.blocked_by.length === 0 && !busy;
+  return !!p && p.allowed && !p.refusal && p.blocked_by.length === 0 && !busy;
 }
 
 export function canConfirmRetire(p: RetirePreview | null, busy: boolean): boolean {
-  return !!p && p.allowed && p.blocked_by.length === 0 && p.active_children.count === 0 && !busy;
+  return !!p && p.allowed && !p.refusal && p.blocked_by.length === 0 && p.active_children.count === 0 && !busy;
+}
+
+/** The error code a preview says the action would answer, or null when it is allowed (shown as a sentence, Confirm disabled). */
+export function previewRefusal(p: { refusal?: string | null } | null): string | null {
+  return p?.refusal ? p.refusal : null;
 }
 
 /** How many items the list hides when it shows at most 10 of `count`. */
@@ -256,6 +263,14 @@ export function dateTooEarly(error: unknown): { minDate: string; blockedBy: Sent
   return d.min_date ? { minDate: d.min_date, blockedBy: d.blocked_by ?? [] } : null;
 }
 
+/** Details of `422 has_active_children`: how many items are still listed under the one being retired, and which (at most 10). */
+export function activeChildren(error: unknown): { count: number; items: { kind: Kind; id: number; name: string }[] } | null {
+  if (!isApiError(error) || error.status !== 422 || error.code !== 'has_active_children') return null;
+  const d = (error.details ?? {}) as { count?: number; items?: { kind: Kind; id: number; name: string }[] };
+  const items = Array.isArray(d.items) ? d.items : [];
+  return { count: typeof d.count === 'number' ? d.count : items.length, items };
+}
+
 /** Codes of the structure rules the screen words itself; anything else shows the API's own message. */
 export const KNOWN_ERRORS = [
   'same_parent', 'parent_retired', 'item_retired', 'already_retired', 'not_retired', 'has_active_children', 'type_retired',
@@ -277,12 +292,37 @@ export type Change = { field: string; from: string; to: string };
 
 const show = (v: unknown): string => (v === null || v === undefined || v === '' ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v));
 
-/** `before` → `after` per changed field; entries written before 2B carry neither, so they list no changes. */
-export function describeChanges(entry: Pick<HistoryEntry, 'before' | 'after'>): Change[] {
+/**
+ * `before` -> `after` per changed field, in names. The history keeps the ids and adds the names beside them (`district_id` +
+ * `district`, `zone_id` + `zone`, `type` + `type_name`); only the names are shown, never an id. Entries written before 2B
+ * carry neither before nor after, so they list no changes. `typeLabel` lets the screen show a type in the active language.
+ */
+export function describeChanges(
+  entry: Pick<HistoryEntry, 'before' | 'after'>,
+  typeLabel?: (key: string, name: string | null) => string,
+): Change[] {
   const before = entry.before ?? {};
   const after = entry.after ?? {};
-  const fields = [...new Set([...Object.keys(before), ...Object.keys(after)])];
-  return fields.map((field) => ({ field, from: show(before[field]), to: show(after[field]) })).filter((c) => c.from !== c.to);
+  const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])];
+  const out: Change[] = [];
+  for (const field of keys) {
+    if (field === 'type_name' || field.endsWith('_id')) continue; // the name beside the id is what is shown
+    if (field === 'type' && ('type_name' in before || 'type_name' in after)) {
+      const label = (side: Record<string, unknown>) => {
+        const key = side.type === undefined || side.type === null || side.type === '' ? null : String(side.type);
+        const name = side.type_name === undefined || side.type_name === null ? null : String(side.type_name);
+        return key === null ? '—' : typeLabel ? typeLabel(key, name) : (name ?? key);
+      };
+      const from = label(before);
+      const to = label(after);
+      if (from !== to) out.push({ field, from, to });
+      continue;
+    }
+    const from = show(before[field]);
+    const to = show(after[field]);
+    if (from !== to) out.push({ field, from, to });
+  }
+  return out;
 }
 
 /** `church.move_applied` -> `move_applied` for the label lookup. */
@@ -294,20 +334,27 @@ export function actionKey(action: string): string {
 
 export type TypeLike = { key: string; name: string; retired_on: string | null };
 
-/** Choices for a type field: active types, plus the record's own retired type so an edit keeps it (the API allows that). */
-export function typeChoices(types: TypeLike[], current: string | null | undefined): { value: string; label: string }[] {
-  const out = types.filter((t) => !t.retired_on).map((t) => ({ value: t.key, label: t.name }));
-  if (current && !out.some((o) => o.value === current)) {
-    const own = types.find((t) => t.key === current);
-    out.push({ value: current, label: own ? own.name : current });
-  }
-  return out;
+/** A type may be chosen for a new record while it is not retired on or before today (L60); `retired_on` is a `Y-m-d` date. */
+export function typeOffered(type: { retired_on: string | null }, today: string): boolean {
+  return !type.retired_on || type.retired_on > today;
 }
 
-/** Church type keys known from the terms (`church_type.<key>`), for screens that may not call the admin types route. */
-export function typeKeysFromTerms(terms: Record<string, string> | undefined, level: 'church' | 'district'): string[] {
-  const prefix = `${level}_type.`;
-  return Object.keys(terms ?? {}).filter((k) => k.startsWith(prefix)).map((k) => k.slice(prefix.length));
+/**
+ * Choices for a type field: the types offered today, plus the record's own type when it is retired, so its name still shows
+ * and an edit keeps it (the API allows that). `label` shows a type name in the active language (`church_type.<key>` terms).
+ */
+export function typeChoices(
+  types: TypeLike[],
+  current: string | null | undefined,
+  today: string,
+  label: (key: string, name: string) => string = (_k, name) => name,
+): { value: string; label: string }[] {
+  const out = types.filter((t) => typeOffered(t, today)).map((t) => ({ value: t.key, label: label(t.key, t.name) }));
+  if (current && !out.some((o) => o.value === current)) {
+    const own = types.find((t) => t.key === current);
+    out.push({ value: current, label: own ? label(own.key, own.name) : current });
+  }
+  return out;
 }
 
 /** Validates the key of a new type the way the API does (`/^[a-z][a-z0-9_]{0,15}$/`). */

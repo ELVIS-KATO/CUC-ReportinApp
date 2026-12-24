@@ -153,6 +153,17 @@
     "position_associate_hint": "Assists the district pastor.",
     "zone_station": "Zone / station",
     "district_in": "District in {{zone}}",
+    "church_in": "Church in {{district}}",
+    "church_optional": "Church in {{district}} (optional)",
+    "church_optional_hint": "Pick the church you serve, or leave this empty. Tap a chosen church again to clear it.",
+    "no_churches_listed": "No churches are listed in this district yet.",
+    "position_treasurer_hint": "Keeps the records of one church. You choose the church below.",
+    "position_assistant_treasurer_hint": "Helps the church treasurer. You choose the church below.",
+    "err": {
+      "church_required": "Choose your church. A treasurer registers for one church.",
+      "church_not_in_district": "That church is not in the district you chose. Choose the church again.",
+      "district_not_in_zone": "That district is not listed in the zone you chose. Choose them again."
+    },
     "policy_accept": "I accept that my data is used for the Conference's reporting work, as described in the data policy.",
     "submit_registration": "Submit registration",
     "back_to_signin": "Back to sign in",
@@ -1260,7 +1271,9 @@
       "district_name_taken": "A district with that name is already in the zone.",
       "church_name_taken": "A church with that name is already in the district.",
       "date_too_early": "That date is too early: reports were already sent. The earliest date is {{min}}.",
-      "invalid_phone": "That phone number is not valid."
+      "invalid_phone": "That phone number is not valid.",
+      "validation_failed": "Check the values and try again.",
+      "refused": "This cannot be done on that date."
     },
     "church_types": "Church types",
     "district_types": "District types",

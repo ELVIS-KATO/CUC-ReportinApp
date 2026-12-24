@@ -42,7 +42,7 @@ export type MovePreview = {
   from: { id: number; name: string } | null;
   to: { id: number; name: string } | null;
   from_date: string; min_date: string; suggested_date: string;
-  allowed: boolean; applies: 'now' | 'on_date';
+  allowed: boolean; refusal: string | null; applies: 'now' | 'on_date';
   moves: { drafts: RefList };
   stays: { sent: RefList; earlier_drafts: RefList };
   blocked_by: SentRef[];
@@ -52,7 +52,7 @@ export type MovePreview = {
 
 export type RetirePreview = {
   item: { kind: Kind; id: number; name: string };
-  retired_on: string; min_date: string; suggested_date: string; allowed: boolean;
+  retired_on: string; min_date: string; suggested_date: string; allowed: boolean; refusal: string | null;
   blocked_by: SentRef[];
   active_children: { count: number; items: { kind: Kind; id: number; name: string }[] };
   drafts: RefList;

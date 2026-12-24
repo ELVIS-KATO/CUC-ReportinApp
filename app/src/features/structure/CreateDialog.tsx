@@ -1,16 +1,17 @@
 import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { Text } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { useTerms } from '../../i18n/useTerms';
 import { ApiError } from '../../lib/api';
+import { useConfig } from '../../lib/ConfigProvider';
 import { useTheme } from '../../lib/theme';
 import { NeuButton } from '../../ui/NeuButton';
 import { NeuInput } from '../../ui/NeuInput';
 import { NeuSelect } from '../../ui/NeuSelect';
 import { SegmentedControl } from '../../ui/SegmentedControl';
 import { useStructureTypes, useStructureWrite, type Kind } from './api';
-import { isIsoDate, isZoneCode, structureWarnings, typeChoices } from './model';
+import { isIsoDate, isZoneCode, structureWarnings, todayIn, typeChoices } from './model';
 import { Dialog, DateField, dialogStyles, ErrorLine, errorText, WarningsDialog } from './parts';
 
 type Props = {
@@ -31,7 +32,7 @@ export function CreateDialog({ kind, parent, onClose, onDone }: Props) {
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const [zoneType, setZoneType] = useState<'zone' | 'station'>('zone');
-  const [type, setType] = useState<string | null>(kind === 'church' ? 'organised' : null);
+  const [type, setType] = useState<string | null>(null);
   const [sort, setSort] = useState('');
   const [location, setLocation] = useState('');
   const [fromDate, setFromDate] = useState('');
@@ -39,17 +40,22 @@ export function CreateDialog({ kind, parent, onClose, onDone }: Props) {
   const [fields, setFields] = useState<Record<string, string[]>>({});
   const [warn, setWarn] = useState<string[] | null>(null);
 
-  const choices = typeChoices(types.data ?? [], null);
+  const { config } = useConfig();
+  const today = todayIn(config.signed_in?.calendar.timezone ?? 'UTC');
+  const level = kind === 'district' ? 'district' : 'church';
+  const choices = typeChoices(types.data ?? [], null, today, (key, name) => terms.typeName(level, key, name));
+  // A new church starts on the first type offered (the list is ordered by sort); no type is hard-coded.
+  const chosenType = type ?? (kind === 'church' ? (choices[0]?.value ?? null) : null);
   const dateOk = fromDate === '' || isIsoDate(fromDate);
-  const valid = name.trim() !== '' && dateOk && (kind !== 'zone' || isZoneCode(code)) && (kind !== 'church' || !!type);
+  const valid = name.trim() !== '' && dateOk && (kind !== 'zone' || isZoneCode(code)) && (kind !== 'church' || !!chosenType);
 
   const submit = (acknowledge: boolean) => {
     setError(null);
     setFields({});
     const body: Record<string, unknown> = { name: name.trim() };
     if (kind === 'zone') Object.assign(body, { code: code.trim().toUpperCase(), type: zoneType });
-    if (kind === 'district') Object.assign(body, { zone_id: parent?.id, ...(type ? { type } : {}) });
-    if (kind === 'church') Object.assign(body, { district_id: parent?.id, type, ...(location.trim() ? { location: location.trim() } : {}) });
+    if (kind === 'district') Object.assign(body, { zone_id: parent?.id, ...(chosenType ? { type: chosenType } : {}) });
+    if (kind === 'church') Object.assign(body, { district_id: parent?.id, type: chosenType, ...(location.trim() ? { location: location.trim() } : {}) });
     if (sort.trim() !== '' && !Number.isNaN(Number(sort))) body.sort = Number(sort);
     if (kind !== 'zone' && fromDate) body.from_date = fromDate;
     if (acknowledge) body.acknowledge_warnings = true;
@@ -88,7 +94,7 @@ export function CreateDialog({ kind, parent, onClose, onDone }: Props) {
       {kind !== 'zone' ? (
         <NeuSelect
           label={t('structure.type')}
-          value={type}
+          value={chosenType}
           options={kind === 'district' ? [{ value: '', label: t('structure.no_type') }, ...choices] : choices}
           onChange={(v) => setType(v === '' ? null : v)}
           placeholder={t('structure.no_type')}

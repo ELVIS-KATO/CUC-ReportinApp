@@ -7,8 +7,8 @@ import { useTheme } from '../../lib/theme';
 import { NeuButton } from '../../ui/NeuButton';
 import { Banner } from '../settings/parts';
 import { previewRetire, useStructureWrite, type Kind, type RetirePreview } from './api';
-import { canConfirmRetire, dateTooEarly, isIsoDate, retirePreviewGroups, todayIn } from './model';
-import { Dialog, DateField, dialogStyles, ErrorLine, errorText, GroupBlock } from './parts';
+import { activeChildren, canConfirmRetire, dateTooEarly, isIsoDate, retirePreviewGroups, todayIn } from './model';
+import { Dialog, DateField, dialogStyles, ErrorLine, errorText, GroupBlock, refusalText } from './parts';
 
 type Props = { kind: Kind; item: { id: number; name: string }; onClose: () => void; onDone: (message: string) => void };
 
@@ -23,6 +23,7 @@ export function RetireDialog({ kind, item, onClose, onDone }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [minDate, setMinDate] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [kids, setKids] = useState<{ count: number; items: { kind: string; id: number; name: string }[] } | null>(null);
   const preview = shown && shown.key === date ? shown.preview : null;
   const dateOk = isIsoDate(date);
 
@@ -47,6 +48,7 @@ export function RetireDialog({ kind, item, onClose, onDone }: Props) {
       await write.retire.mutateAsync({ kind, id: item.id, retired_on: date });
       onDone(t('structure.retired_done', { name: item.name, date }));
     } catch (e) {
+      setKids(activeChildren(e));
       const early = dateTooEarly(e);
       if (early) setMinDate(early.minDate);
       setError(errorText(t, e));
@@ -80,6 +82,12 @@ export function RetireDialog({ kind, item, onClose, onDone }: Props) {
         helper={t('structure.retire_date_help')}
       />
       <ErrorLine>{error}</ErrorLine>
+      {kids && !preview ? (
+        <View style={styles.kids}>
+          {kids.items.map((c) => <Text key={`${c.kind}-${c.id}`} style={[dialogStyles.line, { color: theme.text }]}>• {c.name}</Text>)}
+          {kids.count > kids.items.length ? <Text style={[dialogStyles.line, { color: theme.textSoft }]}>{t('structure.and_more', { count: kids.count - kids.items.length })}</Text> : null}
+        </View>
+      ) : null}
       {minDate ? (
         <View style={dialogStyles.row}>
           <Text style={[dialogStyles.line, { color: theme.text, marginBottom: 0 }]}>{t('structure.earliest', { date: minDate })}</Text>
@@ -88,8 +96,10 @@ export function RetireDialog({ kind, item, onClose, onDone }: Props) {
       ) : null}
       {preview ? (
         <View>
-          <Banner tone={preview.allowed && preview.active_children.count === 0 ? 'info' : 'error'}>
-            {preview.active_children.count > 0
+          <Banner tone={preview.allowed && !preview.refusal && preview.active_children.count === 0 ? 'info' : 'error'}>
+            {preview.refusal && preview.refusal !== 'has_active_children'
+              ? refusalText(t, preview.refusal, { min: preview.min_date, count: preview.active_children.count })
+              : preview.active_children.count > 0
               ? t('structure.has_children', { count: preview.active_children.count })
               : preview.allowed ? t('structure.retire_ok', { date: preview.retired_on }) : t('structure.not_allowed', { date: preview.min_date })}
           </Banner>
@@ -101,7 +111,7 @@ export function RetireDialog({ kind, item, onClose, onDone }: Props) {
               <Text style={[dialogStyles.line, { color: theme.textSoft }]}>{t('structure.children_hint')}</Text>
             </View>
           ) : null}
-          {!preview.allowed && preview.suggested_date !== preview.retired_on ? (
+          {(!preview.allowed || preview.refusal === 'date_too_early') && preview.suggested_date !== preview.retired_on ? (
             <View style={dialogStyles.row}>
               <NeuButton title={t('structure.use_date', { date: preview.suggested_date })} variant="secondary" onPress={() => applyDate(preview.suggested_date)} />
             </View>

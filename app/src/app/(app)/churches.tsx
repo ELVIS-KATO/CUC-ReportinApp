@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Colors, FontSize, Fonts, Radius } from '../../constants/theme';
 import { useOrgDirectory } from '../../features/admin/api';
-import { useChurches, useChurchTypes, useSaveChurch, type Church } from '../../features/churches/api';
+import { useChurches, useSaveChurch, useTypeChoices, type Church } from '../../features/churches/api';
 import { ApiError } from '../../lib/api';
 import { useTerms } from '../../i18n/useTerms';
 import { useAuth } from '../../lib/auth';
@@ -30,7 +30,6 @@ export default function ChurchesScreen() {
   const [districtId, setDistrictId] = useState<number | undefined>(undefined);
   const { data, isLoading, error, refetch } = useChurches(districtId);
   const save = useSaveChurch();
-  const churchTypes = useChurchTypes();
 
   const [editing, setEditing] = useState<Church | 'new' | null>(null);
   const [name, setName] = useState('');
@@ -39,11 +38,14 @@ export default function ChurchesScreen() {
   const [formError, setFormError] = useState<string | null>(null);
   const [moveDistrictId, setMoveDistrictId] = useState<number | undefined>(undefined);
   const [query, setQuery] = useState('');
+  // Types retired today or earlier are not offered for a new choice; the church's own stays so its name shows (L60).
+  const typeOptions = useTypeChoices('church', editing && editing !== 'new' ? editing.type : null, districtId);
+  const chosenType = type || (typeOptions[0]?.value ?? '');
 
   const openEditor = (church: Church | 'new') => {
     setEditing(church);
     setName(church === 'new' ? '' : church.name);
-    setType(church === 'new' ? (churchTypes[0]?.value ?? '') : church.type);
+    setType(church === 'new' ? '' : church.type);
     setActive(church === 'new' ? true : church.active);
     setMoveDistrictId(church === 'new' ? undefined : church.district_id);
     setFormError(null);
@@ -60,7 +62,7 @@ export default function ChurchesScreen() {
         id: current?.id,
         district_id: editing === 'new' ? (canPickDistrict ? districtId : undefined) : moved,
         name,
-        type,
+        type: chosenType,
         active,
       },
       {
@@ -70,8 +72,6 @@ export default function ChurchesScreen() {
     );
   };
 
-  // The record's own type stays choosable when it was retired afterwards (the API allows keeping it).
-  const typeOptions = type && !churchTypes.some((o) => o.value === type) ? [...churchTypes, { value: type, label: terms.typeName('church', type) }] : churchTypes;
   const needle = query.trim().toLowerCase();
   const filtered = (data ?? []).filter((c) => !needle || c.name.toLowerCase().includes(needle));
 
@@ -135,7 +135,7 @@ export default function ChurchesScreen() {
         />
         <NeuSelect
           label={t('churches_page.type_label')}
-          value={type || null}
+          value={chosenType || null}
           options={typeOptions}
           onChange={setType}
           placeholder={t('churches_page.type_label')}
@@ -157,7 +157,7 @@ export default function ChurchesScreen() {
         />
         {formError ? <Text style={styles.formError}>{formError}</Text> : null}
         <View style={{ height: 14 }} />
-        <NeuButton title={save.isPending ? t('churches_page.saving') : t('common.save')} disabled={name.trim() === '' || !type || save.isPending} onPress={submit} />
+        <NeuButton title={save.isPending ? t('churches_page.saving') : t('common.save')} disabled={name.trim() === '' || !chosenType || save.isPending} onPress={submit} />
       </Modal>
     </Screen>
   );

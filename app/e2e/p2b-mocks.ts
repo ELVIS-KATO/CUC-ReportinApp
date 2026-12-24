@@ -49,7 +49,7 @@ const ref = (id: number, form: string, label: string, subject: string, status: s
 
 export const MOVE_PREVIEW = {
   item: { kind: 'church', id: 100, name: 'Kasubi Church' }, from: { id: 10, name: 'Makerere' }, to: { id: 11, name: 'Mengo' },
-  from_date: '2026-12-24', min_date: '2026-10-02', suggested_date: '2026-12-24', allowed: true, applies: 'now',
+  from_date: '2026-12-24', min_date: '2026-10-02', suggested_date: '2026-12-24', allowed: true, refusal: null, applies: 'now',
   moves: { drafts: { count: 2, items: [ref(90, 'Church monthly report', 'December 2026', 'Makerere', 'draft', 'row'), ref(91, 'Development form', 'Q4 2026', 'Makerere', 'draft', 'row')] } },
   stays: {
     sent: { count: 14, items: [ref(70, 'Church monthly report', 'November 2026', 'Makerere', 'submitted'), ref(71, 'Church monthly report', 'October 2026', 'Makerere', 'submitted')] },
@@ -65,14 +65,14 @@ export const HISTORY = {
     { parent: { id: 11, name: 'Mengo' }, from_date: '2026-03-01', to_date: null },
   ],
   data: [
-    { id: 3, action: 'church.update', at: '2026-12-10T08:15:00Z', by: { id: 2, name: 'R. Officer' }, before: { name: 'Kasubi', type: 'branch' }, after: { name: 'Kasubi Church', type: 'organised' }, from_date: null, retired_on: null },
-    { id: 2, action: 'church.move', at: '2026-02-20T09:00:00Z', by: { id: 1, name: 'Ivy Admin' }, before: { district_id: 'Makerere' }, after: { district_id: 'Mengo' }, from_date: '2026-03-01', retired_on: null },
-    { id: 1, action: 'church.create', at: '2025-01-05T07:00:00Z', by: { id: 1, name: 'Ivy Admin' }, before: null, after: { name: 'Kasubi', type: 'branch', district_id: 'Makerere' }, from_date: null, retired_on: null },
+    { id: 3, action: 'church.update', at: '2026-12-10T08:15:00Z', by: { id: 2, name: 'R. Officer' }, before: { name: 'Kasubi', type: 'branch', type_name: 'Sabbath School branch' }, after: { name: 'Kasubi Church', type: 'organised', type_name: 'Organized church' }, from_date: null, retired_on: null },
+    { id: 2, action: 'church.move', at: '2026-02-20T09:00:00Z', by: { id: 1, name: 'Ivy Admin' }, before: { district_id: 10, district: 'Makerere' }, after: { district_id: 11, district: 'Mengo' }, from_date: '2026-03-01', retired_on: null },
+    { id: 1, action: 'church.create', at: '2025-01-05T07:00:00Z', by: { id: 1, name: 'Ivy Admin' }, before: null, after: { name: 'Kasubi', type: 'branch', type_name: 'Sabbath School branch', district_id: 10, district: 'Makerere' }, from_date: null, retired_on: null },
   ],
 };
 
 export const RETIRE_BLOCKED = {
-  item: { kind: 'district', id: 10, name: 'Makerere' }, retired_on: '2026-12-24', min_date: '2026-10-02', suggested_date: '2026-12-24', allowed: true,
+  item: { kind: 'district', id: 10, name: 'Makerere' }, retired_on: '2026-12-24', min_date: '2026-10-02', suggested_date: '2026-12-24', allowed: true, refusal: null,
   blocked_by: [], active_children: { count: 2, items: [{ kind: 'church', id: 100, name: 'Kasubi Church' }, { kind: 'church', id: 101, name: 'Wandegeya Company' }] },
   drafts: { count: 0, items: [] },
 };
@@ -85,3 +85,19 @@ export const ORG = { zones: [
   { id: 1, code: 'CZ', name: 'Central Zone', type: 'zone', retired_on: null, status: 'active', districts: [{ id: 10, name: 'Makerere' }, { id: 11, name: 'Mengo' }] },
   { id: 2, code: 'KS', name: 'Kampala Station', type: 'station', retired_on: null, status: 'active', districts: [{ id: 12, name: 'Rubaga' }] },
 ] };
+
+/** `meta.types` of `GET /churches` (every type of the conference by sort; a retired one is not offered for new choices). */
+export const CHURCH_META = {
+  types: {
+    church: TYPES.map(({ key, name, retired_on }) => ({ key, name, retired_on })),
+    district: [] as { key: string; name: string; retired_on: string | null }[],
+  },
+};
+
+/** `GET /directory/registration`: only what is listed today; each district carries its churches. */
+export const REGISTRATION = { conferences: [{ id: 1, name: 'Central Uganda Conference', zones: [
+  { id: 1, code: 'CZ', name: 'Central Zone', type: 'zone', districts: [
+    { id: 10, name: 'Makerere', churches: [{ id: 100, name: 'Kasubi Church' }, { id: 101, name: 'Wandegeya Company' }] },
+    { id: 11, name: 'Mengo', churches: [{ id: 103, name: 'Mengo Central' }] },
+  ] },
+] }] };

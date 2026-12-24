@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 import { FontSize, Fonts } from '../../constants/theme';
 import { formatDateTime } from '../../lib/format';
+import { useTerms } from '../../i18n/useTerms';
 import { useTheme } from '../../lib/theme';
 import { NeuButton } from '../../ui/NeuButton';
 import { ErrorState, SkeletonBlock } from '../../ui/states';
@@ -14,6 +15,8 @@ import { Dialog, dialogStyles } from './parts';
 export function HistoryDialog({ kind, item, onClose }: { kind: HistoryKind; item: { id: number; name: string }; onClose: () => void }) {
   const { t } = useTranslation();
   const { theme } = useTheme();
+  const terms = useTerms();
+  const typeLevel = kind === 'district' ? 'district' : 'church';
   const q = useStructureHistory(kind, item.id);
   const entries = q.data?.data ?? [];
   return (
@@ -38,7 +41,7 @@ export function HistoryDialog({ kind, item, onClose }: { kind: HistoryKind; item
       ) : null}
       {q.data && entries.length === 0 ? <Text style={[dialogStyles.line, { color: theme.textSoft }]}>{t('structure.history_empty')}</Text> : null}
       {entries.map((e) => {
-        const changes = describeChanges(e);
+        const changes = describeChanges(e, (key, name) => terms.typeName(typeLevel, key, name ?? undefined));
         return (
           <View key={e.id} style={[styles.block, { borderColor: theme.border }]}>
             <Text style={[styles.head, { color: theme.text }]}>{t(`structure.action.${actionKey(e.action)}`, { defaultValue: e.action })}</Text>

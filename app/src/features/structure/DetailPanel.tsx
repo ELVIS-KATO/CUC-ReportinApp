@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { FontSize, Fonts } from '../../constants/theme';
 import { useTerms } from '../../i18n/useTerms';
 import { ApiError } from '../../lib/api';
+import { useConfig } from '../../lib/ConfigProvider';
 import { useTheme } from '../../lib/theme';
 import { GlassCard } from '../../ui/GlassCard';
 import { NeuButton } from '../../ui/NeuButton';
@@ -18,7 +19,7 @@ import {
 import { CreateDialog } from './CreateDialog';
 import { HistoryDialog } from './HistoryDialog';
 import { MoveDialog } from './MoveDialog';
-import { findNode, isZoneCode, structureWarnings, typeChoices, type NodeRef } from './model';
+import { findNode, isZoneCode, structureWarnings, todayIn, typeChoices, type NodeRef } from './model';
 import { dialogStyles, ErrorLine, errorText, WarningsDialog } from './parts';
 import { RestoreDialog, RetireDialog } from './RetireDialog';
 
@@ -152,7 +153,9 @@ function ItemForm({ refNode, node, disabled, onSaved }: { refNode: NodeRef; node
     });
   };
 
-  const choices = typeChoices(types.data ?? [], values.type || null);
+  const { config } = useConfig();
+  const today = todayIn(config.signed_in?.calendar.timezone ?? 'UTC');
+  const choices = typeChoices(types.data ?? [], values.type || null, today, (key, name) => terms.typeName(kind === 'district' ? 'district' : 'church', key, name));
   return (
     <View style={styles.form}>
       {kind === 'zone' ? (

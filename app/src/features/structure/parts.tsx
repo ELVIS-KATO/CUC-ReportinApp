@@ -58,6 +58,11 @@ export function errorText(t: TFunction, error: unknown, vars: Record<string, unk
   return error instanceof Error ? error.message : String(error);
 }
 
+/** A preview's `refusal` (the error code the action would answer) as a sentence. */
+export function refusalText(t: TFunction, code: string, vars: { min?: string; count?: number } = {}): string {
+  return t(`structure.err.${code}`, { min: vars.min ?? '', count: vars.count ?? 0, defaultValue: t('structure.err.refused') });
+}
+
 function refLine(r: SentRef): string {
   return `${r.form.title} · ${r.period.label} · ${r.subject.name}`;
 }

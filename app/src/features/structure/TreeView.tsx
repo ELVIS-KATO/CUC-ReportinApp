@@ -14,6 +14,7 @@ function Row({ row, selected, onSelect, onToggle, drill }: { row: TreeRow; selec
   const { theme } = useTheme();
   const terms = useTerms();
   const level = row.ref.kind === 'zone' ? terms.level(row.station ? 'station' : 'zone') : terms.level(row.ref.kind);
+  const sub = row.typeKey ? terms.typeName(row.ref.kind === 'district' ? 'district' : 'church', row.typeKey, row.sub) : row.sub;
   const label = `${row.name}, ${level}${row.retired ? `, ${t('structure.retired')}` : ''}`;
   return (
     <View style={[styles.row, { paddingLeft: 8 + row.depth * 20, backgroundColor: selected ? theme.hover : 'transparent', borderColor: theme.border }]}>
@@ -33,7 +34,7 @@ function Row({ row, selected, onSelect, onToggle, drill }: { row: TreeRow; selec
       <Pressable onPress={onSelect} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected }} style={styles.main}>
         <Text style={[styles.name, { color: row.retired ? theme.textSoft : theme.text }, row.retired && styles.struck]} numberOfLines={2}>{row.name}</Text>
         <Text style={[styles.sub, { color: theme.textSoft }]} numberOfLines={1}>
-          {level}{row.sub ? ` · ${row.sub}` : ''}
+          {level}{sub ? ` · ${sub}` : ''}
         </Text>
       </Pressable>
       <View style={styles.tags}>

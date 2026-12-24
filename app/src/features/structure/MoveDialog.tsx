@@ -13,7 +13,7 @@ import { previewMove, useStructureWrite, type MovePreview, type StructureTree } 
 import {
   canConfirmMove, dateTooEarly, isIsoDate, moveDistricts, moveZones, movePreviewGroups, todayIn, zoneOfDistrict,
 } from './model';
-import { Dialog, DateField, dialogStyles, ErrorLine, errorText, GroupBlock } from './parts';
+import { Dialog, DateField, dialogStyles, ErrorLine, errorText, GroupBlock, refusalText } from './parts';
 
 type Props = {
   kind: 'district' | 'church';
@@ -161,12 +161,14 @@ function PreviewBody({ preview, kind, groups, onUseDate }: { preview: MovePrevie
       <Text style={[styles.headline, { color: theme.text }]}>
         {t('structure.preview_headline', { name: preview.item.name, from: preview.from?.name ?? '—', to: preview.to?.name ?? '—', date: preview.from_date })}
       </Text>
-      <Banner tone={preview.allowed ? 'info' : 'error'}>
-        {preview.allowed
+      <Banner tone={preview.allowed && !preview.refusal ? 'info' : 'error'}>
+        {preview.refusal
+          ? refusalText(t, preview.refusal, { min: preview.min_date })
+          : preview.allowed
           ? t(preview.applies === 'now' ? 'structure.applies_now' : 'structure.applies_later', { date: preview.from_date })
           : t('structure.not_allowed', { date: preview.min_date })}
       </Banner>
-      {!preview.allowed && preview.suggested_date !== preview.from_date ? (
+      {(!preview.allowed || preview.refusal === 'date_too_early') && preview.suggested_date !== preview.from_date ? (
         <View style={dialogStyles.row}>
           <NeuButton title={t('structure.use_date', { date: preview.suggested_date })} variant="secondary" onPress={() => onUseDate(preview.suggested_date)} />
         </View>

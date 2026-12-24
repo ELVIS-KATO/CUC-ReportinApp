@@ -2,8 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useTerms } from '../../i18n/useTerms';
 import { api } from '../../lib/api';
-import { useAuth } from '../../lib/auth';
-import { useStructureTypes } from '../structure/api';
+import { useConfig } from '../../lib/ConfigProvider';
+import { typeChoices, todayIn } from '../structure/model';
 
 export type Church = {
   id: number;
@@ -19,30 +19,46 @@ export type Church = {
   sort: number;
 };
 
+export type TypeMeta = { key: string; name: string; retired_on: string | null };
+export type TypeLists = { church: TypeMeta[]; district: TypeMeta[] };
+type ChurchList = { data: Church[]; meta?: { types?: Partial<TypeLists> } };
+
 /** `activeOnly` leaves out retired churches: pickers for a new choice never offer them (D29). */
 export function useChurches(districtId?: number, options: { activeOnly?: boolean } = {}) {
+  return useQuery(churchListQuery(districtId, options, (d) => d.data));
+}
+
+function churchListQuery<T>(districtId: number | undefined, options: { activeOnly?: boolean }, select: (d: ChurchList) => T) {
   const qs = new URLSearchParams();
   if (districtId) qs.set('district', String(districtId));
   if (options.activeOnly) qs.set('active', '1');
   const params = qs.size > 0 ? `?${qs}` : '';
-  return useQuery({
+  return {
     queryKey: ['churches', districtId ?? 'own', options.activeOnly ? 'active' : 'all'],
-    queryFn: () => api<{ data: Church[] }>(`churches${params}`),
-    select: (d) => d.data,
-  });
+    queryFn: () => api<ChurchList>(`churches${params}`),
+    select,
+  };
 }
 
 /**
- * Church types a church may be given (D42): the IT admin reads the types list; pastors and officers, who cannot, read the
- * `church_type.<key>` terms that arrive with the translations (retired types are not marked there; the API refuses them).
+ * The church and district types of the conference, by sort, from `GET /churches` (`meta.types`). Pastors and officers cannot
+ * read the admin types list, so every picker for a type takes this one. It shares the register's query, so no extra request.
  */
-export function useChurchTypes(): { value: string; label: string }[] {
-  const { can } = useAuth();
+export function useTypeLists(districtId?: number): TypeLists {
+  const q = useQuery(churchListQuery(districtId, {}, (d) => ({ church: d.meta?.types?.church ?? [], district: d.meta?.types?.district ?? [] })));
+  return q.data ?? { church: [], district: [] };
+}
+
+/**
+ * Options for a church (or district) type field: types retired today or earlier are not offered for a new choice, but the
+ * record's own type stays so its name shows and an edit keeps it (L60). Names are the active language's `church_type.<key>` term.
+ */
+export function useTypeChoices(level: 'church' | 'district', current: string | null | undefined, districtId?: number): { value: string; label: string }[] {
+  const lists = useTypeLists(districtId);
   const terms = useTerms();
-  const admin = can('structure.manage');
-  const list = useStructureTypes('church', false, admin);
-  if (admin && list.data) return list.data.map((x) => ({ value: x.key, label: terms.typeName('church', x.key, x.name) }));
-  return terms.typeKeys('church').map((key) => ({ value: key, label: terms.typeName('church', key) }));
+  const { config } = useConfig();
+  const today = todayIn(config.signed_in?.calendar.timezone ?? 'UTC');
+  return typeChoices(lists[level], current, today, (key, name) => terms.typeName(level, key, name));
 }
 
 export function useSaveChurch() {

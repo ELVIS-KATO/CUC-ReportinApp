@@ -1310,5 +1310,40 @@
     "types_luganda": "Names in Luganda are edited on the Terminology screen, under the church and district type names. Retired types stay on the records that have them.",
     "open_terminology": "Open Terminology",
     "types_keys_note": "A type's key is stored on every record and never changes; renaming changes the name only."
+  },
+  "ui": {
+    "prev_month": "Previous month",
+    "next_month": "Next month",
+    "date_before_min": "Choose a date on or after {{date}}.",
+    "date_after_max": "Choose a date on or before {{date}}.",
+    "date_hint": "Type the date as year, month, day, or open the calendar.",
+    "choose_date": "Open calendar",
+    "today": "Today",
+    "clear": "Clear",
+    "search_options": "Search",
+    "search_in": "Search in {{label}}",
+    "selected_count": "{{count}} selected",
+    "select_all": "Select all",
+    "select_none": "Select none",
+    "no_matches": "No matches",
+    "remove_item": "Remove {{name}}",
+    "type_to_search": "Type to search",
+    "choose": "Choose",
+    "open_list": "Open the list",
+    "close_list": "Close the list",
+    "dismiss": "Dismiss",
+    "fiscal_year": "Year {{year}}",
+    "fiscal_year_label": "Year",
+    "half_label": "H{{n}} {{year}}",
+    "quarter_label": "Q{{n}} {{year}}",
+    "sabbath_label": "Sabbath {{date}}",
+    "this_period": "This period",
+    "period_kind": {
+      "week": "Sabbath week",
+      "month": "Month",
+      "quarter": "Quarter",
+      "half": "Half year",
+      "year": "Year"
+    }
   }
 }

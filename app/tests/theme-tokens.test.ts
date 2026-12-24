@@ -68,6 +68,14 @@ describe('token completeness (L29)', () => {
     for (const k of SURFACES) expect(contrast(DarkTheme.border, DarkTheme[k])).toBeGreaterThanOrEqual(1.5);
   });
 
+  it('the underline input fill keeps text AA and its bottom border 3:1 in both themes (L25)', () => {
+    for (const [, t] of THEMES) {
+      for (const fg of [t.text, t.textSoft, t.danger, t.link]) expect(contrast(fg, t.field), fg).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(t.borderStrong, t.field)).toBeGreaterThanOrEqual(3);
+      expect(contrast(t.borderStrong, t.surface1)).toBeGreaterThanOrEqual(3);
+    }
+  });
+
   it('input borders reach 3:1 on the card in both themes', () => {
     for (const [, t] of THEMES) expect(contrast(t.borderStrong, t.surface1)).toBeGreaterThanOrEqual(3);
   });

@@ -46,7 +46,7 @@ export function Overlay({ visible, onClose, variant, title, children, panelStyle
 
   return (
     <RnModal visible={visible || shown} transparent animationType={motion.modalAnimation} onRequestClose={onClose}>
-      <View style={[styles.root, sheet ? styles.rootSheet : styles.rootDialog]}>
+      <View style={[styles.root, sheet ? styles.rootSheet : styles.rootDialog]} {...({ dataSet: { overlayRoot: '1' } } as object)}>
         {visible ? (
           <Animated.View
             entering={motion.backdrop.entering}

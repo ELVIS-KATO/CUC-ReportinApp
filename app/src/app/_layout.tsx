@@ -15,6 +15,7 @@ import { AuthProvider, useAuth } from '../lib/auth';
 import { ConfigProvider } from '../lib/ConfigProvider';
 import { getLocalPreferences } from '../lib/preferences';
 import { ThemeProvider, useTheme } from '../lib/theme';
+import { ToastProvider } from '../ui/ToastProvider';
 import { WebGlobalStyles } from '../ui/WebGlobalStyles';
 
 const queryClient = new QueryClient({
@@ -64,6 +65,7 @@ export default function RootLayout() {
         <ThemeProvider>
           <LanguageSync />
           <WebGlobalStyles />
+          <ToastProvider>
           <ThemedStatusBar />
           <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: 'transparent' } }}>
             <Stack.Screen name="index" />
@@ -76,6 +78,7 @@ export default function RootLayout() {
             <Stack.Screen name="change-password" options={{ gestureEnabled: false }} />
             <Stack.Screen name="(app)" />
           </Stack>
+          </ToastProvider>
         </ThemeProvider>
         </ConfigProvider>
       </AuthProvider>

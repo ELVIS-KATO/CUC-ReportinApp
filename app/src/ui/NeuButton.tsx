@@ -1,5 +1,4 @@
-import { useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
 
 import { FontSize, Fonts, Radius } from '../constants/theme';
 import { useTheme } from '../lib/theme';
@@ -10,12 +9,17 @@ type Props = {
   variant?: 'primary' | 'secondary' | 'danger' | 'ghost';
   disabled?: boolean;
   loading?: boolean;
+  /** sm and md are 44 px and 48 px tall (touch targets), lg is 56 px. */
+  size?: 'sm' | 'md' | 'lg';
+  /** Stretch to the full width of the parent. */
+  fullWidth?: boolean;
+  accessibilityLabel?: string;
+  testID?: string;
 };
 
-/** OpenMRS O3 button: flat fill, 8px radius, >= 48px tall, visible focus ring on web. */
-export function NeuButton({ title, onPress, variant = 'primary', disabled, loading }: Props) {
+/** Flat rectangular button (O3): primary, secondary, danger, ghost; sizes; loading and disabled states. Focus ring comes from the global :focus-visible rule. */
+export function NeuButton({ title, onPress, variant = 'primary', disabled, loading, size = 'md', fullWidth, accessibilityLabel, testID }: Props) {
   const { theme } = useTheme();
-  const [focused, setFocused] = useState(false);
   // The accent is navy on light and the light blue on dark, so the fill stays AA against the page.
   const primaryBg = theme.accent;
   const primaryFg = theme.onAccent;
@@ -27,22 +31,19 @@ export function NeuButton({ title, onPress, variant = 'primary', disabled, loadi
     danger: { bg: theme.danger, fg: theme.onDanger, border: theme.danger },
   }[variant];
 
-  const focusRing = (Platform.OS === 'web'
-    ? { outlineStyle: 'solid', outlineWidth: focused ? 2 : 0, outlineColor: theme.link, outlineOffset: 2 }
-    : null) as unknown as ViewStyle;
-
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? title}
+      testID={testID}
       accessibilityState={{ disabled: !!(disabled || loading), busy: !!loading }}
       disabled={disabled || loading}
       onPress={onPress}
-      onFocus={() => setFocused(true)}
-      onBlur={() => setFocused(false)}
       style={({ pressed }) => [
         styles.base,
         { backgroundColor: palette.bg, borderColor: palette.border },
-        focusRing,
+        { minHeight: SIZE[size] },
+        fullWidth && styles.full,
         pressed && styles.pressed,
         (disabled || loading) && styles.disabled,
       ]}
@@ -56,9 +57,11 @@ export function NeuButton({ title, onPress, variant = 'primary', disabled, loadi
   );
 }
 
+const SIZE = { sm: 44, md: 48, lg: 56 } as const;
+
 const styles = StyleSheet.create({
+  full: { alignSelf: 'stretch' },
   base: {
-    minHeight: 48,
     borderRadius: Radius.control,
     borderWidth: 1,
     alignItems: 'center',

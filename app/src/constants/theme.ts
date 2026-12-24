@@ -144,6 +144,8 @@ export type Theme = {
   /** Emphasis text (active tabs, unread titles, section accents) — stays AA-legible on each background. */
   accent: string;
   inputBg: string;
+  /** Fill of an underline input (L25): a step off the card so the field reads as a field; the bottom border carries the state. */
+  field: string;
   /** Page background behind cards (alias of surface0). */
   page: string;
   /** Card / panel fill (alias of surface1). */
@@ -227,6 +229,7 @@ export const LightTheme: Theme = {
   textSoft: Colors.inkSoft,
   accent: Colors.navy,
   inputBg: '#ffffff',
+  field: '#eef1fa',
   page: '#f3f5fb',
   card: '#ffffff',
   border: '#d9deee',
@@ -298,6 +301,7 @@ export const DarkTheme: Theme = {
   textSoft: '#b9c6dd',
   accent: '#8ecbff',
   inputBg: '#0a2038',
+  field: '#0a2038',
   page: '#061528',
   card: '#0e2a4a',
   border: '#4672a8',

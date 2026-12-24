@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { FontSize, Fonts, Radius, Spacing } from '../constants/theme';
-import { errorStyle, fieldBox, helperStyle, labelStyle } from './field';
+import { fieldBox, labelStyle } from './field';
+import { FieldMessage } from './FieldMessage';
+import { Icon } from './Icon';
 import { useTheme } from '../lib/theme';
 import { Overlay } from './Overlay';
 import type { Option } from './SegmentedControl';
@@ -31,6 +33,7 @@ export function NeuSelect({ label, value, options, onChange, placeholder = '—'
       <Text style={labelStyle(theme)}>{label}</Text>
       <Pressable
         accessibilityRole="button"
+        accessibilityHint={label}
         accessibilityState={{ disabled: !!disabled, expanded: open }}
         disabled={disabled}
         onPress={() => setOpen(true)}
@@ -39,9 +42,9 @@ export function NeuSelect({ label, value, options, onChange, placeholder = '—'
         style={[fieldBox(theme, { focused, error: !!error, disabled }), styles.field]}
       >
         <Text style={[styles.value, { color: selected ? theme.text : theme.textSoft }]} numberOfLines={1}>{selected?.label ?? placeholder}</Text>
-        <Text style={[styles.chevron, { color: theme.textSoft }]}>▾</Text>
+        <Icon name="chevron-down" size={18} color={theme.textSoft} />
       </Pressable>
-      {error ? <Text accessibilityRole="alert" style={errorStyle(theme)}>{error}</Text> : helper ? <Text style={helperStyle(theme)}>{helper}</Text> : null}
+      <FieldMessage error={error} helper={helper} />
       <Overlay visible={open} onClose={() => setOpen(false)} variant="sheet" panelStyle={styles.sheet}>
         <ScrollView style={styles.optionList} keyboardShouldPersistTaps="handled">
           {options.map((option) => {
@@ -75,7 +78,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   value: { fontSize: FontSize.base, fontFamily: Fonts.body, flex: 1 },
-  chevron: { fontSize: FontSize.base, marginLeft: 8 },
   sheet: { maxHeight: '60%', padding: 12 },
   optionList: { flexGrow: 0 },
   option: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 16, borderRadius: Radius.control },

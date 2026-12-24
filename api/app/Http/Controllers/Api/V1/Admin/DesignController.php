@@ -3,11 +3,11 @@
 namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Exceptions\AppException;
-use App\Forms\Definition;
+use App\Forms\DefinitionUpgrader;
+use App\Forms\DefinitionValidator;
 use App\Forms\Formula\ArrayContext;
 use App\Forms\Formula\Evaluator;
 use App\Forms\Formula\FormulaException;
-use App\Forms\Formula\Parser;
 use App\Http\Controllers\Controller;
 use App\Models\Department;
 use App\Models\Form;
@@ -23,7 +23,6 @@ use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use InvalidArgumentException;
 
 /**
  * Form builder (forms.design: the IT admin, D19; N12, recommended: directors no longer design their
@@ -62,7 +61,7 @@ class DesignController extends Controller
             throw AppException::forbidden();
         }
 
-        $definition = $this->baseDefinition($input, $department?->key, $input['template'] ?? null);
+        $definition = DefinitionUpgrader::toV2($this->baseDefinition($input, $department?->key, $input['template'] ?? null));
 
         $form = DB::transaction(function () use ($input, $department, $definition, $user) {
             $form = Form::query()->create([
@@ -107,7 +106,8 @@ class DesignController extends Controller
     {
         $this->mustDesign($request->user(), $form);
         $input = $request->validate(['definition' => ['required', 'array']]);
-        $definition = $input['definition'];
+        // New versions are stored as schema v2 (L106); a v1 document from an older builder is upgraded.
+        $definition = DefinitionUpgrader::toV2($input['definition']);
 
         if (($definition['key'] ?? null) !== $form->key) {
             $definition['key'] = $form->key;
@@ -369,122 +369,14 @@ class DesignController extends Controller
     }
 
     /**
-     * Structured issues with JSON paths for the editor: per-element checks for keys,
-     * types and formulas, then the full Definition validator for everything else.
+     * Structured issues with JSON paths for the editor: the one definition validator (shared with
+     * the engine, L106), run on the v2 shape of the document.
      *
-     * @return array<int, array{path: string|null, message: string}>
+     * @return list<array{path: string|null, code: string, message: string}>
      */
     private function definitionIssues(array $def): array
     {
-        $issues = [];
-        foreach (['key', 'title', 'cycle', 'subject_level', 'sections'] as $req) {
-            if (empty($def[$req])) {
-                $issues[] = ['path' => $req, 'message' => "missing '{$req}'"];
-            }
-        }
-        if (isset($def['cycle']) && ! in_array($def['cycle'], ReportingRules::CYCLES, true)) {
-            $issues[] = ['path' => 'cycle', 'message' => "unknown cycle '{$def['cycle']}'"];
-        }
-        if (array_key_exists('applies_from', $def) && $def['applies_from'] !== null) {
-            $date = is_string($def['applies_from']) ? \DateTimeImmutable::createFromFormat('!Y-m-d', $def['applies_from']) : false;
-            if ($date === false || $date->format('Y-m-d') !== $def['applies_from']) {
-                $issues[] = ['path' => 'applies_from', 'message' => 'applies_from must be a date written YYYY-MM-DD'];
-            }
-        }
-
-        $keys = [];
-        foreach ((array) ($def['sections'] ?? []) as $i => $section) {
-            $base = "sections[{$i}]";
-            if (empty($section['key'])) {
-                $issues[] = ['path' => "{$base}.key", 'message' => 'section is missing a key'];
-            }
-            if (empty($section['layout'])) {
-                $issues[] = ['path' => "{$base}.layout", 'message' => 'section is missing a layout'];
-            } elseif (! in_array($section['layout'], Definition::LAYOUTS, true)) {
-                $issues[] = ['path' => "{$base}.layout", 'message' => "unknown layout '{$section['layout']}'"];
-            }
-            $this->elementIssues($section, $base, $issues, $keys);
-        }
-
-        if ($issues === []) {
-            try {
-                new Definition($def);
-            } catch (InvalidArgumentException $e) {
-                $issues[] = ['path' => null, 'message' => $e->getMessage()];
-            }
-        }
-
-        return $issues;
-    }
-
-    /**
-     * Walk the element containers of a section (fields, columns, rows, items, blocks,
-     * checks) reporting missing keys, unknown types and unparseable expressions.
-     *
-     * @param  array<int, array{path: string, message: string}>  $issues
-     * @param  array<string, string>  $keys
-     */
-    private function elementIssues(array $section, string $base, array &$issues, array &$keys): void
-    {
-        $containers = ['fields', 'rows', 'items', 'entries'];
-        foreach ($containers as $container) {
-            foreach ((array) ($section[$container] ?? []) as $j => $element) {
-                if (! is_array($element)) {
-                    continue;
-                }
-                $path = "{$base}.{$container}[{$j}]";
-                if (empty($element['key'])) {
-                    $issues[] = ['path' => "{$path}.key", 'message' => 'element is missing a key'];
-                } elseif (isset($keys[$element['key']])) {
-                    $issues[] = ['path' => "{$path}.key", 'message' => "duplicate field key '{$element['key']}' (first at {$keys[$element['key']]})"];
-                } else {
-                    $keys[$element['key']] = $path;
-                }
-                if (isset($element['type']) && ! in_array($element['type'], array_merge(Definition::FIELD_TYPES, ['heading', 'blank']), true)) {
-                    $issues[] = ['path' => "{$path}.type", 'message' => "unknown type '{$element['type']}'"];
-                }
-                $this->exprIssue($element['calc'] ?? null, "{$path}.calc", $issues);
-                $this->exprIssue($element['expr'] ?? null, "{$path}.expr", $issues);
-            }
-        }
-        foreach ((array) ($section['columns'] ?? []) as $j => $column) {
-            if (is_array($column) && empty($column['key'])) {
-                $issues[] = ['path' => "{$base}.columns[{$j}].key", 'message' => 'column is missing a key'];
-            }
-            if (is_array($column)) {
-                $this->exprIssue($column['calc'] ?? null, "{$base}.columns[{$j}].calc", $issues);
-            }
-        }
-        foreach ((array) ($section['checks'] ?? []) as $j => $check) {
-            $this->exprIssue($check['expr'] ?? null, "{$base}.checks[{$j}].expr", $issues, required: true);
-        }
-        foreach ((array) ($section['block_sections'] ?? []) as $j => $block) {
-            if (is_array($block)) {
-                $this->elementIssues($block, "{$base}.block_sections[{$j}]", $issues, $keys);
-            }
-        }
-    }
-
-    /** @param  array<int, array{path: string, message: string}>  $issues */
-    private function exprIssue(mixed $expr, string $path, array &$issues, bool $required = false): void
-    {
-        if ($expr === null) {
-            if ($required) {
-                $issues[] = ['path' => $path, 'message' => 'missing expression'];
-            }
-
-            return;
-        }
-        if (! is_string($expr) || trim($expr) === '') {
-            $issues[] = ['path' => $path, 'message' => 'expression must be a non-empty string'];
-
-            return;
-        }
-        try {
-            Parser::parse($expr);
-        } catch (FormulaException $e) {
-            $issues[] = ['path' => $path, 'message' => $e->getMessage()];
-        }
+        return DefinitionValidator::issues(DefinitionUpgrader::toV2($def));
     }
 
     /**

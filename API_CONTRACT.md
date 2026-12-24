@@ -20,6 +20,185 @@ The agreed contract between `api/` and `app/`. The backend engineer documents ev
 | 2026-12-24 | p2 | `GET/PUT /admin/settings`, `POST /admin/settings/logo`, `GET /submissions/{id}/xlsx`, assembled and list `.xlsx`, `GET /districts/{id}/quarter`, weekly periods, `GET /dashboard` | Phase 2A review fixes: `dashboard.figures` and `exports.assembled_forms` options carry the eligible sources (L55); a figure reads a scalar field where the metric has no row and a table column from its totals row, a column without totals is refused; week-start transition weeks (8 or 6 days, no gap or overlap) with `applies_from` = their first day; next-period audit meta `pending_cancelled` / `pending_replaced`; the filled reference prefix is at most 32 characters; logo at most 2000 × 2000 px, SVG logos cleared by data step; Excel cells never become formulas; the quarter tab's missing months follow `send_gate_monthly_forms`. No field removed. | D53, D81, D82, L7, L55 |
 | 2026-12-24 | p2 | new `/admin/structure/*`, new `PUT /districts/{id}`; changed `GET/POST/PUT /churches`, `POST /admin/churches/import`, `GET /directory/registration`, `GET /directory/org`, `GET /i18n/en`, `GET/PUT /admin/translations` (`term`), `GET /admin/postings/to-fix`, every list of churches of a district or districts of a zone for a period | Phase 2B (see "Phase 2B: structure"): the IT admin's structure console (zones and stations, districts, churches, types: create, edit, move from a date with a preview, retire, restore, tree, history); dated placements decide which churches and districts a period lists; church and district types are a list (`church_type.<key>`, `district_type.<key>` terms); church `active` and district `status` are now derived from `retired_on` (still sent, same values). No field removed. | D29, D31, D38, D42, L17–L22, L62–L73 |
 | 2026-12-24 | p2 | `GET/POST/PUT /churches`, `/admin/structure/*` church objects, move previews, `POST /admin/structure/*/{id}/retire`, `.../restore`, `POST /admin/structure/types`, `POST /admin/churches/import`, `POST /forms/{key}/periods/{period}/draft`, `GET /my/forms`, `GET /me/summary`, `POST /admin/postings` (and transfer, user and org forms), `GET /admin/postings/to-fix`, `structure:apply-moves` | Phase 2B review fixes (see "Phase 2B: structure", decisions L81–L86): church `contact_*` null for people who neither maintain nor oversee the church (L81); previews refuse `church_name_taken` / `district_name_taken`; renames checked against pending moves; a parent retiring later is `parent_retired` for create, move and restore; `already_retired` only when retired on or before the date (an item retired from a later date may be retired earlier); `PUT /churches` all or nothing; import dry run refuses what the commit refuses (`error_codes` per row); church type key `congregations` reserved; `church_count.<type key>` for every church type and `congregations` = every listed church (L82); new drafts, postings and My Forms rows refused or left out for retired structure (`422 subject_retired`, `422 item_retired`, to-fix code `post_retired`, L83); My Forms and the summary find reports by subject; apply-moves hourly in each conference's time (L84); restoring an item whose retirement is still to come cancels it (`<kind>.retire_cancelled`, L86); move targets and parents offered by the app exclude any item with a `retired_on` (L85). No field removed. | D2, D29, D80, L17–L22, L62–L73, L81–L86 |
+| 2026-12-24 | p4 | `GET /forms/{key}`, `GET /submissions/{id}`, `POST /submissions/{id}/preview`, submit, `GET/PUT /design/forms/{key}[/draft]`; planned `GET /submissions/{id}/paper`, `GET /verify/{token}` | Phase 4 stage B1 (see "Phase 4"): every definition is returned as schema v2 (`schema_version`, `entry_mode` instead of `scope_switch`, section `letter`, `visible_to`/`assigned_role`/`print.template` removed, `label_source`/`system_count` under `_notes`, `choice` is `single_choice`); new types `month`, `rating`, `checkbox_group`, `static_text`; `visible_if`; new violations `invalid_option`, `invalid_month`, `invalid_rating` (errors) and `zero_not_allowed` (warning) with `code` and `path`; builder issues carry `code`. Planned shapes for the paper model and verification. | D3, D9, D13, D22, D30, D45, D53, D71, L106–L112 |
+
+## Phase 4: form definition v2, paper model and verification (2026-12-24)
+
+Design: `docs/p4/DESIGN.md` (L106 to L119). The format is in `docs/form-definition-v2.md`. Stage B1 (this section's first part) is built. `GET /submissions/{id}/paper` and `GET /verify/{token}` are **planned** for stage B3: the shapes below are final, so the app can build against them now.
+
+### Definitions are schema v2 on every read (built)
+- **Where:** `GET /forms/{key}`, `GET /submissions/{id}`, `POST /submissions/{id}/preview`, intervention reads, `GET /design/forms` and `GET /design/forms/{key}` all return the definition upgraded to v2 (`schema_version: 2`). The stored version is never rewritten (D45).
+- **What changes for the app** (diff in `docs/form-definition-v2.md` section 13):
+  - **Entry mode:** `entry_mode` (`district` | `per_church` | `both`) replaces `scope_switch`. The builder's scope toggle must write `entry_mode` ("both" or "district").
+  - **Section titles:** a section may carry `letter` ("A"); `title` no longer starts with "A. ". Draw `letter + ". " + title`, but not when a saved translation of the title already starts with the letter.
+  - **Removed keys:** `visible_to`, `assigned_role` and `print.template` are gone. `label_source` and `system_count` are under `_notes`, so the district grid's columns now carry `_notes.label_source` instead of `label_source`.
+  - **Choices:**
+    - The client-only `choice` type becomes `single_choice`.
+    - `options` are `[{value, label}]`.
+    - `single_choice` is stored as text; `multi_choice` and `checkbox_group` are stored as a list of distinct texts.
+  - **New types:**
+    - `month` (`YYYY-MM`);
+    - `rating`: `min`, `max` and `step` default to 1, 5 and 1, and `labels` is `{min?, max?}` (end labels). The key is `labels`, not `end_labels`;
+    - `checkbox_group`;
+    - `static_text`: its text is in `text`, falling back to `label`. It has no answer, and anything sent for it is dropped.
+  - **`visible_if`:** on sections, fields, rows, items, columns and matrix rows. The item is visible while the condition is truthy; blank, false, 0, '' and an empty list hide it. An evaluation error shows the item. A column's condition is evaluated once per table, and a block's per block. A hidden item is not required, not checked and not printed, and its value is kept and saved as usual.
+  - **New paper keys** (rendered by the paper model, B3):
+    - `print` {`paper`, `orientation`, `font_pt`, `margins_mm`};
+    - section `page_break_before` and `keep_together`;
+    - column `width` and `align`;
+    - document `pages`;
+    - layout `sign_off` with `entries`.
+- **New violations** in `POST /submissions/{id}/preview`, submit and edits. Each carries `code` and `path` besides `id`, `severity`, `message` and `row`:
+  - `invalid_option.<path>` (error);
+  - `invalid_month.<path>` (error);
+  - `invalid_rating.<path>` (error);
+  - `zero_not_allowed.<path>` (**warning**). Acknowledge it by its `id` in `acknowledged_warnings` like any warning.
+  - Paths: `section.field`, `section.row.column`, `section.<index>.column`, and `section.block.…` inside blocks.
+  - A draft save never refuses a value. An unknown option typed offline is kept (D45), and the send refuses it with `422 check_failed`.
+- **`PUT /design/forms/{key}/draft`:**
+  - A v1 document is upgraded before it is stored.
+  - `422 definition_invalid` details are now `[{path, code, message}]`. Every issue is listed, with codes from `docs/form-definition-v2.md` section 10. `path` may be null.
+  - New drafts from `POST /design/forms` are stored as v2.
+- **Shared test cases:** `tests/definition-vectors.json`. The TypeScript upgrader and validator must pass them.
+
+### `GET /submissions/{id}/paper?locale=&revision=` (planned, B3; L109, L110)
+- **What it is:** the one paper model that the PDF, Excel and the app's paper view all render (D9, D30). The app draws it on a fixed page and never reflows it.
+- **Access:** the same as `GET /submissions/{id}`.
+  - The viewer's section cut applies (routing and the D2 giving cut).
+  - A model that carries a giving section writes one `giving.view` audit row (context `paper`).
+  - Draft previews are allowed for the report's fillers ("Open full preview" before sending).
+  - Errors as for show: `403 forbidden`, `404 not_found`.
+- **`locale`:** an enabled language; English is the default, as on the paper.
+- **`revision`:** a sent version number (from `GET /submissions/{id}/revisions`). The default is the current answers.
+  - Old revisions render with their own form version, so an edited report still shows what was sent.
+  - An unknown revision is `404 not_found`.
+- **Content rules:**
+  - Hidden items (`visible_if`) are left out.
+  - Label overlays (L11) and label tokens apply.
+  - Text is already formatted: money as `#,##0`, dates as `d/m/Y`, months as "October 2026", yes/no as "Yes"/"No", choices as option labels in the print language, ratings as "4 / 5", attachments as "Attached: <file name>".
+  - There is never a "late" or "on time" mark (D53).
+
+```json
+{ "paper": {
+    "model": 1,
+    "form": { "key": "district_monthly", "version": 3, "entry_mode": "district" },
+    "submission": { "id": 812, "status": "submitted", "revision": 2, "latest_revision": 2 },
+    "page": { "size": "A4", "orientation": "portrait", "font_pt": 10,
+              "margins_mm": { "top": 18, "right": 14, "bottom": 18, "left": 14 },
+              "width_mm": 210, "height_mm": 297 },
+    "letterhead": { "conference": "Central Uganda Conference", "lines": ["P.O. Box 22, Kampala", "info@example.org"],
+                    "logo_url": "https://…/storage/brand/1/logo.png", "office_use_label": "FOR CUC OFFICE USE" },
+    "title": "MONTHLY DISTRICT LEADER'S REPORT",
+    "subtitle": null,
+    "title_block": [ { "label": "DISTRICT", "value": "Makerere" },
+                     { "label": "MONTH / YEAR", "value": "November 2026" },
+                     { "label": "DISTRICT LEADER", "value": null } ],
+    "meta": { "period": "November 2026", "subject": "Makerere", "subject_level": "district",
+              "submitted_by": "Pastor Example", "submitted_at": "2026-11-30T14:05:00+03:00", "received_at": null },
+    "blocks": [
+      { "kind": "section_title", "section": "a", "letter": "A", "title": "GENERAL INFORMATION",
+        "instructions": null, "page_break_before": false, "keep_together": true, "review_panel": false },
+      { "kind": "lines", "section": "a", "items": [
+          { "no": "1", "label": "Number of organised churches", "value": "12" },
+          { "no": "2", "label": "Membership at the end of the month", "value": null },
+          { "no": null, "label": "OTHER", "value": null, "heading": true } ] },
+      { "kind": "section_title", "section": "b", "letter": "B", "title": "PASTORAL MINISTRY AND CHURCH VISITATION",
+        "instructions": null, "page_break_before": false, "keep_together": false, "review_panel": false },
+      { "kind": "table", "section": "b", "repeat_header": true,
+        "columns": [ { "key": "_no", "label": "No.", "width": 0.5, "align": "center" },
+                     { "key": "_label", "label": "Reporting Indicator", "width": 4, "align": "left" },
+                     { "key": "value", "label": "Number", "width": 1, "align": "right" } ],
+        "header_rows": [ [ { "text": "No.", "colspan": 1, "rowspan": 1 },
+                           { "text": "Reporting Indicator", "colspan": 1, "rowspan": 1 },
+                           { "text": "Number", "colspan": 1, "rowspan": 1 } ] ],
+        "rows": [ { "kind": "data", "cells": [ { "kind": "value", "text": "1" },
+                                               { "kind": "value", "text": "Homes visited" },
+                                               { "kind": "value", "text": "34" } ] },
+                  { "kind": "heading", "cells": [ { "kind": "heading", "text": "Hospital visits", "colspan": 3 } ] },
+                  { "kind": "data", "cells": [ { "kind": "value", "text": "2" },
+                                               { "kind": "value", "text": "Patients prayed for" },
+                                               { "kind": "dotted", "text": null } ] },
+                  { "kind": "dotted", "cells": [ { "kind": "dotted", "text": null }, { "kind": "dotted", "text": null },
+                                                 { "kind": "dotted", "text": null } ] } ],
+        "totals": { "cells": [ { "kind": "heading", "text": "TOTAL", "colspan": 2 },
+                               { "kind": "calc", "text": "34" } ] } },
+      { "kind": "narrative", "section": "j", "label": "Key achievements during the month",
+        "text": "Two baptisms at Kasubi.", "lines": 6 },
+      { "kind": "note", "section": "n", "text": "I declare that the information above is correct." },
+      { "kind": "sign_off", "section": "n", "entries": [
+          { "role": "submitter", "label": "District leader", "name": "Pastor Example", "at": "2026-11-30T14:05:00+03:00" },
+          { "role": "receiver", "label": "Received by", "name": null, "at": null } ] },
+      { "kind": "page_break" }
+    ],
+    "footer": { "reference_no": "CUC/DM/2026/00042", "version": 2,
+                "verify": { "code": "q8Zt3kLm0aB7xYc2Vd9eWf4gHi5jKl6M", "path": "/v/q8Zt3kLm0aB7xYc2Vd9eWf4gHi5jKl6M" },
+                "edited": { "count": 1, "at": "2026-12-02T09:10:00+03:00", "by": "Pastor Example" },
+                "text": "Central Uganda Conference — reporting system" },
+    "warnings": [ { "id": "zero_not_allowed.a.a_members", "message": "Members is 0. Check the figure; acknowledge it if 0 is right.", "note": "New district" } ]
+} }
+```
+
+The fields of the model:
+
+| Field | Shape and rules |
+|---|---|
+| `model` | `1`, the version of this JSON shape. |
+| `form` | `{key, version, entry_mode}`: the form version the report is on. |
+| `submission` | `{id, status, revision, latest_revision}`. `revision` is the shown sent version, null for a draft or for the current answers of a report never sent. `latest_revision` is the newest sent version, or null. |
+| `page` | `{size: "A4", orientation, font_pt, margins_mm {top, right, bottom, left}, width_mm, height_mm}`. Defaults are filled from the definition's `print` (`docs/form-definition-v2.md` 8.1). `width_mm`/`height_mm` already follow the orientation (297 × 210 landscape). At CSS 96 dpi the page is 794 × 1123 px (L110). |
+| `letterhead` | `{conference, lines[], logo_url, office_use_label}`. `logo_url` is the same as `GET /config` (null: draw the bundled logo). Unset lines are left out. |
+| `title`, `subtitle` | Text in the print language; `subtitle` may be null. |
+| `title_block` | The definition's `header` items in order, `[{label, value}]`. A null `value` prints as a dotted line. |
+| `meta` | `{period, subject, subject_level: district\|zone\|church, submitted_by, submitted_at, received_at}`. Times are ISO 8601 in conference time, or null. Never a late mark. |
+| `blocks` | The print blocks in paper order; table below. |
+| `footer` | `{reference_no, version, verify, edited, text}`. `reference_no` is null on a draft. `version` is the shown sent version, or null. `verify` is `{code, path}` for a sent version: `code` is the 32-character token and `path` is `/v/<token>` (the app prefixes its own URL). It is null on a draft. `edited` is `{count, at, by}` after edits (D50), else null. `text` is the configured footer wording, or null. |
+| `warnings` | The warnings acknowledged at the shown send, `[{id, message, note}]`. `note` is the sender's note, or null. The list is empty when there are none. |
+
+Block kinds. Every block has `kind`; section blocks also carry `section`, the section key.
+
+| `kind` | Fields |
+|---|---|
+| `section_title` | `letter` (string or null), `title`, `instructions` (or null), `page_break_before`, `keep_together`, `review_panel` (bool; print `letterhead.office_use_label` beside it). |
+| `table` | `columns`, `header_rows`, `rows`, `totals`, `repeat_header` (always true: headers repeat on every page). See the lists below. |
+| `lines` | `items: [{no, label, value, heading?}]`. A field section that does not number its items: one line per answer, label and value. A null `value` prints as a dotted line, and `heading: true` is a sub-heading line. A field section that numbers its items is a `table` block with the columns `_no`, `_label`, `value` instead. |
+| `narrative` | `label`, `text` (or null), `lines`: how many ruled lines the paper gives (empty space is dotted up to that count). |
+| `note` | `text`: a `static_text` element, a declaration's wording or the section instructions that the paper prints as a paragraph. |
+| `sign_off` | `entries: [{role, label, name, at}]` from the section's `entries`. `name` and `at` are the digital confirmation (D3), or null when it is still missing, which prints as a dotted line. The generic signature block no longer exists. |
+| `page_break` | No fields: the next block starts a new page (`page_break_before`, or a new page of `pages`). |
+
+Table block fields:
+- `columns: [{key, label, width, align}]`:
+  - `key` is the column key, plus `_no` for the item number and `_label` for the row label;
+  - `width` is a relative weight (the definition's `width`, default 1);
+  - `align` is `left`, `center` or `right`.
+- `header_rows: [[{text, colspan, rowspan}]]`: one or two rows. Column groups become a first row with `colspan`.
+- `rows: [{kind, cells}]`, where row `kind` is one of:
+  - `data`: one cell per column;
+  - `heading`: one heading cell spanning the table;
+  - `dotted`: an empty paper row, up to `printed_rows`, after the filled ones.
+- `cells: [{kind, text, colspan?}]`, where cell `kind` is one of:
+  - `value`: typed or stored text;
+  - `calc`: calculated;
+  - `dotted`: empty, prints a dotted line (`text` null);
+  - `heading`.
+- `totals`: `{cells}` or null.
+
+### `GET /verify/{token}` (planned, B3; L112, D13)
+- **Sign-in:** required. Throttle `verify`: 30 a minute per user.
+- **The token:** 32 characters from `[A-Za-z0-9]`, one per sent version (each submit or resubmit revision). It is printed in the footer of that version.
+- **Allowed** (the same scope, section visibility and giving audit as the paper view): `200`.
+
+```json
+{ "verify": { "submission_id": 812, "reference_no": "CUC/DM/2026/00042", "form": { "key": "district_monthly", "name": "Monthly District Leader's Report" },
+              "period": "November 2026", "subject": "Makerere",
+              "revision": 1, "latest_revision": 2, "is_latest": false, "sent_at": "2026-11-30T14:05:00+03:00" },
+  "paper": { "...": "the paper model of that revision, exactly as GET /submissions/{id}/paper?revision=1" } }
+```
+
+When `is_latest` is false, the app says: "This print is version 1; the latest is version 2."
+
+- **Anyone else**, and any unknown or malformed token: `404 {"error": {"code": "not_available", "message": "This report is not available to you."}}`. The same answer is given in both cases, with no details, so a token never reveals whether a report exists.
+- **Audit:** every successful verify is audited (`submission.verify`, the token is never logged).
 
 ## Phase 2B: structure (2026-12-24)
 
@@ -637,12 +816,13 @@ Signed-in conference structure for pickers: `{ "zones": [{ "id", "code", "name",
 | `GET /design/forms` | Forms the caller may design: `{key,name,cycle,subject_level,department,status,published_version,draft_version,can_publish}` |
 | `POST /design/forms` `{key,title,title_lg?,cycle,subject_level,owner_department?,due_offset_days?,template?}` | Creates form (status `draft`) + draft version 1 from `GET /design/templates` or a blank shell |
 | `GET /design/forms/{key}` | `{published:{version,published_at,definition}, draft:{version,definition,updated_at}, applies_to:{id,label,starts_on}}` |
-| `PUT /design/forms/{key}/draft` `{definition}` | Validates and upserts the single draft version; 422 `{error.details:[{path,message}]}` with JSON paths like `sections[2].rows[4].calc` |
+| `PUT /design/forms/{key}/draft` `{definition}` | Upgrades to schema v2, validates and upserts the single draft version; 422 `{error.details:[{path,code,message}]}` with JSON paths like `sections[2].rows[4].calc` (codes: `docs/form-definition-v2.md` section 10) |
 | `POST /design/forms/{key}/publish` | Draft → published; applies to periods whose `starts_on` is after today (drafts in open periods keep the version current when the period opened) |
 | `DELETE /design/forms/{key}/draft` | Discard the unpublished draft |
 | `GET /design/templates` | Starter templates (`database/forms/templates/*.json`) |
 | `POST /design/formula/test` `{expr,answers?,prev?,church_counts?}` | `{value}` or `{error}` via the PHP evaluator |
 
 Section visibility: `GET /submissions/{id}` (definition + answers), `POST …/preview` and the
-PDF/XLSX exports drop sections whose `visible_to` doesn't match the viewer (fillers and
-`reports.view.all` see all).
+PDF/XLSX exports drop the sections not routed to the viewer (`form_audiences`, D27; fillers and
+`reports.view.all` see all). The v1 `visible_to` key is no longer read and is removed by the v2
+upgrader (Phase 4).

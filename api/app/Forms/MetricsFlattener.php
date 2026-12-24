@@ -22,7 +22,7 @@ final class MetricsFlattener
     public static function flatten(Definition $definition, array $answers, array $churchIdsByRowKey = []): array
     {
         $metrics = [];
-        $numericTypes = ['integer', 'decimal', 'percent', 'currency', 'calculated'];
+        $numericTypes = ['integer', 'decimal', 'percent', 'currency', 'calculated', 'rating'];
 
         foreach ($definition->sections() as $section) {
             if (! empty($section['review_panel'])) {
@@ -53,6 +53,7 @@ final class MetricsFlattener
                         $metrics[] = $metric;
                     }
                 }
+
                 continue;
             }
 
@@ -78,6 +79,7 @@ final class MetricsFlattener
                         );
                     }
                 }
+
                 continue;
             }
 

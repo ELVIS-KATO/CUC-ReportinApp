@@ -1,0 +1,375 @@
+# Form definition, schema v2
+
+Every form is a JSON document in `api/database/forms/<key>.json`, published by `FormSeeder` (or the form builder) as a row of `form_versions`. The form engine, the checks, the prints and the app all run the same document. This file is the specification. Lead decisions: L106 (versioning, the upgrader, shared vectors) and L107 (the diff); requirements D3, D9, D22, D30, D44, D45, D53, D71.
+
+Schema v2 is today's format plus a version marker and the additions below. A document without `"schema_version": 2` is v1.
+
+## 1. How a definition is read
+
+- **Upgrade on read.** `App\Forms\DefinitionUpgrader::toV2()` (PHP) and its TypeScript mirror turn v1 into v2 (section 11). It is pure and idempotent: a v2 document comes back unchanged.
+- **Every reader sees v2.**
+  - `FormVersion::$definition` is read through the `FormDefinitionCast`.
+  - The `Definition` constructor upgrades too.
+  - So the engine, the checks, completeness, section visibility, the prints, the form builder and every API response that sends a definition to the app see only v2.
+- **Stored rows are never rewritten (D45).** A submission stays on its `form_version_id` and renders with the version it was filled on. New versions (the builder, `FormSeeder`) are stored as v2.
+- **One validator.** `App\Forms\DefinitionValidator::issues()` is shared by the engine (`Definition`) and the form builder (`PUT /design/forms/{key}/draft`).
+  - `FormSeeder` refuses a file that is not valid once upgraded.
+  - Issues carry a stable `code` (section 10), a JSON path and an English message.
+- **Shared vectors.** `tests/definition-vectors.json` holds validation and upgrade cases (section 12). Pest and Vitest both run it, the same way as `tests/formula-vectors.json`.
+
+## 2. Labels
+
+A label is a text or an object `{"en": "...", "lg": "..."}` with English required. Other languages fall back to English. Saved form-label translations overlay labels on read (L11). Label tokens (`{qs}`, `{qe}`, `{y}`, …) are filled per period (D30, D72).
+
+## 3. The document
+
+| Key | Type | Required | Meaning |
+|---|---|---|---|
+| `schema_version` | `2` | yes (v2) | The version marker. Any other value is `invalid_schema_version`. |
+| `key` | string | yes | The form key, `[a-z0-9_]+`. |
+| `title` | label | yes | The paper's title. |
+| `display_name` | string\|null | no | A shorter listing name. |
+| `subtitle`, `description`, `instruction`, `instructions`, `notes` | label or string | no | Printed or shown text. |
+| `cycle` | `weekly`, `monthly`, `quarterly`, `biannual`, `annual` | yes | The reporting cycle. |
+| `subject_level` | `district`, `zone` | yes | Who a report is about. |
+| `entry_mode` | `district`, `per_church`, `both` | yes | Section 4. |
+| `owner_department` | department key\|null | no | The owning unit. |
+| `applies_from` | `YYYY-MM-DD`\|null | no | The first period this version governs. |
+| `due_rule` | `{offset_days}` | no | Seeded into a reporting policy (D33). |
+| `requires_sign_off`, `filler` | bool, string | no | Read by `Form::attributesFromDefinition` (D3, D24). |
+| `row_statuses` | bool | no | Per-church rows must each be marked filled before sending. |
+| `header` | list of elements | no | Report header items (district, period, pastor). They print in the title block. |
+| `sections` | list of sections | yes | Section 5. |
+| `checks` | list of checks | no | Form checks (section 7.3). |
+| `pages` | list of pages | no | Section 8.6. |
+| `print` | object | no | Section 8.1. |
+
+Recipients (`form_audiences`, D27) and due rules (reporting policies) live outside the definition.
+
+## 4. Entry mode
+
+| Value | Meaning |
+|---|---|
+| `district` | A whole-district (or zone) report. |
+| `per_church` | A church-subject report. |
+| `both` | A district report with a per-church entry aid that writes the same cells. |
+
+It replaces v1 `scope_switch`: `true` becomes `both`, anything else becomes `district`. It turns on the church-table entry aid. L114 gives each form its value.
+
+## 5. Sections
+
+Common keys:
+
+| Key | Type | Meaning |
+|---|---|---|
+| `key` | string | Unique among the top-level sections (`duplicate_section_key`). |
+| `id` | string | The paper's own section id (informational). |
+| `layout` | see below | Required. |
+| `letter` | string `^[A-Z0-9]{1,3}$` | **v2.** The paper's section letter, kept apart from the title. Prints as "A. TITLE". |
+| `title` | label | The section title, without the letter. |
+| `instructions` | label | Shown and printed under the title. |
+| `visible_if` | formula | **v2.** Section 7.2. |
+| `page_break_before` | bool | **v2.** The print starts this section on a new page. |
+| `keep_together` | bool | **v2.** The print keeps the section on one page when it fits. |
+| `review_panel` | bool | Office-use section; the filler never writes it, and it is not counted in completeness. |
+| `personal_data` | `"giving"` | Per-member giving: D2 access and audit. |
+| `row_checks`, `block_checks` | list of checks | Section 7.3. |
+
+Layouts and their answers (`answers[section]`):
+
+| Layout | Content keys | Answers |
+|---|---|---|
+| `fields` | `fields` | `{fieldKey: value}` |
+| `narrative` | `fields` (long text) | `{fieldKey: value}` |
+| `two_column_items` | `items` (each with `column`: `left`\|`right`) | `{itemKey: value}` |
+| `table` | `columns` (header labels only), `rows` (each row is a scalar field) | `{rowKey: value}` |
+| `matrix` | `rows` (row labels: `key`, `label`, optional `visible_if`), `columns` (typed cells), `column_groups`, `row_label_column`, `totals_label` | `{rowKey: {colKey: value}, _totals: {...}}` |
+| `church_table` | `columns`, `column_groups`, `row_label_column`, `totals_label`, `card_layout`, `require_church_rows` | `{rowKey: {_church_id, _church_name, colKey: value}, _totals}`; rows come from the church register |
+| `repeating_table` | `columns`, `printed_rows`, `min_rows`, `derive_rows {from, copy}` | `[{colKey: value}, ...]`; fully blank rows are dropped |
+| `blocks` | `block_sections` (inner sections; no `blocks` or `church_table` inside, `blocks_nesting`), `block_checks` | `{blockKey: {innerSectionKey: {...}}}`; `_district` is the whole-district block |
+| `sign_off` | `entries` | none (section 8.7) |
+
+`column_groups`: `[{label, columns: [colKey]}]`, printed as a merged header row over its columns.
+
+## 6. Elements: fields, rows, items and columns
+
+### 6.1 Keys
+
+| Key | Applies to | Meaning |
+|---|---|---|
+| `key` | all except `heading`, `blank` | Field keys are unique across the whole form, inner block sections included (`duplicate_field_key`). Column keys are unique within their section (`duplicate_column_key`). |
+| `no` | fields, rows | The paper's item number ("1", "3c"). |
+| `label` | all | The label (section 2). |
+| `type` | all | Section 6.2; default `integer`. |
+| `required` | inputs | Must be filled to send (completeness). |
+| `zero` | numbers | `allowed` (default) or `not_allowed` (section 7.4). |
+| `na` | inputs | The filler may mark "not applicable"; it counts as filled. |
+| `min`, `max` | numbers | Range; a value outside it is an error (`range-min`, `range-max`). Both numbers, `min` ≤ `max` (`invalid_range`). For `rating` they are the scale. |
+| `calc` | all | Formula; the value is calculated, never typed. |
+| `blank_as_zero` | calculated | Blank inputs of this calc count as 0. |
+| `default_expr` | inputs | Formula for a starting value; stays editable, filled only while blank. |
+| `prefill` | inputs | Host prefill source (`church_count.<type>`, `last_membership`, `districts_in_zone`, `user.name`, `period.label`, `target`). |
+| `read_only` | inputs | Not editable by the filler. |
+| `source` | `auto` | Server value (`district.name`, `period.label`, `pastor.name`, `submission.date`, …). |
+| `carry_forward`, `carry_from`, `running_total` | columns | Carried and running-total columns. |
+| `total` | columns | `"sum"` adds a totals row cell. |
+| `column` | items | `left` or `right` in `two_column_items`. |
+| `options` | choice types | **v2 required** for `single_choice`, `multi_choice` and `checkbox_group`: a non-empty list of `{value, label}` with unique, non-empty text values (`missing_options`, `invalid_options`). |
+| `min`, `max`, `step`, `labels` | `rating` | **v2.** The scale, by default 1 to 5 in steps of 1. `step` must be positive and divide `max - min`. `labels` is `{min?: label, max?: label}`, the end labels (`invalid_rating`). |
+| `text` | `static_text` | **v2.** The printed text (a label). `label` is used when `text` is absent; one of them is required (`missing_text`). |
+| `visible_if` | fields, rows, items, columns, matrix rows | **v2.** Section 7.2. |
+| `width` | columns | **v2.** A relative width weight: a positive number (`invalid_width`). Columns without it weigh 1. |
+| `align` | columns | **v2.** `left`, `center` or `right` (`invalid_align`). The default is right for numbers, left otherwise. |
+| `_notes` | all | **v2.** Free notes for maintainers; never read by the engine. It holds v1 `label_source` (the paper's exact wording) and `system_count`. |
+
+### 6.2 Field types
+
+| Type | Stored value | Notes |
+|---|---|---|
+| `integer` | integer | Rounded on save. |
+| `decimal`, `percent` | number | |
+| `currency` | number | The money type; the currency is the conference's (settings, D80). |
+| `text` | string | At most 500 characters. |
+| `long_text` | string | At most 5000 characters. |
+| `date` | `YYYY-MM-DD` | |
+| `month` | `YYYY-MM` | **v2.** A full date sent by a client is cut to its month; anything else is saved blank. On submit a stored value that is not `YYYY-MM` is an error (`invalid_month`). |
+| `yes_no` | boolean | In formulas compare with `true`/`false`: `$has_school = true`. |
+| `declaration` | boolean | The declaration tick; it stays an answer (D3). |
+| `single_choice` | string | One option `value`. |
+| `multi_choice` | list of strings | Several option values. |
+| `checkbox_group` | list of strings | **v2.** Several options drawn as tick boxes. Stored like `multi_choice`: distinct values in the order given, blank when none. |
+| `rating` | number | **v2.** On the scale and on a step, else `invalid_rating` on submit. Prints as "4 / 5". |
+| `static_text` | none | **v2.** Printed text with no answer. It cannot be `required` (`invalid_static_text`) or a column type (`invalid_column_type`). Anything sent for it is dropped on save. |
+| `attachment` | file reference | Prints as "Attached: <file name>". |
+| `auto` | server value | From `source`. |
+| `calculated` | number | From `calc`. |
+| `heading`, `blank` | none | Row markers inside `rows`, `fields`, `items`: a heading row, or an empty paper row. They have no key. |
+
+Choice values on a draft: any text value is kept on save (an offline draft is never lost, D45). On submit and preview, a value that is not one of the `options` is an error (`invalid_option`, section 7.5). Calculated fields are not checked against options.
+
+## 7. Rules
+
+### 7.1 Formulas
+
+`calc`, `default_expr`, check `expr` and `visible_if` use the formula language of `docs/formula-spec.md`. An expression that does not parse is `invalid_formula`.
+
+### 7.2 `visible_if` (v2)
+
+- **Where:** on a section, a field, row or item, a table column (matrix, church table, repeating table) or a matrix row.
+- **What it may read:** only this report's answers. Host functions (`prev`, `prev_year`, `church_count`, `stats_metric`, `monthly_sum`, `church_stat_count`, `dept_reports_count`) are refused (`invalid_visible_if`).
+- **Scope:**
+  - It is evaluated against the current (recalculated) answers, with the formula engine's scalar resolution (any scalar field of the form).
+  - Inside `blocks` it is evaluated per block, against that block's answers.
+  - A column's condition is evaluated once for the whole table, not per row.
+- **Result:**
+  - The item is visible while the result is truthy, following the formula truthiness rules (`false`, `0`, `''`, null and an empty list are falsy). So a condition on a blank field hides.
+  - An expression that fails while evaluating (for example arithmetic on text) leaves the item visible, so an error never hides a required figure.
+- **A hidden item:**
+  - is not required and not counted in completeness;
+  - is not checked: range, value rules, the zero rule, `required` columns of repeating tables, `require_church_rows`, and row and block checks of a hidden section are all skipped;
+  - reads as blank in form checks;
+  - is not printed;
+  - keeps its stored value (D45). Values are never deleted, and the item comes back with its value when the condition turns true.
+- **Calculations** still read stored values, hidden or not.
+- **One pass:** a condition that reads a hidden item still sees its stored value. Conditions are not chained.
+- **A checkbox group** is tested with `countif`: `countif($reasons, 'other') > 0`.
+
+### 7.3 Checks
+
+`{id, severity: error|warning, expr, message: label}`. The expression is the violation condition (formula spec, "Checks"). Form checks sit in `checks`, per-row checks in a section's `row_checks`, and per-block checks in `block_checks`. Errors stop a send; warnings must be acknowledged by `id`. These are unchanged from v1.
+
+### 7.4 `zero: "not_allowed"` (v2 enforcement)
+
+A typed 0 in such a field or column is a **warning** with id `zero_not_allowed.<path>`. The sender acknowledges it like any warning, so no old draft becomes unsendable. Before v2 it was only shown by the app.
+
+### 7.5 Value rules on submit (v2)
+
+They run on submit, preview and edits (not on draft saves), on the answers with hidden items blank:
+
+| Code | Severity | When |
+|---|---|---|
+| `invalid_option` | error | A `single_choice`, `multi_choice` or `checkbox_group` value is not one of the `options`. |
+| `invalid_month` | error | A `month` value is not `YYYY-MM`. |
+| `invalid_rating` | error | A `rating` is off the scale or off a step. |
+| `zero_not_allowed` | warning | A 0 where `zero` is `not_allowed`. |
+
+Each violation is `{id: "<code>.<path>", code, path, severity, message, row}`.
+
+**Paths:**
+- `section.field` for a scalar;
+- `section.row.column` for a matrix or church-table cell;
+- `section.<index>.column` for a repeating-table row (index from 0);
+- prefixed `section.block.` inside `blocks`.
+
+## 8. Paper layout (v2)
+
+**Status (stage B1):**
+- The keys below are specified and validated now.
+- The print model that renders them is L109, built in stage B3: `font_pt`, `margins_mm`, page flow, widths, dotted rows, repeated headers, pages, sign-off and "Attached:".
+- Until then the PDF and Excel already do three of these: they print the section letter, leave hidden items out and print option labels.
+
+### 8.1 `print`
+
+| Key | Default | Rule |
+|---|---|---|
+| `paper` | `A4` | Only `A4` (`invalid_paper`). The PDF reads it instead of hard-coding A4. |
+| `orientation` | `portrait` | `portrait` or `landscape` (`invalid_orientation`). |
+| `font_pt` | `10` | A number, at least 8 (`invalid_font_pt`). |
+| `margins_mm` | `{top: 18, right: 14, bottom: 18, left: 14}` | One number for every side, or an object with any of `top`, `right`, `bottom`, `left`, each a non-negative number (`invalid_margins`). |
+
+`print` must be an object (`invalid_print`). v1 `print.template` is removed.
+
+### 8.2 Section letter and title
+
+`letter` holds "A" and `title` holds "GENERAL INFORMATION". The print shows "A. GENERAL INFORMATION" exactly like the paper. Titles of other shapes ("SECTION A: LAND INVENTORY") are kept exactly as written (D44) and have no `letter`. Bracketed department tags ("[Stewardship]") are routing notes from the owner's edited paper; they are never printed (D71), and the upgrader drops a trailing one.
+
+### 8.3 Page flow
+
+`page_break_before` starts a section on a new page. `keep_together` avoids splitting a section that fits on one page. Table headers repeat on every printed page (L107, L109).
+
+### 8.4 Columns
+
+`width` is a relative weight. The print divides the table width in proportion to the weights. `align` sets the cell alignment.
+
+### 8.5 Empty rows and answers
+
+- `printed_rows` on a repeating table: the print adds dotted empty rows after the filled ones, up to that count.
+- An empty single answer prints as a dotted line.
+
+### 8.6 `pages` (D22)
+
+`pages: [{no, title?, sections: [sectionKey]}]` is for forms made of numbered pages (the Health set).
+
+- `no` is a positive integer, unique (`invalid_page`, `duplicate_page_no`).
+- `title` is an optional label.
+- `sections` is a non-empty list of top-level section keys.
+- When `pages` is present, every top-level section is on exactly one page: `unknown_page_section`, `section_in_two_pages`, `section_not_in_page`. An empty list is `invalid_pages`.
+
+### 8.7 Sign-off sections (D3)
+
+`{"key": "sign", "layout": "sign_off", "entries": [{"role": "submitter", "label": {"en": "District pastor"}}]}`
+
+- The section prints the digital confirmations (name, role and date) where the paper has its signature lines.
+- `role` is one of:
+  - `submitter`: who sent the report;
+  - `treasurer`, `pastor`: the treasury sign-off sides;
+  - `receiver`: who marked it received.
+- Each entry needs `role` and `label` (`missing_sign_off_entries`, `invalid_sign_off_entry`, `invalid_sign_off_role`).
+- The generic "Signature / Date / Official stamp" block is removed from every print (L107).
+- The `declaration` tick stays an answer.
+
+## 9. Answers outside sections
+
+`answers._meta` is server-owned, except `scope` (`per_church` | `district`) for `blocks` forms in entry mode `both`. It also holds the carry locks.
+
+## 10. Validation codes
+
+The validator reports every issue it finds, not only the first. Codes:
+
+| Code | Path | Meaning |
+|---|---|---|
+| `missing_key`, `missing_title`, `missing_cycle`, `missing_subject_level`, `missing_sections` | the key | A required document key is missing (`title` and `subject_level` only for a whole form). |
+| `invalid_schema_version` | `schema_version` | Not 2. |
+| `unknown_cycle` | `cycle` | Not a known cycle. |
+| `invalid_applies_from` | `applies_from` | Not a real `YYYY-MM-DD` date. |
+| `missing_entry_mode`, `invalid_entry_mode` | `entry_mode` | Missing, or not district, per_church or both. |
+| `removed_key` | the key | A v1 key in a v2 document: `scope_switch`, `visible_to`, `assigned_role`, `print.template`, `label_source`, `system_count`. |
+| `invalid_print`, `invalid_paper`, `invalid_orientation`, `invalid_font_pt`, `invalid_margins` | `print…` | Section 8.1. |
+| `invalid_sections`, `invalid_section` | `sections…` | Not a list, or an element that is not an object. |
+| `missing_section_key`, `duplicate_section_key` | `sections[i].key` | |
+| `missing_layout`, `unknown_layout`, `blocks_nesting` | `sections[i].layout` | |
+| `invalid_letter` | `sections[i].letter` | Not 1 to 3 capital letters or digits. |
+| `invalid_boolean` | `sections[i].page_break_before` and others | `page_break_before`, `keep_together` or `review_panel` is not a boolean. |
+| `invalid_field`, `missing_field_key`, `duplicate_field_key` | `…fields[j]` and the like | |
+| `unknown_type` | `….type` | Not a v2 type (v1 `choice` included). |
+| `invalid_column`, `missing_column_key`, `duplicate_column_key`, `invalid_column_type`, `invalid_width`, `invalid_align` | `…columns[j]…` | |
+| `missing_options`, `invalid_options` | `….options` | |
+| `invalid_rating` | the element | |
+| `missing_text`, `invalid_static_text` | `….text`, `….required` | |
+| `invalid_zero`, `invalid_range` | `….zero`, `….min` | |
+| `invalid_formula` | `….calc`, `.expr`, `.default_expr`, `.visible_if` | Does not parse, or is not a non-empty string. |
+| `invalid_visible_if` | `….visible_if` | Uses a host function. |
+| `invalid_check`, `missing_check_id`, `missing_check_severity`, `missing_check_expr`, `invalid_severity` | `checks[k]…` | |
+| `invalid_pages`, `invalid_page`, `duplicate_page_no`, `unknown_page_section`, `section_in_two_pages`, `section_not_in_page` | `pages…` | |
+| `missing_sign_off_entries`, `invalid_sign_off_entry`, `invalid_sign_off_role` | `sections[i].entries…` | |
+
+Unknown keys are allowed: the format is open for notes and future additions. Only the removed v1 keys are refused.
+
+## 11. Upgrade, v1 to v2
+
+`toV2(def)`:
+
+1. **Already v2:** if `schema_version` is set and is not `1`, return `def` unchanged (idempotent).
+2. **Top level:**
+   - drop `schema_version` (when `1`), `visible_to` and `assigned_role`;
+   - read `scope_switch`, then drop it; when `entry_mode` is absent, set it to `both` if `scope_switch === true`, else `district`;
+   - drop `print.template`, and drop `print` if it is then empty.
+3. **Sections, recursively through `block_sections`:**
+   - drop `visible_to` and `assigned_role`;
+   - drop a trailing bracketed tag (`\s*\[[^\[\]]+\]\s*$`) from every language of `title` (D71);
+   - when the section has no `letter` and the English title matches `^([A-Z])\.\s+(\S.*)$`, set `letter` to the capital, set the English title to the rest, and remove the same `"<letter>. "` prefix from every other language that has it.
+4. **Elements** (`fields`, `items`, `rows`, `columns` and the top-level `header`):
+   - `type: "choice"` becomes `single_choice`;
+   - `label_source` and `system_count` move into `_notes` (merged with an existing `_notes` object).
+5. **Marker:** set `schema_version: 2` (first key).
+
+Nothing else changes: keys, labels, formulas and order are kept exactly. L114 entry modes and L108 landscape changes are made in the definition files, not by the upgrader.
+
+## 12. Shared vectors (`tests/definition-vectors.json`)
+
+```json
+{
+  "version": 1,
+  "validation": [
+    { "name": "…", "input": { }, "expect": { "valid": false, "errors": ["missing_options"] } }
+  ],
+  "upgrades": [
+    { "name": "…", "v1": { }, "v2": { } }
+  ]
+}
+```
+
+**Validation cases:**
+- The `input` is passed through `toV2`, then validated as a whole form.
+- `errors` is the set of distinct codes reported. Order does not matter, and each code is listed once.
+- `valid: true` means no issue.
+
+**Upgrade cases:**
+- `toV2(v1)` must deep-equal `v2`, and `toV2(v2)` must deep-equal `v2`.
+- Object key order does not matter; list order does.
+
+Runners: `api/tests/Unit/DefinitionVectorsTest.php` (Pest) and the app's Vitest suite. Change this document, the vectors and both implementations together.
+
+## 13. Diff from v1
+
+### Added
+- Document: `schema_version` (2), `entry_mode` (`district` | `per_church` | `both`), `pages` [{`no`, `title`?, `sections`}].
+- `print`: `font_pt` (default 10, minimum 8) and `margins_mm` (a number or {top, right, bottom, left}). `paper` (only `A4`) and `orientation` are now read and validated.
+- Section: `letter`, `visible_if`, `page_break_before`, `keep_together`. New layout `sign_off` with `entries` [{`role`: submitter|treasurer|pastor|receiver, `label`}].
+- Field types: `month`, `rating` (`min`, `max`, `step`, `labels` {min?, max?}), `checkbox_group`, `static_text` (`text`).
+- Element keys: `visible_if` (fields, rows, items, columns, matrix rows), `width` and `align` (columns), `_notes`.
+- Rules:
+  - `options` are required for `single_choice`, `multi_choice` and `checkbox_group`, as `{value, label}`.
+  - Values are checked against `options` on submit (`invalid_option`).
+  - `month` and `rating` values are checked on submit (`invalid_month`, `invalid_rating`).
+  - `zero: "not_allowed"` is enforced as the warning `zero_not_allowed.<path>`.
+  - `visible_if` semantics (section 7.2).
+- Validation codes (section 10) on every issue; `PUT /design/forms/{key}/draft` details carry `code`.
+
+### Changed
+- `choice` (client-only) becomes `single_choice`.
+- `scope_switch` becomes `entry_mode` (`true` becomes `both`, otherwise `district`).
+- Section titles "A. TITLE" become `letter` + `title`. Other titles are unchanged, and trailing bracketed department tags are dropped (D71).
+- `label_source` and `system_count` move to `_notes.label_source` and `_notes.system_count`.
+- `single_choice` values are stored as text (at most 200 characters). `multi_choice` values are stored as a list of distinct texts.
+- `min`/`max` on a `rating` are its scale, not a range check.
+- The validator is one implementation, shared by the engine and the builder. The engine now also rejects what only the builder rejected before (`applies_from`, section `checks`, element `expr`).
+
+### Removed
+- `visible_to` (sections): routing is `form_audiences` (D27).
+- `assigned_role` (sections): unread.
+- `print.template`: unread.
+- `scope_switch` (document): replaced by `entry_mode`.
+- `label_source`, `system_count` (elements): moved under `_notes`.
+- The type `choice`.
+- `entries` on non-sign-off sections is no longer treated as a list of keyed fields by the builder's validator.

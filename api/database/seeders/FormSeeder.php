@@ -2,6 +2,8 @@
 
 namespace Database\Seeders;
 
+use App\Forms\DefinitionUpgrader;
+use App\Forms\DefinitionValidator;
 use App\Models\Conference;
 use App\Models\Department;
 use App\Models\Form;
@@ -9,6 +11,7 @@ use App\Models\FormVersion;
 use App\Support\CurrentConference;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 
 /**
  * Publishes every definition in database/forms/*.json for each conference. Idempotent: a form whose
@@ -48,6 +51,12 @@ class FormSeeder extends Seeder
     /** @param array<string, mixed> $definition */
     private function publish(array $definition, bool $historical = false): void
     {
+        // L106: the file is stored as written; it must be valid once read as schema v2.
+        $issues = DefinitionValidator::issues(DefinitionUpgrader::toV2($definition));
+        if ($issues !== []) {
+            $first = $issues[0];
+            throw new InvalidArgumentException("Form '".($definition['key'] ?? '?')."' at ".($first['path'] ?? '(root)').": {$first['message']} ({$first['code']})");
+        }
         $checksum = hash('sha256', json_encode($definition, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
 
         DB::transaction(function () use ($definition, $checksum, $historical) {

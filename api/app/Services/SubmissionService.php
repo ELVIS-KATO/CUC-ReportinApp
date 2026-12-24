@@ -1521,7 +1521,7 @@ final class SubmissionService
                     continue;
                 }
                 $field = $scalarTypes[$key];
-                if (! empty($field['calc']) || ($field['read_only'] ?? false) && $field['type'] === 'auto') {
+                if (! empty($field['calc']) || ($field['read_only'] ?? false) && $field['type'] === 'auto' || $field['type'] === 'static_text') {
                     continue;
                 }
                 $out[$sectionKey][$key] = self::coerce($field['type'], $value);
@@ -1556,9 +1556,42 @@ final class SubmissionService
             'text' => mb_substr(trim((string) $value), 0, 500),
             'long_text' => mb_substr(trim((string) $value), 0, 5000),
             'date' => self::coerceDate($value),
-            'single_choice', 'multi_choice', 'attachment', 'auto', 'calculated' => $value,
-            default => null,
+            'month' => self::coerceMonth($value),
+            'rating' => is_numeric($value) ? $value + 0 : null,
+            // Choices keep any text value on a draft (D45): an unknown option is refused at submit.
+            'single_choice' => is_scalar($value) ? mb_substr(trim((string) $value), 0, 200) : null,
+            'multi_choice', 'checkbox_group' => self::coerceChoices($value),
+            'attachment', 'auto', 'calculated' => $value,
+            default => null, // static_text and unknown types carry no answer
         };
+    }
+
+    /** A month is stored `YYYY-MM`; a full date is cut to its month. Anything else is blank. */
+    private static function coerceMonth(mixed $value): ?string
+    {
+        if (! is_string($value) || ! preg_match('/^(\d{4})-(0[1-9]|1[0-2])(-\d{2})?$/', trim($value), $m)) {
+            return null;
+        }
+
+        return $m[1].'-'.$m[2];
+    }
+
+    /** Several options: a list of distinct texts in the order given; blank when none. */
+    private static function coerceChoices(mixed $value): ?array
+    {
+        $values = is_array($value) ? $value : [$value];
+        $out = [];
+        foreach ($values as $v) {
+            if (! is_scalar($v) || is_bool($v)) {
+                continue;
+            }
+            $text = mb_substr(trim((string) $v), 0, 200);
+            if ($text !== '' && ! in_array($text, $out, true)) {
+                $out[] = $text;
+            }
+        }
+
+        return $out === [] ? null : $out;
     }
 
     private static function coerceDate(mixed $value): ?string

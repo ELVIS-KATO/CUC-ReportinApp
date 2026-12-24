@@ -19,7 +19,7 @@ final class MetricFields
 
     public const TOTAL = 'total';
 
-    private const NUMERIC = ['integer', 'decimal', 'percent', 'currency', 'calculated'];
+    private const NUMERIC = ['integer', 'decimal', 'percent', 'currency', 'calculated', 'rating'];
 
     private const TABLES = ['matrix', 'church_table', 'repeating_table'];
 

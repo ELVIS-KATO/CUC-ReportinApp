@@ -643,6 +643,93 @@
             "expect": {
                 "error": true
             }
+        },
+        {
+            "name": "visible_if: yes_no compared with true",
+            "expr": "$has = true",
+            "values": {
+                "has": true
+            },
+            "expect": true
+        },
+        {
+            "name": "visible_if: a blank yes_no condition is null (hides)",
+            "expr": "$has = true",
+            "values": {
+                "has": null
+            },
+            "expect": null
+        },
+        {
+            "name": "visible_if: yes_no false compared with true",
+            "expr": "$has = true",
+            "values": {
+                "has": false
+            },
+            "expect": false
+        },
+        {
+            "name": "visible_if: a choice value compared with text",
+            "expr": "$pick = 'b'",
+            "values": {
+                "pick": "b"
+            },
+            "expect": true
+        },
+        {
+            "name": "visible_if: countif over a checkbox group list",
+            "expr": "countif($c, 'other') > 0",
+            "values": {
+                "c": [
+                    "a",
+                    "other"
+                ]
+            },
+            "expect": true
+        },
+        {
+            "name": "countif over an empty checkbox group is 0",
+            "expr": "countif($c, 'other')",
+            "values": {
+                "c": []
+            },
+            "expect": 0
+        },
+        {
+            "name": "countif over a blank checkbox group is null",
+            "expr": "countif($c, 'other')",
+            "values": {
+                "c": null
+            },
+            "expect": null
+        },
+        {
+            "name": "prev_year without an earlier same-year report is null",
+            "expr": "prev_year($a)",
+            "values": {
+                "a": 1
+            },
+            "expect": null
+        },
+        {
+            "name": "prev_year takes a field reference only",
+            "expr": "prev_year(1)",
+            "values": {},
+            "expect": {
+                "error": true
+            }
+        },
+        {
+            "name": "church_stat_count outside a church row is 0",
+            "expr": "church_stat_count()",
+            "values": {},
+            "expect": 0
+        },
+        {
+            "name": "dept_reports_count with no departmental reports is 0",
+            "expr": "dept_reports_count()",
+            "values": {},
+            "expect": 0
         }
     ]
 }

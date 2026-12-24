@@ -3,6 +3,8 @@
 namespace App\Services\Export;
 
 use App\Forms\LabelTokens;
+use App\Forms\Rating;
+use App\Forms\Visibility;
 use App\Models\Submission;
 use App\Models\SubmissionRevision;
 use App\Models\User;
@@ -10,6 +12,7 @@ use App\Services\GivingAccess;
 use App\Services\SectionVisibility;
 use App\Services\SignOffService;
 use App\Services\Translations\FormLabels;
+use Carbon\CarbonImmutable;
 
 /**
  * Normalises a submission (definition + stored answers) into one print model that
@@ -32,6 +35,9 @@ final class PaperData
     {
         $definition = $submission->formVersion->definition;
         $answers = $submission->answers ?? [];
+        // visible_if (L107): hidden items never print; their values stay stored. Decided on the
+        // full answers, before the viewer's section cut.
+        $definition = Visibility::trim($definition, $answers);
         if ($viewer !== null) {
             // Section visibility (§10): the export shows only what this viewer may see.
             [$definition, $answers] = SectionVisibility::filter($definition, $answers, $viewer, $submission);
@@ -136,7 +142,7 @@ final class PaperData
                         continue;
                     }
                     $caption = $block['_church_name'] ?? ($blockKey === '_district' ? 'Whole district' : ucfirst(str_replace('_', ' ', (string) $blockKey)));
-                    foreach ($section['block_sections'] ?? [] as $inner) {
+                    foreach (Visibility::trimSections($section['block_sections'] ?? [], $block) as $inner) {
                         $innerTables = self::section($inner, $block[$inner['key']] ?? null)['tables'];
                         foreach ($innerTables as $t) {
                             $t['caption'] = $caption.(isset($t['caption']) ? ' — '.$t['caption'] : '');
@@ -149,10 +155,22 @@ final class PaperData
 
         return [
             'key' => $section['key'],
-            'title' => self::label($section['title'] ?? null),
+            'title' => self::sectionTitle($section),
             'review_panel' => ! empty($section['review_panel']),
             'tables' => $tables,
         ];
+    }
+
+    /** Schema v2 keeps the letter apart (L107); the print shows "A. TITLE" as the paper does. */
+    private static function sectionTitle(array $section): string
+    {
+        $title = self::label($section['title'] ?? null);
+        $letter = $section['letter'] ?? null;
+        if (! is_string($letter) || $letter === '' || str_starts_with($title, $letter.'. ')) {
+            return $title; // a saved translation may already carry the letter
+        }
+
+        return $title === '' ? $letter.'.' : $letter.'. '.$title;
     }
 
     /** fields/items → two-column "item / value" table. */
@@ -161,9 +179,9 @@ final class PaperData
         $rows = [];
         foreach ($fields as $field) {
             $type = $field['type'] ?? 'text';
-            if (in_array($type, ['heading', 'blank'], true)) {
-                if ($type === 'heading') {
-                    $rows[] = ['*heading*', self::label($field['label'] ?? null)];
+            if (in_array($type, ['heading', 'blank', 'static_text'], true)) {
+                if ($type !== 'blank') {
+                    $rows[] = ['*heading*', self::label($field['text'] ?? $field['label'] ?? null)];
                 }
 
                 continue;
@@ -182,9 +200,9 @@ final class PaperData
         $rows = [];
         foreach ($section['rows'] ?? [] as $row) {
             $type = $row['type'] ?? 'integer';
-            if (in_array($type, ['heading', 'blank'], true)) {
-                if ($type === 'heading') {
-                    $rows[] = ['*heading*', self::label($row['label'] ?? null)];
+            if (in_array($type, ['heading', 'blank', 'static_text'], true)) {
+                if ($type !== 'blank') {
+                    $rows[] = ['*heading*', self::label($row['text'] ?? $row['label'] ?? null)];
                 }
 
                 continue;
@@ -288,6 +306,26 @@ final class PaperData
         }
         if ($type === 'currency' && is_numeric($value)) {
             return number_format((float) $value, 0);
+        }
+        if (in_array($type, ['single_choice', 'multi_choice', 'checkbox_group'], true)) {
+            // The option's label prints, in the print's language; an unknown value prints as stored.
+            $labels = [];
+            foreach ((array) ($field['options'] ?? []) as $option) {
+                if (is_array($option) && isset($option['value'])) {
+                    $labels[(string) $option['value']] = self::label($option['label'] ?? $option['value']);
+                }
+            }
+            $values = is_array($value) ? $value : [$value];
+
+            return implode(', ', array_map(fn ($v) => is_scalar($v) ? ($labels[(string) $v] ?? (string) $v) : '', $values));
+        }
+        if ($type === 'month' && is_string($value) && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $value)) {
+            return CarbonImmutable::createFromFormat('!Y-m', $value)->locale(self::$locale)->translatedFormat('F Y');
+        }
+        if ($type === 'rating' && is_numeric($value)) {
+            [, $max] = Rating::scale($field);
+
+            return $value.' / '.$max;
         }
 
         if (is_array($value)) {

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\FormDefinitionCast;
 use App\Models\Concerns\BelongsToConference;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -19,7 +20,7 @@ class FormVersion extends Model
     protected function casts(): array
     {
         return [
-            'definition' => 'array',
+            'definition' => FormDefinitionCast::class,
             'published_at' => 'datetime',
             'applies_from' => 'date',
             'applies_to_current_period' => 'boolean',

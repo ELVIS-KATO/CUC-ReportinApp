@@ -10,6 +10,7 @@ Every new migration is described here **before** it is written: date, phase, fil
 
 | Date | Phase | Migration | Change | Why |
 |---|---|---|---|---|
+| 2026-12-24 | p4 | (none) | No schema change in stage B1. `form_versions.definition` is now read through `App\Casts\FormDefinitionCast`: the stored JSON is kept exactly as written (a v1 row is never rewritten, D45) and every read returns it upgraded to schema v2 (`DefinitionUpgrader::toV2`, L106, `docs/form-definition-v2.md`). New versions written by the form builder are stored as v2. The reference-number counter and verify tokens (L112) are stage B3 and will be listed here before their migrations are written. | D45, L106, L107 |
 | 2026-12-21 | p0 | (none) | Baseline recorded below | |
 | 2026-12-21 | p1 | `2026_12_21_000001_normalise_associate_posting_position.php` | Data only: `UPDATE postings SET position = 'associate_pastor' WHERE position = 'associate'` (all rows, soft-deleted included). No column changes. `down()` is a no-op: once normalised the legacy rows cannot be told apart, and `associate_pastor` is the only correct value. | D25, D61: registration stored `associate`, the code reads `associate_pastor` (dashboard view, admin screens). Non-destructive; no row is removed. Registration still accepts `associate` input and stores `associate_pastor`. |
 | 2026-12-21 | p1 | `2026_12_21_000002_create_password_reset_tokens_table.php` | New table `password_reset_tokens` (`email` varchar(255) PK, `token` varchar(255) hashed, `created_at` timestamp null), Laravel 12's standard shape; created only if missing. Not tenant-scoped (the broker looks it up by email before any conference is known; tokens are short-lived, 60 min) a row is deleted by the broker when its token is used or a new link replaces it; expired, unused rows are removed by the scheduled `auth:clear-resets` (hourly, `routes/console.php`). | D46, D61: self-service forgot password by email, no SMS. |
@@ -417,6 +418,8 @@ Rows older than 7 days are pruned daily by the scheduled `queue:prune-failed --h
 | updated_at | timestamp | YES |  |
 | deleted_at | timestamp | YES |  |
 | alive_key | tinyint(3) unsigned | YES |  |
+
+`definition` is the form definition JSON as published. It is read as schema v2 through `FormDefinitionCast` (phase 4, L106); the row itself is never rewritten.
 
 ### `jobs`
 

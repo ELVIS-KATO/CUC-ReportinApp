@@ -5,6 +5,7 @@ namespace App\Forms;
 /**
  * Percentage of required inputs that carry a typed value (or an na flag).
  * Blank is never zero; a typed zero counts as filled. na counts as complete.
+ * Items hidden by `visible_if` (L107) are not required, so they do not count.
  */
 final class Completeness
 {
@@ -16,6 +17,8 @@ final class Completeness
         $filled = 0;
         $total = 0;
         $missing = [];
+
+        $hidden = Visibility::hidden($definition->sections(), $answers);
 
         // Sections the reporter never fills (review panels) do not count.
         $reviewPanels = [];
@@ -29,7 +32,8 @@ final class Completeness
             if (isset($reviewPanels[$field['section_key']])) {
                 continue;
             }
-            if (! ($field['required'] ?? false) || ! empty($field['calc'])) {
+            if (! ($field['required'] ?? false) || ! empty($field['calc']) || $field['type'] === 'static_text'
+                || Visibility::isHidden($hidden, $field['section_key'], $field['key'])) {
                 continue;
             }
             $total++;
@@ -44,7 +48,7 @@ final class Completeness
 
         // Blocks sections measure every active block against its inner definition.
         foreach ($definition->sections() as $section) {
-            if ($section['layout'] !== 'blocks') {
+            if ($section['layout'] !== 'blocks' || Visibility::isHidden($hidden, $section['key'])) {
                 continue;
             }
             $inner = $definition->blockDefinition($section);
@@ -63,10 +67,11 @@ final class Completeness
             if (! in_array($section['layout'], ['matrix', 'church_table'], true)) {
                 continue;
             }
-            if (isset($reviewPanels[$section['key']])) {
+            if (isset($reviewPanels[$section['key']]) || Visibility::isHidden($hidden, $section['key'])) {
                 continue;
             }
-            $requiredColumns = array_filter($definition->columnsOf($section), fn ($c) => ($c['required'] ?? false) && empty($c['calc']));
+            $requiredColumns = array_filter($definition->columnsOf($section), fn ($c) => ($c['required'] ?? false) && empty($c['calc'])
+                && ! Visibility::isHidden($hidden, $section['key'], $c['key'], 'columns'));
             if (! $requiredColumns) {
                 continue;
             }
@@ -75,7 +80,7 @@ final class Completeness
                 ? array_map(fn ($r) => $r['key'] ?? null, $section['rows'] ?? [])
                 : array_keys($answers[$section['key']] ?? []);
             foreach ($rowKeys as $rowKey) {
-                if ($rowKey === null || $rowKey === '_totals') {
+                if ($rowKey === null || $rowKey === '_totals' || Visibility::isHidden($hidden, $section['key'], (string) $rowKey, 'rows')) {
                     continue;
                 }
                 $row = $answers[$section['key']][$rowKey] ?? [];

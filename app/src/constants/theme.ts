@@ -312,9 +312,9 @@ export const DarkTheme: Theme = {
   skeleton: '#18395f',
   danger: '#ffa8a0',
   chart: ['#6cb4ff', '#4fc3c9', '#a9b4f2', '#f2b84b', '#ff8f8a', '#6fd0a0', '#c6a3ea'],
-  good: '#4cc79a',
+  good: '#5fd6aa',
   warn: '#f2b84b',
-  bad: '#ff8f8a',
+  bad: '#ffaaa5',
   report: {
     submitted: '#6cc3e6',
     late: '#e0a43a',

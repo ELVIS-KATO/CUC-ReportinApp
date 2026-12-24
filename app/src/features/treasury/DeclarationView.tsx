@@ -34,6 +34,7 @@ function DenominationRow({ value, quantity, onChange }: { value: number; quantit
       <View style={styles.qty}>
         <NeuInput
           label={t('treasury.declaration.quantity')}
+          hideLabel
           variant="number"
           value={quantity > 0 ? String(quantity) : ''}
           onChangeText={(v) => onChange(Math.floor(toNumber(v)))}

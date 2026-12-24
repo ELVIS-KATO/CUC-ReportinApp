@@ -113,6 +113,20 @@ describe('contrast, WCAG AA', () => {
     }
   });
 
+  it.each(THEMES)('%s: status and chart colours on every surface layer', (_n, t) => {
+    for (const s of SURFACES) {
+      for (const fg of [t.good, t.warn, t.bad]) {
+        if (t === LightTheme && LIGHT_KNOWN_BELOW_AA.includes(fg)) continue;
+        expect(contrast(fg, t[s]), `${fg} on ${s}`).toBeGreaterThanOrEqual(4.5);
+      }
+      for (const c of t.chart) {
+        // Charts sit on cards. The fixed light palette's green is 2.8:1 on the page tint (surface0), so light is checked on cards only.
+        if (t === LightTheme && (LIGHT_KNOWN_BELOW_AA.includes(c) || s !== 'surface1')) continue;
+        expect(contrast(c, t[s]), `chart ${c} on ${s}`).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+
   it.each(THEMES)('%s: focus ring reaches 3:1 on every surface', (_n, t) => {
     for (const s of SURFACES) expect(contrast(t.focus, t[s]), s).toBeGreaterThanOrEqual(3);
   });

@@ -10,6 +10,8 @@ export type InputVariant = 'text' | 'number' | 'money' | 'multiline';
 
 type Props = TextInputProps & {
   label: string;
+  /** Keeps the label for screen readers but does not draw it (a column header already names the field). */
+  hideLabel?: boolean;
   error?: string;
   /** Helper text under the field (hidden while an error is shown). */
   helper?: string;
@@ -32,7 +34,7 @@ const KEYBOARD: Record<InputVariant, TextInputProps['keyboardType']> = {
 };
 
 /** Underline text input (L25): label above, filled field, bottom border that thickens on focus, helper, error with icon. */
-export function NeuInput({ label, error, helper: helperProp, hint, variant = 'text', currency, onFocus, onBlur, editable, style, ...inputProps }: Props) {
+export function NeuInput({ label, hideLabel, error, helper: helperProp, hint, variant = 'text', currency, onFocus, onBlur, editable, style, ...inputProps }: Props) {
   const helper = helperProp ?? hint;
   const { theme } = useTheme();
   const [focused, setFocused] = useState(false);
@@ -41,7 +43,7 @@ export function NeuInput({ label, error, helper: helperProp, hint, variant = 'te
   const box = fieldBox(theme, { focused, error: !!error, disabled: editable === false });
   return (
     <View style={styles.wrap}>
-      <Text style={labelStyle(theme)}>{label}</Text>
+      {hideLabel ? null : <Text style={labelStyle(theme)}>{label}</Text>}
       <View style={[box, styles.row, multiline && styles.rowMulti]}>
         {variant === 'money' && currency ? <Text style={[styles.prefix, { color: theme.textSoft }]}>{currency}</Text> : null}
         <TextInput

@@ -27,12 +27,47 @@ function bareTitle(section: Titled): string {
   return title;
 }
 
+/** A real section letter is one or two characters ("A", "N", "IV"); an internal id such as "GRID" or "DECL" is not one. */
+export function validLetter(letter: string | null | undefined): string {
+  const l = (letter ?? '').trim();
+  return /^[A-Za-z0-9]{1,2}$/.test(l) ? l : '';
+}
+
+const CONNECTORS = new Set(['and', 'of', 'the', 'for', 'to', 'in', 'on', 'a', '&']);
+
+/** The first words of the title, never ending on a connector ("PASTORAL MINISTRY AND" becomes "PASTORAL MINISTRY"). */
+function shortTitle(section: Titled, words: number): string {
+  const all = bareTitle(section).split(/\s+/).filter(Boolean);
+  const cut = all.slice(0, words);
+  while (cut.length > 1 && cut.length < all.length && CONNECTORS.has(cut[cut.length - 1].toLowerCase())) cut.pop();
+  return cut.join(' ');
+}
+
 /**
- * The "Next: ..." text on the phone bar: the letter (when there is one) and the first words of the
- * title. Never the internal id. Empty when the section has neither; the caller then names it by number.
+ * The "Next: ..." text on the phone bar: the letter (when it is a real letter) and the first words of the
+ * title; without a letter the short title alone. Never the internal id. Empty when the section has neither;
+ * the caller then names it by its place (`stepName`).
  */
 export function nextSectionLabel(section: Pick<SectionDef, 'letter' | 'title'>, _index?: number, words = 3): string {
-  const prefix = section.letter ?? '';
-  const short = bareTitle(section).split(/\s+/).filter(Boolean).slice(0, words).join(' ');
-  return `${prefix} ${short}`.trim();
+  return `${validLetter(section.letter)} ${shortTitle(section, words)}`.trim();
+}
+
+export type StepName =
+  | { kind: 'letter'; text: string }
+  | { kind: 'title'; text: string }
+  | { kind: 'send' }
+  | { kind: 'preview' }
+  | { kind: 'number'; n: number };
+
+/**
+ * What the stepper line calls a step: its letter; else its short title; else, on the last step, "Send" (a sign-off
+ * section is where the report goes) or "Preview"; else its number. `index` is 0-based.
+ */
+export function stepName(section: Pick<SectionDef, 'letter' | 'title' | 'layout'>, index: number, total: number): StepName {
+  const letter = validLetter(section.letter);
+  if (letter !== '') return { kind: 'letter', text: letter };
+  const title = shortTitle(section, 3);
+  if (title !== '') return { kind: 'title', text: title };
+  if (index === total - 1) return section.layout === 'sign_off' ? { kind: 'send' } : { kind: 'preview' };
+  return { kind: 'number', n: index + 1 };
 }

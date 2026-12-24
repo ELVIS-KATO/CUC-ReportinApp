@@ -8,7 +8,7 @@ import { resolve } from 'node:path';
 
 import { describe, expect, it, vi } from 'vitest';
 
-import { nextSectionLabel, sectionHeadingText } from '../src/features/forms/sectionLabel';
+import { nextSectionLabel, sectionHeadingText, stepName, validLetter } from '../src/features/forms/sectionLabel';
 import { confirmationText, signOffConfirmations } from '../src/features/forms/signOff';
 import { isVisible } from '../src/features/forms/visibility';
 import { missingFields } from '../src/features/forms/missing';
@@ -59,13 +59,27 @@ describe('section headings (L107)', () => {
 
   it('the Next label keeps the whole first word of the title', () => {
     const s = { letter: 'B', title: 'PASTORAL MINISTRY AND CHURCH VISITATION' };
-    expect(nextSectionLabel(s, 1)).toBe('B PASTORAL MINISTRY AND');
+    expect(nextSectionLabel(s, 1)).toBe('B PASTORAL MINISTRY');
     expect(nextSectionLabel({ letter: 'D', title: 'DECLARATION' }, 3)).toBe('D DECLARATION');
     expect(nextSectionLabel({ letter: 'B', title: 'B. PASTORAL MINISTRY' }, 1)).toBe('B PASTORAL MINISTRY');
     // never the internal id (R5)
     expect(nextSectionLabel({ title: 'EXTRA', id: 'GRID' } as never, 4)).toBe('EXTRA');
     expect(nextSectionLabel({ title: 'EXTRA' }, 4)).toBe('EXTRA');
     expect(nextSectionLabel({ id: 'DECL' } as never, 4)).toBe('');
+  });
+
+  it('an internal id in the letter is not a letter: the short title is used (images defect 2)', () => {
+    expect(nextSectionLabel({ letter: 'DECL', title: 'DECLARATION' }, 1)).toBe('DECLARATION');
+    expect(validLetter('GRID')).toBe('');
+    expect(validLetter('N')).toBe('N');
+  });
+
+  it('stepName: letter, else short title, else Send / Preview on the last step, else the number', () => {
+    expect(stepName({ letter: 'N', title: 'DECLARATION', layout: 'fields' }, 13, 15)).toEqual({ kind: 'letter', text: 'N' });
+    expect(stepName({ letter: 'GRID', title: 'DISTRICT CHURCH STATISTICS AND MORE', layout: 'church_table' }, 0, 2)).toEqual({ kind: 'title', text: 'DISTRICT CHURCH STATISTICS' });
+    expect(stepName({ layout: 'sign_off' }, 14, 15)).toEqual({ kind: 'send' });
+    expect(stepName({ layout: 'fields' }, 1, 2)).toEqual({ kind: 'preview' });
+    expect(stepName({ layout: 'fields' }, 3, 15)).toEqual({ kind: 'number', n: 4 });
   });
 });
 

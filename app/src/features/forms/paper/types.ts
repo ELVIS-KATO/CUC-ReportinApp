@@ -32,7 +32,10 @@ export type SectionTitleBlock = {
 export type TableBlock = {
   kind: 'table';
   section?: string;
+  /** False: the header prints once and the rows flow (the PDF sets it when the header and three rows cannot share a page). */
   repeat_header?: boolean;
+  /** The table's own print size in pt (at least 8) when the PDF printed it smaller to fit (D44); else the page's. */
+  font_pt?: number;
   columns: PaperColumn[];
   header_rows: PaperHeaderCell[][];
   rows: PaperRow[];

@@ -146,6 +146,8 @@ export type Submission = {
   /** L123: who marked the report received (null until then; absent from older payloads). */
   received_by?: { id: number; name: string } | null;
   answers_version: number;
+  /** L135: server-filled values of read-only `auto` fields, keyed "<section>.<field>" (same as the print). */
+  auto_values?: Record<string, string>;
   answers?: Answers;
   definition?: FormDefinition;
   pastors?: { name: string; phone: string | null; email: string | null }[];

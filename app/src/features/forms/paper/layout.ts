@@ -33,10 +33,10 @@ export const PAGE_SLACK_PX = 2;
 
 /** A table header stays with its first rows: the first `LEAD_ROWS` rows of a table or a line list never split (PaperPrint::LEAD_ROWS). */
 export const LEAD_ROWS = 3;
-/** The PDF's line height (body `line-height: 1.25`). */
 /** The QR code's side in the PDF footer (PaperPrint::QR_MM). */
 export const QR_MM = 14;
-export const LINE_HEIGHT = 1.25;
+/** The PDF's line pitch: CSS 1.25 on DejaVu Sans's 1.28 em font height, so one line is 1.6 x the font size (8.3a, measured). */
+export const LINE_HEIGHT = 1.6;
 /**
  * The PDF sets its text in DejaVu Sans and the app in Inter. DejaVu is wider (measured over the glyph advances of a
  * sample of the forms' own words: regular 6.8% wider, bold 16.7% wider), so text gets extra letter spacing, in em, to
@@ -64,6 +64,18 @@ export function marginsPx(page: Pick<PaperPageSpec, 'margins_mm'>): { top: numbe
 export function fontSizes(fontPt: number): { base: number; small: number; title: number; section: number } {
   const pt = Math.max(MIN_FONT_PT, fontPt || 10);
   return { base: ptToPx(pt), small: ptToPx(Math.max(6, pt - 2)), title: ptToPx(pt + 3), section: ptToPx(pt + 1) };
+}
+
+/** The print size of a table: its own `font_pt` when the PDF printed it smaller (never under 8), else the page's. */
+export function tableFontPt(table: Pick<TableBlock, 'font_pt'>, pageFontPt: number): number {
+  const own = Number(table.font_pt);
+  return Math.max(MIN_FONT_PT, own > 0 ? own : pageFontPt || 10);
+}
+
+/** Characters a line of narrative text holds in the PDF: max(30, floor(body width in mm / (0.19 x f))). */
+export function narrativeCharsPerLine(bodyWidthPx: number, fontPt: number): number {
+  const mm = bodyWidthPx / PX_PER_MM;
+  return Math.max(30, Math.floor(mm / (0.19 * Math.max(MIN_FONT_PT, fontPt || 10))));
 }
 
 /** Scale that fits the page into `available` px of width. Never enlarges past 100%: the page stays A4 on a big screen. */
@@ -239,7 +251,7 @@ export type PaperUnit =
   | { kind: 'section_title'; block: SectionTitleBlock; keepWithNext: true; sectionStart: true; keepGroup: boolean }
   | { kind: 'table_header'; table: TableBlock; tableId: number; keepWithNext: true }
   | { kind: 'table_row'; table: TableBlock; tableId: number; row: PaperRow; headerUnit: number | null; first: boolean; last: boolean; keepWithNext: boolean }
-  | { kind: 'table_totals'; table: TableBlock; tableId: number; cells: PaperCell[]; headerUnit: number | null; first: boolean; last: true; keepWithNext: false }
+  | { kind: 'table_totals'; table: TableBlock; tableId: number; cells: PaperCell[]; headerUnit: number | null; first: boolean; last: true; keepWithNext: boolean }
   | { kind: 'line'; item: LineItem; first: boolean; last: boolean; keepWithNext: boolean }
   | { kind: 'narrative'; block: NarrativeBlock }
   | { kind: 'note'; text: string; role?: 'instructions' | 'footnote' | null }
@@ -312,6 +324,14 @@ export function buildUnits(paper: Pick<PaperModel, 'blocks' | 'warnings'>): Pape
         break;
     }
   });
+  // A sign-off never starts a page alone: the last row or item before it moves with it (the PDF's keep rule, 8.3a).
+  units.forEach((u, i) => {
+    if (u.kind !== 'sign_off' || i === 0) return;
+    const before = units[i - 1];
+    if (before.kind === 'table_row' || before.kind === 'table_totals' || before.kind === 'line' || before.kind === 'narrative' || before.kind === 'note') {
+      (before as { keepWithNext?: boolean }).keepWithNext = true;
+    }
+  });
   if (paper.warnings.length > 0) units.push({ kind: 'warnings', warnings: paper.warnings });
   return units;
 }
@@ -330,7 +350,9 @@ export type PaperPageLayout = {
  * - a `page_break` unit starts a new page (and is not drawn);
  * - a title and a table header stay with the unit after them;
  * - a section that asks to keep together and fits one page does not start where it would be split;
- * - a table that continues on a new page starts with its header again, unless the header and one row do not fit a page;
+ * - a table that continues on a new page starts with its header again, unless it has `repeat_header: false` (header printed once)
+ *   or the header and one row do not fit a page;
+ * - a sign-off never starts a page alone: the row or item before it moves with it;
  * - a unit taller than a page sits alone and is clipped by the page.
  *
  * `heights[i]` is the measured height of `units[i]` in px; `pageHeight` is the room between the margins.
@@ -349,7 +371,8 @@ export function paginate(units: PaperUnit[], heights: number[], pageHeight: numb
     const u = units[i];
     const h = (u.kind === 'table_row' || u.kind === 'table_totals') && u.headerUnit !== null ? u.headerUnit : null;
     // A header that leaves no room for the row after it is not repeated (R7): else every sheet holds the header and one row.
-    if (h !== null && h !== i && (heights[h] ?? 0) + (heights[i] ?? 0) <= limit) {
+    const once = h !== null && (units[h] as { table?: TableBlock }).table?.repeat_header === false;
+    if (h !== null && !once && h !== i && (heights[h] ?? 0) + (heights[i] ?? 0) <= limit) {
       page.repeat = [h];
       used = heights[h] ?? 0;
     }
@@ -398,11 +421,17 @@ export function contentHeight(page: PaperPageSpec): number {
   return px.height - m.top - m.bottom;
 }
 
-/** The QR code's side in the footer: the PDF's 14 mm (PaperPrint::QR_MM), less what the bottom margin leaves (never under 8 mm, else it is left out). */
-export function qrSize(paper: { page: Pick<PaperPageSpec, 'margins_mm'> }): number {
-  const room = paper.page.margins_mm.bottom - 4;
-  const mm = Math.min(QR_MM, room);
-  return mm >= 8 ? mmToPx(mm) : 0;
+/**
+ * The QR code's side in the footer at the sheet's 100 % scale: always the PDF's 14 mm (PaperPrint::QR_MM, L134), the
+ * smallest size that scans. The model's bottom margin is already at least 18 mm, which holds it with its quiet zone.
+ */
+export function qrSize(_paper?: { page: Pick<PaperPageSpec, 'margins_mm'> }): number {
+  return mmToPx(QR_MM);
+}
+
+/** The server's SVG with crisp edges, so the modules stay sharp at any scale (a blurred edge fails to decode). */
+export function crispQr(svg: string): string {
+  return /shape-rendering=/.test(svg) ? svg : svg.replace(/<svg\b/, '<svg shape-rendering="crispEdges"');
 }
 
 /** "30/11/2026 14:05" from an ISO 8601 time that is already in conference time (the model sends it so). */

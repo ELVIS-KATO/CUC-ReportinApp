@@ -8,6 +8,7 @@ import { useTerms } from '../../../i18n/useTerms';
 import { NeuButton } from '../../../ui/NeuButton';
 import { NeuSelect } from '../../../ui/NeuSelect';
 import { SegmentedControl } from '../../../ui/SegmentedControl';
+import { withAutoValue, type AutoValues } from '../autoValues';
 import { isVisible, visibleItems } from '../visibility';
 import { confirmationText, type Confirmations } from '../signOff';
 import { sectionHeadingText } from '../sectionLabel';
@@ -28,6 +29,7 @@ export type RendererProps = {
   onToggleNa?: (path: string, fieldKey: string) => void;
   onlySectionKey?: string; // phone stepper renders one section at a time
   churches?: { id: number; name: string }[]; // for blocks/church_table labelling fallback
+  autoValues?: AutoValues; // L135: values the server fills in for read-only auto fields ("<section>.<field>")
   confirmations?: Confirmations; // sign_off sections: who confirmed, from the submission (the server stores no answers for them)
 };
 
@@ -135,7 +137,7 @@ function SectionBody({
             <Field
               key={f.key}
               field={f}
-              value={data?.[f.key]}
+              value={withAutoValue(data?.[f.key], props.autoValues, `${prefix}.${f.key}`)}
               onChange={(v) => set(f.key, v)}
               prefix={prefix}
               readOnly={props.readOnly}
@@ -161,7 +163,7 @@ function SectionBody({
                 <Field
                   key={f.key}
                   field={f}
-                  value={data?.[f.key]}
+                  value={withAutoValue(data?.[f.key], props.autoValues, `${prefix}.${f.key}`)}
                   onChange={(v) => set(f.key, v)}
                   prefix={prefix}
                   readOnly={props.readOnly}
@@ -255,7 +257,7 @@ function TableRow({ row, data, set, prefix, section, ...props }: { row: RowDef; 
       <View style={styles.tableRowControl}>
         <FieldControl
           field={row}
-          value={data?.[row.key]}
+          value={withAutoValue(data?.[row.key], props.autoValues, `${prefix}.${row.key}`)}
           onChange={(v) => set(row.key, v)}
           readOnly={props.readOnly}
           na={props.naFlags?.[row.key]}

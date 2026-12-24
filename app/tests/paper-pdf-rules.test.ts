@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { LETTER_SPACING_EM, LEAD_ROWS, buildUnits, paginate, qrSize, type PaperUnit } from '../src/features/forms/paper/layout';
+import { LETTER_SPACING_EM, LEAD_ROWS, LINE_HEIGHT, buildUnits, crispQr, narrativeCharsPerLine, paginate, qrSize, tableFontPt, type PaperUnit } from '../src/features/forms/paper/layout';
 import { footerLine } from '../src/features/forms/paper/text';
 import type { PaperBlock, PaperCell, PaperModel, PaperRow, TableBlock } from '../src/features/forms/paper/types';
 
@@ -126,10 +126,18 @@ describe('text metrics follow the PDF font', () => {
 
 describe('QR in the footer (D86)', () => {
   const page = (bottom: number) => ({ page: { margins_mm: { top: 18, right: 14, bottom, left: 14 } } }) as unknown as Pick<PaperModel, 'page'>;
-  it('is the PDF\'s 14 mm when the margin allows it, smaller on a tight margin, left out under 8 mm', () => {
-    expect(qrSize(page(24))).toBe(Math.round((14 * 96) / 25.4));
-    expect(qrSize(page(14))).toBe(Math.round((10 * 96) / 25.4));
-    expect(qrSize(page(10))).toBe(0);
+  it('is never smaller than 14 mm at the sheet\'s 100 % scale, whatever the margin (L134)', () => {
+    const px = Math.round((14 * 96) / 25.4);
+    for (const bottom of [24, 18, 14, 10]) expect(qrSize(page(bottom))).toBe(px);
+    expect(px).toBeGreaterThanOrEqual(52);
+  });
+
+  it('the SVG is drawn with crisp edges, once, and its quiet zone (the SVG\'s own viewBox) is left alone', () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 29 29"><path d="M2 2h1v1H2z"/></svg>';
+    const out = crispQr(svg);
+    expect(out).toContain('shape-rendering="crispEdges"');
+    expect(out).toContain('viewBox="0 0 29 29"');
+    expect(crispQr(out)).toBe(out);
   });
 
   it('the footer text shows the QR link; without a QR it falls back to the verify path', () => {
@@ -137,5 +145,61 @@ describe('QR in the footer (D86)', () => {
     const footer = { reference_no: 'R1', version: null, verify: { code: 'abc', path: '/v/abc' }, edited: null, text: null };
     expect(footerLine({ footer, qr: { url: 'https://cuc.example/verify/abc', svg: '<svg/>' } }, t, 'https://app.example')).toContain('Verify at https://cuc.example/verify/abc.');
     expect(footerLine({ footer, qr: null }, t, 'https://app.example')).toContain('Verify at https://app.example/v/abc.');
+  });
+});
+
+describe('corrected metrics (8.3a, L129)', () => {
+  it('one line is 1.6 x the font size', () => {
+    expect(LINE_HEIGHT).toBe(1.6);
+  });
+
+  it('a table prints at its own font_pt, never under 8, else at the page size', () => {
+    expect(tableFontPt({ font_pt: 8 }, 10)).toBe(8);
+    expect(tableFontPt({ font_pt: 9 }, 10)).toBe(9);
+    expect(tableFontPt({}, 10)).toBe(10);
+    expect(tableFontPt({ font_pt: 6 }, 10)).toBe(8);
+    expect(tableFontPt({}, 0)).toBe(10);
+  });
+
+  it('a narrative line holds max(30, floor(body width in mm / (0.19 x f))) characters', () => {
+    const bodyPx = (182 * 96) / 25.4; // A4 portrait, 14 mm margins
+    expect(narrativeCharsPerLine(bodyPx, 10)).toBe(Math.floor(182 / 1.9));
+    expect(narrativeCharsPerLine(100, 10)).toBe(30);
+  });
+
+  it('repeat_header false prints the header once: a later page has nothing repeated', () => {
+    const rows = Array.from({ length: 14 }, (_, i) => data(i + 1));
+    const once = run([{ ...table(rows), repeat_header: false }], 200);
+    // page 1 holds the head, page 2 starts with the header itself; from page 3 on the header would repeat
+    expect(once.pages.length).toBeGreaterThan(2);
+    for (const p of once.pages) expect(p.repeat).toEqual([]);
+    const repeated = run([{ ...table(rows), repeat_header: true }], 200);
+    for (const p of repeated.pages.slice(2)) expect(p.repeat).toHaveLength(1);
+  });
+
+  it('the table\'s font_pt rides on the block so the unit draws with it', () => {
+    const units = buildUnits({ blocks: [{ ...table([data(1)]), font_pt: 8 }], warnings: [] });
+    expect((units.find((u) => u.kind === 'table_row') as { table: TableBlock }).table.font_pt).toBe(8);
+  });
+
+  it('a sign-off never starts a page alone: the last row before it moves with it', () => {
+    const sign = { kind: 'sign_off', entries: [{ role: 'submitter', label: 'Leader', name: null, at: null }] } as PaperBlock;
+    const blocks = [title('A'), table(Array.from({ length: 6 }, (_, i) => data(i + 1))), sign];
+    // head 150 + title 34 + header 30 + 6 rows 144 = 358; the sign-off (80) does not fit in 400 beside them
+    const { pages, units } = run(blocks, 400);
+    const last = pages[pages.length - 1];
+    const kinds = last.units.map((i) => units[i].kind);
+    expect(pages).toHaveLength(2);
+    expect(kinds).toEqual(['table_row', 'sign_off']);
+    // and when it fits, nothing moves
+    expect(run(blocks, 500).pages).toHaveLength(1);
+  });
+
+  it('a sign-off after line items takes the last item with it', () => {
+    const sign = { kind: 'sign_off', entries: [{ role: 'submitter', label: 'Leader', name: null, at: null }] } as PaperBlock;
+    const items = [1, 2, 3, 4, 5].map((i) => ({ no: String(i), label: `L${i}`, value: null }));
+    const { pages, units } = run([{ kind: 'lines', items }, sign], 270);
+    const kinds = pages[pages.length - 1].units.map((i) => units[i].kind);
+    expect(kinds).toEqual(['line', 'sign_off']);
   });
 });

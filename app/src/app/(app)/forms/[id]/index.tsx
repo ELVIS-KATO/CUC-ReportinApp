@@ -21,7 +21,7 @@ import { missingFields } from '../../../../features/forms/missing';
 import { sectionProgress } from '../../../../features/forms/progress';
 import { bottomBarPadding, clampSection, fillLayout, overallPercent } from '../../../../features/forms/fillLayout';
 import { signOffConfirmations } from '../../../../features/forms/signOff';
-import { nextSectionLabel, sectionHeadingText } from '../../../../features/forms/sectionLabel';
+import { nextSectionLabel, sectionHeadingText, stepName, type StepName } from '../../../../features/forms/sectionLabel';
 import { isVisible } from '../../../../features/forms/visibility';
 import { useTerms } from '../../../../i18n/useTerms';
 import { ApiError } from '../../../../lib/api';
@@ -423,13 +423,19 @@ export default function FillScreen() {
 
   const totalSections = sections.length;
   const overallPct = overallPercent(sections.map((s) => sectionProgress(s, draftAnswers[s.key], draftAnswers)));
-  const sectionLetter = (s: SectionDef | undefined, idx: number) => (s?.letter ? s.letter : String(idx + 1));
+  // The step's name: its letter, else its short title, else Send / Preview on the last step, else its number.
+  const stepText = (name: StepName): string =>
+    name.kind === 'send' ? t('fill.step_send') : name.kind === 'preview' ? t('fill.step_preview') : name.kind === 'number' ? t('fill.section_n', { n: name.n }) : name.text;
+  const stepLine = (name: StepName): string =>
+    name.kind === 'letter' ? t('fill.section_of', { section: name.text, total: totalSections })
+      : name.kind === 'title' ? t('fill.step_titled_of', { title: name.text, n: current + 1, total: totalSections })
+      : stepText(name);
   const dueOn = submission.period?.due_on;
   const left = dueOn ? Math.max(0, Math.ceil((new Date(`${dueOn}T00:00:00`).getTime() - now) / 86_400_000)) : null;
   const fixItems = section && editable ? missingFields(section, draftAnswers[section.key], 3, draftAnswers) : [];
   const nextSection = current < sections.length - 1 ? sections[current + 1] : null;
   const nextLabel = nextSection
-    ? nextSectionLabel(nextSection, current + 1) || t('fill.section_n', { n: current + 2 })
+    ? nextSectionLabel(nextSection, current + 1) || stepText(stepName(nextSection, current + 1, sections.length))
     : '';
 
   const conflictModal = (
@@ -441,9 +447,7 @@ export default function FillScreen() {
   const stepper = !wide ? <Stepper sections={sections} current={current} onSelect={setSectionIdx} answers={draftAnswers} /> : null;
   const sectionLine = (
     <Text style={[styles.sub, { color: theme.textSoft }]}>
-      {section
-        ? t('fill.section_of', { section: sectionLetter(section, current), total: totalSections })
-        : `${totalSections} ${t('fill.sections')}`}
+      {section ? stepLine(stepName(section, current, totalSections)) : `${totalSections} ${t('fill.sections')}`}
       {' · '}{overallPct}%
     </Text>
   );
@@ -501,6 +505,7 @@ export default function FillScreen() {
           readOnly={!editable}
           onlySectionKey={section?.key}
           confirmations={signOffConfirmations(submission)}
+          autoValues={submission.auto_values}
         />
       </GlassCard>
       {fixItems.length > 0 ? (

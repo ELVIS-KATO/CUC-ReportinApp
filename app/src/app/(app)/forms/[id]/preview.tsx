@@ -174,6 +174,7 @@ export default function PreviewScreen() {
                       answers={result.answers}
                       readOnly
                       missing={missing}
+                      autoValues={submission.auto_values}
                     />
                   )}
                 />

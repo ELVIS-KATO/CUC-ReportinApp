@@ -4,9 +4,9 @@ import { StyleSheet, Text, View, type TextStyle, type ViewStyle } from 'react-na
 import { SvgXml } from 'react-native-svg';
 
 import { Fonts, Paper } from '../../../constants/theme';
-import { LETTER_SPACING_EM, LINE_HEIGHT, fontSizes, headerColumns, mmToPx, narrativeRuledLines, placeRow, qrSize, fitColumnPercents, printDateTime, sectionHeading, type PaperUnit } from './layout';
+import { LETTER_SPACING_EM, LINE_HEIGHT, crispQr, fontSizes, headerColumns, mmToPx, narrativeCharsPerLine, narrativeRuledLines, placeRow, qrSize, fitColumnPercents, printDateTime, sectionHeading, tableFontPt, type PaperUnit } from './layout';
 import { footerLine, metaLines, type PaperT } from './text';
-import type { PaperColumn, PaperModel, PaperTick } from './types';
+import type { PaperColumn, PaperModel, PaperTick, TableBlock } from './types';
 
 const DEFAULT_LOGO = require('../../../../assets/brand/sda-logo.png');
 
@@ -23,12 +23,26 @@ export type PaperCtx = {
 
 const sharesCache = new WeakMap<object, { width: number; font: number; shares: number[] }>();
 /** Column shares of a table with a floor per column (fitColumnPercents), kept per table. */
-function tableShares(table: Extract<PaperUnit, { kind: 'table_header' }>['table'], ctx: PaperCtx): number[] {
+function tableShares(table: TableBlock, ctx: PaperCtx): number[] {
+  const font = fontSizes(tableFontPt(table, ctx.fontPt)).base;
   const hit = sharesCache.get(table);
-  if (hit && hit.width === ctx.width && hit.font === ctx.fs.base) return hit.shares;
-  const shares = fitColumnPercents(table, ctx.width, ctx.fs.base);
-  sharesCache.set(table, { width: ctx.width, font: ctx.fs.base, shares });
+  if (hit && hit.width === ctx.width && hit.font === font) return hit.shares;
+  const shares = fitColumnPercents(table, ctx.width, font);
+  sharesCache.set(table, { width: ctx.width, font, shares });
   return shares;
+}
+
+const tableStyleCache = new Map<number, Styles>();
+/** The styles a table draws its header and rows with: its own `font_pt` (8.3a), else the page's. */
+function tableStyles(table: TableBlock, ctx: PaperCtx, s: Styles): Styles {
+  const pt = tableFontPt(table, ctx.fontPt);
+  if (pt === ctx.fontPt) return s;
+  let hit = tableStyleCache.get(pt);
+  if (!hit) {
+    hit = makeStyles(fontSizes(pt), pt);
+    tableStyleCache.set(pt, hit);
+  }
+  return hit;
 }
 
 const ink: TextStyle = { color: Paper.ink, fontFamily: Fonts.body };
@@ -107,7 +121,8 @@ function alignStyle(column: PaperColumn | undefined): TextStyle {
 }
 
 /** One unit of the paper. `closing` closes a table with its bottom rule when nothing of that table follows on the page. */
-export function UnitView({ unit, ctx, s, closing = false }: { unit: PaperUnit; ctx: PaperCtx; s: Styles; closing?: boolean }): ReactNode {
+export function UnitView({ unit, ctx, s: base, closing = false }: { unit: PaperUnit; ctx: PaperCtx; s: Styles; closing?: boolean }): ReactNode {
+  const s = base;
   const { paper, t } = ctx;
   switch (unit.kind) {
     case 'page_break':
@@ -173,6 +188,7 @@ export function UnitView({ unit, ctx, s, closing = false }: { unit: PaperUnit; c
     }
 
     case 'table_header': {
+      const s = tableStyles(unit.table, ctx, base);
       const cols = headerColumns(unit.table.columns, unit.table.header_rows, tableShares(unit.table, ctx));
       return (
         <View style={[s.gridRow, { marginTop: 2 }]}>
@@ -207,6 +223,7 @@ export function UnitView({ unit, ctx, s, closing = false }: { unit: PaperUnit; c
 
     case 'table_row':
     case 'table_totals': {
+      const s = tableStyles(unit.table, ctx, base);
       const cells = unit.kind === 'table_row' ? unit.row.cells : unit.cells;
       const placed = placeRow(cells, unit.table.columns, tableShares(unit.table, ctx));
       const totals = unit.kind === 'table_totals';
@@ -253,7 +270,7 @@ export function UnitView({ unit, ctx, s, closing = false }: { unit: PaperUnit; c
 
     case 'narrative': {
       const b = unit.block;
-      const chars = Math.max(30, Math.floor(ctx.width / (ctx.fs.base * 0.5)));
+      const chars = narrativeCharsPerLine(ctx.width, ctx.fontPt);
       const ruled = narrativeRuledLines(b, chars);
       return (
         <View style={{ marginTop: 3, marginBottom: 6 }}>
@@ -325,8 +342,8 @@ export function PaperFooter({ ctx, s, bottom, left, right }: { ctx: PaperCtx; s:
   return (
     <View style={[s.footer, { bottom, left, right }]}>
       {qr && size > 0 ? (
-        <View accessibilityRole="image" accessibilityLabel={ctx.t('paper.qr_label', { url: qr.url })} style={{ width: size, height: size }}>
-          <SvgXml xml={qr.svg} width={size} height={size} />
+        <View accessibilityRole="image" accessibilityLabel={ctx.t('paper.qr_label', { url: qr.url })} style={{ width: size, height: size, backgroundColor: Paper.bg, flexShrink: 0 }}>
+          <SvgXml xml={crispQr(qr.svg)} width={size} height={size} />
         </View>
       ) : null}
       <Text style={[s.small, { flex: 1 }]}>

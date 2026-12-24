@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 /**
  * A church of the register. `district_id` is its district today; the dated placements
  * (`church_placements`) say which district it belongs to on any date (L17). `retired_on` is the first
- * day it is no longer listed (L19, L57); `active` is derived from it.
+ * day it is no longer listed (L19, L64); `active` is derived from it.
  */
 class Church extends Model
 {

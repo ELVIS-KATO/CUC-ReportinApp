@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\DB;
  * Columns: zone_code,district,church_name,type[,active]. Dry-run validates and reports per-row
  * problems; commit upserts by (district, church name) so re-imports never duplicate. Phase 2B: types
  * come from the church types list (D42); `active` 0/1 retires or restores an existing church from the
- * earliest allowed date (L56); every changed church is audited with before and after (L21).
+ * earliest allowed date (L63); every changed church is audited with before and after (L21).
  */
 class ChurchImportController extends Controller
 {

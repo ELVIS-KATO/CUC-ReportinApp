@@ -23,7 +23,7 @@ use Illuminate\Validation\ValidationException;
  * Every change to CUC's structure (D29, D31, D38, D42, L17–L22): zones and stations, districts,
  * churches and types are created, edited, moved from a date, retired and restored here, each change
  * audited with before and after (L21). Controllers validate the input shape; this class enforces the
- * rules (the date rule, active children, names, types) and makes drafts follow (L59).
+ * rules (the date rule, active children, names, types) and makes drafts follow (L66).
  */
 final class StructureService
 {
@@ -646,7 +646,7 @@ final class StructureService
     /**
      * Cut a placement timeline at $from: rows starting on or after it are replaced (soft-deleted), the
      * row containing it ends there, and (with a parent) a new open row starts there, merged with the
-     * row before it when that one has the same parent (L60).
+     * row before it when that one has the same parent (L67).
      *
      * @param  class-string<ChurchPlacement|DistrictPlacement>  $model
      */

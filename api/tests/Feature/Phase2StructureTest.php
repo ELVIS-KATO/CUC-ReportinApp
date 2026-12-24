@@ -25,7 +25,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 
 /**
- * Phase 2B: CUC's structure managed by the IT admin (D29, D31, D38, D42, L17–L22, L55–L66).
+ * Phase 2B: CUC's structure managed by the IT admin (D29, D31, D38, D42, L17–L22, L62–L73).
  * DESIGN section 10 acceptance: dated moves, sent reports untouched, drafts follow, back-dated moves
  * refused, retire and restore, types, audits with before and after, tenant scoping, permissions.
  */

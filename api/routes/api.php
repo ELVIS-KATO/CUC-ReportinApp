@@ -144,7 +144,7 @@ Route::middleware(['auth:sanctum', 'conference'])->group(function () {
         Route::get('churches', [ChurchController::class, 'index']);
         Route::post('churches', [ChurchController::class, 'store']);
         Route::put('churches/{church}', [ChurchController::class, 'update'])->whereNumber('church');
-        // Phase 2B (D29, L63): officers rename a district or change its type.
+        // Phase 2B (D29, L70): officers rename a district or change its type.
         Route::put('districts/{district}', [DistrictController::class, 'update'])->whereNumber('district');
 
         Route::get('directory/org', [DirectoryController::class, 'org']);

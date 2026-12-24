@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Phase 2B (D42, L20, L58): church and district types become a list the IT admin manages. Every
+ * Phase 2B (D42, L20, L65): church and district types become a list the IT admin manages. Every
  * conference starts with the three church types phase 1 had in code, named from the paper
  * Development form; there are no district types. Frozen constants: this migration never reads
  * application code.

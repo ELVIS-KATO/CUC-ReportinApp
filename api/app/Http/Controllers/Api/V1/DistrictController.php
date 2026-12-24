@@ -11,7 +11,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * Officers rename a district or change its type (D29, L63): `structure.rename` with
+ * Officers rename a district or change its type (D29, L70): `structure.rename` with
  * `reports.view.all`, or the IT admin's `structure.manage`. Audited with before and after (L21).
  */
 class DistrictController extends Controller

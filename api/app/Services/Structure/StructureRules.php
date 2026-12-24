@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 
 /**
- * The date rule for structure changes (L18, L55): a move, retirement or restoration may not be dated
+ * The date rule for structure changes (L18, L62): a move, retirement or restoration may not be dated
  * on or before the start of a period that already has a sent report of anything the change touches,
  * so a sent report is never contradicted by the structure its period lists. Also the "active
  * children" check for retiring a zone or district (L19).

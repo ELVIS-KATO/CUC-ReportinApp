@@ -12,7 +12,7 @@ use App\Services\SubmissionService;
 use Illuminate\Support\Collection;
 
 /**
- * Drafts follow a structure change (L18, L59): for periods starting on or after the change's date,
+ * Drafts follow a structure change (L18, L66): for periods starting on or after the change's date,
  * a moved church's own drafts take its new district, a moved district's drafts take its new zone,
  * and a church's row moves between district drafts (with its values and row status). Only drafts
  * are touched: sent and returned reports stay where they were sent (StructureRules makes sure none

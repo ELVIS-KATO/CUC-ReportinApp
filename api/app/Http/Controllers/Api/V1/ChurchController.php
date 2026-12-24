@@ -18,7 +18,7 @@ use Illuminate\Http\Request;
  * (structure.rename, own district); officers may rename a church or change its type anywhere
  * (structure.rename); moving a church to another district is the IT admin's structure.manage
  * (docs/p1/DESIGN.md 1.1). Phase 2B: types come from the types list (D42), `active` is derived from
- * `retired_on`, a move or retirement takes the earliest allowed date (L56), and every change is
+ * `retired_on`, a move or retirement takes the earliest allowed date (L63), and every change is
  * audited with before and after (L21).
  */
 class ChurchController extends Controller
@@ -111,7 +111,7 @@ class ChurchController extends Controller
         if ($fields !== []) {
             $church = StructureService::updateChurch($church, $fields, $user, $this->via($request));
         }
-        // Phase 1 had no dates: retire from the suggested date (this month, or later if sent), restore from the earliest (L56).
+        // Phase 1 had no dates: retire from the suggested date (this month, or later if sent), restore from the earliest (L63).
         if ((array_key_exists('active', $input) && ! $request->boolean('active')) && $church->retired_on === null) {
             $retireFrom = StructureService::planRetire($church, StructureTimeline::today())['preview']['suggested_date'];
             $church = StructureService::retire($church, $retireFrom, $user, $this->via($request));

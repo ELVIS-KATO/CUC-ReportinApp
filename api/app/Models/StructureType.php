@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * A church or district type the IT admin manages (D42, L20). Records store the `key`, which never
- * changes and is never reused (L58); a retired type stays on the records that have it but cannot
+ * changes and is never reused (L65); a retired type stays on the records that have it but cannot
  * be chosen for new ones. Luganda names live in the `term` translations (`church_type.<key>`).
  */
 class StructureType extends Model

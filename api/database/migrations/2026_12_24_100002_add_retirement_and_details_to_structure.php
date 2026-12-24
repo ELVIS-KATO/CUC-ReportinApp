@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Phase 2B (D29, L19, L57, L62): zones, districts and churches retire on a date instead of being
+ * Phase 2B (D29, L19, L64, L69): zones, districts and churches retire on a date instead of being
  * deleted; districts get an optional type; churches get a location and contacts. Churches that were
  * inactive and districts whose status was not `active` are retired from the conference's epoch
  * (the earliest period start, else 2000-01-01), so they stay out of every list as before. The old

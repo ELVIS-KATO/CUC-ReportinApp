@@ -372,7 +372,7 @@ final class SubmissionService
     }
 
     /**
-     * A structure change rewrites a draft's church rows (L59): $mutate gets and returns the stored
+     * A structure change rewrites a draft's church rows (L66): $mutate gets and returns the stored
      * answers; totals and completeness are recalculated as on a save, and answers_version moves on so
      * open editors refresh. Drafts only: never called for a sent report.
      *

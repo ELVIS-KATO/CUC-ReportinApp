@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * A district. `zone_id` is its zone today; `district_placements` say which zone it belongs to on any
- * date (L17). `retired_on` is the first day it is no longer listed (L19, L57); `status` is derived.
+ * date (L17). `retired_on` is the first day it is no longer listed (L19, L64); `status` is derived.
  */
 class District extends Model
 {

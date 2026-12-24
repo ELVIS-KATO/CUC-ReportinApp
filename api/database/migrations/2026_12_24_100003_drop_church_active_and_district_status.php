@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Phase 2B (L57): `retired_on` is the one source of truth for whether a church or district is in
+ * Phase 2B (L64): `retired_on` is the one source of truth for whether a church or district is in
  * use; `churches.active` and `districts.status` go (their data was moved by 2026_12_24_100002). The
  * API still sends `active` and `status`, derived from `retired_on`.
  */

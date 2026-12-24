@@ -98,6 +98,6 @@ Taken during the phase 3 build and its review (48 findings, 42 confirmed by a ve
 
 **L103. npm audit.** `npm audit --omit=dev` reports 7 advisories (5 moderate, 2 high), in `minimatch` in the Expo toolchain and `domutils`/`css-what` under `react-native-svg`. The only npm fix is a breaking downgrade, so nothing is force-fixed (L38). The SVG parser only reads the app's own bundled images. Revisit at each Expo SDK patch upgrade.
 
-**L104. Phone tab labels.** With five tabs at 390 px, a label shrinks to fit (10 px minimum) and then wraps to two lines. It is never cut off and gets no new shorter wording.
+**L104. Phone tab labels.** With five tabs at 390 px, a label shrinks to fit (10 px minimum) and then wraps to two lines. A long single word wraps at a soft hyphen in its middle ("Announc- / ements"). It is never cut off and gets no new shorter wording.
 
 **L105. Staff postings shape.** `GET /staff` returns `postings: [{post_type, position, target}]`, as the controller already does. `API_CONTRACT.md` says so.

@@ -37,14 +37,19 @@ const ConfigContext = createContext<ConfigState | null>(null);
 
 /** Config (`GET /config`) and translations (`GET /i18n/{locale}`), cached on the device for offline start. */
 export function ConfigProvider({ children }: { children: ReactNode }) {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
   const { t, i18n: i18nInstance } = useTranslation();
   const signedInId = user?.id ?? null;
   const [cached, setCached] = useState<AppConfig | null>(null);
 
+  // Re-read when the user changes, so a previous user's copy never outlives sign-out.
   useEffect(() => {
-    void readCachedConfig().then(setCached);
-  }, []);
+    let live = true;
+    void readCachedConfig().then((c) => live && setCached(c));
+    return () => {
+      live = false;
+    };
+  }, [signedInId]);
 
   // Refetched after sign-in (the key changes), so the signed-in block arrives with the user.
   const query = useQuery({
@@ -54,9 +59,16 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
       return loadConfig(() => api<AppConfig>('config'), { keepSignedIn: signedInId !== null });
     },
     staleTime: 5 * 60_000,
+    enabled: !loading, // cold start: wait for the session, so the first fetch is for the right user
   });
 
-  const config = query.data ?? cached ?? BUNDLED_CONFIG;
+  const config = useMemo(() => {
+    const base = query.data ?? cached ?? BUNDLED_CONFIG;
+    if (signedInId !== null || !base.signed_in) return base;
+    const { signed_in: _dropped, ...rest } = base; // signed out: never show the signed-in block
+    void _dropped;
+    return rest as AppConfig;
+  }, [query.data, cached, signedInId]);
   const version = config.translations_version;
   const language = i18nInstance.language;
 
@@ -72,7 +84,7 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
           bundled: BUNDLED_LABELS[locale] ?? {},
           locale,
           serverVersion: version,
-          fetcher: (l) => api<TranslationPayload>(`i18n/${l}`, { auth: false }),
+          fetcher: (l) => api<TranslationPayload>(`i18n/${l}`),
         });
       }
       // Re-render every useTranslation consumer with the merged labels.

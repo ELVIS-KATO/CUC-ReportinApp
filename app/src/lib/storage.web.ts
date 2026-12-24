@@ -8,8 +8,13 @@ export async function getToken(): Promise<string | null> {
     if (current) return current;
     const legacy = window.localStorage.getItem(LEGACY_TOKEN_KEY);
     if (legacy) {
-      window.localStorage.setItem(TOKEN_KEY, legacy);
-      window.localStorage.removeItem(LEGACY_TOKEN_KEY);
+      // Migration is best effort: if it fails the user is still signed in with the legacy token.
+      try {
+        window.localStorage.setItem(TOKEN_KEY, legacy);
+        window.localStorage.removeItem(LEGACY_TOKEN_KEY);
+      } catch {
+        // retried on the next start
+      }
     }
     return legacy;
   } catch {
@@ -23,6 +28,9 @@ export async function setToken(token: string): Promise<void> {
 }
 
 export async function clearToken(): Promise<void> {
-  window.localStorage.removeItem(TOKEN_KEY);
-  window.localStorage.removeItem(LEGACY_TOKEN_KEY);
+  try {
+    window.localStorage.removeItem(TOKEN_KEY);
+  } finally {
+    window.localStorage.removeItem(LEGACY_TOKEN_KEY);
+  }
 }

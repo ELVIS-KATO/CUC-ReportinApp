@@ -9,6 +9,7 @@ import type { Submission } from '../forms/types';
 import { GlassCard } from '../../ui/GlassCard';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { useTerms } from '../../i18n/useTerms';
+import { currencyKey } from '../../lib/config';
 import { useConfig } from '../../lib/ConfigProvider';
 import { useChurchFigures, type ChurchFigureRow, type ReportGroup, type RosterStatus } from './api';
 import { downloadExport } from './download';
@@ -437,7 +438,7 @@ function ChurchTable({ districtId, periodId, p }: { districtId: number; periodId
               role="columnheader"
               style={[styles.th, { flex: c.flex, color: p.theme.textSoft }, c.numeric && styles.num]}
             >
-              {c.key === 'name' ? terms.level('church') : t(c.label, { currency: currency.code })}
+              {c.key === 'name' ? terms.level('church') : t(currencyKey(c.label, currency.code), { currency: currency.code })}
             </Text>
           ))}
         </View>

@@ -46,13 +46,38 @@ final class FiscalCalendar
         return $next->subDay();
     }
 
-    /** [first day, last day] of the week that holds the Sabbath $sabbath, by the week start in force then. */
+    /**
+     * [first day, last day] of the week that holds the Sabbath $sabbath. A week ends on its Sabbath
+     * (`sunday`: Sunday to Sabbath) or the day after (`monday`: Monday to Sunday), by the rule in
+     * force on that Sabbath; it starts the day after the previous week ends, so weeks never leave a
+     * gap or overlap. The week a change takes effect is the transition week (S1): 8 days, Sunday to
+     * Sunday, from `sunday` to `monday`; 6 days, Monday to Sabbath, from `monday` to `sunday`. A
+     * change applies from the first day of that week (nextWeekStart), so the Sabbath it holds is the
+     * first one on or after that date.
+     */
     public static function week(CarbonImmutable $sabbath, int $conferenceId): array
     {
-        $start = Settings::instance()->valueOn('calendar.week_start', $sabbath->subDays(6)->toDateString(), $conferenceId);
+        return [self::weekEnd($sabbath->subWeek(), $conferenceId)->addDay(), self::weekEnd($sabbath, $conferenceId)];
+    }
 
-        return $start === 'monday'
-            ? [$sabbath->subDays(5), $sabbath->addDay()]
-            : [$sabbath->subDays(6), $sabbath];
+    /** The first day of the first week that starts after $today (Y-m-d), by the rules in force. */
+    public static function nextWeekStart(string $today, int $conferenceId): string
+    {
+        $day = CarbonImmutable::parse($today)->startOfDay();
+        $sabbath = $day->addDays((6 - $day->dayOfWeek + 7) % 7); // dayOfWeek: 0 Sunday … 6 Saturday
+        while (true) {
+            $start = self::week($sabbath, $conferenceId)[0];
+            if ($start->toDateString() > $today) {
+                return $start->toDateString();
+            }
+            $sabbath = $sabbath->addWeek();
+        }
+    }
+
+    private static function weekEnd(CarbonImmutable $sabbath, int $conferenceId): CarbonImmutable
+    {
+        $rule = Settings::instance()->valueOn('calendar.week_start', $sabbath->toDateString(), $conferenceId);
+
+        return $rule === 'monday' ? $sabbath->addDay() : $sabbath;
     }
 }

@@ -157,3 +157,13 @@ Facts (main at `4d2c847`): `submissions` and `metrics` already store `district_i
 - **L52. `calendar.cycles` is stored now** and read by the form builder in phase 5.
 - **L53. App translation keys are checked by pattern only** on the server (the bundled `en.json` belongs to the app); "missing" for app labels is worked out on the device (L13, L41).
 - **L54. Security patch updates are applied without asking.** A `composer audit` or `npm audit` advisory fixed by a patch or minor update of a package already in the lock file is applied in its own commit, with the suite re-run (D55). Adding a package, or a major update, still needs the owner's yes.
+- **L55 (review B2, S8; replaces L39).** A dashboard figure can come from a scalar number field (read where the metric has no row) or from a table column that has a totals row; a column without a total is refused, since it would always read zero. The settings API sends the eligible fields and forms with the setting, so the screen needs no access to the form builder and offers exactly what the server accepts.
+- **L56. Neutral storage keys.** The web API-base override key is `api_base` and the token key `auth.token`, each reading its old `cuc_` key once. The local preference keys (`cuc_pref_*`) are internal, never shown, and stay as they are, to avoid one more migration on every device.
+- **L57. Labels that carry a currency** have a `_nocur` variant used when no currency is known yet (first run offline), so no empty brackets show.
+- **L74. A table column used as a figure source may name another row** (`row_key`) of that table; a scalar field may not.
+- **L75. Excel cells never hold formulas.** Text stays text (a quote prefix for `= + - @`); a value becomes a number only when it is a plain unsigned decimal with no leading zero, so phone numbers, negative counts and formatted amounts stay text.
+- **L76. Reference prefix length.** A prefix that would be longer than 32 characters once its tokens are filled is refused on save; a later rename that makes it longer cuts it instead of refusing.
+- **L77. One-line settings refuse control characters** (`string`, `email`, `url`, `timezone`); the letterhead address may contain line breaks. The backup writer strips them as well.
+- **L78. Backup file names keep a UTC timestamp**, so files sort the same on any server.
+
+L58–L61 (structure screens) and L62–L73 (structure API, in `API_CONTRACT.md` "Phase 2B") are recorded on the structure branch.

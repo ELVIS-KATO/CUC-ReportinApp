@@ -15,6 +15,7 @@ use App\Models\Posting;
 use App\Models\Submission;
 use App\Models\Target;
 use App\Models\User;
+use App\Support\ConferenceClock;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -75,15 +76,15 @@ class AdminOverviewController extends Controller
                 'departments' => Department::query()->count(),
                 'active_delegations' => Delegation::query()
                     ->whereNull('revoked_at')
-                    ->where(fn ($q) => $q->whereNull('expires_on')->orWhere('expires_on', '>=', now()->toDateString()))
+                    ->where(fn ($q) => $q->whereNull('expires_on')->orWhere('expires_on', '>=', ConferenceClock::today($user->conference_id)))
                     ->count(),
             ];
         }
         if ($user->can('currencies.manage') || $user->can('settings.manage') || $user->can('targets.manage')) {
             $out['reference'] = [
                 'default_currency' => Currency::query()->where('is_default', true)->value('code'),
-                'targets_year' => (int) now()->year,
-                'targets_set' => Target::query()->where('year', now()->year)->exists(),
+                'targets_year' => (int) ConferenceClock::now($user->conference_id)->year,
+                'targets_set' => Target::query()->where('year', ConferenceClock::now($user->conference_id)->year)->exists(),
             ];
         }
         if ($user->can('announcements.send') || $user->can('reminders.send')) {
@@ -117,7 +118,7 @@ class AdminOverviewController extends Controller
         foreach (Form::query()->where('status', 'published')->get() as $form) {
             $period = Period::query()
                 ->where('cycle', $form->cycle)
-                ->where('starts_on', '<=', now()->toDateString())
+                ->where('starts_on', '<=', ConferenceClock::today($form->conference_id))
                 ->orderByDesc('year')->orderByDesc('number')
                 ->first();
             if (! $period) {

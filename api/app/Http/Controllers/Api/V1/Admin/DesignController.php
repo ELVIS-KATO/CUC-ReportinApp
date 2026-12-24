@@ -303,7 +303,7 @@ class DesignController extends Controller
     {
         $period = Period::query()
             ->where('cycle', $form->cycle)
-            ->where('starts_on', '>', now()->toDateString())
+            ->where('starts_on', '>', ConferenceClock::today($form->conference_id))
             ->orderBy('starts_on')
             ->first();
 

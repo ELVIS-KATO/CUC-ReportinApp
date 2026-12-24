@@ -24,13 +24,7 @@ final class PaperData
     /** @return array<string, mixed> */
     public static function build(Submission $submission, ?User $viewer = null, string $locale = 'en'): array
     {
-        $previous = self::$locale;
-        self::$locale = $locale;
-        try {
-            return self::model($submission, $viewer, $locale);
-        } finally {
-            self::$locale = $previous;
-        }
+        return self::inLocale($locale, fn () => self::model($submission, $viewer, $locale));
     }
 
     /** @return array<string, mixed> */

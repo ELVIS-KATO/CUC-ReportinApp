@@ -11,6 +11,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Throwable;
 
 /**
  * Conference settings (L2): the registry grouped for the settings screen, saved key by key and
@@ -94,20 +95,33 @@ class SettingsAdminController extends Controller
         return $this->show($request);
     }
 
-    /** Conference logo: PNG, JPEG or WebP ≤ 1 MB. SVG is refused (stored-XSS risk on the public disk). */
+    /**
+     * Conference logo: PNG, JPEG or WebP, at most 1 MB and 2000 × 2000 pixels (the PDF renderer
+     * decodes it whole). SVG is refused (stored-XSS risk on the public disk). The old file is
+     * deleted only once the conference row points at the new one (review S9).
+     */
     public function uploadLogo(Request $request): JsonResponse
     {
-        $request->validate(['logo' => ['required', 'file', 'mimes:png,jpg,jpeg,webp', 'mimetypes:image/png,image/jpeg,image/webp', 'max:1024']]);
+        $request->validate(['logo' => ['required', 'file', 'mimes:png,jpg,jpeg,webp', 'mimetypes:image/png,image/jpeg,image/webp', 'max:1024',
+            'dimensions:max_width=2000,max_height=2000']]);
         $conference = $request->user()->conference;
         $old = $conference->logo_path;
         $path = $request->file('logo')->store("brand/{$conference->id}", 'public');
-        if ($old) {
+        try {
+            DB::transaction(function () use ($conference, $request, $old, $path) {
+                $conference->update(['logo_path' => $path]);
+                AuditLogger::record('settings.update', $conference->id, $request->user()->id, 'conference', $conference->id,
+                    ['key' => 'org.logo', 'old' => $old, 'new' => $path]);
+            });
+        } catch (Throwable $e) {
+            Storage::disk('public')->delete($path);
+
+            throw $e;
+        }
+        Settings::instance()->forget($conference->id);
+        if ($old && $old !== $path) {
             Storage::disk('public')->delete($old);
         }
-        $conference->update(['logo_path' => $path]);
-        Settings::instance()->forget($conference->id);
-        AuditLogger::record('settings.update', $conference->id, $request->user()->id, 'conference', $conference->id,
-            ['key' => 'org.logo', 'old' => $old, 'new' => $path]);
 
         return response()->json(['logo_url' => SettingsService::logoUrl($path)]);
     }
@@ -117,11 +131,13 @@ class SettingsAdminController extends Controller
         $conference = $request->user()->conference;
         $old = $conference->logo_path;
         if ($old) {
-            Storage::disk('public')->delete($old);
-            $conference->update(['logo_path' => null]);
+            DB::transaction(function () use ($conference, $request, $old) {
+                $conference->update(['logo_path' => null]);
+                AuditLogger::record('settings.update', $conference->id, $request->user()->id, 'conference', $conference->id,
+                    ['key' => 'org.logo', 'old' => $old, 'new' => null]);
+            });
             Settings::instance()->forget($conference->id);
-            AuditLogger::record('settings.update', $conference->id, $request->user()->id, 'conference', $conference->id,
-                ['key' => 'org.logo', 'old' => $old, 'new' => null]);
+            Storage::disk('public')->delete($old);
         }
 
         return response()->json(['logo_url' => null]);

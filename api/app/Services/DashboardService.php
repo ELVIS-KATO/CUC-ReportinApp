@@ -12,6 +12,7 @@ use App\Models\Submission;
 use App\Models\User;
 use App\Models\Zone;
 use App\Services\Structure\StructureTimeline;
+use App\Support\ConferenceClock;
 use App\Support\FiscalCalendar;
 use App\Support\Settings\FigureSources;
 use App\Support\Settings\Settings;
@@ -73,10 +74,16 @@ final class DashboardService
         }
     }
 
-    /** @return array{form: ?Form, field: ?string, row: string} */
+    /** @return array{form: ?Form, field: ?string, row: ?string} row null: a scalar field (L55) */
     private function figure(string $figure): array
     {
         return $this->figures[$figure];
+    }
+
+    /** The figure's row: `row_key IS NULL` for a scalar field, else that row (L55). */
+    private static function whereRow(Builder $query, string $column, ?string $row): Builder
+    {
+        return $row === null ? $query->whereNull($column) : $query->where($column, $row);
     }
 
     /** A number figure's form when it has both a form and a field, else null (no data). */
@@ -253,7 +260,7 @@ final class DashboardService
         if (in_array($view, ['conference', 'department'], true) && $zoneFilter !== null) {
             $zone = $this->zones->firstWhere('id', $zoneFilter);
         }
-        $today = now()->toDateString();
+        $today = ConferenceClock::today($this->user->conference_id);
 
         return [
             'period' => $period ? ['id' => $period->id, 'label' => $period->label] : null,
@@ -296,7 +303,7 @@ final class DashboardService
 
     private function currentQuarterPeriod(): ?Period
     {
-        $today = now()->toDateString();
+        $today = ConferenceClock::today($this->user->conference_id);
 
         return $this->quarters->first(fn (Period $p) => $p->starts_on->toDateString() <= $today);
     }
@@ -453,7 +460,7 @@ final class DashboardService
         return Metric::query()
             ->where(function (Builder $q) use ($sources) {
                 foreach ($sources as [$formId, $field, $row]) {
-                    $q->orWhere(fn (Builder $f) => $f->where('form_id', $formId)->where('field_key', $field)->where('row_key', $row));
+                    $q->orWhere(fn (Builder $f) => self::whereRow($f->where('form_id', $formId)->where('field_key', $field), 'row_key', $row));
                 }
             })
             ->whereIn('district_id', $districtIds)
@@ -497,7 +504,7 @@ final class DashboardService
             ->join('periods', 'metrics.period_id', '=', 'periods.id')
             ->where('metrics.form_id', $formId)
             ->where('metrics.field_key', $this->figure('membership')['field'])
-            ->where('metrics.row_key', $this->figure('membership')['row'])
+            ->where(fn (Builder $r) => self::whereRow($r, 'metrics.row_key', $this->figure('membership')['row']))
             ->whereIn('metrics.district_id', $districtIds)
             ->where(fn ($q) => $q->where('periods.year', '<', $period->year)
                 ->orWhere(fn ($qq) => $qq->where('periods.year', $period->year)->where('periods.number', '<=', $period->number)))
@@ -523,7 +530,7 @@ final class DashboardService
 
         // Sums per period with data; the four highest period ids are the trend's periods.
         $sums = Metric::query()
-            ->where('form_id', $form->id)->where('field_key', $this->figure('membership')['field'])->where('row_key', $this->figure('membership')['row'])
+            ->where('form_id', $form->id)->where('field_key', $this->figure('membership')['field'])->where(fn (Builder $r) => self::whereRow($r, 'row_key', $this->figure('membership')['row']))
             ->whereIn('district_id', $districtIds)
             ->selectRaw('period_id, sum(value_num) as total')
             ->groupBy('period_id')
@@ -580,7 +587,7 @@ final class DashboardService
         $sums = Metric::query()
             ->join('periods as by_year', 'by_year.id', '=', 'metrics.period_id')
             ->where('metrics.form_id', $form->id)
-            ->where('metrics.field_key', $this->figure('baptisms')['field'])->where('metrics.row_key', $this->figure('baptisms')['row'])
+            ->where('metrics.field_key', $this->figure('baptisms')['field'])->where(fn (Builder $r) => self::whereRow($r, 'metrics.row_key', $this->figure('baptisms')['row']))
             ->whereIn('metrics.district_id', $districtIds)
             ->whereHas('period', fn ($q) => $q->whereBetween('starts_on', [$previousStart->toDateString(), $end->toDateString()]))
             ->selectRaw('case when by_year.starts_on >= ? then 1 else 0 end as current_year, sum(metrics.value_num) as total', [$start->toDateString()])
@@ -600,7 +607,7 @@ final class DashboardService
 
         $sums = Metric::query()
             ->where('form_id', $form->id)->whereIn('period_id', collect([$period?->id, $prevQuarter?->id])->filter()->values())
-            ->where('field_key', $this->figure('tithe_received')['field'])->where('row_key', $this->figure('tithe_received')['row'])
+            ->where('field_key', $this->figure('tithe_received')['field'])->where(fn (Builder $r) => self::whereRow($r, 'row_key', $this->figure('tithe_received')['row']))
             ->whereIn('district_id', $districtIds)
             ->selectRaw('period_id, sum(value_num) as total')
             ->groupBy('period_id')
@@ -1001,7 +1008,7 @@ final class DashboardService
                 ->where('metrics.period_id', $period->id)
                 ->where(function (Builder $q) use ($sources) {
                     foreach ($sources as [$formId, $field, $row]) {
-                        $q->orWhere(fn (Builder $f) => $f->where('metrics.form_id', $formId)->where('metrics.field_key', $field)->where('metrics.row_key', $row));
+                        $q->orWhere(fn (Builder $f) => self::whereRow($f->where('metrics.form_id', $formId)->where('metrics.field_key', $field), 'metrics.row_key', $row));
                     }
                 })
                 ->whereIn('metrics.district_id', $districtIds)

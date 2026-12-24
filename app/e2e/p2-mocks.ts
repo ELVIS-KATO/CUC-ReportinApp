@@ -21,6 +21,22 @@ export const CONFIG = {
   },
 };
 
+const SS = 'Secretary statistics (quarterly)';
+const CT = 'Church tithe (quarterly)';
+const sf = (field_key: string, en: string, section: string) => ({ form_key: 'secretary_stats_q', form_name: SS, field_key, label: { en }, section_label: { en: section }, kind: 'total' });
+const tf = (field_key: string, en: string) => ({ form_key: 'church_tithe_q', form_name: CT, field_key, label: { en }, section_label: { en: 'Tithe' }, kind: 'scalar' });
+const FIGURE_OPTIONS = [
+  { figure: 'membership', kind: 'number', fields: [sf('stats.6', 'At end of quarter', 'Membership'), sf('stats.4a', 'Baptisms', 'Membership')] },
+  { figure: 'baptisms', kind: 'number', fields: [sf('stats.6', 'At end of quarter', 'Membership'), sf('stats.4a', 'Baptisms', 'Membership')] },
+  { figure: 'seventh_sabbath', kind: 'number', fields: [sf('stats.16b', 'Seventh Sabbath offering', 'Membership')] },
+  { figure: 'tithe_received', kind: 'money', fields: [tf('tithe.total_received', 'Total received'), tf('tithe.total_remitted', 'Total remitted')] },
+  { figure: 'tithe_remitted', kind: 'money', fields: [tf('tithe.total_received', 'Total received'), tf('tithe.total_remitted', 'Total remitted')] },
+  { figure: 'statistics_report', kind: 'report', forms: [{ form_key: 'secretary_stats_q', form_name: SS }] },
+  { figure: 'church_grid', kind: 'report', forms: [{ form_key: 'church_monthly', form_name: 'Church monthly report' }] },
+  { figure: 'presidents_report', kind: 'report', forms: [{ form_key: 'church_monthly', form_name: 'Church monthly report' }] },
+  { figure: 'district_monthly_report', kind: 'report', forms: [{ form_key: 'district_monthly', form_name: 'District monthly report' }] },
+];
+
 const item = (key: string, type: string, value: unknown, extra: Record<string, unknown> = {}) => ({
   key, type, value, default: null, public: false, applies: 'now', pending: null, options: null, ...extra,
 });
@@ -67,9 +83,9 @@ export const SETTINGS = {
         church_grid: { form_key: 'church_monthly' },
         presidents_report: { form_key: 'church_monthly' },
         district_monthly_report: { form_key: 'district_monthly' },
-      }, { options: ['membership:number', 'baptisms:number', 'seventh_sabbath:number', 'tithe_received:money', 'tithe_remitted:money', 'statistics_report:report', 'church_grid:report', 'presidents_report:report', 'district_monthly_report:report'].map((s) => ({ figure: s.split(':')[0], kind: s.split(':')[1] })) }),
+      }, { options: FIGURE_OPTIONS }),
     ] },
-    { key: 'exports', items: [item('exports.assembled_forms', 'form_keys', ['womens_ministries_q'])] },
+    { key: 'exports', items: [item('exports.assembled_forms', 'form_keys', ['womens_ministries_q'], { options: { forms: [{ form_key: 'womens_ministries_q', form_name: "Women's Ministries (quarterly)" }] } })] },
     { key: 'session', items: [item('session.idle_timeout_minutes', 'integer', 120)] },
     { key: 'backups', items: [item('backups.file_prefix', 'string', 'cuc-backup-'), item('backups.retention', 'integer', 10)] },
   ],

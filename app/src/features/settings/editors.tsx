@@ -8,11 +8,11 @@ import { NeuButton } from '../../ui/NeuButton';
 import { NeuInput } from '../../ui/NeuInput';
 import { NeuSelect } from '../../ui/NeuSelect';
 import { labelStyle, errorStyle, helperStyle } from '../../ui/field';
-import { useFormChoices, useFormDefinition } from './api';
+import { label } from '../forms/types';
 import { Tag, ToggleChip } from './parts';
 import {
-  figureOptions, hasChurchTable, metricFields, normaliseDenominations, parseDenomination, pickFigureForm,
-  type DefinitionLike, type FigureSource, type SettingItem,
+  figureFieldsOf, figureFieldText, figureForms, figureOptions, normaliseDenominations, parseDenomination, pickFigureForm,
+  type FigureOption, type FigureSource, type SettingItem,
 } from './model';
 
 /** Denominations per currency: `{CODE: [number...]}`; highest first, no repeats. */
@@ -104,20 +104,20 @@ export function FundColumnsView({ label, value }: { label: string; value: unknow
   );
 }
 
-function FigureRow({ figure, kind, source, onChange, error, formChoices }: {
-  figure: string; kind: string; source: FigureSource | undefined; onChange: (s: FigureSource) => void; error?: string;
-  formChoices: { value: string; label: string }[];
+function FigureRow({ option, source, onChange, error }: {
+  option: FigureOption; source: FigureSource | undefined; onChange: (s: FigureSource) => void; error?: string;
 }) {
   const { t } = useTranslation();
   const { theme } = useTheme();
+  const { figure, kind } = option;
   const formKey = source?.form_key ?? '';
-  const def = useFormDefinition(formKey || null);
-  const definition = (def.data ?? null) as DefinitionLike | null;
-  const fields = kind === 'report' ? [] : metricFields(definition, kind);
+  const forms = figureForms(option).map((f) => ({ value: f.form_key, label: `${f.form_name} (${f.form_key})` }));
+  // A saved form that is no longer eligible stays visible, so it is never silently dropped.
+  if (formKey && !forms.some((f) => f.value === formKey)) forms.push({ value: formKey, label: formKey });
+  const fields = figureFieldsOf(option, formKey).map((f) => ({ value: f.field_key, label: figureFieldText(f, label) }));
   const current = source?.field_key;
-  // A field that is saved but no longer listed stays selectable, so it is never silently dropped.
-  const fieldOptions = [...new Set([...(current ? [current] : []), ...fields])].map((f) => ({ value: f, label: f }));
-  const kindLabel = t(`settings.figure_kind.${kind}`, { defaultValue: kind });
+  if (current && !fields.some((f) => f.value === current)) fields.push({ value: current, label: current });
+  const kindLabel = t(`settings.figure_kind.${kind}`, { defaultValue: String(kind) });
   return (
     <View style={[styles.card, { borderColor: error ? theme.danger : theme.border }]}>
       <View style={styles.figHead}>
@@ -128,49 +128,30 @@ function FigureRow({ figure, kind, source, onChange, error, formChoices }: {
         label={t('settings.figure_form')}
         value={formKey || null}
         placeholder={t('settings.figure_no_form')}
-        options={[{ value: '', label: t('settings.figure_no_form') }, ...formChoices]}
+        options={[{ value: '', label: t('settings.figure_no_form') }, ...forms]}
         onChange={(v) => onChange(pickFigureForm(source, v))}
       />
       {kind !== 'report' && formKey ? (
-        fieldOptions.length > 0 || def.isLoading ? (
-          <NeuSelect
-            label={t('settings.figure_field')}
-            value={current ?? null}
-            placeholder={def.isLoading ? t('common.loading') : t('settings.figure_pick_field')}
-            options={fieldOptions}
-            onChange={(v) => onChange({ ...(source as FigureSource), field_key: v })}
-          />
-        ) : (
-          <NeuInput
-            label={t('settings.figure_field')}
-            value={current ?? ''}
-            onChangeText={(v) => onChange({ ...(source as FigureSource), field_key: v })}
-            autoCapitalize="none"
-            helper={t('settings.figure_field_manual')}
-          />
-        )
-      ) : null}
-      {figure === 'church_grid' && formKey && definition && !hasChurchTable(definition) ? (
-        <Text style={[styles.note, { color: theme.warn }]}>{t('settings.figure_needs_church_table')}</Text>
+        <NeuSelect
+          label={t('settings.figure_field')}
+          value={current ?? null}
+          placeholder={t('settings.figure_pick_field')}
+          options={fields}
+          onChange={(v) => onChange({ ...(source as FigureSource), field_key: v })}
+        />
       ) : null}
       {error ? <Text accessibilityRole="alert" style={errorStyle(theme)}>{error}</Text> : null}
     </View>
   );
 }
 
-/** Dashboard figure sources: per figure a form, then a field; the kind says what fits. */
+/** Dashboard figure sources: per figure a form, then a field; the server lists what fits (L55). */
 export function FiguresEditor({ item, value, onChange, errors }: {
   item: SettingItem; value: Record<string, FigureSource>; onChange: (v: Record<string, FigureSource>) => void;
   errors: { own?: string; sub: Record<string, string> };
 }) {
   const { t } = useTranslation();
   const { theme } = useTheme();
-  const forms = useFormChoices();
-  const formChoices = (forms.data ?? []).filter((f) => f.published_version !== null).map((f) => ({ value: f.key, label: `${f.name} (${f.key})` }));
-  // A saved form that is not in the list (no builder access) stays visible.
-  for (const src of Object.values(value)) {
-    if (src?.form_key && !formChoices.some((c) => c.value === src.form_key)) formChoices.push({ value: src.form_key, label: src.form_key });
-  }
   const figures = figureOptions(item.options);
   return (
     <View style={styles.block}>
@@ -178,10 +159,8 @@ export function FiguresEditor({ item, value, onChange, errors }: {
       {figures.map((f) => (
         <FigureRow
           key={f.figure}
-          figure={f.figure}
-          kind={String(f.kind)}
+          option={f}
           source={value[f.figure]}
-          formChoices={formChoices}
           error={errors.sub[f.figure]}
           onChange={(s) => onChange({ ...value, [f.figure]: s })}
         />

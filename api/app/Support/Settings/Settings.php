@@ -25,6 +25,12 @@ final class Settings
 
     private int|false|null $home = null;
 
+    /** @var array<string, int>|null the IANA zone names, read once per process */
+    private static ?array $zones = null;
+
+    /** @var array<int, array<string, mixed>> conference id => key => a value worked out from settings */
+    private array $memo = [];
+
     public static function instance(): self
     {
         return app(self::class);
@@ -97,7 +103,9 @@ final class Settings
     {
         $tz = $this->get('calendar.timezone', $conferenceId);
 
-        return is_string($tz) && in_array($tz, timezone_identifiers_list(), true) ? $tz : (config('app.timezone') ?: 'UTC');
+        self::$zones ??= array_flip(timezone_identifiers_list());
+
+        return is_string($tz) && isset(self::$zones[$tz]) ? $tz : (config('app.timezone') ?: 'UTC');
     }
 
     /** Fills {short_name} and {name} from the organisation settings (L3). */
@@ -109,16 +117,27 @@ final class Settings
         ]);
     }
 
-    /** The prefix of new reference numbers: tokens filled, upper-cased, A–Z 0–9 and - only; empty = the slug. */
+    public const REFERENCE_PREFIX_MAX = 32;
+
+    /**
+     * The prefix of new reference numbers: tokens filled, upper-cased, A–Z 0–9 and - only, at most
+     * 32 characters (a long {name} is cut, review S6); empty = the slug.
+     */
     public function referencePrefix(?int $conferenceId = null): string
     {
         $id = $this->conferenceId($conferenceId);
-        $prefix = preg_replace('/[^A-Z0-9-]/', '', strtoupper($this->fill((string) $this->get('org.reference_prefix', $id), $id)));
-        if ($prefix === '' || $prefix === null) {
-            $prefix = preg_replace('/[^A-Z0-9-]/', '', strtoupper((string) ($this->conference($id)?->slug ?? '')));
+        $prefix = self::cleanPrefix($this->fill((string) $this->get('org.reference_prefix', $id), $id));
+        if ($prefix === '') {
+            $prefix = self::cleanPrefix((string) ($this->conference($id)?->slug ?? ''));
         }
 
-        return $prefix !== '' && $prefix !== null ? $prefix : 'REF';
+        return $prefix !== '' ? $prefix : 'REF';
+    }
+
+    /** A filled prefix as reference numbers carry it: upper-cased, A–Z 0–9 and - only, cut to 32. */
+    public static function cleanPrefix(string $filled): string
+    {
+        return substr((string) preg_replace('/[^A-Z0-9-]/', '', strtoupper($filled)), 0, self::REFERENCE_PREFIX_MAX);
     }
 
     public function conference(?int $conferenceId = null): ?Conference
@@ -171,12 +190,14 @@ final class Settings
         $this->forget($conferenceId);
     }
 
-    /** The raw stored value of a row key (history included), or null when the row is missing. */
-    public function stored(string $key, ?int $conferenceId = null): mixed
+    /** A value worked out once per request (or command) for a conference; forgotten with its settings. */
+    public function remember(int $conferenceId, string $key, callable $make): mixed
     {
-        $id = $this->conferenceId($conferenceId);
+        if (! array_key_exists($key, $this->memo[$conferenceId] ?? [])) {
+            $this->memo[$conferenceId][$key] = $make();
+        }
 
-        return $id === null ? null : ($this->rowsOf($id)[$key] ?? null);
+        return $this->memo[$conferenceId][$key];
     }
 
     public function forget(?int $conferenceId = null): void
@@ -184,11 +205,12 @@ final class Settings
         if ($conferenceId === null) {
             $this->rows = [];
             $this->conferences = [];
+            $this->memo = [];
             $this->home = null;
 
             return;
         }
-        unset($this->rows[$conferenceId], $this->conferences[$conferenceId]);
+        unset($this->rows[$conferenceId], $this->conferences[$conferenceId], $this->memo[$conferenceId]);
     }
 
     /** @return array<string, mixed> */

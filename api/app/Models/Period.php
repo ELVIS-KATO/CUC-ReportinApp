@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToConference;
+use App\Support\ConferenceClock;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Collection;
@@ -40,7 +41,7 @@ class Period extends Model
         if ($cycles->isEmpty()) {
             return collect();
         }
-        $today ??= now()->toDateString();
+        $today ??= ConferenceClock::today();
         // number is at most 53 (weeks), so year * 100 + number orders exactly like (year, number).
         $latest = static::query()
             ->whereIn('cycle', $cycles)->where('starts_on', '<=', $today)

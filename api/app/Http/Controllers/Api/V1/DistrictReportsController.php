@@ -18,6 +18,7 @@ use App\Models\SubmissionRow;
 use App\Models\Zone;
 use App\Services\AuditLogger;
 use App\Services\RecipientResolver;
+use App\Services\ReportingRules;
 use App\Services\ReportScope;
 use App\Services\Structure\StructureTimeline;
 use App\Services\SubmissionService;
@@ -528,15 +529,25 @@ class DistrictReportsController extends Controller
     }
 
     /**
-     * The quarter's district-level quarterly forms with status and the
-     * church grid's months still missing (not submitted and not waived).
+     * The quarter's district-level quarterly forms with status and the months still missing (not
+     * submitted and not waived) of the monthly forms the send gate waits for: the same
+     * `send_gate_monthly_forms` reporting policy the send gate reads (review S7), the quarterly cycle's
+     * for the page, each form's own (a form override included) for its `blocked`.
      */
     private function quarterData(Request $request, District $district, int $year, int $quarter): array
     {
         $quarterPeriod = Period::query()->where('cycle', 'quarterly')->where('year', $year)->where('number', $quarter)->first();
         $quarterStart = $quarterPeriod?->starts_on ?? Carbon::create($year, ($quarter - 1) * 3 + 1, 1);
-        $missingMonths = SubmissionService::missingMonthlyMonthsFor((int) $district->id, $year, $quarter, $quarterStart,
-            array_values(array_filter([FigureSources::form('church_grid')])));
+        $missingByKeys = [];
+        $missingFor = function (array $keys) use (&$missingByKeys, $district, $year, $quarter, $quarterStart): array {
+            $keys = array_values(array_unique(array_filter($keys, 'is_string')));
+            sort($keys);
+
+            return $missingByKeys[implode('|', $keys)] ??= $keys === [] ? []
+                : SubmissionService::missingMonthlyMonthsFor((int) $district->id, $year, $quarter, $quarterStart, $keys);
+        };
+        $missingMonths = $missingFor((array) ReportingRules::cycleValue((int) $district->conference_id, 'quarterly',
+            Carbon::parse($quarterStart)->toDateString(), 'send_gate_monthly_forms'));
 
         $user = $request->user();
         $forms = Form::query()->where('status', 'published')->where('cycle', 'quarterly')
@@ -561,7 +572,8 @@ class DistrictReportsController extends Controller
                 'display_status' => $status,
                 'completeness_pct' => (float) ($sub?->completeness_pct ?? 0),
                 'due_on' => $quarterPeriod ? $f->dueOn($quarterPeriod)->toDateString() : null,
-                'blocked' => $missingMonths !== [],
+                'blocked' => $quarterPeriod !== null
+                    && $missingFor(array_diff((array) ReportingRules::value($f, $quarterPeriod, 'send_gate_monthly_forms'), [$f->key])) !== [],
             ];
         }
 

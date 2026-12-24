@@ -18,14 +18,14 @@ const VIEWS = [
 ];
 const SCHEMES = ['light', 'dark'] as const;
 
-async function mockApi(page: Page) {
+async function mockApi(page: Page, signedIn = true) {
   page.on('pageerror', (e) => console.log('PAGEERROR', e.message));
   page.on('console', (m) => { if (m.type() === 'error') console.log('CONSOLE', m.text().slice(0, 300)); });
-  await page.context().addInitScript((api) => {
-    window.localStorage.setItem('cuc_api_base', api);
-    window.localStorage.setItem('auth.token', 'test-token');
+  await page.context().addInitScript(([api, signed]) => {
+    window.localStorage.setItem('api_base', api);
+    if (signed) window.localStorage.setItem('auth.token', 'test-token');
     window.localStorage.setItem('cuc_pref_theme', 'system');
-  }, API);
+  }, [API, signedIn] as const);
   await page.route(`${API}/**`, async (route) => {
     const req = route.request();
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
@@ -33,7 +33,7 @@ async function mockApi(page: Page) {
     const url = new URL(req.url());
     const p = url.pathname.replace('/api/v1/', '');
     const json = (body: unknown) => route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(body) });
-    if (p === 'me') return json({ user: USER });
+    if (p === 'me') return signedIn ? json({ user: USER }) : route.fulfill({ status: 401, headers: cors, contentType: 'application/json', body: JSON.stringify({ code: 'unauthenticated', message: 'Sign in' }) });
     if (p === 'config') return json(CONFIG);
     if (p.startsWith('i18n/')) return json({ locale: p.slice(5), version: 'v-test-1', app: {}, term: {} });
     if (p === 'admin/settings') return json(SETTINGS);
@@ -78,6 +78,11 @@ test.describe('p2 screenshots', () => {
     for (const s of ['organisation', 'calendar', 'money', 'languages', 'dashboard', 'exports', 'session', 'backups', 'reminders']) {
       await shoot(page, `/admin/settings?section=${s}`, `settings-${s}`, /Settings/);
     }
+  });
+
+  test('login', async ({ page }) => {
+    await mockApi(page, false);
+    await shoot(page, '/login', 'login', /Sign in/i);
   });
 
   test('translations and terminology', async ({ page }) => {

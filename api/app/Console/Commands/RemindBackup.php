@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\BackupService;
 use App\Services\NotificationService;
 use App\Support\Access;
+use App\Support\ConferenceClock;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
@@ -27,7 +28,7 @@ class RemindBackup extends Command
             return self::SUCCESS;
         }
 
-        $key = 'backup-reminder:'.now()->toDateString();
+        $key = 'backup-reminder:'.ConferenceClock::today();
         $already = AppNotification::withoutGlobalScope('conference')->where('data->key', $key)->exists();
         if ($already) {
             return self::SUCCESS;

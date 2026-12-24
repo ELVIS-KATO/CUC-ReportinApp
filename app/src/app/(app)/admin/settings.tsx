@@ -18,7 +18,7 @@ import { ErrorState, SkeletonBlock } from '../../../ui/states';
 
 const REMINDERS = 'reminders';
 
-/** IT admin: CUC settings, one section at a time, rendered from `GET /admin/settings` groups. */
+/** IT admin: organisation settings, one section at a time, rendered from `GET /admin/settings` groups. */
 export default function AdminSettings() {
   const { can, user } = useAuth();
   const { t } = useTranslation();

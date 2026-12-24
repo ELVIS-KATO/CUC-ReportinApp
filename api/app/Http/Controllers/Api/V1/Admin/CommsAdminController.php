@@ -17,6 +17,7 @@ use App\Services\AuditLogger;
 use App\Services\NotificationService;
 use App\Services\Structure\StructureTimeline;
 use App\Support\Access;
+use App\Support\ConferenceClock;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -174,7 +175,7 @@ class CommsAdminController extends Controller
             if ($covered) {
                 continue;
             }
-            $key = "reminder:{$form->key}:{$period->id}:{$subject['type']}:{$subject['id']}:".now()->toDateString();
+            $key = "reminder:{$form->key}:{$period->id}:{$subject['type']}:{$subject['id']}:".ConferenceClock::today($form->conference_id);
             if (AppNotification::query()->where('type', 'report_reminder')->where('data->key', $key)->exists()) {
                 continue;
             }

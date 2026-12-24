@@ -76,6 +76,14 @@ describe('translations', () => {
     expect(i.t('only_en')).toBe('English only');
   });
 
+  it('ignores an override key that would replace an object, and keeps its leaves', () => {
+    const i = make();
+    applyTranslations(i, bundledLg, { locale: 'lg', app: { common: 'oops', 'common.save': 'Tereka', 'nope.key': 'x' }, term: {} });
+    expect(i.t('common.save')).toBe('Tereka');
+    expect(i.t('common.app_name')).toBe('Bundled');
+    expect(i.exists('nope.key')).toBe(false);
+  });
+
   it('drops an override that was removed on the server', () => {
     const i = make();
     applyTranslations(i, bundledLg, { locale: 'lg', app: { 'common.save': 'Tereka' }, term: {} });
@@ -177,16 +185,24 @@ describe('no organisation literals in app/src', () => {
   };
   walk(root);
 
-  const FORBIDDEN = ['UGX', 'CUC Reporting', 'Africa/Kampala'];
+  const FORBIDDEN: (string | RegExp)[] = ['UGX', 'CUC Reporting', 'Africa/Kampala', 'Central Uganda', 'Kampala Central', 'Kampala', /\bCUC\b/];
 
   it('finds none', () => {
     const hits: string[] = [];
     for (const file of files) {
       readFileSync(file, 'utf8').split(/\r?\n/).forEach((line, i) => {
         if (/i18n[\\/](en|lg)\.json$/.test(file) && line.includes('"app_name"')) return; // bundled fallback
-        for (const word of FORBIDDEN) if (line.includes(word)) hits.push(`${file}:${i + 1} ${word}`);
+        for (const word of FORBIDDEN) if (typeof word === 'string' ? line.includes(word) : word.test(line)) hits.push(`${file}:${i + 1} ${word}`);
       });
     }
     expect(hits).toEqual([]);
+  });
+});
+
+describe('currency labels', () => {
+  it('drops the brackets while no currency is set', async () => {
+    const { currencyKey } = await import('../src/lib/config');
+    expect(currencyKey('dashboard.tithe_zone_title', '')).toBe('dashboard.tithe_zone_title_nocur');
+    expect(currencyKey('dashboard.tithe_zone_title', 'AAA')).toBe('dashboard.tithe_zone_title');
   });
 });

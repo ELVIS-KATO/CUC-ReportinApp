@@ -10,8 +10,13 @@ export async function getToken(): Promise<string | null> {
     if (current) return current;
     const legacy = await SecureStore.getItemAsync(LEGACY_TOKEN_KEY);
     if (legacy) {
-      await SecureStore.setItemAsync(TOKEN_KEY, legacy);
-      await SecureStore.deleteItemAsync(LEGACY_TOKEN_KEY);
+      // Migration is best effort: if it fails the user is still signed in with the legacy token.
+      try {
+        await SecureStore.setItemAsync(TOKEN_KEY, legacy);
+        await SecureStore.deleteItemAsync(LEGACY_TOKEN_KEY);
+      } catch {
+        // retried on the next start
+      }
     }
     return legacy;
   } catch {
@@ -25,6 +30,8 @@ export async function setToken(token: string): Promise<void> {
 }
 
 export async function clearToken(): Promise<void> {
-  await SecureStore.deleteItemAsync(TOKEN_KEY);
-  await SecureStore.deleteItemAsync(LEGACY_TOKEN_KEY).catch(() => undefined);
+  // Both keys are always attempted, so one failing delete never leaves the other behind.
+  const results = await Promise.allSettled([SecureStore.deleteItemAsync(TOKEN_KEY), SecureStore.deleteItemAsync(LEGACY_TOKEN_KEY)]);
+  const failed = results.find((r) => r.status === 'rejected');
+  if (failed && failed.status === 'rejected') throw failed.reason;
 }

@@ -12,6 +12,7 @@ import type { MyFormItem } from '../../features/forms/types';
 import { api, ApiError } from '../../lib/api';
 import { useTerms } from '../../i18n/useTerms';
 import { useAuth } from '../../lib/auth';
+import { currencyKey } from '../../lib/config';
 import { useConfig } from '../../lib/ConfigProvider';
 import { MILLION, toMillions } from '../../lib/money';
 import { useTheme } from '../../lib/theme';
@@ -296,7 +297,7 @@ export default function Dashboard() {
 
       {titheZones.length > 0 ? (
         <ChartCard
-          title={titheMillions ? t('dashboard.tithe_zone_title', { currency: currency.code }) : t('dashboard.tithe_zone_title_plain', { currency: currency.code })}
+          title={titheMillions ? t(currencyKey('dashboard.tithe_zone_title', currency.code), { currency: currency.code }) : t(currencyKey('dashboard.tithe_zone_title_plain', currency.code), { currency: currency.code })}
           kind="grouped"
           labels={titheZones.map((z) => z.code)}
           series={[
@@ -370,7 +371,7 @@ export default function Dashboard() {
 
       {titheChurches.length > 0 ? (
         <ChartCard
-          title={titheMillions ? t('dashboard.tithe_church_title', { currency: currency.code }) : t('dashboard.tithe_church_title_plain', { currency: currency.code })}
+          title={titheMillions ? t(currencyKey('dashboard.tithe_church_title', currency.code), { currency: currency.code }) : t(currencyKey('dashboard.tithe_church_title_plain', currency.code), { currency: currency.code })}
           kind="grouped"
           labels={titheChurches.map((c) => trunc(c.name))}
           series={[

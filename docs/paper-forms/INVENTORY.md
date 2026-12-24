@@ -1296,13 +1296,13 @@ Every form prints on **A4**. Several originals are US Letter (#1, #3–#10, #13 
 | # | Form | Orientation | Reason |
 |---|---|---|---|
 | 1 | Pastoral Performance Evaluation | Portrait | Header fields, a 6-column table with short numeric columns, then narrative blocks. |
-| 2 | Monthly Report to CUC President | Landscape | 18 columns of per-church figures. |
+| 2 | Report to CUC President (quarterly from 2027, D70) | Landscape | 18 columns of per-church figures. |
 | 3 | District Leader Monthly | Portrait | Three-column question tables (No./Activity/Value) and narratives. The original pack is Letter landscape, but the content is mostly questions. |
 | 4 | Sabbath School Quarterly | Portrait | Three-column indicator tables. |
 | 5 | Personal Ministries Quarterly | Portrait | 29 items in a two-column list (6 narrow columns) fit A4 portrait. |
 | 6 | Digital Media Quarterly | Landscape | 12 data columns with grouped headers. |
 | 7 | Secretary's Statistical Report | Landscape | 18 columns (the .xls is landscape at 80%). |
-| 8 | Women's Ministries Statistical | Landscape | 11 columns with a row per zone. |
+| 8 | Women's Ministries Statistical | Landscape | 11 columns. Filled per district from the next quarter (D36, D65, L118); the director's zone summary has a row per district. |
 | 9 | District Tithe Performance (quarter) | Landscape | 16 columns. |
 | 10 | Church Land Quarterly | Landscape | Tables of 5–8 text-heavy columns (Section D has 8). The original is landscape; the definition currently says portrait. |
 | 11 | Stewardship Quarterly | Portrait | Header questions and two 4-column month tables. |

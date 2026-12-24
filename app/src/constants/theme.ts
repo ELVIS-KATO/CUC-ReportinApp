@@ -80,6 +80,14 @@ export const Paper = {
   ink: '#1b2433',
   muted: '#475066',
   rule: '#c9cfdd',
+  /** The paper view (L110) draws what the PDF draws: the same greys and the letterhead rule. */
+  cellHead: '#f0f0f0',
+  cellHeading: '#f6f6f6',
+  cellCalc: '#fafafa',
+  grid: '#333333',
+  dots: '#333333',
+  letterRule: '#003365',
+  shadow: 'rgba(0,0,0,0.25)',
 };
 
 type Tint = { bg: string; fg: string };

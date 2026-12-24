@@ -7,6 +7,7 @@ import { Colors, FontSize, Fonts } from '../constants/theme';
 import { ApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useConfig } from '../lib/ConfigProvider';
+import { takeReturnTo } from '../lib/return-to';
 import { homeFor } from '../lib/session';
 import { useTheme } from '../lib/theme';
 import { BrandLogo } from '../ui/BrandLogo';
@@ -33,7 +34,10 @@ export default function Login() {
     setBusy(true);
     try {
       const user = await signIn(identifier.trim(), password);
-      router.replace(homeFor(user) as never);
+      const home = homeFor(user);
+      // A visitor sent here from a verify link (D13) goes back to it, once the account may use the app.
+      const back = home === '/(app)/dashboard' ? takeReturnTo() : null;
+      router.replace((back ?? home) as never);
     } catch (e) {
       if (e instanceof ApiError && e.code === 'temporary_password_expired') setError(t('auth.temporary_password_expired'));
       else setError(e instanceof ApiError ? e.message : t('common.error_generic'));

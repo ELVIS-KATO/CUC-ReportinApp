@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Colors, FontSize, Fonts, Radius } from '../../../constants/theme';
 import { useRevisions, useSubmission, useWorkflowAction } from '../../../features/forms/api';
+import { PaperPanel } from '../../../features/forms/paper/PaperPanel';
 import { FormRenderer } from '../../../features/forms/renderer/FormRenderer';
 import { formatDateTime } from '../../../lib/format';
 import { label } from '../../../features/forms/types';
@@ -138,9 +139,15 @@ export default function ReportDetailScreen() {
         </View>
       ) : null}
 
-      <GlassCard>
-        <FormRenderer definition={submission.definition!} answers={submission.answers ?? {}} readOnly />
-      </GlassCard>
+      <PaperPanel
+        submissionId={numId}
+        locale={exportLocale}
+        details={(
+          <GlassCard>
+            <FormRenderer definition={submission.definition!} answers={submission.answers ?? {}} readOnly />
+          </GlassCard>
+        )}
+      />
 
       {(revisions ?? []).length > 0 ? (
         <GlassCard style={{ marginTop: 14 }}>

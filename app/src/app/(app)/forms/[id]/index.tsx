@@ -8,6 +8,8 @@ import { FontSize } from '../../../../constants/theme';
 import { formOrientation } from '../../../../lib/responsive';
 import { RotateHint } from '../../../../ui/RotateHint';
 import { useTheme } from '../../../../lib/theme';
+import { useFetchSuggestions } from '../../../../features/forms/paper/api';
+import { hasSuggestions, planSuggestions, reportsSummary, sourceReports } from '../../../../features/forms/paper/suggestions';
 import { pollSubmission, useDraft, useRevisions, useSave, useSubmission } from '../../../../features/forms/api';
 import { ConflictModal, type ConflictChoice, type DraftConflict } from '../../../../features/forms/ConflictModal';
 import { recalculate } from '../../../../features/forms/calc';
@@ -28,6 +30,7 @@ import { ProgressBar } from '../../../../ui/ProgressBar';
 import { Screen } from '../../../../ui/Screen';
 import { StatusBadge } from '../../../../ui/StatusBadge';
 import { ErrorState, OfflineBanner, SkeletonBlock } from '../../../../ui/states';
+import { useToast } from '../../../../ui/ToastProvider';
 import { retiredErrorKey } from '../../../../features/structure/model';
 
 type SyncState = 'idle' | 'saving' | 'saved' | 'failed' | 'offline';
@@ -53,6 +56,8 @@ export default function FillScreen() {
   const { data: fetched, isLoading, error, refetch } = useSubmission(id);
   const draft = useDraft();
   const save = useSave();
+  const toast = useToast();
+  const suggestions = useFetchSuggestions();
 
   const [draftAnswers, setDraftAnswers] = useState<Answers | null>(null);
   // Ref mirror: flush() runs inside setTimeout with a stale closure, so it
@@ -332,6 +337,25 @@ export default function FillScreen() {
     [scheduleSave],
   );
 
+  // D72, L113: "Fill from other reports" copies figures from the period's sent reports into blank cells only.
+  // A value the filler has typed is never overwritten, and 0 counts as a value.
+  const fillFromOtherReports = useCallback(() => {
+    if (!id) return;
+    suggestions.mutate(id, {
+      onSuccess: ({ cells }) => {
+        const plan = planSuggestions(answersRef.current ?? {}, cells);
+        if (plan.apply.length === 0) {
+          toast.info(t('fill.suggest_none'));
+          return;
+        }
+        for (const cell of plan.apply) onChange(cell.path, cell.value);
+        const names = reportsSummary(sourceReports(plan.apply), 3, (count) => t('fill.suggest_more', { count }));
+        toast.success(t('fill.suggest_done', { count: plan.apply.length, reports: names }), { duration: 10_000 });
+      },
+      onError: (e) => toast.error(e instanceof ApiError && e.status === 0 ? t('fill.suggest_offline') : e.message),
+    });
+  }, [id, suggestions, onChange, toast, t]);
+
   // A section hidden by visible_if drops out of the stepper and the progress (L107).
   const sections = useMemo(
     () => (definition?.sections ?? []).filter((s) => !s.review_panel && isVisible(s.visible_if, draftAnswers, draftAnswers ?? undefined)),
@@ -419,6 +443,18 @@ export default function FillScreen() {
       ) : null}
     </View>
   );
+  const suggestButton = editable && hasSuggestions(definition) ? (
+    <View style={styles.suggestRow}>
+      <NeuButton
+        title={suggestions.isPending ? t('common.loading') : t('fill.suggest_button')}
+        variant="secondary"
+        size="sm"
+        disabled={suggestions.isPending}
+        onPress={fillFromOtherReports}
+      />
+      <Text style={[styles.sub, { color: theme.textSoft, flex: 1 }]}>{t('fill.suggest_hint')}</Text>
+    </View>
+  ) : null;
   const returnBanner = submission.status === 'returned' ? (
     <GlassCard style={[styles.returnBanner, { borderColor: theme.warnBorder }]}>
       <Text style={[styles.returnTitle, { color: theme.warnText }]}>{t('fill.sent_back')}</Text>
@@ -482,6 +518,7 @@ export default function FillScreen() {
         <ScrollView style={styles.phoneBody} contentContainerStyle={styles.phoneBodyContent} keyboardShouldPersistTaps="handled">
           <Text style={[styles.sub, { color: theme.textSoft }]}>{submission.district ?? submission.zone ?? ''} · {t('common.due', { date: dueOn })}</Text>
           {chips}
+          {suggestButton}
           {returnBanner}
           {form}
         </ScrollView>
@@ -516,6 +553,7 @@ export default function FillScreen() {
       </View>
 
       {chips}
+      {suggestButton}
       {returnBanner}
       {stepper}
       {form}
@@ -594,6 +632,7 @@ const styles = StyleSheet.create({
   progressTrack: { marginTop: 6, marginBottom: 4 },
   daysPill: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
   daysPillText: { fontSize: FontSize.xs, fontWeight: '600' },
+  suggestRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10, flexWrap: 'wrap' },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
   infoChip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
   infoChipText: { fontSize: FontSize.xs, fontWeight: '600' },

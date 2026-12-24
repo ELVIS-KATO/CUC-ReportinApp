@@ -1,0 +1,323 @@
+/**
+ * Paper view layout maths (L110). Pure, so Vitest can check it without a screen.
+ *
+ * The page is a fixed A4 sheet at CSS 96 dpi (794 x 1123 px portrait, 1123 x 794 landscape), never reflowed.
+ * The viewer scales it to the width of the screen. The model's blocks are cut into "units" (a title, a table
+ * header, one table row, one line item ...); each unit is measured on screen and `paginate` fills pages with them,
+ * repeating table headers on every page like the PDF does (D9, D30).
+ */
+import type {
+  LineItem,
+  NarrativeBlock,
+  PaperBlock,
+  PaperCell,
+  PaperColumn,
+  PaperHeaderCell,
+  PaperModel,
+  PaperPageSpec,
+  PaperRow,
+  SectionTitleBlock,
+  SignOffBlock,
+  TableBlock,
+} from './types';
+
+export const CSS_DPI = 96;
+export const PX_PER_MM = CSS_DPI / 25.4;
+export const MIN_FONT_PT = 8;
+/** Zoom range relative to the fit-to-width scale (pinch 1x to 4x, L110). */
+export const MAX_ZOOM_FACTOR = 4;
+/** A section with more rows than this may break across pages even when it asks to keep together (as the PDF). */
+export const KEEP_TOGETHER_ROWS = 25;
+/** Slack kept at the bottom of every page so a 1 px border never pushes a unit off it. */
+export const PAGE_SLACK_PX = 2;
+
+export const mmToPx = (mm: number): number => Math.round(mm * PX_PER_MM);
+export const ptToPx = (pt: number): number => (pt * CSS_DPI) / 72;
+
+/** The page in CSS px for an orientation (A4: 794 x 1123 portrait). */
+export function pagePx(page: Pick<PaperPageSpec, 'orientation'> & Partial<Pick<PaperPageSpec, 'width_mm' | 'height_mm'>>): { width: number; height: number } {
+  const landscape = page.orientation === 'landscape';
+  const w = page.width_mm ?? (landscape ? 297 : 210);
+  const h = page.height_mm ?? (landscape ? 210 : 297);
+  return { width: mmToPx(w), height: mmToPx(h) };
+}
+
+export function marginsPx(page: Pick<PaperPageSpec, 'margins_mm'>): { top: number; right: number; bottom: number; left: number } {
+  const m = page.margins_mm;
+  return { top: mmToPx(m.top), right: mmToPx(m.right), bottom: mmToPx(m.bottom), left: mmToPx(m.left) };
+}
+
+/** Font sizes of the paper in px: base from `font_pt` (never below 8 pt), small = base - 2 pt (at least 6 pt). */
+export function fontSizes(fontPt: number): { base: number; small: number; title: number; section: number } {
+  const pt = Math.max(MIN_FONT_PT, fontPt || 10);
+  return { base: ptToPx(pt), small: ptToPx(Math.max(6, pt - 2)), title: ptToPx(pt + 3), section: ptToPx(pt + 1) };
+}
+
+/** Scale that fits the page into `available` px of width. Never enlarges past 100%: the page stays A4 on a big screen. */
+export function fitScale(available: number, pageWidth: number): number {
+  if (!(available > 0) || !(pageWidth > 0)) return 1;
+  return Math.min(1, available / pageWidth);
+}
+
+export function clampZoom(zoom: number, fit: number): number {
+  return Math.min(fit * MAX_ZOOM_FACTOR, Math.max(fit, zoom));
+}
+
+/** One step of the zoom buttons (a quarter more or less), kept inside the range. */
+export function stepZoom(current: number, direction: 1 | -1, fit: number): number {
+  const next = direction === 1 ? current * 1.25 : current / 1.25;
+  return clampZoom(Math.round(next * 1000) / 1000, fit);
+}
+
+/** Keeps the zoomed page covering the viewport: offsets are 0 or negative, 0 when the page is smaller than the view. */
+export function clampOffset(offset: number, viewport: number, content: number): number {
+  const min = Math.min(0, viewport - content);
+  return Math.min(0, Math.max(min, offset));
+}
+
+/** New offset after changing the scale so the point (focal) of the viewport stays under the finger. */
+export function zoomOffset(offset: number, focal: number, fromScale: number, toScale: number): number {
+  return focal - ((focal - offset) * toScale) / fromScale;
+}
+
+/** Share of the table width of each column, in percent (the PDF uses the same weights). */
+export function columnPercents(columns: PaperColumn[]): number[] {
+  const weights = columns.map((c) => Math.max(0.01, Number(c.width) || 1));
+  const total = weights.reduce((a, b) => a + b, 0) || 1;
+  return weights.map((w) => (w / total) * 100);
+}
+
+export type PlacedCell<T> = { cell: T; start: number; colspan: number; rowspan: number; percent: number };
+
+/** Places cells left to right on the column grid; `occupied` marks columns taken by a rowspan of an earlier row. */
+function place<T extends { colspan?: number; rowspan?: number }>(
+  cells: T[],
+  percents: number[],
+  row: number,
+  occupied: boolean[][],
+): PlacedCell<T>[] {
+  const n = percents.length;
+  const out: PlacedCell<T>[] = [];
+  let col = 0;
+  for (const cell of cells) {
+    while (occupied[row]?.[col]) col++;
+    const span = Math.max(1, Math.min(cell.colspan ?? 1, Math.max(1, n - col)));
+    const rowspan = Math.max(1, cell.rowspan ?? 1);
+    for (let r = row; r < row + rowspan; r++) {
+      occupied[r] ??= [];
+      for (let c = col; c < col + span; c++) occupied[r][c] = true;
+    }
+    out.push({ cell, start: col, colspan: span, rowspan, percent: percents.slice(col, col + span).reduce((a, b) => a + b, 0) });
+    col += span;
+  }
+  return out;
+}
+
+/** Cells of a data, heading, dotted or totals row on the column grid. */
+export function placeRow(cells: PaperCell[], columns: PaperColumn[]): PlacedCell<PaperCell>[] {
+  return place(cells, columnPercents(columns), 0, []);
+}
+
+export type HeaderCol = { text: string; percent: number; rowspan: number; children: { text: string; percent: number }[] };
+
+/**
+ * The header as top-level cells; a grouped header (colspan on the first row) holds the second row's cells under it.
+ * A cell that spans both rows ("rowspan 2") has no children and is drawn as tall as the whole header.
+ */
+export function headerColumns(columns: PaperColumn[], headerRows: PaperHeaderCell[][]): HeaderCol[] {
+  if (headerRows.length === 0) return [];
+  const percents = columnPercents(columns);
+  const occupied: boolean[][] = [];
+  const placed = headerRows.map((cells, r) => place(cells, percents, r, occupied));
+  const top: (HeaderCol & { start: number; colspan: number })[] = placed[0].map((p) => ({
+    text: p.cell.text, percent: p.percent, rowspan: p.rowspan, children: [], start: p.start, colspan: p.colspan,
+  }));
+  for (const p of placed.slice(1).flat()) {
+    const parent = top.find((t) => t.rowspan === 1 && p.start >= t.start && p.start < t.start + t.colspan);
+    if (parent) parent.children.push({ text: p.cell.text, percent: p.percent });
+    else top.push({ text: p.cell.text, percent: p.percent, rowspan: 1, children: [], start: p.start, colspan: p.colspan });
+  }
+  return top.sort((a, b) => a.start - b.start).map(({ text, percent, rowspan, children }) => ({ text, percent, rowspan, children }));
+}
+
+export const countDotted = (rows: PaperRow[]): number => rows.filter((r) => r.kind === 'dotted').length;
+
+/** How many ruled lines a narrative still shows after its text (the paper gives `lines`; the text takes some). */
+export function narrativeRuledLines(block: Pick<NarrativeBlock, 'text' | 'lines'>, charsPerLine: number): number {
+  if (block.text === null || block.text === '') return Math.max(0, block.lines);
+  const used = Math.max(1, Math.ceil(block.text.length / Math.max(10, charsPerLine))) + (block.text.match(/\n/g)?.length ?? 0);
+  return Math.max(0, block.lines - used);
+}
+
+// ---------------------------------------------------------------- units
+
+export type PaperUnit =
+  | { kind: 'head' }
+  | { kind: 'section_title'; block: SectionTitleBlock; keepWithNext: true; sectionStart: true; keepGroup: boolean }
+  | { kind: 'table_header'; table: TableBlock; tableId: number; keepWithNext: true }
+  | { kind: 'table_row'; table: TableBlock; tableId: number; row: PaperRow; headerUnit: number | null; first: boolean }
+  | { kind: 'table_totals'; table: TableBlock; tableId: number; cells: PaperCell[]; headerUnit: number | null; first: boolean }
+  | { kind: 'line'; item: LineItem; first: boolean }
+  | { kind: 'narrative'; block: NarrativeBlock }
+  | { kind: 'note'; text: string }
+  | { kind: 'sign_off'; block: SignOffBlock }
+  | { kind: 'warnings'; warnings: PaperModel['warnings'] }
+  | { kind: 'page_break' };
+
+const sectionRows = (blocks: PaperBlock[]): number =>
+  blocks.reduce((n, b) => {
+    if (b.kind === 'table') return n + b.rows.length;
+    if (b.kind === 'lines') return n + b.items.length;
+    if (b.kind === 'narrative') return n + b.lines;
+    return n;
+  }, 0);
+
+/**
+ * Cuts the model into units, in paper order: the letterhead and title block first, then every block as rows,
+ * the acknowledged warnings last. A table with a header row gets one header unit that every page of the table repeats.
+ */
+export function buildUnits(paper: Pick<PaperModel, 'blocks' | 'warnings'>): PaperUnit[] {
+  const units: PaperUnit[] = [{ kind: 'head' }];
+  let tableId = 0;
+  const blocks = paper.blocks;
+  blocks.forEach((block, index) => {
+    switch (block.kind) {
+      case 'page_break':
+        units.push({ kind: 'page_break' });
+        break;
+      case 'section_title': {
+        if (block.page_break_before && units.length > 1 && units[units.length - 1].kind !== 'page_break') units.push({ kind: 'page_break' });
+        // The section's blocks run to the next title or page break (the PDF groups them the same way).
+        let end = index + 1;
+        while (end < blocks.length && blocks[end].kind !== 'section_title' && blocks[end].kind !== 'page_break') end++;
+        const keepGroup = !!block.keep_together && sectionRows(blocks.slice(index + 1, end)) <= KEEP_TOGETHER_ROWS;
+        units.push({ kind: 'section_title', block, keepWithNext: true, sectionStart: true, keepGroup });
+        break;
+      }
+      case 'table': {
+        const id = tableId++;
+        let headerUnit: number | null = null;
+        if (block.header_rows.length > 0) {
+          headerUnit = units.length;
+          units.push({ kind: 'table_header', table: block, tableId: id, keepWithNext: true });
+        }
+        block.rows.forEach((row, i) => units.push({ kind: 'table_row', table: block, tableId: id, row, headerUnit, first: headerUnit === null && i === 0 }));
+        if (block.totals) units.push({ kind: 'table_totals', table: block, tableId: id, cells: block.totals.cells, headerUnit, first: headerUnit === null && block.rows.length === 0 });
+        break;
+      }
+      case 'lines':
+        block.items.forEach((item, i) => units.push({ kind: 'line', item, first: i === 0 }));
+        break;
+      case 'narrative':
+        units.push({ kind: 'narrative', block });
+        break;
+      case 'note':
+        units.push({ kind: 'note', text: block.text });
+        break;
+      case 'sign_off':
+        units.push({ kind: 'sign_off', block });
+        break;
+    }
+  });
+  if (paper.warnings.length > 0) units.push({ kind: 'warnings', warnings: paper.warnings });
+  return units;
+}
+
+// ---------------------------------------------------------------- pagination
+
+export type PaperPageLayout = {
+  /** Header units to draw first on a page that continues a table (headers repeat on every page). */
+  repeat: number[];
+  /** Unit indexes on this page, in order. */
+  units: number[];
+};
+
+/**
+ * Fills pages with measured units. Rules, as the PDF:
+ * - a `page_break` unit starts a new page (and is not drawn);
+ * - a title and a table header stay with the unit after them;
+ * - a section that asks to keep together and fits one page does not start where it would be split;
+ * - a table that continues on a new page starts with its header again;
+ * - a unit taller than a page sits alone and is clipped by the page.
+ *
+ * `heights[i]` is the measured height of `units[i]` in px; `pageHeight` is the room between the margins.
+ */
+export function paginate(units: PaperUnit[], heights: number[], pageHeight: number): PaperPageLayout[] {
+  const limit = pageHeight - PAGE_SLACK_PX;
+  const pages: PaperPageLayout[] = [];
+  let page: PaperPageLayout = { repeat: [], units: [] };
+  let used = 0;
+  const flush = () => {
+    if (page.units.length > 0) pages.push(page);
+    page = { repeat: [], units: [] };
+    used = 0;
+  };
+  const start = (i: number) => {
+    const u = units[i];
+    const h = (u.kind === 'table_row' || u.kind === 'table_totals') && u.headerUnit !== null ? u.headerUnit : null;
+    if (h !== null && h !== i) {
+      page.repeat = [h];
+      used = heights[h] ?? 0;
+    }
+  };
+
+  for (let i = 0; i < units.length; i++) {
+    const u = units[i];
+    if (u.kind === 'page_break') {
+      flush();
+      continue;
+    }
+    const h = heights[i] ?? 0;
+    // What has to travel together from here: the chain of keep-with-next units and the unit after it.
+    let need = h;
+    let j = i;
+    while ((units[j] as { keepWithNext?: boolean }).keepWithNext && j + 1 < units.length && units[j + 1].kind !== 'page_break') {
+      j++;
+      need += heights[j] ?? 0;
+    }
+    // A section that asks to be kept whole.
+    if (u.kind === 'section_title' && u.keepGroup) {
+      let total = 0;
+      for (let k = i; k < units.length; k++) {
+        if (k > i && (units[k].kind === 'section_title' || units[k].kind === 'page_break')) break;
+        total += heights[k] ?? 0;
+      }
+      if (total <= limit) need = Math.max(need, total);
+    }
+    if (page.units.length === 0) start(i);
+    if (page.units.length > 0 && used + need > limit) {
+      flush();
+      start(i);
+    }
+    page.units.push(i);
+    used += h;
+  }
+  flush();
+  if (pages.length === 0) pages.push({ repeat: [], units: [] });
+  return pages;
+}
+
+/** The room for units on a page: the page height less its top and bottom margins. */
+export function contentHeight(page: PaperPageSpec): number {
+  const px = pagePx(page);
+  const m = marginsPx(page);
+  return px.height - m.top - m.bottom;
+}
+
+/** "30/11/2026 14:05" from an ISO 8601 time that is already in conference time (the model sends it so). */
+export function printDateTime(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(iso);
+  if (!m) return iso;
+  return `${m[3]}/${m[2]}/${m[1]}${m[4] ? ` ${m[4]}:${m[5]}` : ''}`;
+}
+
+export const printDate = (iso: string | null | undefined): string | null => printDateTime(iso)?.slice(0, 10) ?? null;
+
+/** "A. TITLE" as the paper prints it. */
+export function sectionHeading(block: Pick<SectionTitleBlock, 'letter' | 'title'>): string {
+  const letter = block.letter ?? '';
+  const title = block.title ?? '';
+  if (letter === '') return title;
+  return title === '' ? `${letter}.` : `${letter}. ${title}`;
+}

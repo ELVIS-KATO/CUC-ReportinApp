@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { FontSize, Radius } from '../../../../constants/theme';
 import { usePreview, useSubmission, useSubmit } from '../../../../features/forms/api';
+import { PaperPanel } from '../../../../features/forms/paper/PaperPanel';
 import { FormRenderer } from '../../../../features/forms/renderer/FormRenderer';
 import { pickAndUploadAttachment } from '../../../../features/forms/upload';
 import { label, type Answers, type FormDefinition, type Violation } from '../../../../features/forms/types';
@@ -165,11 +166,16 @@ export default function PreviewScreen() {
             </Pressable>
             {showFull ? (
               <View style={{ marginTop: 8 }}>
-                <FormRenderer
-                  definition={submission.definition!}
-                  answers={result.answers}
-                  readOnly
-                  missing={missing}
+                <PaperPanel
+                  submissionId={numId}
+                  details={(
+                    <FormRenderer
+                      definition={submission.definition!}
+                      answers={result.answers}
+                      readOnly
+                      missing={missing}
+                    />
+                  )}
                 />
               </View>
             ) : null}

@@ -743,7 +743,7 @@ test('dashboard: officer sees status/tithe/membership by zone, trend, spark; zon
     $res = $this->getJson('/api/v1/dashboard', be($officer))->assertOk();
 
     $status = $res->json('submission_status');
-    $expectedDistricts = District::query()->where('status', 'active')->count();
+    $expectedDistricts = District::query()->whereNull('retired_on')->count();
     expect($status['expected'])->toBe($expectedDistricts)
         ->and($status['on_time'])->toBeGreaterThanOrEqual(1)
         ->and($status['missing'])->toBe($status['expected'] - $status['on_time'] - $status['late'])
@@ -774,7 +774,7 @@ test('dashboard: officer sees status/tithe/membership by zone, trend, spark; zon
 
     // ?zone narrows the conference scope.
     $zoned = $this->getJson('/api/v1/dashboard?zone='.$d1->zone_id, be($officer))->assertOk();
-    $zoneExpected = District::query()->where('zone_id', $d1->zone_id)->where('status', 'active')->count();
+    $zoneExpected = District::query()->where('zone_id', $d1->zone_id)->whereNull('retired_on')->count();
     expect($zoned->json('submission_status.expected'))->toBe($zoneExpected)
         ->and($zoned->json('context.zone.id'))->toBe($d1->zone_id)
         ->and(collect($zoned->json('membership_by_zone'))->pluck('zone_id')->all())->toBe([$d1->zone_id]);
@@ -832,13 +832,13 @@ test('grouped roster: form + period lists every active district, missing ones in
     expect($groups->every(fn ($g) => str_starts_with($g['key'], 'zone:')))->toBeTrue();
 
     $districtNodes = $groups->flatMap(fn ($z) => $z['children']);
-    $activeCount = District::withoutGlobalScope('conference')->where('conference_id', $makerere->conference_id)->where('status', 'active')->count();
+    $activeCount = District::withoutGlobalScope('conference')->where('conference_id', $makerere->conference_id)->whereNull('retired_on')->count();
     expect($districtNodes)->toHaveCount($activeCount)
         ->and($groups->sum('expected'))->toBe($activeCount)
         ->and($res->json('roster.expected'))->toBe($activeCount);
 
     $zone = $groups->firstWhere('key', 'zone:'.$makerere->zone_id);
-    $expectedInZone = District::withoutGlobalScope('conference')->where('zone_id', $makerere->zone_id)->where('status', 'active')->count();
+    $expectedInZone = District::withoutGlobalScope('conference')->where('zone_id', $makerere->zone_id)->whereNull('retired_on')->count();
     expect($zone['expected'])->toBe($expectedInZone)
         ->and($zone['submitted'])->toBe($zone['on_time'] + $zone['late'])
         ->and($zone['submitted'])->toBeGreaterThanOrEqual(1)
@@ -1017,7 +1017,7 @@ test('dashboard: department view is wide, scoped to owned forms; zone filter app
         ->and($res->json('membership_by_zone'))->not->toBeNull();
 
     $status = $res->json('submission_status');
-    $districts = District::withoutGlobalScope('conference')->where('status', 'active')->count();
+    $districts = District::withoutGlobalScope('conference')->whereNull('retired_on')->count();
     $quarters = min(6, Period::withoutGlobalScope('conference')->where('cycle', 'quarterly')
         ->where(fn ($q) => $q->where('year', '<', $period->year)
             ->orWhere(fn ($qq) => $qq->where('year', $period->year)->where('number', '<=', $period->number)))
@@ -1033,7 +1033,7 @@ test('dashboard: department view is wide, scoped to owned forms; zone filter app
         ->and($byForm['personal_ministries_q']['missing'])->toBe($districts);
 
     // ?zone narrows the department scope just like the conference view.
-    $zoneDistricts = District::withoutGlobalScope('conference')->where('zone_id', $district->zone_id)->where('status', 'active')->count();
+    $zoneDistricts = District::withoutGlobalScope('conference')->where('zone_id', $district->zone_id)->whereNull('retired_on')->count();
     $zoned = $this->getJson('/api/v1/dashboard?zone='.$district->zone_id, be($dept))->assertOk();
     expect($zoned->json('submission_status.expected'))->toBe(2 * $zoneDistricts)
         ->and($zoned->json('context.zone.id'))->toBe($district->zone_id);
@@ -1041,7 +1041,7 @@ test('dashboard: department view is wide, scoped to owned forms; zone filter app
 
 test('dashboard: department zone-level and monthly forms count subjects and periods right', function () {
     $period = wflowPeriod();
-    $districts = District::withoutGlobalScope('conference')->where('status', 'active')->count();
+    $districts = District::withoutGlobalScope('conference')->whereNull('retired_on')->count();
     $zones = Zone::withoutGlobalScope('conference')->count();
 
     // women_children owns womens_ministries_q (zone-level, quarterly).
@@ -1137,7 +1137,7 @@ test('dashboard: pastor gets multi-form status plus per-church tithe and members
 
     // The other district's churches/figures never leak in.
     expect(collect($res->json('membership_by_church'))->pluck('church_id')->all())
-        ->toBe(Church::query()->where('district_id', $district->id)->where('active', true)->pluck('id')->all());
+        ->toBe(Church::query()->where('district_id', $district->id)->whereNull('retired_on')->pluck('id')->all());
 });
 
 test('dashboard: a dual zone-leader/pastor defaults to district and switches by scope', function () {

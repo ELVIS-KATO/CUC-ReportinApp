@@ -19,6 +19,7 @@ use App\Models\Zone;
 use App\Services\AuditLogger;
 use App\Services\RecipientResolver;
 use App\Services\ReportScope;
+use App\Services\Structure\StructureTimeline;
 use App\Services\SubmissionService;
 use App\Support\ConferenceClock;
 use App\Support\Settings\FigureSources;
@@ -38,13 +39,12 @@ class DistrictReportsController extends Controller
     public function overview(Request $request, District $district): JsonResponse
     {
         $form = $this->monthlyForm();
-        $this->canSeeDistrict($request, $district, $form);
-
         [$year, $month] = $this->monthParam($request);
         $period = $this->monthPeriod($year, $month);
+        $this->canSeeDistrict($request, $district, $form, $period);
         $submission = $period ? $this->submissionFor($form, $period, $district) : null;
 
-        $churches = $this->activeChurches($district);
+        $churches = $this->activeChurches($district, $period);
         $filled = $submission
             ? SubmissionRow::query()->where('submission_id', $submission->id)->where('status', 'filled')
                 ->whereIn('church_id', $churches->pluck('id'))->count()
@@ -118,10 +118,9 @@ class DistrictReportsController extends Controller
     public function churchGrid(Request $request, District $district): JsonResponse
     {
         $form = $this->monthlyForm();
-        $this->canSeeDistrict($request, $district, $form);
-
         [$year, $month] = $this->monthParam($request);
         $period = $this->monthPeriod($year, $month);
+        $this->canSeeDistrict($request, $district, $form, $period);
         abort_unless($period, 404, 'No monthly period exists for that month.');
 
         $submission = $this->submissionFor($form, $period, $district);
@@ -132,7 +131,7 @@ class DistrictReportsController extends Controller
             ->where('submission_id', $submission->id)->get()->keyBy('church_id') : collect();
         $answers = $submission?->answers ?? [];
 
-        $list = $this->activeChurches($district)->map(function (Church $church) use ($section, $answers, $rows) {
+        $list = $this->activeChurches($district, $period)->map(function (Church $church) use ($section, $answers, $rows) {
             $answerRow = $section ? ($answers[$section['key']]['church_'.$church->id] ?? []) : [];
             $row = $rows->get($church->id);
 
@@ -177,12 +176,11 @@ class DistrictReportsController extends Controller
     public function churchMonthly(Request $request, District $district, Church $church): JsonResponse
     {
         $form = $this->monthlyForm();
-        $this->canSeeDistrict($request, $district, $form);
-        abort_unless((int) $church->district_id === (int) $district->id, 404);
-
         [$year, $month] = $this->monthParam($request);
         $period = $this->monthPeriod($year, $month);
+        $this->canSeeDistrict($request, $district, $form, $period);
         abort_unless($period, 404, 'No monthly period exists for that month.');
+        abort_unless($this->churchInDistrict($church, $district, $period), 404);
 
         $submission = $this->submissionFor($form, $period, $district)
             ?? ($this->canFillDistrict($request, $district, $form)
@@ -201,7 +199,7 @@ class DistrictReportsController extends Controller
         $rowModel = SubmissionRow::query()
             ->where('submission_id', $submission->id)->where('church_id', $church->id)->first();
 
-        $churches = $this->activeChurches($district)->values();
+        $churches = $this->activeChurches($district, $period)->values();
         $pos = $churches->search(fn ($c) => $c->id === $church->id);
         $next = $churches->get($pos === false ? 0 : $pos + 1);
 
@@ -239,7 +237,6 @@ class DistrictReportsController extends Controller
     public function patchChurchMonthly(Request $request, District $district, Church $church): JsonResponse
     {
         $form = $this->monthlyForm();
-        abort_unless((int) $church->district_id === (int) $district->id, 404);
         $this->canFillDistrict($request, $district, $form) ?: abort(403);
 
         $input = $request->validate([
@@ -250,6 +247,7 @@ class DistrictReportsController extends Controller
         [$year, $month] = array_map('intval', explode('-', $input['month']));
         $period = $this->monthPeriod($year, $month);
         abort_unless($period, 404, 'No monthly period exists for that month.');
+        abort_unless($this->churchInDistrict($church, $district, $period), 404);
 
         $submission = SubmissionService::draft($request->user(), $form, $period);
         abort_if($submission->status === 'submitted', 422, 'A submitted report cannot be edited.');
@@ -383,12 +381,13 @@ class DistrictReportsController extends Controller
         [$year, $month] = $this->monthParam($request);
         $period = $this->monthPeriod($year, $month);
 
-        $query = ReportScope::rosterDistrictsQuery($request->user(), $form);
+        $on = $period?->starts_on->toDateString() ?? StructureTimeline::today();
+        $query = ReportScope::rosterDistrictsQuery($request->user(), $form, $on);
         abort_unless($query !== null, 403);
         if ($request->filled('zone')) {
-            $query->where('zone_id', (int) $request->input('zone'));
+            $query->whereIn('id', StructureTimeline::districtIds((int) $request->input('zone'), $on));
         }
-        $query->with('zone:id,name');
+        $zones = Zone::query()->get(['id', 'name'])->keyBy('id');
 
         $subs = $period ? Submission::query()
             ->where('form_id', $form->id)->where('period_id', $period->id)
@@ -398,15 +397,16 @@ class DistrictReportsController extends Controller
             ->where('form_id', $form->id)->where('period_id', $period->id)
             ->whereIn('district_id', (clone $query)->pluck('id'))->get()->keyBy('district_id') : collect();
 
-        $rows = $query->orderBy('name')->get()->map(function (District $d) use ($subs, $waivers) {
+        $rows = $query->orderBy('name')->get()->map(function (District $d) use ($subs, $waivers, $on, $zones) {
             $sub = $subs->get($d->id);
+            $zoneId = StructureTimeline::zoneOf($d->id, $on) ?? (int) $d->zone_id;
 
             return [
                 'district_id' => $d->id,
                 'name' => $d->name,
-                'zone' => $d->zone?->name,
-                'zone_id' => $d->zone_id,
-                'churches' => $d->churches()->where('active', true)->count(),
+                'zone' => $zones->get($zoneId)?->name,
+                'zone_id' => $zoneId,
+                'churches' => count(StructureTimeline::churchIds($d->id, $on)),
                 'status' => $waivers->has($d->id) ? 'waived' : ReportScope::displayStatus($sub),
                 'is_late' => (bool) ($sub?->is_late ?? false),
                 'submitted_at' => $sub?->submitted_at?->toIso8601String(),
@@ -476,16 +476,35 @@ class DistrictReportsController extends Controller
             ->where('district_id', $district->id)->first();
     }
 
-    private function activeChurches(District $district): Collection
+    /** The churches listed in the district on the period's start (L17; else today), by name. */
+    private function activeChurches(District $district, ?Period $period = null): Collection
     {
-        return Church::query()->where('district_id', $district->id)->where('active', true)->orderBy('name')->get();
+        $on = $period?->starts_on->toDateString() ?? StructureTimeline::today();
+
+        return Church::query()->whereIn('id', StructureTimeline::churchIds($district->id, $on))->orderBy('name')->get();
     }
 
-    /** Read access: the district must be inside the viewer's roster for this form. */
-    private function canSeeDistrict(Request $request, District $district, Form $form): void
+    private function churchInDistrict(Church $church, District $district, Period $period): bool
     {
-        $roster = ReportScope::rosterDistrictsQuery($request->user(), $form);
-        abort_unless($roster !== null && $roster->whereKey($district->id)->exists(), 403);
+        return in_array($church->id, StructureTimeline::churchIds($district->id, $period->starts_on->toDateString()), true);
+    }
+
+    /**
+     * Read access: the district must be inside the viewer's roster for this form, on the period's
+     * start or today (a retired district's past months stay readable; a district that joined the
+     * viewer's zone shows its history, as its reports do).
+     */
+    private function canSeeDistrict(Request $request, District $district, Form $form, ?Period $period = null): void
+    {
+        $dates = array_unique(array_filter([$period?->starts_on->toDateString(), StructureTimeline::today()]));
+        foreach ($dates as $on) {
+            $roster = ReportScope::rosterDistrictsQuery($request->user(), $form, $on);
+            abort_if($roster === null, 403);
+            if ($roster->whereKey($district->id)->exists()) {
+                return;
+            }
+        }
+        abort(403);
     }
 
     /** Write access: district fill rights *and* the district is the reporter's own subject. */

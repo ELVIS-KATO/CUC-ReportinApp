@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Models\Zone;
 use App\Services\NotificationService;
 use App\Services\RecipientResolver;
+use App\Services\Structure\StructureTimeline;
 use App\Support\Access;
 use App\Support\CurrentConference;
 use Illuminate\Console\Command;
@@ -53,10 +54,14 @@ class NotifyOverdue extends Command
         }
 
         $forms = Form::query()->where('status', 'published')->with('versions')->get();
-        $districts = District::query()->where('status', 'active')->with('zone')->get();
+        $allDistricts = District::query()->with('zone')->get();
+        $allZones = Zone::query()->get();
         $officers = $this->officers();
 
         foreach ($periods as $period) {
+            // The structure listed on the period's start (L17).
+            $on = $period->starts_on->toDateString();
+            $districts = $allDistricts->whereIn('id', StructureTimeline::listedDistrictIds($on))->values();
             foreach ($forms as $form) {
                 $version = $form->versionForPeriod($period);
                 if (! $version || ! $form->dueOn($period)->endOfDay()->isPast()) {
@@ -69,7 +74,7 @@ class NotifyOverdue extends Command
                 }
                 $subjects = $level === 'district'
                     ? $districts->map(fn (District $d) => ['type' => 'district', 'id' => $d->id, 'district' => $d])
-                    : Zone::query()->get()->map(fn ($z) => ['type' => 'zone', 'id' => $z->id, 'zone' => $z]);
+                    : $allZones->whereIn('id', StructureTimeline::listedZoneIds($on))->values()->map(fn ($z) => ['type' => 'zone', 'id' => $z->id, 'zone' => $z]);
 
                 // Submitted or waived subjects are done (D64).
                 $missing = Submission::query()

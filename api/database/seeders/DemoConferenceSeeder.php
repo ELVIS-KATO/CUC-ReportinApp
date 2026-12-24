@@ -51,6 +51,7 @@ class DemoConferenceSeeder extends Seeder
             }
             Setting::query()->firstOrCreate(['key' => 'branding.display_name'], ['value' => 'Demo Conference']);
             ConferenceSettingsSeeder::forConference($conference->id, 'DEMO');
+            StructureTypesSeeder::forConference($conference->id);
 
             $zoneSpecs = [
                 ['code' => 'DZA', 'name' => 'Demo Zone A', 'type' => 'zone', 'districts' => ['Demo District A1', 'Demo District A2']],

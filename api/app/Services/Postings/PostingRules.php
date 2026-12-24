@@ -7,6 +7,7 @@ use App\Models\Department;
 use App\Models\District;
 use App\Models\Posting;
 use App\Models\Zone;
+use App\Services\Structure\StructureTimeline;
 use App\Support\ConferenceClock;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -143,10 +144,12 @@ final class PostingRules
             ->where('post_type', $type)->where('position', $position)
             ->groupBy($column)->select($column, DB::raw('count(*) as n'))->pluck('n', $column);
 
+        // Retired zones, districts and churches have no post to fill (L19).
+        $listedDistricts = StructureTimeline::listedDistrictIds($today);
         $posts = [
-            ['zone', 'zone_id', 'zone_leader', Zone::query()->orderBy('sort')->get(['id', 'name'])],
-            ['district', 'district_id', 'district_pastor', District::query()->where('status', 'active')->orderBy('name')->get(['id', 'name'])],
-            ['church', 'church_id', 'church_treasurer', Church::query()->where('active', true)->orderBy('name')->get(['id', 'name'])],
+            ['zone', 'zone_id', 'zone_leader', Zone::query()->whereIn('id', StructureTimeline::listedZoneIds($today))->orderBy('sort')->get(['id', 'name'])],
+            ['district', 'district_id', 'district_pastor', District::query()->whereIn('id', $listedDistricts)->orderBy('name')->get(['id', 'name'])],
+            ['church', 'church_id', 'church_treasurer', Church::query()->whereIn('id', StructureTimeline::churchIdsOf($listedDistricts, $today))->orderBy('name')->get(['id', 'name'])],
             ['unit', 'department_id', 'holder', Department::query()->where('kind', Department::KIND_OFFICE)->orderBy('sort')->get(['id', 'name'])],
         ];
         foreach ($posts as [$type, $column, $position, $targets]) {
@@ -171,6 +174,18 @@ final class PostingRules
                 'post_type' => 'district', 'target' => ['id' => (int) $p->district_id, 'name' => (string) $p->district?->name],
                 'position' => Posting::ASSOCIATE_PASTOR, 'holders' => 1, 'expected' => 1,
                 'code' => self::ASSOCIATE_WITHOUT_CHURCH, 'posting_id' => $p->id, 'user' => $p->user?->name,
+            ];
+        }
+        // A church moved to another district leaves postings that still name the old one (D31, L18).
+        $outside = Posting::query()->current()->whereNotNull('church_id')->whereNotNull('district_id')
+            ->whereIn('post_type', [Posting::TYPE_DISTRICT, Posting::TYPE_CHURCH])
+            ->with(['church:id,name,district_id', 'user:id,name'])->get()
+            ->filter(fn (Posting $p) => $p->church && (int) $p->church->district_id !== (int) $p->district_id);
+        foreach ($outside as $p) {
+            $out[] = [
+                'post_type' => $p->post_type, 'target' => ['id' => (int) $p->church_id, 'name' => (string) $p->church?->name],
+                'position' => $p->position, 'holders' => 1, 'expected' => 1,
+                'code' => self::CHURCH_OUTSIDE_DISTRICT, 'posting_id' => $p->id, 'user' => $p->user?->name,
             ];
         }
         $expired = Posting::query()->where('status', 'active')->whereNotNull('ends_on')->where('ends_on', '<', $today)->with('user:id,name')->get();

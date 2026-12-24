@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Models\Zone;
 use App\Services\NotificationService;
 use App\Services\ReportingRules;
+use App\Services\Structure\StructureTimeline;
 use App\Support\ConferenceClock;
 use App\Support\CurrentConference;
 use Carbon\CarbonInterface;
@@ -74,11 +75,14 @@ class NotifyReminders extends Command
             ->map(fn (AppNotification $n) => $n->data['key'] ?? null)->filter()->flip()->map(fn () => true)->all();
 
         $forms = Form::query()->where('status', 'published')->with('versions')->get();
-        $districts = District::query()->where('status', 'active')->get();
-        // Zones have no status column — the global scope already excludes soft-deleted ones.
-        $zones = Zone::query()->get();
+        $allDistricts = District::query()->get();
+        $allZones = Zone::query()->get();
 
         foreach ($periods as $period) {
+            // The structure listed on the period's start (L17): retired items get no reminder.
+            $on = $period->starts_on->toDateString();
+            $districts = $allDistricts->whereIn('id', StructureTimeline::listedDistrictIds($on))->values();
+            $zones = $allZones->whereIn('id', StructureTimeline::listedZoneIds($on))->values();
             foreach ($forms as $form) {
                 $version = $form->versionForPeriod($period);
                 if (! $version) {
@@ -92,7 +96,7 @@ class NotifyReminders extends Command
                 $level = $version->subject_level ?? $form->subject_level;
                 $subjects = match ($level) {
                     'zone' => $zones->map(fn (Zone $z) => ['type' => 'zone', 'id' => $z->id, 'name' => $z->name]),
-                    'church' => Church::query()->where('active', true)->whereIn('district_id', $districts->pluck('id'))->get()
+                    'church' => Church::query()->whereIn('id', StructureTimeline::churchIdsOf($districts->pluck('id'), $on))->get()
                         ->map(fn (Church $c) => ['type' => 'church', 'id' => $c->id, 'name' => $c->name]),
                     default => $districts->map(fn (District $d) => ['type' => 'district', 'id' => $d->id, 'name' => $d->name]),
                 };

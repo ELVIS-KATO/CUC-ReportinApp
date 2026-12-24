@@ -94,7 +94,6 @@ class ChurchRegisterSeeder extends Seeder
                             'district_id' => $districtId,
                             'name' => $name,
                             'type' => 'organised',
-                            'active' => true,
                             'sort' => $sort[$districtId],
                         ]);
                         $created++;

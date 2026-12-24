@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\V1\ConfigController;
 use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\DeviceController;
 use App\Http\Controllers\Api\V1\DirectoryController;
+use App\Http\Controllers\Api\V1\DistrictController;
 use App\Http\Controllers\Api\V1\DistrictReportsController;
 use App\Http\Controllers\Api\V1\ExportController;
 use App\Http\Controllers\Api\V1\FormController;
@@ -143,6 +144,8 @@ Route::middleware(['auth:sanctum', 'conference'])->group(function () {
         Route::get('churches', [ChurchController::class, 'index']);
         Route::post('churches', [ChurchController::class, 'store']);
         Route::put('churches/{church}', [ChurchController::class, 'update'])->whereNumber('church');
+        // Phase 2B (D29, L63): officers rename a district or change its type.
+        Route::put('districts/{district}', [DistrictController::class, 'update'])->whereNumber('district');
 
         Route::get('directory/org', [DirectoryController::class, 'org']);
         Route::get('announcements', [AnnouncementController::class, 'index']);
@@ -245,6 +248,30 @@ Route::middleware(['auth:sanctum', 'conference'])->group(function () {
             Route::delete('design/forms/{form:key}/draft', [Admin\DesignController::class, 'discardDraft']);
             Route::get('design/templates', [Admin\DesignController::class, 'templates']);
             Route::post('design/formula/test', [Admin\DesignController::class, 'testFormula']);
+        });
+        // Phase 2B: CUC's structure managed by the IT admin (D29, D38, D42, L17-L22).
+        Route::middleware('permission:structure.manage')->prefix('admin/structure')->group(function () {
+            $s = Admin\StructureAdminController::class;
+            Route::get('tree', [$s, 'tree']);
+            Route::get('types', [$s, 'types']);
+            Route::post('types', [$s, 'storeType']);
+            Route::put('types/{type}', [$s, 'updateType'])->whereNumber('type');
+            Route::post('types/{type}/retire', [$s, 'retireType'])->whereNumber('type');
+            Route::post('types/{type}/restore', [$s, 'restoreType'])->whereNumber('type');
+            Route::post('zones', [$s, 'storeZone']);
+            Route::put('zones/{zone}', [$s, 'updateZone'])->whereNumber('zone');
+            Route::post('districts', [$s, 'storeDistrict']);
+            Route::put('districts/{district}', [$s, 'updateDistrict'])->whereNumber('district');
+            Route::post('districts/{district}/move/preview', [$s, 'previewDistrictMove'])->whereNumber('district');
+            Route::post('districts/{district}/move', [$s, 'moveDistrict'])->whereNumber('district');
+            Route::post('churches', [$s, 'storeChurch']);
+            Route::put('churches/{church}', [$s, 'updateChurch'])->whereNumber('church');
+            Route::post('churches/{church}/move/preview', [$s, 'previewChurchMove'])->whereNumber('church');
+            Route::post('churches/{church}/move', [$s, 'moveChurch'])->whereNumber('church');
+            Route::post('{kind}/{id}/retire/preview', [$s, 'retirePreview'])->whereIn('kind', ['zones', 'districts', 'churches'])->whereNumber('id');
+            Route::post('{kind}/{id}/retire', [$s, 'retire'])->whereIn('kind', ['zones', 'districts', 'churches'])->whereNumber('id');
+            Route::post('{kind}/{id}/restore', [$s, 'restore'])->whereIn('kind', ['zones', 'districts', 'churches'])->whereNumber('id');
+            Route::get('{kind}/{id}/history', [$s, 'history'])->whereIn('kind', ['zones', 'districts', 'churches', 'types'])->whereNumber('id');
         });
         Route::get('admin/audit-logs', [Admin\OpsAdminController::class, 'auditLogs'])->middleware('permission:audit.view');
         Route::post('admin/purge', [Admin\OpsAdminController::class, 'purge'])->middleware('permission:data.purge');

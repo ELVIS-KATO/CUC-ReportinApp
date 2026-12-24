@@ -10,6 +10,9 @@ $tz = ConferenceClock::scheduleTimezone();
 Schedule::command('postings:expire')->dailyAt('00:15')->timezone($tz);
 Schedule::command('forms:apply-versions')->dailyAt('00:20')->timezone($tz);
 
+// Phase 2: a church or district move dated today takes over the current placement columns (L17, L18).
+Schedule::command('structure:apply-moves')->dailyAt('00:05')->timezone($tz);
+
 Schedule::command('reports:notify-reminders')->dailyAt('06:30')->timezone($tz);
 Schedule::command('reports:notify-overdue')->dailyAt('07:00')->timezone($tz);
 

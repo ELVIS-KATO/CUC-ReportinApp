@@ -14,6 +14,7 @@ use App\Models\Submission;
 use App\Models\User;
 use App\Models\Zone;
 use App\Services\RegistrationService;
+use App\Services\Structure\StructureTimeline;
 use App\Services\SubmissionService;
 use App\Support\Access;
 use App\Support\CurrentConference;
@@ -294,7 +295,7 @@ class DemoDataSeeder extends Seeder
             // Per-church forms gate submission on every row being marked filled —
             // syncRowStatus promotes complete rows automatically.
             if (! empty($submission->formVersion->definition['row_statuses']) && $submission->district_id) {
-                foreach (Church::query()->where('district_id', $submission->district_id)->where('active', true)->get() as $church) {
+                foreach (Church::query()->whereIn('id', StructureTimeline::churchIds((int) $submission->district_id, $submission->period->starts_on->toDateString()))->get() as $church) {
                     SubmissionService::syncRowStatus($submission, $church, $author);
                 }
             }

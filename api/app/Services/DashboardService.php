@@ -11,9 +11,11 @@ use App\Models\Period;
 use App\Models\Submission;
 use App\Models\User;
 use App\Models\Zone;
+use App\Services\Structure\StructureTimeline;
 use App\Support\FiscalCalendar;
 use App\Support\Settings\FigureSources;
 use App\Support\Settings\Settings;
+use Brick\Math\BigDecimal;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
@@ -39,7 +41,10 @@ final class DashboardService
     /** Every form row of the conference (any status), by id. */
     private Collection $forms;
 
-    /** Every district of the conference (any status), ordered by name. */
+    /**
+     * Every district of the conference (retired included), ordered by name; once the period is
+     * known each carries its zone and `listed` flag on the period's start (L17).
+     */
     private Collection $districts;
 
     /** Every zone of the conference, ordered by sort. */
@@ -54,7 +59,7 @@ final class DashboardService
     private function __construct(private readonly User $user)
     {
         $this->forms = Form::query()->orderBy('id')->get()->keyBy('id');
-        $this->districts = District::query()->orderBy('name')->orderBy('id')->get(['id', 'zone_id', 'name', 'status']);
+        $this->districts = District::query()->orderBy('name')->orderBy('id')->get(['id', 'conference_id', 'zone_id', 'name', 'retired_on']);
         $this->zones = Zone::query()->orderBy('sort')->orderBy('id')->get(['id', 'code', 'name', 'sort']);
         $this->quarters = Period::query()->where('cycle', 'quarterly')
             ->orderByDesc('year')->orderByDesc('number')->get();
@@ -93,6 +98,7 @@ final class DashboardService
     {
         $view = $this->roleView($scope);
         $period ??= $this->currentQuarterPeriod();
+        $this->placeOn($period?->starts_on->toDateString() ?? StructureTimeline::today((int) $this->user->conference_id));
         $districtIds = $this->districtScope($view);
         $zoneIds = $this->zoneScope($view);
         if (in_array($view, ['conference', 'department'], true) && $zoneFilter !== null) {
@@ -130,6 +136,18 @@ final class DashboardService
         ], fn ($v) => $v !== null);
     }
 
+    /** The structure on the date (L17): each district's zone then and whether it is listed. */
+    private function placeOn(string $on): void
+    {
+        $this->memo['on'] = $on;
+        $conferenceId = (int) $this->user->conference_id;
+        $listed = array_flip(StructureTimeline::listedDistrictIds($on, $conferenceId));
+        foreach ($this->districts as $district) {
+            $district->zone_id = StructureTimeline::zoneOf($district->id, $on, $conferenceId) ?? $district->zone_id;
+            $district->setAttribute('listed', isset($listed[$district->id]));
+        }
+    }
+
     private function roleView(?string $scope = null): string
     {
         $user = $this->user;
@@ -160,7 +178,7 @@ final class DashboardService
     /** Districts this user's view covers — the scope every metric and count runs over. */
     private function districtScope(string $view): Collection
     {
-        $active = $this->districts->where('status', 'active');
+        $active = $this->districts->where('listed', true);
 
         return match ($view) {
             'conference', 'department' => $active->pluck('id')->values(),
@@ -174,7 +192,8 @@ final class DashboardService
     private function zoneScope(string $view): Collection
     {
         return match ($view) {
-            'conference', 'department' => $this->zones->pluck('id')->values(),
+            'conference', 'department' => $this->zones->pluck('id')
+                ->intersect(StructureTimeline::listedZoneIds($this->memo['on'] ?? StructureTimeline::today((int) $this->user->conference_id), (int) $this->user->conference_id))->values(),
             'zone' => $this->user->currentZoneIds(),
             default => collect(),
         };
@@ -934,9 +953,10 @@ final class DashboardService
     /** Active churches of the given districts, ordered the same as ChurchFiguresController. */
     private function churchesOf(Collection $districtIds): Collection
     {
+        $on = $this->memo['on'] ?? StructureTimeline::today((int) $this->user->conference_id);
+
         return $this->memo['churches'] ??= Church::query()
-            ->whereIn('district_id', $districtIds)
-            ->where('active', true)
+            ->whereIn('id', StructureTimeline::churchIdsOf($districtIds, $on, (int) $this->user->conference_id))
             ->orderBy('sort')->orderBy('name')
             ->get(['id', 'name', 'district_id']);
     }
@@ -971,13 +991,13 @@ final class DashboardService
     private function titheByZone(Collection $districtIds, Period $period): array
     {
         $zones = $this->zonesOf($districtIds);
+        $districtZone = $this->districts->pluck('zone_id', 'id');
         $sources = collect(['tithe_received', 'tithe_remitted'])
             ->filter(fn ($figure) => $this->figureForm($figure) !== null)
             ->mapWithKeys(fn ($figure) => [$figure => [$this->figure($figure)['form']->id, $this->figure($figure)['field'], $this->figure($figure)['row']]]);
 
         $sums = $sources->isNotEmpty() && $districtIds->isNotEmpty()
             ? Metric::query()
-                ->join('districts', 'metrics.district_id', '=', 'districts.id')
                 ->where('metrics.period_id', $period->id)
                 ->where(function (Builder $q) use ($sources) {
                     foreach ($sources as [$formId, $field, $row]) {
@@ -985,11 +1005,13 @@ final class DashboardService
                     }
                 })
                 ->whereIn('metrics.district_id', $districtIds)
-                ->selectRaw('districts.zone_id, metrics.form_id, metrics.field_key, metrics.row_key, sum(metrics.value_num) as total')
-                ->groupBy('districts.zone_id', 'metrics.form_id', 'metrics.field_key', 'metrics.row_key')
+                ->selectRaw('metrics.district_id, metrics.form_id, metrics.field_key, metrics.row_key, sum(metrics.value_num) as total')
+                ->groupBy('metrics.district_id', 'metrics.form_id', 'metrics.field_key', 'metrics.row_key')
                 ->get()
-                ->groupBy('zone_id')
-                ->map(fn ($rows) => $rows->mapWithKeys(fn ($r) => [$r->form_id.'|'.$r->field_key.'|'.$r->row_key => $r->total]))
+                // Zone of each district on the period's start (L17), summed per zone in PHP.
+                ->groupBy(fn ($r) => (int) ($districtZone[$r->district_id] ?? 0))
+                ->map(fn ($rows) => $rows->groupBy(fn ($r) => $r->form_id.'|'.$r->field_key.'|'.$r->row_key)
+                    ->map(fn ($group) => $group->reduce(fn ($carry, $r) => $r->total === null ? $carry : ($carry === null ? $r->total : (string) BigDecimal::of((string) $carry)->plus((string) $r->total)))))
             : collect();
         $sum = fn (Zone $zone, string $figure) => isset($sources[$figure])
             ? (float) ($sums[$zone->id][implode('|', $sources[$figure])] ?? 0)

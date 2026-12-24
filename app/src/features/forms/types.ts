@@ -13,12 +13,15 @@ export type FieldType =
   | 'long_text'
   | 'date'
   | 'yes_no'
+  | 'month'
+  | 'rating'
   | 'single_choice'
+  | 'multi_choice'
+  | 'checkbox_group'
+  | 'static_text'
   | 'calculated'
   | 'declaration'
   | 'auto'
-  | 'choice'
-  | 'multi_choice'
   | 'heading'
   | 'blank'
   | 'attachment';
@@ -41,6 +44,16 @@ export type FieldDef = {
   min?: number;
   max?: number;
   total?: string;
+  /** Formula (docs/formula-spec.md): the item is shown, required and counted only while it is truthy. Its value is kept when hidden. */
+  visible_if?: string;
+  /** Column: relative width weight and alignment on the paper. */
+  width?: number;
+  align?: 'left' | 'center' | 'right';
+  /** rating: scale (default 1 to 5, step 1) and optional end labels {min, max} (as the server validates them). */
+  step?: number;
+  labels?: { min?: Label; max?: Label };
+  /** static_text: the text to show (falls back to `label`). */
+  text?: Label;
   /** calc: treat blank scalar references as 0 (totals that must print 0). */
   blank_as_zero?: boolean;
 };
@@ -61,7 +74,15 @@ export type SectionDef = {
     | 'matrix'
     | 'blocks'
     | 'narrative'
-    | 'declaration';
+    | 'declaration'
+    | 'sign_off';
+  /** v2: the section letter ("A") kept apart from the title. */
+  letter?: string;
+  page_break_before?: boolean;
+  keep_together?: boolean;
+  visible_if?: string;
+  /** sign_off layout: the digital confirmations that replace the paper's signature lines (D3). */
+  entries?: { role: string; label?: Label }[];
   assigned_role?: string | null;
   review_panel?: boolean;
   visible_to?: string[];
@@ -87,10 +108,16 @@ export type FormDefinition = {
   cycle?: string;
   subject_level?: string;
   owner_department?: string | null;
+  /** 2 for v2 definitions; absent means v1 (the server upgrades on read). */
+  schema_version?: number;
+  /** v2 entry mode: a whole-district report, a church report, or a district report with a per-church aid. */
+  entry_mode?: 'district' | 'per_church' | 'both';
   sections: SectionDef[];
+  /** Optional numbered pages of the paper (D22). */
+  pages?: { no: number; title?: Label; sections: string[] }[];
   checks?: unknown[];
   /** The paper layout (D9, D30): a landscape form suggests turning the phone. */
-  print?: { orientation?: 'portrait' | 'landscape' };
+  print?: { paper?: 'A4' | 'A3' | 'Letter'; orientation?: 'portrait' | 'landscape'; font_pt?: number; margins_mm?: number | { top?: number; right?: number; bottom?: number; left?: number } };
 };
 
 export type Answers = Record<string, any>;

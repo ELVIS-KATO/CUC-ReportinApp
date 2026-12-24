@@ -8,6 +8,7 @@ import { useTerms } from '../../../i18n/useTerms';
 import { NeuButton } from '../../../ui/NeuButton';
 import { NeuSelect } from '../../../ui/NeuSelect';
 import { SegmentedControl } from '../../../ui/SegmentedControl';
+import { isVisible, visibleItems } from '../visibility';
 import { label, type Answers, type FieldDef, type FormDefinition, type RowDef, type SectionDef } from '../types';
 import { FieldControl } from './FieldControl';
 
@@ -33,7 +34,7 @@ export type RendererProps = {
  */
 export function FormRenderer(props: RendererProps) {
   const sections = (props.definition.sections ?? []).filter(
-    (s) => !s.review_panel && (!props.onlySectionKey || s.key === props.onlySectionKey),
+    (s) => !s.review_panel && (!props.onlySectionKey || s.key === props.onlySectionKey) && isVisible(s.visible_if, props.answers, props.answers),
   );
   return (
     <View>
@@ -93,7 +94,7 @@ function Field({
   const isMissing = missing?.has(`${prefix}.${field.key}`) === true;
   return (
     <View style={styles.field}>
-      {fieldLabel ? (
+      {fieldLabel && field.type !== 'static_text' ? (
         <Text style={[styles.fieldLabel, { color: theme.text }]}>
           {(field.no ? `${field.no}. ` : '') + fieldLabel}
           {required ? <Text style={[styles.required, { color: theme.danger }]}> *</Text> : null}
@@ -127,7 +128,7 @@ function SectionBody({
     case 'declaration':
       return (
         <View>
-          {(section.fields ?? []).map((f) => (
+          {visibleItems(section.fields ?? [], data, props.answers).map((f) => (
             <Field
               key={f.key}
               field={f}
@@ -146,8 +147,9 @@ function SectionBody({
       );
 
     case 'two_column_items': {
-      const left = (section.items ?? []).filter((i) => i.column !== 'right');
-      const right = (section.items ?? []).filter((i) => i.column === 'right');
+      const items = visibleItems(section.items ?? [], data, props.answers);
+      const left = items.filter((i) => i.column !== 'right');
+      const right = items.filter((i) => i.column === 'right');
       return (
         <View style={styles.twoCol}>
           {[left, right].map((col, idx) => (
@@ -176,7 +178,7 @@ function SectionBody({
     case 'table':
       return (
         <View>
-          {(section.rows ?? []).map((row, rowIdx) => {
+          {visibleItems(section.rows ?? [], data, props.answers).map((row, rowIdx) => {
             if (row.type === 'heading' || row.type === 'blank') {
               return row.type === 'heading' ? (
                 <TableHeading key={row.key ?? `heading-${rowIdx}`} row={row} />
@@ -191,6 +193,9 @@ function SectionBody({
         </View>
       );
 
+    case 'sign_off':
+      return <SignOff section={section} data={data} />;
+
     case 'matrix':
       return <GridTable section={section} data={data} set={set} prefix={prefix} {...props} />;
 
@@ -203,6 +208,30 @@ function SectionBody({
     default:
       return null;
   }
+}
+
+/**
+ * sign_off: the digital confirmations that replace the paper's signature lines (D3). The server
+ * stores who confirmed under the section as `{ <role>: { name, at } }`; an entry not yet confirmed shows a dash.
+ */
+function SignOff({ section, data }: { section: SectionDef; data: any }) {
+  const { t } = useTranslation();
+  const { theme } = useTheme();
+  return (
+    <View>
+      {(section.entries ?? []).map((e) => {
+        const c = data?.[e.role] as { name?: string; at?: string } | undefined;
+        return (
+          <View key={e.role} style={[styles.signRow, { borderColor: theme.border }]}>
+            <Text style={[styles.fieldLabel, { color: theme.textSoft }]}>{label(e.label) || e.role}</Text>
+            <Text style={[styles.signValue, { color: theme.text }]}>
+              {c?.name ? `${c.name}${c.at ? ` · ${c.at.slice(0, 10)}` : ''}` : t('forms.not_confirmed')}
+            </Text>
+          </View>
+        );
+      })}
+    </View>
+  );
 }
 
 /** Bold sub-heading row inside a table layout. */
@@ -258,7 +287,7 @@ function GridTable({ section, data, set, prefix, ...props }: { section: SectionD
   const totalsRow = data?._totals;
   const hasTotals = columns.some((c) => c.total === 'sum' || c.calc);
 
-  const cell = (rowKey: string, column: FieldDef) => (
+  const cell = (rowKey: string, column: FieldDef) => !isVisible(column.visible_if, data?.[rowKey], props.answers) ? null : (
     <FieldControl
       field={column}
       value={data?.[rowKey]?.[column.key]}
@@ -279,7 +308,7 @@ function GridTable({ section, data, set, prefix, ...props }: { section: SectionD
             <Text key={c.key} style={[styles.gridHead, { color: headColor, borderBottomColor: theme.border }]}>{label(c.label)}</Text>
           ))}
         </View>
-        {rows.map((row) => (
+        {visibleItems(rows, undefined, props.answers).map((row) => (
           <View key={row.key} style={styles.gridRow}>
             <Text style={[styles.gridRowLabel, styles.gridCell, { color: theme.text }]}>{label(row.label)}</Text>
             {columns.map((c) => (
@@ -331,7 +360,7 @@ function ChurchTable({ section, data, prefix, ...props }: { section: SectionDef;
             <View key={rowKey} style={[styles.card, { borderColor: theme.border, backgroundColor: theme.surface1 }]}>
               <Text style={[styles.cardTitle, { color: theme.accent }]}>{name}</Text>
               <View style={styles.cardGrid}>
-                {inputs.map((c) => (
+                {visibleItems(inputs, row, props.answers).map((c) => (
                   <View key={c.key} style={styles.cardCell}>
                     <Text style={[styles.cardLabel, { color: theme.textSoft }]}>{label(c.label)}</Text>
                     <FieldControl
@@ -346,7 +375,7 @@ function ChurchTable({ section, data, prefix, ...props }: { section: SectionDef;
                   </View>
                 ))}
               </View>
-              {calcs.map((c) => (
+              {visibleItems(calcs, row, props.answers).map((c) => (
                 <View key={c.key} style={styles.cardCalc}>
                   <Text style={[styles.cardLabel, { color: theme.textSoft }]}>{label(c.label)}</Text>
                   <FieldControl
@@ -419,15 +448,17 @@ function ChurchTable({ section, data, prefix, ...props }: { section: SectionDef;
               <Text style={[styles.gridRowLabel, styles.gridCell, { color: theme.text }]} numberOfLines={1}>{name}</Text>
               {columns.map((c) => (
                 <View key={c.key} style={styles.gridCellWrap}>
-                  <FieldControl
-                    field={c}
-                    value={row?.[c.key]}
-                    onChange={(v) => props.onChange?.(`${prefix}.${rowKey}.${c.key}`, v)}
-                    readOnly={props.readOnly}
-                    locked={cellLocked(props, section.key, rowKey, c.key, c.read_only || c.carry_forward)}
-                    error={props.errors?.[`${prefix}.${rowKey}.${c.key}`]}
-                    compact
-                  />
+                  {isVisible(c.visible_if, row, props.answers) ? (
+                    <FieldControl
+                      field={c}
+                      value={row?.[c.key]}
+                      onChange={(v) => props.onChange?.(`${prefix}.${rowKey}.${c.key}`, v)}
+                      readOnly={props.readOnly}
+                      locked={cellLocked(props, section.key, rowKey, c.key, c.read_only || c.carry_forward)}
+                      error={props.errors?.[`${prefix}.${rowKey}.${c.key}`]}
+                      compact
+                    />
+                  ) : null}
                 </View>
               ))}
             </View>
@@ -458,7 +489,7 @@ function ChurchTable({ section, data, prefix, ...props }: { section: SectionDef;
       <Text style={[styles.churchCount, { color: theme.textSoft }]}>
         {t('forms.church_n_of_m', { index: activeIdx + 1, total: rowKeys.length })}
       </Text>
-      {columns.map((c) => {
+      {visibleItems(columns, data?.[activeRow], props.answers).map((c) => {
         const cellPath = `${prefix}.${activeRow}.${c.key}`;
         return (
           <View key={c.key} style={styles.field}>
@@ -540,15 +571,17 @@ function RepeatingTable({ section, data, prefix, ...props }: { section: SectionD
               <Text style={[styles.gridCell, { width: 40, color: theme.text }]}>{i + 1}</Text>
               {columns.map((c) => (
                 <View key={c.key} style={styles.gridCellWrap}>
-                  <FieldControl
-                    field={c}
-                    value={row?.[c.key]}
-                    onChange={(v) => props.onChange?.(`${prefix}.${i}.${c.key}`, v)}
-                    readOnly={props.readOnly}
-                    locked={c.read_only || cellLocked(props, section.key, String(i), c.key)}
-                    error={props.errors?.[`${prefix}.${i}.${c.key}`]}
-                    compact
-                  />
+                  {isVisible(c.visible_if, row, props.answers) ? (
+                    <FieldControl
+                      field={c}
+                      value={row?.[c.key]}
+                      onChange={(v) => props.onChange?.(`${prefix}.${i}.${c.key}`, v)}
+                      readOnly={props.readOnly}
+                      locked={c.read_only || cellLocked(props, section.key, String(i), c.key)}
+                      error={props.errors?.[`${prefix}.${i}.${c.key}`]}
+                      compact
+                    />
+                  ) : null}
                 </View>
               ))}
               {!props.readOnly ? (
@@ -617,7 +650,7 @@ function BlockBody({ section, block, prefix, ...props }: { section: SectionDef; 
   const { theme } = useTheme();
   return (
     <View>
-      {(section.block_sections ?? []).map((inner) => (
+      {visibleItems(section.block_sections ?? [], block, props.answers).map((inner) => (
         <View key={inner.key} style={{ marginTop: 10 }}>
           <Text style={[styles.blockSectionTitle, { color: theme.accent }]}>{label(inner.title)}</Text>
           <SectionBody
@@ -642,6 +675,8 @@ const styles = StyleSheet.create({
   required: { },
   twoCol: { flexDirection: 'row', gap: 16, flexWrap: 'wrap' },
   twoColCell: { flex: 1, minWidth: 260 },
+  signRow: { borderBottomWidth: 1, paddingVertical: 8, marginBottom: 4 },
+  signValue: { fontSize: FontSize.sm, fontWeight: '600' },
   rowHeading: { fontSize: FontSize.base, fontWeight: '700', marginTop: 8, marginBottom: 4 },
   tableRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginBottom: 8 },
   tableRowLabel: { flex: 1, paddingTop: 10 },

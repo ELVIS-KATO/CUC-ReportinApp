@@ -272,7 +272,7 @@ function Editor({ formKey, detail, initial }: { formKey: string; detail: NonNull
           <NeuInput
             label={t('admin.due_offset_label')}
             keyboardType="number-pad"
-            value={String((definition as Record<string, { offset_days?: number }>).due_rule?.offset_days ?? '')}
+            value={String((definition as unknown as Record<string, { offset_days?: number }>).due_rule?.offset_days ?? '')}
             onChangeText={(v) => update((d) => { (d as Record<string, unknown>).due_rule = v.trim() === '' ? null : { offset_days: Number(v) }; })}
           />
           <NeuInput label={t('admin.owner_department')} value={definition.owner_department ?? ''} onChangeText={(v) => update((d) => { d.owner_department = v.trim() || null; })} />

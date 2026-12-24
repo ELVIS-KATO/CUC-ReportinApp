@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
 import { FontSize } from '../../../../constants/theme';
@@ -15,6 +16,8 @@ import { FormRenderer } from '../../../../features/forms/renderer/FormRenderer';
 import { label, type Answers, type SectionDef, type Submission } from '../../../../features/forms/types';
 import { missingFields } from '../../../../features/forms/missing';
 import { sectionProgress } from '../../../../features/forms/progress';
+import { bottomBarPadding, clampSection, fillLayout, overallPercent } from '../../../../features/forms/fillLayout';
+import { isVisible } from '../../../../features/forms/visibility';
 import { useTerms } from '../../../../i18n/useTerms';
 import { ApiError } from '../../../../lib/api';
 import { mergeRemoteAnswers } from '../../../../offline/merge';
@@ -42,7 +45,10 @@ export default function FillScreen() {
   const isNew = params.id === 'new';
   const id = isNew ? null : Number(params.id);
   const { width } = useWindowDimensions();
-  const wide = width >= 900;
+  const layout = fillLayout(width);
+  const wide = !layout.stepper;
+  const phone = layout.fixedChrome;
+  const insets = useSafeAreaInsets();
 
   const { data: fetched, isLoading, error, refetch } = useSubmission(id);
   const draft = useDraft();
@@ -326,9 +332,10 @@ export default function FillScreen() {
     [scheduleSave],
   );
 
+  // A section hidden by visible_if drops out of the stepper and the progress (L107).
   const sections = useMemo(
-    () => (definition?.sections ?? []).filter((s) => !s.review_panel),
-    [definition],
+    () => (definition?.sections ?? []).filter((s) => !s.review_panel && isVisible(s.visible_if, draftAnswers, draftAnswers ?? undefined)),
+    [definition, draftAnswers],
   );
 
   const { data: revisions } = useRevisions(id);
@@ -363,86 +370,63 @@ export default function FillScreen() {
   }
 
   const carryLocks = (draftAnswers._meta?.carry ?? {}) as Record<string, boolean>;
-  const section = wide ? undefined : sections[Math.min(sectionIdx, sections.length - 1)];
+  const current = clampSection(sectionIdx, sections.length);
+  const section = wide ? undefined : sections[current];
 
   const totalSections = sections.length;
-  const overall = sections.reduce(
-    (acc, s) => { const p = sectionProgress(s, draftAnswers[s.key]); return { done: acc.done + p.done, total: acc.total + p.total }; },
-    { done: 0, total: 0 },
-  );
-  const overallPct = overall.total > 0 ? Math.round((overall.done / overall.total) * 100) : 0;
+  const overallPct = overallPercent(sections.map((s) => sectionProgress(s, draftAnswers[s.key], draftAnswers)));
   const sectionLetter = (s: SectionDef | undefined, idx: number) => s?.id ?? String(idx + 1);
   const dueOn = submission.period?.due_on;
   const left = dueOn ? Math.max(0, Math.ceil((new Date(`${dueOn}T00:00:00`).getTime() - now) / 86_400_000)) : null;
-  const fixItems = section && editable ? missingFields(section, draftAnswers[section.key]) : [];
-  const nextSection = sectionIdx < sections.length - 1 ? sections[sectionIdx + 1] : null;
+  const fixItems = section && editable ? missingFields(section, draftAnswers[section.key], 3, draftAnswers) : [];
+  const nextSection = current < sections.length - 1 ? sections[current + 1] : null;
   const nextLabel = nextSection
-    ? `${sectionLetter(nextSection, sectionIdx + 1)} ${label(nextSection.title).replace(/^[A-Z]\.?\s*/, '').split(/\s+/).slice(0, 3).join(' ')}`
+    ? `${sectionLetter(nextSection, current + 1)} ${label(nextSection.title).replace(/^[A-Z]\.?\s*/, '').split(/\s+/).slice(0, 3).join(' ')}`
     : '';
 
-  return (
-    <Screen>
-      <ConflictModal conflicts={conflicts} definition={definition} onResolve={resolveConflicts} onClose={() => setConflicts(null)} />
-      <View style={styles.topRow}>
-        <Pressable accessibilityRole="button" onPress={() => router.push('/(app)/forms' as never)}>
-          <Text style={[styles.backLink, { color: theme.textSoft }]}>‹ {t('forms.title')}</Text>
-        </Pressable>
-        <SyncIndicator state={sync} savedAt={savedAt} pending={pendingCount} updatedBy={updatedBy} onRetry={() => { setSync('idle'); flush(); }} />
-      </View>
+  const conflictModal = (
+    <ConflictModal conflicts={conflicts} definition={definition} onResolve={resolveConflicts} onClose={() => setConflicts(null)} />
+  );
+  const syncIndicator = (
+    <SyncIndicator state={sync} savedAt={savedAt} pending={pendingCount} updatedBy={updatedBy} onRetry={() => { setSync('idle'); flush(); }} />
+  );
+  const stepper = !wide ? <Stepper sections={sections} current={current} onSelect={setSectionIdx} answers={draftAnswers} /> : null;
+  const sectionLine = (
+    <Text style={[styles.sub, { color: theme.textSoft }]}>
+      {section
+        ? t('fill.section_of', { section: sectionLetter(section, current), total: totalSections })
+        : `${totalSections} ${t('fill.sections')}`}
+      {' · '}{overallPct}%
+    </Text>
+  );
+  const daysPill = left !== null ? (
+    <View style={[styles.daysPill, { borderColor: theme.glassBorder }]}>
+      <Text style={[styles.daysPillText, { color: theme.textSoft }]}>{t('forms.days_left', { count: left })}</Text>
+    </View>
+  ) : null;
 
-      <View style={styles.header}>
-        <View style={{ flex: 1 }}>
-          <Text style={[styles.title, { color: theme.text }]}>{label(submission.form.title)} · {submission.period?.label}</Text>
-          <View style={styles.progressRow}>
-            <Text style={[styles.sub, { color: theme.textSoft }]}>
-              {section
-                ? t('fill.section_of', { section: sectionLetter(section, sectionIdx), total: totalSections })
-                : `${totalSections} ${t('fill.sections')}`}
-              {' · '}{overallPct}%
-            </Text>
-            {left !== null ? (
-              <View style={[styles.daysPill, { borderColor: theme.glassBorder }]}>
-                <Text style={[styles.daysPillText, { color: theme.textSoft }]}>{t('forms.days_left', { count: left })}</Text>
-              </View>
-            ) : null}
-          </View>
-          <View style={styles.progressTrack}><ProgressBar pct={overallPct} /></View>
-          <Text style={[styles.sub, { color: theme.textSoft }]}>
-            {submission.district ?? submission.zone ?? ''} · {t('common.due', { date: dueOn })}
-          </Text>
-        </View>
-        <StatusBadge status={submission.display_status} />
+  const chips = (
+    <View style={styles.chipRow}>
+      <View style={[styles.infoChip, { borderColor: theme.glassBorder, backgroundColor: theme.inputBg }]}>
+        <Text style={[styles.infoChipText, { color: theme.textSoft }]}>
+          {t('forms.goes_to', { who: submission.department ? terms.department(submission.department.key ?? '', submission.department.name) : t('forms.goes_officers') })}
+        </Text>
       </View>
-
-      <View style={styles.chipRow}>
+      {updatedBy ? (
         <View style={[styles.infoChip, { borderColor: theme.glassBorder, backgroundColor: theme.inputBg }]}>
-          <Text style={[styles.infoChipText, { color: theme.textSoft }]}>
-            {t('forms.goes_to', { who: submission.department ? terms.department(submission.department.key ?? '', submission.department.name) : t('forms.goes_officers') })}
-          </Text>
+          <Text style={[styles.infoChipText, { color: theme.textSoft }]}>{t('fill.also_editing', { name: updatedBy })}</Text>
         </View>
-        {updatedBy ? (
-          <View style={[styles.infoChip, { borderColor: theme.glassBorder, backgroundColor: theme.inputBg }]}>
-            <Text style={[styles.infoChipText, { color: theme.textSoft }]}>{t('fill.also_editing', { name: updatedBy })}</Text>
-          </View>
-        ) : null}
-      </View>
-
-      {submission.status === 'returned' ? (
-        <GlassCard style={[styles.returnBanner, { borderColor: theme.warnBorder }]}>
-          <Text style={[styles.returnTitle, { color: theme.warnText }]}>{t('fill.sent_back')}</Text>
-          {sendBackNote ? <Text style={[styles.returnNote, { color: theme.text }]}>{sendBackNote}</Text> : null}
-        </GlassCard>
       ) : null}
-
-      {!wide ? (
-        <Stepper
-          sections={sections}
-          current={sectionIdx}
-          onSelect={setSectionIdx}
-          answers={draftAnswers}
-        />
-      ) : null}
-
+    </View>
+  );
+  const returnBanner = submission.status === 'returned' ? (
+    <GlassCard style={[styles.returnBanner, { borderColor: theme.warnBorder }]}>
+      <Text style={[styles.returnTitle, { color: theme.warnText }]}>{t('fill.sent_back')}</Text>
+      {sendBackNote ? <Text style={[styles.returnNote, { color: theme.text }]}>{sendBackNote}</Text> : null}
+    </GlassCard>
+  ) : null;
+  const form = (
+    <>
       <RotateHint formOrientation={formOrientation(definition)} />
       <GlassCard style={{ marginTop: 12 }}>
         <FormRenderer
@@ -458,28 +442,87 @@ export default function FillScreen() {
           onlySectionKey={section?.key}
         />
       </GlassCard>
-
       {fixItems.length > 0 ? (
         <GlassCard style={[styles.fixCard, { borderColor: theme.dangerBorder }]}>
           <Text style={[styles.fixTitle, { color: theme.danger }]}>{t('fill.fix_count', { count: fixItems.length })}</Text>
           {fixItems.map((m, i) => <Text key={i} style={[styles.fixText, { color: theme.text }]}>{m}</Text>)}
         </GlassCard>
       ) : null}
+    </>
+  );
+  const backButton = !wide ? (
+    <NeuButton title={t('common.back')} variant="secondary" disabled={current === 0} onPress={() => setSectionIdx(Math.max(0, current - 1))} />
+  ) : <View />;
+  const nextButton = nextSection ? (
+    <NeuButton title={t('fill.next_named', { section: nextLabel })} onPress={() => setSectionIdx(current + 1)} />
+  ) : (
+    <NeuButton title={t('fill.preview_submit')} onPress={() => { flush(); router.push(`/(app)/forms/${id}/preview` as never); }} />
+  );
+
+  if (phone) {
+    // L115: sticky header (stepper + progress), scrolling body, Back / Next fixed at the bottom.
+    return (
+      <View style={[styles.phoneRoot, { backgroundColor: theme.page }]}>
+        {conflictModal}
+        <View style={[styles.phoneHeader, { backgroundColor: theme.page, borderBottomColor: theme.border }]}>
+          <View style={styles.topRow}>
+            <Pressable accessibilityRole="button" onPress={() => router.push('/(app)/forms' as never)} style={styles.backHit}>
+              <Text style={[styles.backLink, { color: theme.textSoft }]}>‹ {t('forms.title')}</Text>
+            </Pressable>
+            {syncIndicator}
+          </View>
+          <View style={styles.progressRow}>
+            <Text style={[styles.title, styles.phoneTitle, { color: theme.text }]} numberOfLines={1}>{label(submission.form.title)} · {submission.period?.label}</Text>
+            <StatusBadge status={submission.display_status} />
+          </View>
+          <View style={styles.progressRow}>{sectionLine}{daysPill}</View>
+          <View style={styles.progressTrack}><ProgressBar pct={overallPct} /></View>
+          {stepper}
+        </View>
+        <ScrollView style={styles.phoneBody} contentContainerStyle={styles.phoneBodyContent} keyboardShouldPersistTaps="handled">
+          <Text style={[styles.sub, { color: theme.textSoft }]}>{submission.district ?? submission.zone ?? ''} · {t('common.due', { date: dueOn })}</Text>
+          {chips}
+          {returnBanner}
+          {form}
+        </ScrollView>
+        <View style={[styles.phoneBar, { backgroundColor: theme.page, borderTopColor: theme.border, paddingBottom: bottomBarPadding(insets.bottom) }]}>
+          <View style={styles.barCell}>{backButton}</View>
+          <View style={styles.barCell}>{nextButton}</View>
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <Screen>
+      {conflictModal}
+      <View style={styles.topRow}>
+        <Pressable accessibilityRole="button" onPress={() => router.push('/(app)/forms' as never)}>
+          <Text style={[styles.backLink, { color: theme.textSoft }]}>‹ {t('forms.title')}</Text>
+        </Pressable>
+        {syncIndicator}
+      </View>
+
+      <View style={styles.header}>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.title, { color: theme.text }]}>{label(submission.form.title)} · {submission.period?.label}</Text>
+          <View style={styles.progressRow}>{sectionLine}{daysPill}</View>
+          <View style={styles.progressTrack}><ProgressBar pct={overallPct} /></View>
+          <Text style={[styles.sub, { color: theme.textSoft }]}>
+            {submission.district ?? submission.zone ?? ''} · {t('common.due', { date: dueOn })}
+          </Text>
+        </View>
+        <StatusBadge status={submission.display_status} />
+      </View>
+
+      {chips}
+      {returnBanner}
+      {stepper}
+      {form}
 
       <View style={styles.stepNav}>
-        {!wide ? (
-          <NeuButton
-            title={t('common.back')}
-            variant="secondary"
-            disabled={sectionIdx === 0}
-            onPress={() => setSectionIdx((i) => Math.max(0, i - 1))}
-          />
-        ) : <View />}
-        {nextSection ? (
-          <NeuButton title={t('fill.next_named', { section: nextLabel })} onPress={() => setSectionIdx((i) => i + 1)} />
-        ) : (
-          <NeuButton title={t('fill.preview_submit')} onPress={() => { flush(); router.push(`/(app)/forms/${id}/preview` as never); }} />
-        )}
+        {backButton}
+        {nextButton}
       </View>
     </Screen>
   );
@@ -575,5 +618,13 @@ const styles = StyleSheet.create({
   },
   stepText: { fontWeight: '700', fontSize: FontSize.sm },
   stepDone: { position: 'absolute', top: -4, right: -2, fontSize: 10, fontWeight: '800' },
+  phoneRoot: { flex: 1 },
+  phoneHeader: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 8, borderBottomWidth: 1, gap: 4 },
+  phoneTitle: { flex: 1, fontSize: FontSize.base },
+  backHit: { minHeight: 44, justifyContent: 'center' },
+  phoneBody: { flex: 1 },
+  phoneBodyContent: { padding: 16, paddingBottom: 24 },
+  phoneBar: { flexDirection: 'row', gap: 12, paddingHorizontal: 16, paddingTop: 10, borderTopWidth: 1 },
+  barCell: { flex: 1 },
   stepNav: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 14, marginBottom: 30 },
 });

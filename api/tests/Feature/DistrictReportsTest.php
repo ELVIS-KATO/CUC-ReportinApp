@@ -11,8 +11,13 @@ use App\Models\Submission;
 use App\Models\User;
 use App\Services\ReportingRules;
 use App\Services\SubmissionService;
+use App\Support\ConferenceClock;
 use App\Support\CurrentConference;
 use Illuminate\Support\Facades\Auth;
+use Tests\TestCase;
+
+// Pinned to a day before 2027 whatever the suite's date (TestCase::onDate). The monthly church grid (church_monthly is monthly until 2026), Q4 2026 under "monthlies first" and Q1 2027 after the switch.
+beforeEach(fn () => $this->onDate(TestCase::BEFORE_2027));
 
 /** Fresh headers for $user after resetting the memoised sanctum guard (test-app quirk). */
 function drBe(User $user): array
@@ -75,7 +80,8 @@ test('pastor sees district overview and church grid for the current month', func
 
     expect($overview['district']['id'])->toBe($district->id)
         ->and($overview['church_count'])->toBe(Church::withoutGlobalScope('conference')->where('district_id', $district->id)->count())
-        ->and($overview['months'])->toHaveCount(12)
+        // One chip per month of the year up to the open month (all twelve for an earlier year).
+        ->and($overview['months'])->toHaveCount($period->year === ConferenceClock::now()->year ? ConferenceClock::now()->month : 12)
         ->and($overview['month']['number'])->toBe($period->number);
 
     $grid = $this->getJson("/api/v1/districts/{$district->id}/church-grid?month={$month}", drBe($pastor))

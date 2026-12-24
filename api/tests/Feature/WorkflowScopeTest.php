@@ -22,6 +22,10 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Testing\TestResponse;
 use Spatie\Permission\PermissionRegistrar;
+use Tests\TestCase;
+
+// Pinned to a day before 2027 whatever the suite's date (TestCase::onDate). Sends reports of the current quarter and fills the monthly church grid: the 2026 rules (church_monthly monthly, "monthlies first").
+beforeEach(fn () => $this->onDate(TestCase::BEFORE_2027));
 
 /** Fresh headers for $user after resetting the memoised sanctum guard (test-app quirk). */
 function be(User $user): array

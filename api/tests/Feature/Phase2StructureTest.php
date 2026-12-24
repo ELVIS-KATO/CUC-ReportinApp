@@ -23,6 +23,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Tests\TestCase;
 
 /**
  * Phase 2B: CUC's structure managed by the IT admin (D29, D31, D38, D42, L17–L22, L62–L73).
@@ -140,6 +141,7 @@ test('every church and district has one open placement in its current parent, an
 // ---- moves (L18) -------------------------------------------------------------------------------
 
 test('a church moved from a date is in the new district for periods from that date and in the old one before', function () {
+    $this->onDate(TestCase::BEFORE_2027); // the monthly church grid: church_monthly is monthly until 2026
     $church = p2sChurch($this->from, 'P2S Moving Church');
     $pastorFrom = $this->makeUser('district_pastor', $this->from);
     $pastorTo = $this->makeUser('district_pastor', $this->to);
@@ -175,6 +177,7 @@ test('a church moved from a date is in the new district for periods from that da
 });
 
 test('sent reports keep their district, drafts follow the church, and back-dated moves are refused', function () {
+    $this->onDate(TestCase::BEFORE_2027); // the monthly church grid: church_monthly is monthly until 2026
     $church = p2sChurch($this->from, 'P2S Follower Church');
     $pastorFrom = $this->makeUser('district_pastor', $this->from);
     $last = p2sMonth(-1);
@@ -296,6 +299,7 @@ test('a district moves to another zone from a date, with its churches', function
 // ---- retire and restore (L19) ------------------------------------------------------------------
 
 test('retiring a church hides it from new periods and keeps past reports readable; restore brings it back', function () {
+    $this->onDate(TestCase::BEFORE_2027); // the monthly church grid: church_monthly is monthly until 2026
     $church = p2sChurch($this->from, 'P2S Retiring Church');
     $pastor = $this->makeUser('district_pastor', $this->from);
     $last = p2sMonth(-1);

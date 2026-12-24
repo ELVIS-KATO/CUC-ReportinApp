@@ -1,10 +1,15 @@
 <?php
 
 use App\Models\Church;
+use App\Models\District;
 use App\Models\Form;
 use App\Models\Period;
 use App\Models\Submission;
 use App\Support\CurrentConference;
+use Tests\TestCase;
+
+// Pinned to a day before 2027 whatever the suite's date (TestCase::onDate). Sends reports of the current quarter, which the 2026 send rule ("monthlies first") allows; from Q1 2027 a quarter is sent only after it ends.
+beforeEach(fn () => $this->onDate(TestCase::BEFORE_2027));
 
 /**
  * The Secretary's Statistical Report is a church_table: rows are the district's
@@ -13,7 +18,7 @@ use App\Support\CurrentConference;
  */
 
 /** Two churches on the register of the given district. */
-function seedChurches(\App\Models\District $district): array
+function seedChurches(District $district): array
 {
     return app(CurrentConference::class)->within($district->conference_id, fn () => [
         Church::query()->create(['district_id' => $district->id, 'name' => 'Alpha Church', 'type' => 'organised']),

@@ -33,6 +33,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\PermissionRegistrar;
+use Tests\TestCase;
 
 /*
  * Fixes from the phase 1 review: the IT admin never reaches report content or giving through a
@@ -181,6 +182,7 @@ test('a grant for all forms tells the officer so in the notification', function 
 });
 
 test('a delegation never opens report content to an IT admin, whenever it was granted', function () {
+    $this->onDate(TestCase::BEFORE_2027); // sends a report of the current quarter: the 2026 send rule ("monthlies first")
     $pastor = $this->makeUser('district_pastor', $this->district('Makerere'));
     $submission = rfSentSabbath($pastor);
     $admin = $this->makeUser('it_admin');
@@ -284,6 +286,7 @@ test('the staff list shows only the caller’s conference', function () {
 // ---------------------------------------------------------------- SEC-7, F11: history and preview (D2)
 
 test('change history drops sections the viewer is not shown and audits giving reads once', function () {
+    $this->onDate(TestCase::BEFORE_2027); // sends a report of the current quarter: the 2026 send rule ("monthlies first")
     $pastor = $this->makeUser('district_pastor', $this->district('Makerere'));
     $submission = rfWithGivingSection(rfSentSabbath($pastor));
     $director = $this->makeUser('departmental_director');
@@ -308,6 +311,7 @@ test('change history drops sections the viewer is not shown and audits giving re
 });
 
 test('a preview that returns giving is audited once; one without giving is not', function () {
+    $this->onDate(TestCase::BEFORE_2027); // sends a report of the current quarter: the 2026 send rule ("monthlies first")
     $pastor = $this->makeUser('district_pastor', $this->district('Makerere'));
     $submission = rfWithGivingSection(rfSentSabbath($pastor));
     $director = $this->makeUser('departmental_director');
@@ -417,6 +421,7 @@ test('the assembled Women’s Ministries export follows Seen by', function () {
 // ---------------------------------------------------------------- F3: tokens in exports (D30, D72)
 
 test('PDF and Excel headers show the quarter, never raw label tokens', function () {
+    $this->onDate(TestCase::BEFORE_2027); // Q1 2027 and its church_monthly version, seen from 2026
     $pastor = $this->makeUser('district_pastor', $this->district('Makerere'));
     $period = Period::withoutGlobalScope('conference')->where('cycle', 'quarterly')->where('year', 2027)->where('number', 1)->firstOrFail();
     $submission = rfWithin(fn () => SubmissionService::draft($pastor, Form::query()->where('key', 'church_monthly')->firstOrFail(), $period));
@@ -431,6 +436,7 @@ test('PDF and Excel headers show the quarter, never raw label tokens', function 
 // ---------------------------------------------------------------- F4, F10: President's report counts
 
 test('the President’s report counts departmental reports of its quarter only, never office-owned forms', function () {
+    $this->onDate(TestCase::BEFORE_2027); // Q1 2027 and its church_monthly version, seen from 2026
     $district = $this->district('Makerere');
     $pastor = $this->makeUser('district_pastor', $district);
     $q1 = Period::withoutGlobalScope('conference')->where('cycle', 'quarterly')->where('year', 2027)->where('number', 1)->firstOrFail();
@@ -458,12 +464,16 @@ test('the draft.merged notification renders its text, not its key', function () 
 // ---------------------------------------------------------------- F6: weekly and annual periods (D59)
 
 test('weekly periods follow the Sabbaths (53 in some years) and annual periods the calendar year, due by policy', function () {
+    $this->onDate(TestCase::BEFORE_2027); // generates the periods from 2026 through 2028
     $conferenceId = $this->cuc()->id;
     expect(PeriodService::sabbaths(2027))->toHaveCount(52)
         ->and(PeriodService::sabbaths(2028))->toHaveCount(53);
     rfWithin(fn () => ReportingPolicy::query()->create([
         'scope' => 'cycle', 'cycle' => 'weekly', 'key' => 'due_rule', 'value' => ['type' => 'days_after_end', 'days' => 3], 'effective_from' => '2000-01-01',
     ]));
+    // The seed already made 2028 when the suite's date is in 2027 or 2028 (with the default due
+    // rule, and generating never changes a period that exists): make the year fresh under this policy.
+    rfWithin(fn () => Period::query()->where('year', 2028)->forceDelete());
     PeriodService::generate($conferenceId, 2028);
 
     $weeks = Period::withoutGlobalScope('conference')->where('conference_id', $conferenceId)->where('cycle', 'weekly')->where('year', 2028)->orderBy('number')->get();
@@ -579,6 +589,7 @@ test('the reminders copied by migration 000013 keep a switched-off reminder off'
 // ---------------------------------------------------------------- P1-DS-07: an edit that changes nothing
 
 test('an edit that changes nothing is refused and leaves no trace', function () {
+    $this->onDate(TestCase::BEFORE_2027); // sends a report of the current quarter: the 2026 send rule ("monthlies first")
     $pastor = $this->makeUser('district_pastor', $this->district('Makerere'));
     $submission = rfSentSabbath($pastor);
 

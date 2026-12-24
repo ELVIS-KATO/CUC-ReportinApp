@@ -24,6 +24,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
+use Tests\TestCase;
 
 /**
  * Phase 2B review fixes (L81–L84 and the review of 54611d8): My Forms and the summary after a zone
@@ -431,6 +432,7 @@ test('church counts exist for every church type and congregations counts every l
 // ---- item 8: import performance -----------------------------------------------------------------
 
 test('importing 200 churches stays within a query budget and reads the structure timeline a bounded number of times', function () {
+    $this->onDate(TestCase::BEFORE_2027); // the monthly church grid: church_monthly is monthly until 2026
     $zone = Zone::withoutGlobalScope('conference')->findOrFail($this->from->zone_id);
     // An open district draft, so the new churches' rows are really added (once, at the end).
     $pastor = $this->makeUser('district_pastor', $this->from);
@@ -460,6 +462,7 @@ test('importing 200 churches stays within a query budget and reads the structure
 // ---- L83: no new work on retired structure -------------------------------------------------------
 
 test('no new draft for a retired district; existing drafts and earlier periods still work; postings are refused and flagged', function () {
+    $this->onDate(TestCase::BEFORE_2027); // the monthly church grid: church_monthly is monthly until 2026
     p2rPin();
     $district = p2rNewDistrict((int) $this->from->zone_id, 'P2R Retiring District');
     $pastor = $this->makeUser('district_pastor', $district);
@@ -583,6 +586,7 @@ test('moving back with the pending date cancels a pending move and merges the pl
 // ---- L63: phase 1 routes take the earliest allowed date ------------------------------------------
 
 test('phase 1 active:false retires from the suggested date, later when this month was sent; active:true restores from min_date', function () {
+    $this->onDate(TestCase::BEFORE_2027); // the monthly church grid: church_monthly is monthly until 2026
     $church = p2rChurch($this->from, 'P2R Phase1 Church');
     $pastor = $this->makeUser('district_pastor', $this->from);
     $this->putJson("/api/v1/churches/{$church->id}", ['active' => false], p2rH($pastor))->assertOk()

@@ -23,9 +23,9 @@ export function Screen({ children, scroll = true, style }: { children: ReactNode
   const column: StyleProp<ViewStyle> = [styles.column, { padding: pad }, style];
 
   return (
-    <View style={[styles.root, { backgroundColor: theme.page }]}>
+    <View style={[styles.root, { backgroundColor: theme.page }]} {...({ dataSet: { printFlow: '1' } } as object)}>
       {scroll ? (
-        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" {...({ dataSet: { printFlow: '1' } } as object)}>
           <View style={column}>{children}</View>
         </ScrollView>
       ) : (

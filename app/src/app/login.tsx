@@ -56,8 +56,8 @@ export default function Login() {
 
       <GlassCard style={styles.card}>
         <Text style={[styles.heading, { color: theme.text }]}>{t('auth.login_title', { app: appName })}</Text>
-        {reset === '1' && !error ? <Text accessibilityRole="alert" style={styles.successBanner}>{t('auth.reset_success')}</Text> : null}
-        {error ? <Text style={styles.errorBanner}>{error}</Text> : null}
+        {reset === '1' && !error ? <Text accessibilityRole="alert" style={[styles.successBanner, { color: theme.accent, backgroundColor: theme.infoBg }]}>{t('auth.reset_success')}</Text> : null}
+        {error ? <Text style={[styles.errorBanner, { color: theme.danger, backgroundColor: theme.dangerBg }]}>{error}</Text> : null}
         <NeuInput
           label={t('auth.identifier_label')}
           placeholder={t('auth.identifier_placeholder')}
@@ -89,8 +89,6 @@ const styles = StyleSheet.create({
   card: { width: '100%', maxWidth: 420 },
   heading: { fontSize: FontSize.lg, fontFamily: Fonts.heading, marginBottom: 16 },
   errorBanner: {
-    color: Colors.danger,
-    backgroundColor: 'rgba(179, 38, 30, 0.08)',
     borderRadius: 12,
     padding: 10,
     marginBottom: 12,
@@ -98,8 +96,6 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.body,
   },
   successBanner: {
-    color: Colors.teal,
-    backgroundColor: 'rgba(0, 128, 128, 0.10)',
     borderRadius: 12,
     padding: 10,
     marginBottom: 12,

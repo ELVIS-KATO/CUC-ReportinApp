@@ -6,7 +6,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions,
 import { useTranslation } from 'react-i18next';
 import { useTerms } from '../../i18n/useTerms';
 
-import { Colors, FontSize, Fonts, Radius, Spacing } from '../../constants/theme';
+import { Colors, FontSize, Fonts, OnBrand, Radius, Spacing } from '../../constants/theme';
 import { useDashboard } from '../../features/dashboards/api';
 import { useUnreadCount } from '../../features/notifications/api';
 import { useMySummary } from '../../features/profile/api';
@@ -169,15 +169,15 @@ export default function Profile() {
                         style={styles.swatchItem}
                       >
                         <View
-                          style={[styles.swatch, mode === s.value && { borderColor: Colors.navy, borderWidth: 2 }]}
+                          style={[styles.swatch, mode === s.value && { borderColor: theme.accent, borderWidth: 2 }]}
                         >
                           {s.value === 'light' ? (
-                            <LinearGradient colors={['#ffffff', '#dfe4f5']} style={StyleSheet.absoluteFill} />
+                            <LinearGradient colors={[OnBrand.swatchFrom, OnBrand.swatchTo]} style={StyleSheet.absoluteFill} />
                           ) : s.value === 'dark' ? (
                             <View style={[StyleSheet.absoluteFill, { backgroundColor: Colors.navy }]} />
                           ) : (
                             <View style={styles.swatchSplit}>
-                              <View style={{ flex: 1, backgroundColor: '#eef0fa' }} />
+                              <View style={{ flex: 1, backgroundColor: OnBrand.swatchAlt }} />
                               <View style={{ flex: 1, backgroundColor: Colors.navy }} />
                             </View>
                           )}
@@ -339,25 +339,25 @@ const styles = StyleSheet.create({
   hero: { padding: Spacing(6), borderTopLeftRadius: Radius.card, borderTopRightRadius: Radius.card },
   heroIdentity: { flexDirection: 'row', alignItems: 'center', gap: 18 },
   heroIdentityPhone: { flexDirection: 'column', alignItems: 'center', gap: 12 },
-  avatarRing: { borderWidth: 3, borderColor: 'rgba(255,255,255,0.9)', borderRadius: 999, padding: 2 },
+  avatarRing: { borderWidth: 3, borderColor: OnBrand.ring, borderRadius: 999, padding: 2 },
   heroName: { color: Colors.white, fontSize: FontSize.lg, fontFamily: Fonts.heading },
   rolePill: {
-    alignSelf: 'flex-start', marginTop: 6, backgroundColor: 'rgba(255,255,255,0.22)',
+    alignSelf: 'flex-start', marginTop: 6, backgroundColor: OnBrand.tintStrong,
     borderRadius: Radius.pill, paddingHorizontal: 10, paddingVertical: 4,
   },
   rolePillText: { color: Colors.white, fontSize: FontSize.xs, fontFamily: Fonts.bodySemi },
-  heroMeta: { color: 'rgba(255,255,255,0.85)', fontSize: FontSize.xs, fontFamily: Fonts.body, marginTop: 8 },
+  heroMeta: { color: OnBrand.textSoft, fontSize: FontSize.xs, fontFamily: Fonts.body, marginTop: 8 },
   tileRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 18 },
   tile: {
-    backgroundColor: 'rgba(255,255,255,0.16)', borderRadius: Radius.control,
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)',
+    backgroundColor: OnBrand.tint, borderRadius: Radius.control,
+    borderWidth: 1, borderColor: OnBrand.border,
     paddingHorizontal: 16, paddingVertical: 10, minWidth: 120,
   },
   tilePhone: { flex: 1, minWidth: 0, alignItems: 'center' },
   tileValue: { color: Colors.white, fontSize: FontSize.lg, fontFamily: Fonts.heading },
-  tileLabel: { color: 'rgba(255,255,255,0.85)', fontSize: FontSize.xs, fontFamily: Fonts.body, marginTop: 2 },
+  tileLabel: { color: OnBrand.textSoft, fontSize: FontSize.xs, fontFamily: Fonts.body, marginTop: 2 },
   tabRow: { gap: 6, paddingHorizontal: Spacing(6), paddingVertical: 12 },
-  tabPill: { borderRadius: Radius.pill, paddingHorizontal: 14, paddingVertical: 7 },
+  tabPill: { minHeight: 44, justifyContent: 'center', borderRadius: Radius.pill, paddingHorizontal: 14, paddingVertical: 7 },
   tabText: { fontSize: FontSize.sm, fontFamily: Fonts.bodySemi },
   pane: { paddingHorizontal: Spacing(6), paddingBottom: Spacing(5) },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' },
@@ -365,11 +365,11 @@ const styles = StyleSheet.create({
   rowHint: { fontSize: FontSize.xs, fontFamily: Fonts.body, marginTop: 2 },
   divider: { height: 1, marginVertical: 14 },
   langToggle: { flexDirection: 'row', gap: 6 },
-  langPill: { borderRadius: Radius.pill, paddingHorizontal: 14, paddingVertical: 7 },
+  langPill: { minHeight: 44, justifyContent: 'center', borderRadius: Radius.pill, paddingHorizontal: 14, paddingVertical: 7 },
   langText: { fontSize: FontSize.sm, fontFamily: Fonts.bodySemi },
   swatchRow: { flexDirection: 'row', gap: 16, marginTop: 12 },
   swatchItem: { alignItems: 'center', gap: 6 },
-  swatch: { width: 64, height: 56, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(0,0,0,0.12)', overflow: 'hidden' },
+  swatch: { width: 64, height: 56, borderRadius: 14, borderWidth: 1, borderColor: OnBrand.swatchBorder, overflow: 'hidden' },
   swatchSplit: { flex: 1, flexDirection: 'row' },
   swatchLabel: { fontSize: FontSize.xs, fontFamily: Fonts.body },
   appearanceRow: { flexDirection: 'row', gap: 32 },
@@ -382,12 +382,12 @@ const styles = StyleSheet.create({
   detailRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 16, paddingVertical: 8 },
   detailLabel: { fontSize: FontSize.sm, fontFamily: Fonts.bodyMedium },
   detailValue: { fontSize: FontSize.sm, fontFamily: Fonts.bodySemi, textAlign: 'right', flexShrink: 1 },
-  outlineBtn: { borderWidth: 1, borderRadius: Radius.control, paddingHorizontal: 14, paddingVertical: 8 },
+  outlineBtn: { minHeight: 44, justifyContent: 'center', borderWidth: 1, borderRadius: Radius.control, paddingHorizontal: 14, paddingVertical: 8 },
   outlineBtnText: { fontSize: FontSize.sm, fontFamily: Fonts.bodySemi },
   footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTopWidth: 1, paddingHorizontal: Spacing(6), paddingVertical: 14 },
   footerText: { fontSize: FontSize.xs, fontFamily: Fonts.body },
   footerCenter: { textAlign: 'center', marginTop: 10 },
-  signOutBtn: { borderWidth: 1, borderColor: Colors.danger, borderRadius: Radius.control, paddingHorizontal: 20, paddingVertical: 9 },
+  signOutBtn: { minHeight: 44, justifyContent: 'center', borderWidth: 1, borderColor: Colors.danger, borderRadius: Radius.control, paddingHorizontal: 20, paddingVertical: 9 },
   signOutFull: { marginTop: 14, alignItems: 'center' },
   signOutText: { color: Colors.danger, fontSize: FontSize.sm, fontFamily: Fonts.bodySemi },
 });

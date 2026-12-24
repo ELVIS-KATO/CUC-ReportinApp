@@ -1,8 +1,10 @@
 import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useTranslation } from 'react-i18next';
 
-import { Colors, FontSize, Fonts, Radius, Spacing } from '../constants/theme';
+import { FontSize, Fonts, Radius, Spacing } from '../constants/theme';
+import { useMotion } from '../hooks/use-motion';
 import { useTheme } from '../lib/theme';
 import { GlassCard } from './GlassCard';
 
@@ -19,11 +21,13 @@ type Props = {
 export function FormSection({ title, children, done, total, defaultOpen = true }: Props) {
   const { t } = useTranslation();
   const { theme } = useTheme();
+  const motion = useMotion();
   const [open, setOpen] = useState(defaultOpen);
   const complete = done !== undefined && total !== undefined && total > 0 && done >= total;
   const showBadge = done !== undefined && total !== undefined && total > 0;
 
   return (
+    <Animated.View layout={motion.card.layout}>
     <GlassCard style={styles.card}>
       <Pressable
         accessibilityRole="button"
@@ -33,16 +37,17 @@ export function FormSection({ title, children, done, total, defaultOpen = true }
       >
         <Text style={[styles.title, { color: theme.text }]}>{title}</Text>
         {showBadge ? (
-          <View style={[styles.badge, complete ? styles.badgeDone : styles.badgeOpen]}>
-            <Text style={[styles.badgeText, complete ? styles.badgeTextDone : null]}>
+          <View style={[styles.badge, complete ? { backgroundColor: theme.good } : { backgroundColor: theme.sectionBadge.bg, borderWidth: 1, borderColor: theme.sectionBadge.border }]}>
+            <Text style={[styles.badgeText, { color: complete ? theme.onAccent : theme.sectionBadge.fg }]}>
               {t('forms.section_complete', { done, total })}
             </Text>
           </View>
         ) : null}
         <Text style={[styles.chevron, { color: theme.textSoft }]}>{open ? '▾' : '▸'}</Text>
       </Pressable>
-      {open ? <View style={styles.body}>{children}</View> : null}
+      {open ? <Animated.View entering={motion.card.entering} exiting={motion.card.exiting} style={styles.body}>{children}</Animated.View> : null}
     </GlassCard>
+    </Animated.View>
   );
 }
 
@@ -51,10 +56,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: 10 },
   title: { fontSize: FontSize.lg, fontFamily: Fonts.heading, flex: 1 },
   badge: { borderRadius: Radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
-  badgeOpen: { backgroundColor: 'rgba(44,110,138,0.14)', borderWidth: 1, borderColor: 'rgba(44,110,138,0.35)' },
-  badgeDone: { backgroundColor: Colors.success },
-  badgeText: { fontSize: FontSize.xs, fontFamily: Fonts.bodySemi, color: Colors.teal },
-  badgeTextDone: { color: Colors.white },
+  badgeText: { fontSize: FontSize.xs, fontFamily: Fonts.bodySemi },
   chevron: { fontSize: FontSize.base },
   body: { marginTop: 8 },
 });

@@ -1,10 +1,11 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type ViewStyle } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { FontSize, Fonts, Radius, Spacing } from '../constants/theme';
 import { useTheme } from '../lib/theme';
 import { GlassCard } from './GlassCard';
+import { EmptyState, SkeletonTable } from './states';
 
 const WIDE = 900;
 
@@ -20,6 +21,8 @@ export type DataColumn<Row> = {
   /** Column can be hidden via the column chooser (default true). */
   hideable?: boolean;
   flex?: number;
+  /** Figures: right-aligned with tabular digits, in the header too. */
+  numeric?: boolean;
 };
 
 type Props<Row> = {
@@ -34,7 +37,18 @@ type Props<Row> = {
   defaultHidden?: string[];
   /** When set, shows an "Export CSV" chip that downloads/shares the visible columns. */
   exportName?: string;
+  /** Show skeleton rows instead of the table. */
+  loading?: boolean;
+  /** Shown when there are no rows. */
+  emptyTitle?: string;
+  emptyHint?: string;
+  /** Wide screens: keep the first column in view while the table scrolls sideways. Default true. */
+  stickyFirst?: boolean;
 };
+
+/** Narrowest a column gets on wide screens before the table scrolls sideways. */
+const MIN_COL = 132;
+const NUM_STYLE = { textAlign: 'right', fontVariant: ['tabular-nums'] } as const;
 
 /**
  * Responsive data table (spec 7.7): a sortable table on wide screens, stacked
@@ -50,6 +64,10 @@ export function DataTable<Row>({
   defaultSortDesc = false,
   defaultHidden,
   exportName,
+  loading,
+  emptyTitle,
+  emptyHint,
+  stickyFirst = true,
 }: Props<Row>) {
   const { t } = useTranslation();
   const { theme } = useTheme();
@@ -107,6 +125,11 @@ export function DataTable<Row>({
   };
 
   const arrow = sortDesc ? ' ↓' : ' ↑';
+  const sticky = (i: number, bg: string): ViewStyle | null =>
+    stickyFirst && i === 0 && Platform.OS === 'web'
+      ? ({ position: 'sticky', left: 0, zIndex: 1, backgroundColor: bg } as unknown as ViewStyle)
+      : null;
+  const cellAlign = (c: DataColumn<Row>) => (c.numeric ? styles.alignEnd : null);
 
   return (
     <View>
@@ -161,19 +184,25 @@ export function DataTable<Row>({
         </GlassCard>
       ) : null}
 
-      {wide ? (
+      {loading ? <SkeletonTable rows={5} columns={Math.min(4, visible.length)} /> : sorted.length === 0 ? (
+        <GlassCard>
+          <EmptyState title={emptyTitle ?? t('common.empty_generic')} hint={emptyHint} />
+        </GlassCard>
+      ) : wide ? (
         <GlassCard style={styles.tableCard}>
+          <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={{ minWidth: Math.max(visible.length * MIN_COL, 0), flexGrow: 1 }}>
+          <View style={styles.tableBody}>
           <View accessibilityRole="header" style={[styles.tr, styles.thRow, { backgroundColor: theme.hover, borderBottomColor: theme.border }]}>
-            {visible.map((c) => (
+            {visible.map((c, i) => (
               <Pressable
                 key={c.key}
                 accessibilityRole="button"
                 accessibilityLabel={c.label}
                 accessibilityState={{ selected: sortKey === c.key }}
                 onPress={() => pressHeader(c.key)}
-                style={{ flex: c.flex ?? 1 }}
+                style={[{ flex: c.flex ?? 1, minWidth: MIN_COL - 12 }, sticky(i, theme.hover)]}
               >
-                <Text style={[styles.th, { color: theme.textSoft }]} numberOfLines={1}>
+                <Text style={[styles.th, { color: theme.textSoft }, c.numeric && NUM_STYLE]} numberOfLines={1}>
                   {c.label}
                   {sortKey === c.key ? arrow : ''}
                 </Text>
@@ -186,23 +215,29 @@ export function DataTable<Row>({
               accessibilityRole={onRowPress ? 'button' : undefined}
               onPress={onRowPress ? () => onRowPress(r) : undefined}
             >
-              {(state) => (
-              <View style={[styles.tr, styles.bodyRow, { borderBottomColor: theme.border }, (state as { hovered?: boolean }).hovered && { backgroundColor: theme.hover }]}>
-                {visible.map((c) => (
-                  <View key={c.key} style={{ flex: c.flex ?? 1 }}>
+              {(state) => {
+              const hovered = !!(state as { hovered?: boolean }).hovered;
+              const rowBg = hovered ? theme.hover : theme.surface1;
+              return (
+              <View style={[styles.tr, styles.bodyRow, { borderBottomColor: theme.border, backgroundColor: rowBg }]}>
+                {visible.map((c, i) => (
+                  <View key={c.key} style={[{ flex: c.flex ?? 1, minWidth: MIN_COL - 12 }, cellAlign(c), sticky(i, rowBg)]}>
                     {c.render ? (
                       c.render(r)
                     ) : (
-                      <Text style={[styles.td, { color: theme.text }]} numberOfLines={1}>
+                      <Text style={[styles.td, { color: theme.text }, c.numeric && NUM_STYLE]} numberOfLines={1}>
                         {cellText(c, r)}
                       </Text>
                     )}
                   </View>
                 ))}
               </View>
-              )}
+              );
+              }}
             </Pressable>
           ))}
+          </View>
+          </ScrollView>
         </GlassCard>
       ) : (
         sorted.map((r) => (
@@ -225,7 +260,7 @@ export function DataTable<Row>({
                     {c.render ? (
                       c.render(r)
                     ) : (
-                      <Text style={[styles.cardValue, { color: theme.text }]} numberOfLines={2}>
+                      <Text style={[styles.cardValue, { color: theme.text }, c.numeric && NUM_STYLE]} numberOfLines={2}>
                         {cellText(c, r)}
                       </Text>
                     )}
@@ -276,6 +311,8 @@ const styles = StyleSheet.create({
   chooserMark: { fontSize: FontSize.base, fontFamily: Fonts.bodyBold, width: 18 },
   chooserLabel: { fontSize: FontSize.sm, fontFamily: Fonts.body },
   tableCard: { padding: 0 },
+  tableBody: { flexGrow: 1 },
+  alignEnd: { alignItems: 'flex-end' },
   thRow: { minHeight: 44, paddingHorizontal: 16 },
   bodyRow: { minHeight: 56, paddingHorizontal: 16 },
   tr: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, gap: 12, borderBottomWidth: 1, borderBottomColor: 'transparent' },

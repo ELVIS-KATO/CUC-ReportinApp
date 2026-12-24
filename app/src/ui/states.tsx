@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View, type DimensionValue, type StyleProp, type ViewStyle } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { FontSize, Fonts, Radius } from '../constants/theme';
-import { useReducedMotion } from '../hooks/use-reduced-motion';
+import { FontSize, Fonts, Radius, statusTone } from '../constants/theme';
+import { useMotion } from '../hooks/use-motion';
 import { useTheme } from '../lib/theme';
+import { Icon, type IconName } from './Icon';
 import { NeuButton } from './NeuButton';
 
 /** One shimmering placeholder shape. Pulse stops under reduce-motion. */
@@ -12,7 +13,7 @@ export function Skeleton({ width = '100%', height = 14, radius = 6, style }: {
   width?: DimensionValue; height?: number; radius?: number; style?: StyleProp<ViewStyle>;
 }) {
   const { theme } = useTheme();
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = useMotion().reduced;
   const [pulse] = useState(() => new Animated.Value(0.55));
   useEffect(() => {
     if (reduceMotion) return undefined;
@@ -30,9 +31,10 @@ export function Skeleton({ width = '100%', height = 14, radius = 6, style }: {
 
 /** Loading placeholder: skeleton lines, or a single card-shaped block. */
 export function SkeletonBlock({ height = 120, lines = 0 }: { height?: number; lines?: number }) {
+  const { t } = useTranslation();
   const { theme } = useTheme();
   return (
-    <View style={styles.wrap} accessibilityRole="progressbar" accessibilityLabel="Loading">
+    <View style={styles.wrap} accessibilityRole="progressbar" accessibilityLabel={t('common.loading')}>
       {lines > 0 ? (
         Array.from({ length: lines }).map((_, i) => (
           <Skeleton key={i} width={`${90 - i * 12}%`} style={{ marginBottom: 10 }} />
@@ -47,12 +49,51 @@ export function SkeletonBlock({ height = 120, lines = 0 }: { height?: number; li
   );
 }
 
+/** Placeholder list rows (avatar-less): `rows` lines in a card. */
+export function SkeletonList({ rows = 4 }: { rows?: number }) {
+  const { t } = useTranslation();
+  const { theme } = useTheme();
+  return (
+    <View accessibilityRole="progressbar" accessibilityLabel={t('common.loading')} style={[styles.block, { backgroundColor: theme.surface1, borderColor: theme.border }]}>
+      {Array.from({ length: rows }).map((_, i) => (
+        <View key={i} style={styles.listRow}>
+          <Skeleton width={36} height={36} radius={18} />
+          <View style={styles.listText}>
+            <Skeleton width={`${60 - (i % 3) * 10}%`} height={12} />
+            <Skeleton width="35%" height={10} style={{ marginTop: 8 }} />
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** Placeholder table: a header line and `rows` rows of `columns` cells. */
+export function SkeletonTable({ rows = 5, columns = 4 }: { rows?: number; columns?: number }) {
+  const { t } = useTranslation();
+  const { theme } = useTheme();
+  const cols = Math.max(1, columns);
+  return (
+    <View accessibilityRole="progressbar" accessibilityLabel={t('common.loading')} style={[styles.table, { backgroundColor: theme.surface1, borderColor: theme.border }]}>
+      <View style={[styles.tableRow, { backgroundColor: theme.hover }]}>
+        {Array.from({ length: cols }).map((_, c) => <Skeleton key={c} width={`${100 / cols - 6}%`} height={10} />)}
+      </View>
+      {Array.from({ length: rows }).map((_, r) => (
+        <View key={r} style={[styles.tableRow, { borderTopColor: theme.border, borderTopWidth: 1 }]}>
+          {Array.from({ length: cols }).map((__, c) => <Skeleton key={c} width={`${100 / cols - 6}%`} height={12} />)}
+        </View>
+      ))}
+    </View>
+  );
+}
+
 /** Dashboard-shaped skeleton: KPI tiles then two chart cards. */
 export function DashboardSkeleton() {
+  const { t } = useTranslation();
   const { theme } = useTheme();
   const tile = { backgroundColor: theme.card, borderColor: theme.border };
   return (
-    <View accessibilityRole="progressbar" accessibilityLabel="Loading">
+    <View accessibilityRole="progressbar" accessibilityLabel={t('common.loading')}>
       <View style={styles.tiles}>
         {[0, 1, 2, 3].map((i) => (
           <View key={i} style={[styles.tile, tile]}>
@@ -75,15 +116,16 @@ export function DashboardSkeleton() {
 }
 
 /** Empty state (spec 7.9). */
-export function EmptyState({ title, hint }: { title: string; hint?: string }) {
+export function EmptyState({ title, hint, icon, action }: { title: string; hint?: string; icon?: IconName; action?: { label: string; onPress: () => void } }) {
   const { theme } = useTheme();
   return (
     <View style={styles.empty}>
       <View style={[styles.emptyIcon, { backgroundColor: theme.hover, borderColor: theme.border }]}>
-        <View style={[styles.emptyDot, { backgroundColor: theme.borderStrong }]} />
+        {icon ? <Icon name={icon} size={26} color={theme.textSoft} /> : <View style={[styles.emptyDot, { backgroundColor: theme.borderStrong }]} />}
       </View>
-      <Text style={[styles.emptyTitle, { color: theme.text }]}>{title}</Text>
+      <Text accessibilityRole="header" style={[styles.emptyTitle, { color: theme.text }]}>{title}</Text>
       {hint ? <Text style={[styles.emptyHint, { color: theme.textSoft }]}>{hint}</Text> : null}
+      {action ? <NeuButton title={action.label} variant="secondary" onPress={action.onPress} /> : null}
     </View>
   );
 }
@@ -104,11 +146,11 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
 /** Offline banner (spec 7.9) — shown when a fetch failed with a network error. */
 export function OfflineBanner() {
   const { t } = useTranslation();
-  const { resolved } = useTheme();
-  const dark = resolved === 'dark';
+  const { theme } = useTheme();
+  const tone = statusTone('due_soon', theme);
   return (
-    <View style={[styles.banner, dark ? { backgroundColor: '#4a3205', borderColor: '#7f5a12' } : null]}>
-      <Text style={[styles.bannerText, dark ? { color: '#ffd27a' } : null]}>{t('states.offline_banner')}</Text>
+    <View accessibilityRole="alert" style={[styles.banner, { backgroundColor: tone.bg, borderColor: tone.border }]}>
+      <Text style={[styles.bannerText, { color: tone.fg }]}>{t('states.offline_banner')}</Text>
     </View>
   );
 }
@@ -116,6 +158,10 @@ export function OfflineBanner() {
 const styles = StyleSheet.create({
   wrap: { marginBottom: 12 },
   block: { borderRadius: Radius.card, borderWidth: 1, padding: 20, justifyContent: 'center' },
+  listRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
+  listText: { flex: 1 },
+  table: { borderRadius: Radius.card, borderWidth: 1, overflow: 'hidden' },
+  tableRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14 },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 12 },
   tile: { flexGrow: 1, flexBasis: 200, minWidth: 150, borderRadius: Radius.tile, borderWidth: 1, padding: 16 },
   chartTile: { flexBasis: 320 },
@@ -125,12 +171,10 @@ const styles = StyleSheet.create({
   emptyTitle: { fontSize: FontSize.lg, fontFamily: Fonts.heading, marginBottom: 6, textAlign: 'center' },
   emptyHint: { fontSize: FontSize.sm, fontFamily: Fonts.body, textAlign: 'center', maxWidth: 360 },
   banner: {
-    backgroundColor: '#fff5e0',
     borderWidth: 1,
-    borderColor: '#f0d28f',
     borderRadius: Radius.control,
     padding: 10,
     marginBottom: 12,
   },
-  bannerText: { color: '#7a4800', fontSize: FontSize.sm, fontFamily: Fonts.bodySemi, textAlign: 'center' },
+  bannerText: { fontSize: FontSize.sm, fontFamily: Fonts.bodySemi, textAlign: 'center' },
 });

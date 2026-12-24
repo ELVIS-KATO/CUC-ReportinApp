@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import { StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { FontSize, Fonts } from '../../constants/theme';
+import { FontSize, Fonts, Paper } from '../../constants/theme';
 import { fillTokens, referencePrefix } from './model';
 
 const DEFAULT_LOGO = require('../../../assets/brand/sda-logo.png');
@@ -43,15 +43,15 @@ export function LetterheadPreview({ values, slug, logoUrl }: {
   );
 }
 
-const INK = '#1b2433';
+const INK = Paper.ink;
 const styles = StyleSheet.create({
-  paper: { backgroundColor: '#ffffff', borderColor: '#c9cfdd', borderWidth: 1, padding: 16, borderRadius: 4, gap: 8 },
+  paper: { backgroundColor: Paper.bg, borderColor: Paper.border, borderWidth: 1, padding: 16, borderRadius: 4, gap: 8 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   logo: { width: 52, height: 52 },
   name: { color: INK, fontFamily: Fonts.heading, fontSize: FontSize.base },
-  line: { color: '#475066', fontFamily: Fonts.body, fontSize: FontSize.xs, lineHeight: 16 },
-  rule: { height: 1, backgroundColor: '#c9cfdd' },
-  body: { color: '#475066', fontFamily: Fonts.body, fontSize: FontSize.xs, paddingVertical: 8 },
+  line: { color: Paper.muted, fontFamily: Fonts.body, fontSize: FontSize.xs, lineHeight: 16 },
+  rule: { height: 1, backgroundColor: Paper.rule },
+  body: { color: Paper.muted, fontFamily: Fonts.body, fontSize: FontSize.xs, paddingVertical: 8 },
   office: { color: INK, fontFamily: Fonts.bodySemi, fontSize: FontSize.xs },
-  footer: { color: '#475066', fontFamily: Fonts.body, fontSize: 11 },
+  footer: { color: Paper.muted, fontFamily: Fonts.body, fontSize: 11 },
 });

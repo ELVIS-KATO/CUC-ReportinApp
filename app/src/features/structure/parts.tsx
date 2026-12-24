@@ -8,7 +8,7 @@ import { ApiError } from '../../lib/api';
 import { useTheme } from '../../lib/theme';
 import { Modal } from '../../ui/Modal';
 import { NeuButton } from '../../ui/NeuButton';
-import { NeuInput } from '../../ui/NeuInput';
+import { DatePicker } from '../../ui/DatePicker';
 import { Tag } from '../settings/parts';
 import type { RefList, SentRef } from './api';
 import { hiddenCount, knownError } from './model';
@@ -26,22 +26,9 @@ export function Dialog({ visible, title, onClose, children, footer }: { visible:
   );
 }
 
-/** A `Y-m-d` text box with the API's date rule shown as help. */
-export function DateField({ label, value, onChange, error, helper }: { label: string; value: string; onChange: (v: string) => void; error?: string; helper?: string }) {
-  return (
-    <NeuInput
-      label={label}
-      value={value}
-      onChangeText={(v) => onChange(v.trim())}
-      placeholder="YYYY-MM-DD"
-      maxLength={10}
-      autoCapitalize="none"
-      autoCorrect={false}
-      keyboardType="numbers-and-punctuation"
-      error={error}
-      helper={helper}
-    />
-  );
+/** A `Y-m-d` date field: typed entry as before, plus the calendar picker (phase 3). The API's date rule is the helper text. */
+export function DateField({ label, value, onChange, error, helper, min, max }: { label: string; value: string; onChange: (v: string) => void; error?: string; helper?: string; min?: string; max?: string }) {
+  return <DatePicker label={label} value={value} onChange={onChange} error={error} helper={helper} min={min} max={max} />;
 }
 
 /** The message the admin reads for a failed call: our wording for the known structure rules, else the API's own. */
@@ -72,7 +59,7 @@ export function RefListView({ list, tone = 'info' }: { list: RefList; tone?: 'in
   const { t } = useTranslation();
   const { theme } = useTheme();
   const more = hiddenCount(list);
-  const colour = tone === 'warn' ? theme.warn : theme.textSoft;
+  const colour = tone === 'warn' ? theme.warnText : theme.textSoft;
   return (
     <View style={styles.refs}>
       {list.items.map((r) => (

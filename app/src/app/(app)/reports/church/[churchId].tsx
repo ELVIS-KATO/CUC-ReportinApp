@@ -252,7 +252,7 @@ const styles = StyleSheet.create({
   title: { fontSize: FontSize.xl, fontFamily: Fonts.headingExtra },
   subtitle: { fontSize: 13, fontFamily: Fonts.body, marginTop: 4 },
   savePill: { borderRadius: Radius.pill, paddingHorizontal: 12, paddingVertical: 5 },
-  savePillText: { color: '#fff', fontSize: 12, fontFamily: Fonts.bodyBold },
+  savePillText: { color: Colors.white, fontSize: 12, fontFamily: Fonts.bodyBold },
   filledPill: { borderRadius: Radius.pill, paddingHorizontal: 10, paddingVertical: 4, marginLeft: 8 },
   progressRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: Spacing(2) },
   progressBarWrap: { flex: 1 },

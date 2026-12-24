@@ -339,7 +339,7 @@ New error codes: `409 already_sent {sent_by, sent_at}`, `409 draft_conflict {pat
 `GET /treasurer-registrations` (pending treasurer postings of the caller's district churches), `POST /treasurer-registrations/{user}/approve`, `POST /treasurer-registrations/{user}/reject {reason?}`. `POST /auth/register` accepts `position: church_treasurer|assistant_treasurer` with `church_id`.
 
 ### Staff list (`staff.view`)
-`GET /staff?search=` → `{data: [{id, name, roles, postings, phone, email}]}`, read-only.
+`GET /staff?search=` → `{data: [{id, name, roles: [role_key], postings: [{post_type, position, target}], phone, email}]}`, read-only (L105).
 
 ### Reporting policies (`reporting_policies.manage`)
 `GET /admin/reporting-policies` → `{data: [{id, scope, cycle, form, key, value, effective_from}]}`; `PUT /admin/reporting-policies {scope, cycle?, form_key?, key, value, note?}` (effective from the first period of the cycle that starts after today; audited before/after); `POST /admin/reporting-policies/preview {same}` → `{effective_from, periods: [{id, label}], forms: [key], subjects}`. Keys: `send_gate`, `send_gate_monthly_forms`, `due_rule`, `reminders`, `edit_window_hours`.

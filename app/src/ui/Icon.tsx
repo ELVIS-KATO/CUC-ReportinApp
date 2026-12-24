@@ -1,13 +1,16 @@
+import { useTheme } from '../lib/theme';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
 export type IconName =
   | 'home' | 'forms' | 'reports' | 'churches' | 'approvals' | 'announcements'
   | 'admin' | 'backups' | 'bell' | 'user' | 'menu' | 'chevron-left' | 'chevron-right'
-  | 'chevron-down' | 'arrow-up-right' | 'search' | 'more' | 'close';
+  | 'chevron-down' | 'arrow-up-right' | 'search' | 'more' | 'close' | 'alert' | 'calendar' | 'check' | 'chevron-up';
 
 /** Small 24px outline icon set (stroke 1.75), drawn with react-native-svg so no icon font is bundled. */
-export function Icon({ name, size = 22, color = '#000' }: { name: IconName; size?: number; color?: string }) {
-  const p = { stroke: color, strokeWidth: 1.75, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, fill: 'none' };
+export function Icon({ name, size = 22, color }: { name: IconName; size?: number; color?: string }) {
+  const { theme } = useTheme();
+  const stroke = color ?? theme.text;
+  const p = { stroke, strokeWidth: 1.75, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, fill: 'none' };
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" pointerEvents="none">
       {name === 'home' && <Path d="M3 11.5 12 4l9 7.5M5.5 10v9.5h13V10M10 19.5v-5h4v5" {...p} />}
@@ -27,6 +30,10 @@ export function Icon({ name, size = 22, color = '#000' }: { name: IconName; size
       {name === 'arrow-up-right' && <Path d="M7 17 17 7M8 7h9v9" {...p} />}
       {name === 'search' && <><Circle cx="11" cy="11" r="7" {...p} /><Path d="m20 20-4-4" {...p} /></>}
       {name === 'more' && <><Rect x="3.5" y="10.5" width="3" height="3" rx="1.5" fill={color} /><Rect x="10.5" y="10.5" width="3" height="3" rx="1.5" fill={color} /><Rect x="17.5" y="10.5" width="3" height="3" rx="1.5" fill={color} /></>}
+      {name === 'alert' && <><Circle cx="12" cy="12" r="9" {...p} /><Path d="M12 7.5v6M12 16.5v.01" {...p} /></>}
+      {name === 'calendar' && <><Rect x="4" y="5.5" width="16" height="14.5" rx="2" {...p} /><Path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" {...p} /></>}
+      {name === 'check' && <Path d="m5 12.5 4.5 4.5L19 7.5" {...p} />}
+      {name === 'chevron-up' && <Path d="m5 15 7-7 7 7" {...p} />}
       {name === 'close' && <Path d="M6 6l12 12M18 6 6 18" {...p} />}
     </Svg>
   );

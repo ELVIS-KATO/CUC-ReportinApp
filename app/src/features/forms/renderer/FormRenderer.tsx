@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { Colors, FontSize, Radius } from '../../../constants/theme';
+import { FontSize, Radius } from '../../../constants/theme';
 import { useTheme } from '../../../lib/theme';
 import { useTerms } from '../../../i18n/useTerms';
 import { NeuButton } from '../../../ui/NeuButton';
@@ -45,13 +45,13 @@ export function FormRenderer(props: RendererProps) {
 }
 
 function SectionRenderer({ section, ...props }: RendererProps & { section: SectionDef }) {
-  const { resolved, theme } = useTheme();
+  const { theme } = useTheme();
   const answers = props.answers[section.key];
   const set = (fieldKey: string, value: unknown) => props.onChange?.(`${section.key}.${fieldKey}`, value);
 
   return (
     <View style={styles.section}>
-      <Text style={[styles.sectionTitle, { color: resolved === 'dark' ? theme.text : Colors.navy }]}>{label(section.title)}</Text>
+      <Text style={[styles.sectionTitle, { color: theme.accent }]}>{label(section.title)}</Text>
       {section.instructions ? <Text style={[styles.instructions, { color: theme.textSoft }]}>{label(section.instructions)}</Text> : null}
       {section.layout === 'blocks' ? (
         <BlocksSection section={section} blockAnswers={answers ?? {}} {...props} />
@@ -207,8 +207,8 @@ function SectionBody({
 
 /** Bold sub-heading row inside a table layout. */
 function TableHeading({ row }: { row: RowDef }) {
-  const { resolved, theme } = useTheme();
-  return <Text style={[styles.rowHeading, { color: resolved === 'dark' ? theme.text : Colors.navy }]}>{label(row.label)}</Text>;
+  const { theme } = useTheme();
+  return <Text style={[styles.rowHeading, { color: theme.accent }]}>{label(row.label)}</Text>;
 }
 
 /** One labelled control row inside a table layout. */
@@ -251,8 +251,8 @@ function cellLocked(props: RendererProps, sectionKey: string, rowKey: string, co
 /** matrix + fixed-row grid. */
 function GridTable({ section, data, set, prefix, ...props }: { section: SectionDef; data: any; set: (k: string, v: unknown) => void; prefix: string } & RendererProps) {
   const { t } = useTranslation();
-  const { resolved, theme } = useTheme();
-  const headColor = resolved === 'dark' ? theme.text : Colors.navy;
+  const { theme } = useTheme();
+  const headColor = theme.accent;
   const columns = section.columns ?? [];
   const rows = section.rows ?? [];
   const totalsRow = data?._totals;
@@ -274,9 +274,9 @@ function GridTable({ section, data, set, prefix, ...props }: { section: SectionD
     <ScrollView horizontal>
       <View>
         <View style={styles.gridRow}>
-          <Text style={[styles.gridHead, styles.gridRowLabel, { color: headColor }]}>{label(section.row_label_column) || ' '}</Text>
+          <Text style={[styles.gridHead, styles.gridRowLabel, { color: headColor, borderBottomColor: theme.border }]}>{label(section.row_label_column) || ' '}</Text>
           {columns.map((c) => (
-            <Text key={c.key} style={[styles.gridHead, { color: headColor }]}>{label(c.label)}</Text>
+            <Text key={c.key} style={[styles.gridHead, { color: headColor, borderBottomColor: theme.border }]}>{label(c.label)}</Text>
           ))}
         </View>
         {rows.map((row) => (
@@ -289,10 +289,10 @@ function GridTable({ section, data, set, prefix, ...props }: { section: SectionD
         ))}
         {hasTotals && totalsRow ? (
           <View style={styles.gridRow}>
-            <Text style={[styles.gridRowLabel, styles.gridCell, styles.totalText, { color: headColor }]}>{label(section.totals_label) || t('forms.total')}</Text>
+            <Text style={[styles.gridRowLabel, styles.gridCell, styles.totalText, { color: headColor, borderBottomColor: theme.border }]}>{label(section.totals_label) || t('forms.total')}</Text>
             {columns.map((c) => (
               <View key={c.key} style={styles.gridCellWrap}>
-                <Text style={[styles.totalText, { color: headColor }]}>{totalsRow[c.key] ?? '—'}</Text>
+                <Text style={[styles.totalText, { color: headColor, borderBottomColor: theme.border }]}>{totalsRow[c.key] ?? '—'}</Text>
               </View>
             ))}
           </View>
@@ -309,8 +309,8 @@ function GridTable({ section, data, set, prefix, ...props }: { section: SectionD
 function ChurchTable({ section, data, prefix, ...props }: { section: SectionDef; data: any; prefix: string } & RendererProps) {
   const { t } = useTranslation();
   const terms = useTerms();
-  const { resolved, theme } = useTheme();
-  const headColor = resolved === 'dark' ? theme.text : Colors.navy;
+  const { theme } = useTheme();
+  const headColor = theme.accent;
   const columns = section.columns ?? [];
   const groups = section.column_groups ?? [];
   const grouped = new Set(groups.flatMap((g) => g.columns));
@@ -328,8 +328,8 @@ function ChurchTable({ section, data, prefix, ...props }: { section: SectionDef;
           const row = data[rowKey];
           const name = row?._church_name ?? rowKey.replace(/^church_/, 'Church ');
           return (
-            <View key={rowKey} style={[styles.card, { borderColor: theme.glassBorder, backgroundColor: theme.glassFill }]}>
-              <Text style={[styles.cardTitle, { color: resolved === 'dark' ? theme.text : Colors.navy }]}>{name}</Text>
+            <View key={rowKey} style={[styles.card, { borderColor: theme.border, backgroundColor: theme.surface1 }]}>
+              <Text style={[styles.cardTitle, { color: theme.accent }]}>{name}</Text>
               <View style={styles.cardGrid}>
                 {inputs.map((c) => (
                   <View key={c.key} style={styles.cardCell}>
@@ -363,8 +363,8 @@ function ChurchTable({ section, data, prefix, ...props }: { section: SectionDef;
           );
         })}
         {totalsRow ? (
-          <View style={[styles.card, styles.totalCard, { borderColor: theme.glassBorder, backgroundColor: theme.glassFill }]}>
-            <Text style={[styles.cardTitle, { color: resolved === 'dark' ? theme.text : Colors.navy }]}>
+          <View style={[styles.card, styles.totalCard, { borderColor: theme.border, backgroundColor: theme.surface1 }]}>
+            <Text style={[styles.cardTitle, { color: theme.accent }]}>
               {label(section.totals_label) || t('forms.total')}
             </Text>
             <View style={styles.cardGrid}>
@@ -374,7 +374,7 @@ function ChurchTable({ section, data, prefix, ...props }: { section: SectionDef;
                 return (
                   <View key={c.key} style={styles.cardCell}>
                     <Text style={[styles.cardLabel, { color: theme.textSoft }]}>{label(c.label)}</Text>
-                    <Text style={[styles.totalValue, { color: resolved === 'dark' ? theme.text : Colors.navy }]}>{shown}</Text>
+                    <Text style={[styles.totalValue, { color: theme.accent }]}>{shown}</Text>
                   </View>
                 );
               })}
@@ -396,7 +396,7 @@ function ChurchTable({ section, data, prefix, ...props }: { section: SectionDef;
           <View style={styles.gridRow}>
             <View style={styles.gridRowLabel} />
             {groups.map((g, i) => (
-              <Text key={i} style={[styles.gridHead, { width: g.columns.length * 110, textAlign: 'center', color: headColor }]}>
+              <Text key={i} style={[styles.gridHead, { width: g.columns.length * 110, textAlign: 'center', color: headColor, borderBottomColor: theme.border }]}>
                 {label(g.label)}
               </Text>
             ))}
@@ -406,9 +406,9 @@ function ChurchTable({ section, data, prefix, ...props }: { section: SectionDef;
           </View>
         ) : null}
         <View style={styles.gridRow}>
-          <Text style={[styles.gridHead, styles.gridRowLabel, { color: headColor }]}>{terms.level('church')}</Text>
+          <Text style={[styles.gridHead, styles.gridRowLabel, { color: headColor, borderBottomColor: theme.border }]}>{terms.level('church')}</Text>
           {columns.map((c) => (
-            <Text key={c.key} style={[styles.gridHead, { color: headColor }]}>{label(c.label)}</Text>
+            <Text key={c.key} style={[styles.gridHead, { color: headColor, borderBottomColor: theme.border }]}>{label(c.label)}</Text>
           ))}
         </View>
         {rowKeys.map((rowKey) => {
@@ -435,10 +435,10 @@ function ChurchTable({ section, data, prefix, ...props }: { section: SectionDef;
         })}
         {totalsRow ? (
           <View style={styles.gridRow}>
-            <Text style={[styles.gridRowLabel, styles.gridCell, styles.totalText, { color: headColor }]}>{label(section.totals_label) || t('forms.total')}</Text>
+            <Text style={[styles.gridRowLabel, styles.gridCell, styles.totalText, { color: headColor, borderBottomColor: theme.border }]}>{label(section.totals_label) || t('forms.total')}</Text>
             {columns.map((c) => (
               <View key={c.key} style={styles.gridCellWrap}>
-                <Text style={[styles.totalText, { color: headColor }]}>{totalsRow[c.key] ?? '—'}</Text>
+                <Text style={[styles.totalText, { color: headColor, borderBottomColor: theme.border }]}>{totalsRow[c.key] ?? '—'}</Text>
               </View>
             ))}
           </View>
@@ -516,8 +516,8 @@ function ChurchTable({ section, data, prefix, ...props }: { section: SectionDef;
 /** repeating_table: stored rows + add/remove; printed_rows are the paper's blank rows. */
 function RepeatingTable({ section, data, prefix, ...props }: { section: SectionDef; data: unknown; prefix: string } & RendererProps) {
   const { t } = useTranslation();
-  const { resolved, theme } = useTheme();
-  const headColor = resolved === 'dark' ? theme.text : Colors.navy;
+  const { theme } = useTheme();
+  const headColor = theme.accent;
   const columns = section.columns ?? [];
   const rows: any[] = Array.isArray(data) ? data : [];
   const printed = section.printed_rows ?? 0;
@@ -529,9 +529,9 @@ function RepeatingTable({ section, data, prefix, ...props }: { section: SectionD
       <ScrollView horizontal>
         <View>
           <View style={styles.gridRow}>
-            <Text style={[styles.gridHead, { width: 40, color: headColor }]}>{t('forms.col_no')}</Text>
+            <Text style={[styles.gridHead, { width: 40, color: headColor, borderBottomColor: theme.border }]}>{t('forms.col_no')}</Text>
             {columns.map((c) => (
-              <Text key={c.key} style={[styles.gridHead, { color: headColor }]}>{label(c.label)}</Text>
+              <Text key={c.key} style={[styles.gridHead, { color: headColor, borderBottomColor: theme.border }]}>{label(c.label)}</Text>
             ))}
             {!props.readOnly ? <View style={{ width: 44 }} /> : null}
           </View>
@@ -557,7 +557,7 @@ function RepeatingTable({ section, data, prefix, ...props }: { section: SectionD
                   onPress={() => props.onRemoveRow?.(section.key, i)}
                   style={styles.removeRow}
                 >
-                  <Text style={styles.removeRowText}>×</Text>
+                  <Text style={[styles.removeRowText, { color: theme.danger }]}>×</Text>
                 </Pressable>
               ) : null}
             </View>
@@ -575,6 +575,7 @@ function RepeatingTable({ section, data, prefix, ...props }: { section: SectionD
 /** blocks: per-church blocks vs one district block, with the scope-switch radio pair. */
 function BlocksSection({ section, blockAnswers, ...props }: { section: SectionDef; blockAnswers: Record<string, any> } & RendererProps) {
   const { t } = useTranslation();
+  const { theme } = useTheme();
   const scope: 'per_church' | 'district' = props.answers?._meta?.scope ?? 'district';
   const setScope = (v: string) => props.onChange?.('_meta.scope', v);
   const blockKeys = Object.keys(blockAnswers).filter((k) => k !== '_district' && !k.startsWith('_'));
@@ -592,7 +593,7 @@ function BlocksSection({ section, blockAnswers, ...props }: { section: SectionDe
         disabled={props.readOnly}
       />
       {hasKeptOtherMode ? (
-        <Text style={styles.switchWarn}>{t('forms.scope_warn')}</Text>
+        <Text style={[styles.switchWarn, { color: theme.warnText }]}>{t('forms.scope_warn')}</Text>
       ) : null}
       {scope === 'district' ? (
         <BlockBody section={section} block={blockAnswers._district ?? {}} prefix={`${section.key}._district`} {...props} />
@@ -601,8 +602,8 @@ function BlocksSection({ section, blockAnswers, ...props }: { section: SectionDe
           const block = blockAnswers[blockKey] ?? {};
           const name = block._church_name ?? blockKey.replace(/^church_/, 'Church ');
           return (
-            <View key={blockKey} style={styles.blockCard}>
-              <Text style={styles.blockTitle}>{name}</Text>
+            <View key={blockKey} style={[styles.blockCard, { borderColor: theme.border, backgroundColor: theme.surface1 }]}>
+              <Text style={[styles.blockTitle, { color: theme.accent }]}>{name}</Text>
               <BlockBody section={section} block={block} prefix={`${section.key}.${blockKey}`} {...props} />
             </View>
           );
@@ -613,12 +614,12 @@ function BlocksSection({ section, blockAnswers, ...props }: { section: SectionDe
 }
 
 function BlockBody({ section, block, prefix, ...props }: { section: SectionDef; block: Record<string, any>; prefix: string } & RendererProps) {
-  const { resolved, theme } = useTheme();
+  const { theme } = useTheme();
   return (
     <View>
       {(section.block_sections ?? []).map((inner) => (
         <View key={inner.key} style={{ marginTop: 10 }}>
-          <Text style={[styles.blockSectionTitle, { color: resolved === 'dark' ? theme.text : Colors.navy }]}>{label(inner.title)}</Text>
+          <Text style={[styles.blockSectionTitle, { color: theme.accent }]}>{label(inner.title)}</Text>
           <SectionBody
             section={inner}
             data={block[inner.key]}
@@ -634,14 +635,14 @@ function BlockBody({ section, block, prefix, ...props }: { section: SectionDef; 
 
 const styles = StyleSheet.create({
   section: { marginBottom: 28 },
-  sectionTitle: { fontSize: FontSize.lg, fontWeight: '800', color: Colors.navy, marginBottom: 4 },
-  instructions: { fontSize: FontSize.xs, color: Colors.inkSoft, marginBottom: 10, fontStyle: 'italic' },
+  sectionTitle: { fontSize: FontSize.lg, fontWeight: '800', marginBottom: 4 },
+  instructions: { fontSize: FontSize.xs, marginBottom: 10, fontStyle: 'italic' },
   field: { marginBottom: 10 },
-  fieldLabel: { fontSize: FontSize.sm, fontWeight: '600', color: Colors.inkSoft, marginBottom: 4 },
-  required: { color: Colors.danger },
+  fieldLabel: { fontSize: FontSize.sm, fontWeight: '600', marginBottom: 4 },
+  required: { },
   twoCol: { flexDirection: 'row', gap: 16, flexWrap: 'wrap' },
   twoColCell: { flex: 1, minWidth: 260 },
-  rowHeading: { fontSize: FontSize.base, fontWeight: '700', color: Colors.navy, marginTop: 8, marginBottom: 4 },
+  rowHeading: { fontSize: FontSize.base, fontWeight: '700', marginTop: 8, marginBottom: 4 },
   tableRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginBottom: 8 },
   tableRowLabel: { flex: 1, paddingTop: 10 },
   tableRowControl: { width: 200 },
@@ -650,42 +651,38 @@ const styles = StyleSheet.create({
     width: 110,
     fontSize: FontSize.xs,
     fontWeight: '700',
-    color: Colors.navy,
     padding: 6,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(0,51,101,0.15)',
+    borderBottomColor: 'transparent',
   },
   gridRowLabel: { width: 180, paddingTop: 12 },
-  gridCell: { fontSize: FontSize.sm, color: Colors.ink, padding: 6, paddingLeft: 0 },
+  gridCell: { fontSize: FontSize.sm, padding: 6, paddingLeft: 0 },
   gridCellWrap: { width: 110, padding: 2 },
-  totalText: { fontWeight: '800', color: Colors.navy, fontSize: FontSize.sm, padding: 6 },
+  totalText: { fontWeight: '800', fontSize: FontSize.sm, padding: 6 },
   removeRow: {
-    width: 40,
-    minHeight: 40,
+    width: 44,
+    minHeight: 44,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  removeRowText: { fontSize: 22, color: Colors.danger, fontWeight: '700' },
-  printedNote: { fontSize: FontSize.xs, color: Colors.inkSoft, fontStyle: 'italic' },
+  removeRowText: { fontSize: 22, fontWeight: '700' },
+  printedNote: { fontSize: FontSize.xs, fontStyle: 'italic' },
   scopeSwitch: { marginBottom: 12 },
   churchCount: { fontSize: FontSize.xs, marginTop: -6, marginBottom: 10 },
   churchNav: { flexDirection: 'row', gap: 10, marginTop: 8 },
   switchWarn: {
     marginTop: 8,
     fontSize: FontSize.xs,
-    color: Colors.warning,
     fontStyle: 'italic',
   },
   blockCard: {
     marginTop: 14,
     borderWidth: 1,
-    borderColor: 'rgba(0,51,101,0.12)',
     borderRadius: Radius.card,
     padding: 14,
-    backgroundColor: 'rgba(255,255,255,0.5)',
   },
-  blockTitle: { fontSize: FontSize.base, fontWeight: '800', color: Colors.teal },
-  blockSectionTitle: { fontSize: FontSize.sm, fontWeight: '800', color: Colors.navy, textTransform: 'uppercase' },
+  blockTitle: { fontSize: FontSize.base, fontWeight: '800', },
+  blockSectionTitle: { fontSize: FontSize.sm, fontWeight: '800', textTransform: 'uppercase' },
   card: {
     marginBottom: 14,
     borderWidth: 1,

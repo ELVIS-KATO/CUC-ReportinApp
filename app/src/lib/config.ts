@@ -12,6 +12,8 @@ export type AppConfig = {
   translations_version: string | null;
   signed_in?: {
     currency: Currency;
+    /** Note and coin values per currency code, highest first (settings money.denominations, L5). */
+    denominations?: Record<string, number[]>;
     calendar: { timezone: string; week_start: string; fiscal_year_start_month: number };
   };
 };

@@ -44,7 +44,7 @@ export default function ForgotPassword() {
         ) : (
           <>
             <Text style={[styles.body, { color: theme.textSoft }]}>{t('auth.forgot_body')}</Text>
-            {error ? <Text accessibilityRole="alert" style={styles.errorBanner}>{error}</Text> : null}
+            {error ? <Text accessibilityRole="alert" style={[styles.errorBanner, { color: theme.danger, backgroundColor: theme.dangerBg }]}>{error}</Text> : null}
             <NeuInput
               label={t('common.email')}
               accessibilityLabel={t('common.email')}
@@ -73,8 +73,6 @@ const styles = StyleSheet.create({
   heading: { fontSize: FontSize.lg, fontFamily: Fonts.heading, marginBottom: 8 },
   body: { fontSize: FontSize.sm, fontFamily: Fonts.body, lineHeight: 20, marginBottom: 16 },
   errorBanner: {
-    color: Colors.danger,
-    backgroundColor: 'rgba(179, 38, 30, 0.08)',
     borderRadius: 12,
     padding: 10,
     marginBottom: 12,

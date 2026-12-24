@@ -33,6 +33,10 @@ use Illuminate\Support\Facades\Gate;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
+use Tests\TestCase;
+
+// Pinned to a day before 2027 whatever the suite's date (TestCase::onDate). Sends reports of the current quarter and checks church_monthly across the 2027 switch: the 2026 rules (church_monthly monthly, "monthlies first").
+beforeEach(fn () => $this->onDate(TestCase::BEFORE_2027));
 
 /*
  * Phase 1 rules (docs/p1/DESIGN.md section 10): grants and revocation, D2 giving visibility,

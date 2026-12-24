@@ -19,6 +19,10 @@ use App\Services\SignOffService;
 use App\Services\SubmissionService;
 use App\Support\CurrentConference;
 use Illuminate\Support\Facades\Auth;
+use Tests\TestCase;
+
+// Pinned to a day before 2027 whatever the suite's date (TestCase::onDate). Sends reports of the current quarter and checks the send rule of Q4 2026: the 2026 rules ("monthlies first").
+beforeEach(fn () => $this->onDate(TestCase::BEFORE_2027));
 
 /*
  * Phase 1 rules not covered by Phase1Test (docs/p1/DESIGN.md 10.3): treasury sign-off, posting

@@ -7,6 +7,7 @@ use App\Models\District;
 use App\Models\Form;
 use App\Models\Submission;
 use App\Models\User;
+use App\Services\Structure\StructureTimeline;
 use App\Support\ConferenceClock;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -97,13 +98,15 @@ final class ReportScope
     }
 
     /**
-     * The active districts this user is expected to see a district-level form for — the
-     * roster behind the "missing" rows of the grouped Reports view. Mirrors the viewing
-     * branches of submissionsQuery for one form. Null when the user cannot view the form.
+     * The districts this user is expected to see a district-level form for — the roster behind the
+     * "missing" rows of the grouped Reports view. Mirrors the viewing branches of submissionsQuery
+     * for one form. Null when the user cannot view the form. $on is the period's start: the
+     * districts listed on that date and their zone then (L17); without it, today.
      */
-    public static function rosterDistrictsQuery(User $user, Form $form): ?Builder
+    public static function rosterDistrictsQuery(User $user, Form $form, ?string $on = null): ?Builder
     {
-        $base = District::query()->where('status', 'active');
+        $on ??= StructureTimeline::today((int) $user->conference_id);
+        $base = District::query()->whereIn('id', StructureTimeline::listedDistrictIds($on, (int) $user->conference_id));
         if ($user->hasPermissionTo('reports.view.all')) {
             return $base;
         }
@@ -141,8 +144,10 @@ final class ReportScope
             return null;
         }
 
+        $inZones = StructureTimeline::districtIdsOf($zoneIds->unique()->values(), $on, (int) $user->conference_id);
+
         return $base->where(fn (Builder $q) => $q
-            ->whereIn('zone_id', $zoneIds->unique()->values())
+            ->whereIn('id', $inZones)
             ->orWhereIn('id', $districtIds->unique()->values()));
     }
 

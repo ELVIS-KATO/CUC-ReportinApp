@@ -20,7 +20,7 @@ export default function Pending() {
       <GlassCard style={styles.card}>
         <Text style={styles.icon}>⏳</Text>
         <Text style={[styles.heading, { color: theme.text }]}>
-          {fresh ? t('auth.register_title') : t('auth.pending_title')}
+          {fresh ? t('auth.registered_title') : t('auth.pending_title')}
         </Text>
         <Text style={[styles.body, { color: theme.text }]}>{t('auth.pending_body')}</Text>
         <NeuButton

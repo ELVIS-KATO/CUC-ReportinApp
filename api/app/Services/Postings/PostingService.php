@@ -5,9 +5,11 @@ namespace App\Services\Postings;
 use App\Exceptions\AppException;
 use App\Models\Church;
 use App\Models\Department;
+use App\Models\District;
 use App\Models\EditRequest;
 use App\Models\Posting;
 use App\Models\User;
+use App\Models\Zone;
 use App\Services\AuditLogger;
 use App\Support\Access;
 use App\Support\ConferenceClock;
@@ -249,6 +251,26 @@ final class PostingService
             throw AppException::invalid('it_admin_role_conflict', 'user_id');
         }
         $p->conference_id ??= $user->conference_id;
+        self::assertPostListed($p);
+    }
+
+    /**
+     * No new posting to retired structure (L83): the district, church or zone may not be retired on
+     * the posting's first day (or today, when that is later).
+     */
+    private static function assertPostListed(Posting $p): void
+    {
+        $starts = $p->starts_on instanceof \DateTimeInterface ? $p->starts_on->format('Y-m-d') : (string) $p->starts_on;
+        $on = max(ConferenceClock::today($p->conference_id), $starts);
+        foreach ([[District::class, 'district_id'], [Church::class, 'church_id'], [Zone::class, 'zone_id']] as [$model, $field]) {
+            if (empty($p->{$field})) {
+                continue;
+            }
+            $item = $model::withoutGlobalScope('conference')->where('conference_id', $p->conference_id)->find($p->{$field});
+            if ($item?->isRetiredOn($on)) {
+                throw AppException::invalid('item_retired', $field);
+            }
+        }
     }
 
     private static function target(Posting $p): ?int

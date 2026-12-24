@@ -96,9 +96,11 @@ class TranslationAdminController extends Controller
         foreach ($input['entries'] as $i => $entry) {
             $key = $entry['key'];
             if ($allowed === null ? ! preg_match('/^[A-Za-z0-9_.-]{1,191}$/', $key) : ! isset($allowed[$key])) {
-                $errors["entries.{$i}.key"] = $namespace === 'term' && $locale === 'en' && str_starts_with($key, 'department.')
-                    ? 'English department names are changed on the departments screen.'
-                    : 'This label does not exist.';
+                $errors["entries.{$i}.key"] = match (true) {
+                    $namespace === 'term' && $locale === 'en' && str_starts_with($key, 'department.') => 'English department names are changed on the departments screen.',
+                    $namespace === 'term' && $locale === 'en' && self::isTypeTerm($key) => 'English type names are changed on the structure screen.',
+                    default => 'This label does not exist.',
+                };
             }
         }
         if ($errors !== []) {
@@ -160,6 +162,12 @@ class TranslationAdminController extends Controller
         return array_map(fn ($label) => ['en' => $label['en'] ?? null, 'lg' => $label['lg'] ?? null], FormLabels::paths($definition));
     }
 
+    /** Church and district type names (L20): English comes from `structure_types.name`. */
+    private static function isTypeTerm(string $key): bool
+    {
+        return str_starts_with($key, 'church_type.') || str_starts_with($key, 'district_type.');
+    }
+
     /** @return array<string, true>|null the keys that may be saved (null: any key of the pattern) */
     private function allowedKeys(int $conferenceId, string $namespace, ?string $formKey, string $locale): ?array
     {
@@ -169,7 +177,7 @@ class TranslationAdminController extends Controller
         if ($namespace === 'term') {
             $keys = array_keys(Terms::defaults($conferenceId));
             if ($locale === 'en') {
-                $keys = array_filter($keys, fn ($k) => ! str_starts_with($k, 'department.'));
+                $keys = array_filter($keys, fn ($k) => ! str_starts_with($k, 'department.') && ! self::isTypeTerm($k));
             }
 
             return array_fill_keys($keys, true);

@@ -61,7 +61,7 @@ export default function AppLayout() {
   if (home !== '/(app)/dashboard') return <Redirect href={home as never} />;
 
   const canFill = can('reports.fill.district') || can('reports.fill.zone') || user.roles.includes('delegated_user');
-  const adminPerms = ['users.manage', 'departments.manage', 'delegations.manage', 'currencies.manage', 'settings.manage', 'targets.manage', 'audit.view', 'data.purge'];
+  const adminPerms = ['users.manage', 'departments.manage', 'delegations.manage', 'currencies.manage', 'settings.manage', 'targets.manage', 'audit.view', 'data.purge', 'structure.manage'];
   const items: NavItem[] = [
     { href: '/(app)/dashboard', labelKey: 'nav.home', icon: 'home', show: true },
     { href: '/(app)/forms', labelKey: 'nav.my_forms', icon: 'forms', show: canFill },

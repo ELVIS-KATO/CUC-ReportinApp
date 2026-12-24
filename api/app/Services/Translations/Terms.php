@@ -3,13 +3,14 @@
 namespace App\Services\Translations;
 
 use App\Models\Department;
+use App\Models\StructureType;
 use App\Models\Translation;
 use App\Support\Access;
 
 /**
- * Names of levels, roles and departments (namespace `term`, L10, L14), read by the app
+ * Names of levels, roles, departments and structure types (namespace `term`, L10, L14, L20), read by the app
  * (`GET /i18n/{locale}`) and the server (prints). English is complete: generic defaults in code,
- * department names from `departments.name`, each replaced by a saved English override. Other
+ * department and type names from `departments.name` and `structure_types.name`, each replaced by a saved English override. Other
  * languages hold only saved values; a missing one falls back to English.
  */
 final class Terms
@@ -37,6 +38,11 @@ final class Terms
         }
         foreach (Department::withoutGlobalScope('conference')->where('conference_id', $conferenceId)->orderBy('sort')->orderBy('id')->get(['key', 'name']) as $department) {
             $out["department.{$department->key}"] = $department->name;
+        }
+        // Church and district types (L20), retired ones too: old records still show them.
+        foreach (StructureType::withoutGlobalScope('conference')->where('conference_id', $conferenceId)
+            ->orderBy('level')->orderBy('sort')->orderBy('id')->get(['level', 'key', 'name']) as $type) {
+            $out["{$type->level}_type.{$type->key}"] = $type->name;
         }
 
         return $out;

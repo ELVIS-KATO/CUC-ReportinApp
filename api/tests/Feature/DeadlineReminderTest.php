@@ -195,7 +195,7 @@ test('dueOn is anchored in Africa/Kampala so end-of-day lateness follows Kampala
         Carbon::setTestNow(Carbon::parse('2024-10-05 20:00:00', 'UTC'));
         expect($form->dueOn($period)->endOfDay()->isPast())->toBeFalse();
     } finally {
-        Carbon::setTestNow();
+        $this->travelBack();
     }
 });
 

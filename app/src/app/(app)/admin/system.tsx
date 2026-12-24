@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { Colors, FontSize } from '../../../constants/theme';
 import { useAuditLogs, type CsvPreviewRow } from '../../../features/admin/api';
 import { pickFileWeb, postFile } from '../../../features/admin/upload';
+import { importRowMessages } from '../../../features/structure/model';
 import { api } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth';
 import { useTheme } from '../../../lib/theme';
@@ -131,7 +132,7 @@ function ImportTab() {
         <View key={r.line} style={styles.csvRow}>
           <Text style={[styles.meta, { flex: 3, color: theme.textSoft }]}>{r.line}. {r.church_name} {r.district ? `(${r.district})` : ''}</Text>
           <Text style={[styles.meta, { flex: 2 }, r.ok ? styles.ok : styles.error]}>
-            {r.ok ? r.action : r.errors.join('; ')}
+            {r.ok ? r.action : importRowMessages(r, (k) => t(k)).join(' ')}
           </Text>
         </View>
       ))}

@@ -4,9 +4,12 @@ import { useTranslation } from 'react-i18next';
 
 import { Colors, FontSize, Fonts, Radius } from '../../constants/theme';
 import { useOrgDirectory } from '../../features/admin/api';
-import { useChurches, useSaveChurch, type Church } from '../../features/churches/api';
+import { useChurches, useSaveChurch, useTypeChoices, type Church } from '../../features/churches/api';
 import { ApiError } from '../../lib/api';
+import { useTerms } from '../../i18n/useTerms';
 import { useAuth } from '../../lib/auth';
+import { useConfig } from '../../lib/ConfigProvider';
+import { isRetired, todayIn } from '../../features/structure/model';
 import { useTheme } from '../../lib/theme';
 import { GlassCard } from '../../ui/GlassCard';
 import { Modal } from '../../ui/Modal';
@@ -14,6 +17,7 @@ import { NeuButton } from '../../ui/NeuButton';
 import { Chip } from '../../ui/Chip';
 import { PageHeader } from '../../ui/PageHeader';
 import { Screen } from '../../ui/Screen';
+import { NeuSelect } from '../../ui/NeuSelect';
 import { SegmentedControl } from '../../ui/SegmentedControl';
 import { EmptyState, ErrorState, OfflineBanner, SkeletonBlock } from '../../ui/states';
 
@@ -22,6 +26,12 @@ export default function ChurchesScreen() {
   const { can, user } = useAuth();
   const { t } = useTranslation();
   const { theme } = useTheme();
+  const terms = useTerms();
+  const { config } = useConfig();
+  const today = todayIn(config.signed_in?.calendar.timezone ?? 'UTC');
+  /** " · Retired on …" once retired; " · Retires on …" while it is only scheduled (the church stays usable until then). */
+  const retirementNote = (on: string | null | undefined) =>
+    !on ? '' : ` · ${t(isRetired({ retired_on: on }, today) ? 'structure.retired_on' : 'structure.retires_on', { date: on })}`;
   const canPickDistrict = can('structure.manage') || can('reports.view.all');
   const canMove = can('structure.manage');
   const [districtId, setDistrictId] = useState<number | undefined>(undefined);
@@ -30,16 +40,19 @@ export default function ChurchesScreen() {
 
   const [editing, setEditing] = useState<Church | 'new' | null>(null);
   const [name, setName] = useState('');
-  const [type, setType] = useState('organised');
+  const [type, setType] = useState('');
   const [active, setActive] = useState(true);
   const [formError, setFormError] = useState<string | null>(null);
   const [moveDistrictId, setMoveDistrictId] = useState<number | undefined>(undefined);
   const [query, setQuery] = useState('');
+  // Types retired today or earlier are not offered for a new choice; the church's own stays so its name shows (L60).
+  const typeOptions = useTypeChoices('church', editing && editing !== 'new' ? editing.type : null, districtId);
+  const chosenType = type || (typeOptions[0]?.value ?? '');
 
   const openEditor = (church: Church | 'new') => {
     setEditing(church);
     setName(church === 'new' ? '' : church.name);
-    setType(church === 'new' ? 'organised' : church.type);
+    setType(church === 'new' ? '' : church.type);
     setActive(church === 'new' ? true : church.active);
     setMoveDistrictId(church === 'new' ? undefined : church.district_id);
     setFormError(null);
@@ -56,7 +69,7 @@ export default function ChurchesScreen() {
         id: current?.id,
         district_id: editing === 'new' ? (canPickDistrict ? districtId : undefined) : moved,
         name,
-        type,
+        type: chosenType,
         active,
       },
       {
@@ -110,9 +123,9 @@ export default function ChurchesScreen() {
           <GlassCard style={styles.row}>
             <View style={{ flex: 1 }}>
               <Text style={[styles.name, { color: theme.text }]}>{c.name}</Text>
-              <Text style={[styles.meta, { color: theme.textSoft }]}>{c.type}{c.district ? ` · ${c.district}` : ''}</Text>
+              <Text style={[styles.meta, { color: theme.textSoft }]}>{terms.typeName('church', c.type, c.type_name ?? undefined)}{c.district ? ` · ${c.district}` : ''}{retirementNote(c.retired_on)}</Text>
             </View>
-            <Text style={[styles.state, { color: theme.textSoft }, c.active && styles.stateActive]}>
+            <Text style={[styles.state, { color: c.active ? theme.good : theme.textSoft }]}>
               {c.active ? t('churches_page.active') : t('churches_page.inactive')}
             </Text>
           </GlassCard>
@@ -127,14 +140,12 @@ export default function ChurchesScreen() {
           placeholderTextColor={theme.textSoft}
           style={[styles.input, { backgroundColor: theme.inputBg, color: theme.text }]}
         />
-        <SegmentedControl
-          options={[
-            { value: 'organised', label: t('churches_page.organised') },
-            { value: 'company', label: t('churches_page.company') },
-            { value: 'branch', label: t('churches_page.branch') },
-          ]}
-          value={type}
+        <NeuSelect
+          label={t('churches_page.type_label')}
+          value={chosenType || null}
+          options={typeOptions}
           onChange={setType}
+          placeholder={t('churches_page.type_label')}
         />
         {canMove && editing !== 'new' && editing !== null ? (
           <View>
@@ -153,7 +164,7 @@ export default function ChurchesScreen() {
         />
         {formError ? <Text style={styles.formError}>{formError}</Text> : null}
         <View style={{ height: 14 }} />
-        <NeuButton title={save.isPending ? t('churches_page.saving') : t('common.save')} disabled={name.trim() === '' || save.isPending} onPress={submit} />
+        <NeuButton title={save.isPending ? t('churches_page.saving') : t('common.save')} disabled={name.trim() === '' || !chosenType || save.isPending} onPress={submit} />
       </Modal>
     </Screen>
   );
@@ -202,7 +213,6 @@ const styles = StyleSheet.create({
   name: { fontFamily: Fonts.bodySemi, fontSize: FontSize.base },
   meta: { fontSize: FontSize.xs, fontFamily: Fonts.body, marginTop: 2 },
   state: { fontSize: FontSize.xs, fontFamily: Fonts.bodySemi },
-  stateActive: { color: '#1e7f5c' },
   input: {
     minHeight: 44, borderRadius: Radius.control, borderWidth: 1, borderColor: '#7d8aa3',
     paddingHorizontal: 12, fontSize: FontSize.sm, fontFamily: Fonts.body, marginBottom: 10,

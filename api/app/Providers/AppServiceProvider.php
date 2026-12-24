@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Services\ReportingRules;
+use App\Services\Structure\StructureTimeline;
 use App\Services\Translations\Terms;
 use App\Support\CurrentConference;
 use App\Support\IdleTokens;
@@ -25,6 +26,8 @@ class AppServiceProvider extends ServiceProvider
         // Per-request memo of conference settings (L2).
         $this->app->scoped(Settings::class);
         $this->app->scoped(Terms::class);
+        // Per-request memo of the dated structure: placements and retirements (L17, L19).
+        $this->app->scoped(StructureTimeline::class);
     }
 
     /**

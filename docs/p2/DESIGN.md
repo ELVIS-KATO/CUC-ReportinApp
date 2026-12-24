@@ -128,6 +128,18 @@ Facts (main at `4d2c847`): `submissions` and `metrics` already store `district_i
 
 **Acceptance (2B).** Pest: a church moved from a date appears in the new district's grid for periods from that date and in the old district's before; sent reports keep their district; drafts follow; back-dated moves are refused; retiring hides from new periods and keeps past reports readable; types retire without changing past records; every change audited with before and after; tenant scoping. Vitest for the tree and the move preview. Screenshots at 1440 and 390 px, light and dark.
 
+**Lead decisions taken while building 2B (D84).**
+- **L58. Dates are typed.** Move, retire and restore dates are a `YYYY-MM-DD` box checked on the device, with the API's earliest allowed date offered as a one-tap choice. A calendar picker comes with the phase 3 date picker (L30), without a new library.
+- **L59. Preview before confirm.** A move or retirement can be confirmed only after its preview has been run for the chosen target and date; changing either clears the preview.
+- **L60. Retired items leave new choices.** Pickers hide retired zones, districts, churches and types; only filters over past periods still show them.
+- **L61. One place per name.** English type names are edited on the Types tab; Luganda names on the Terminology screen (`term` namespace).
+- **L79. Treasurers can register themselves.** The registration screen offers `church_treasurer` and `assistant_treasurer` beside the two pastor positions, with the church step required; their accounts wait for the district pastor's approval (D37), as `POST /auth/register` already allowed since phase 1. Associate pastors may pick a church (D24); district pastors do not.
+- **L80. Two type lists.** The structure console reads `/admin/structure/types` (it needs retired types and `in_use`); every other picker reads `meta.types` of `GET /churches`.
+- **L87. Cancelling a planned retirement keeps the parent check.** A restore that cancels a future `retired_on` (L86) is still refused with `parent_retired` when the parent is not listed for good, so no church is left listed inside a retired district.
+- **L88. Manual reminders follow the scheduled ones.** `POST /admin/reminders` for a church-level form reaches the same people as the cron: the pastors of the church's district on the period's start.
+- **L89. "Not listed", not "retired".** The app words `422 subject_retired` as "not listed for that period", which also covers a district or church created from a later date; the code stays as it is.
+- **L90. Tests run on a fixed date.** The suite freezes time to a fixed instant in conference time; a test that needs another date travels to it explicitly. The suite must pass on any day (D55).
+
 ## 11. Lead decisions taken while building 2A (D84)
 
 - **L34. Sentences keep their wording.** Sentences that contain a level word ("Report for the whole district", "{{count}} districts") stay bundled app labels, which the IT admin can edit on the Translations screen. Only name-like labels (column heads, filters, pickers, group labels, role and department chips) read the terms. Reason: templating every sentence with a term breaks Luganda grammar and the existing translations.
@@ -160,4 +172,4 @@ Facts (main at `4d2c847`): `submissions` and `metrics` already store `district_i
 - **L77. One-line settings refuse control characters** (`string`, `email`, `url`, `timezone`); the letterhead address may contain line breaks. The backup writer strips them as well.
 - **L78. Backup file names keep a UTC timestamp**, so files sort the same on any server.
 
-L58–L61 (structure screens) and L62–L73 (structure API, in `API_CONTRACT.md` "Phase 2B") are recorded on the structure branch.
+L58–L61 and L79–L80 (structure screens) are in section 10; L62–L73 (structure API) in `API_CONTRACT.md` "Phase 2B".

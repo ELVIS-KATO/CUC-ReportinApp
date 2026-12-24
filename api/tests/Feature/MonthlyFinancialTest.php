@@ -19,8 +19,8 @@ test('monthly financial report: pastor and month prefill, per-church totals calc
     $district = $this->district('Makerere');
     [$churchA, $churchB] = app(CurrentConference::class)->within($conference->id, function () use ($district) {
         return [
-            Church::query()->create(['district_id' => $district->id, 'name' => 'Alpha Church', 'type' => 'organised', 'active' => true]),
-            Church::query()->create(['district_id' => $district->id, 'name' => 'Beta Church', 'type' => 'organised', 'active' => true]),
+            Church::query()->create(['district_id' => $district->id, 'name' => 'Alpha Church', 'type' => 'organised']),
+            Church::query()->create(['district_id' => $district->id, 'name' => 'Beta Church', 'type' => 'organised']),
         ];
     });
 

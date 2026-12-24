@@ -7,6 +7,7 @@ use App\Models\Form;
 use App\Models\Period;
 use App\Models\Submission;
 use App\Models\Zone;
+use App\Services\Structure\StructureTimeline;
 use App\Services\Translations\FormLabels;
 use App\Services\Translations\Terms;
 
@@ -56,7 +57,9 @@ final class AssembledWomens
         $rows = [];
         $totals = array_fill_keys(array_column($fields, 'key'), 0);
         $hasTotals = false;
-        foreach (Zone::query()->orderBy('sort')->get() as $zone) {
+        // Zones listed on the period's start (L17), plus any that sent a report for it.
+        $listed = StructureTimeline::listedZoneIds($period->starts_on->toDateString());
+        foreach (Zone::query()->orderBy('sort')->get()->filter(fn (Zone $z) => in_array($z->id, $listed, true) || $submissions->has($z->id)) as $zone) {
             $answers = $submissions->get($zone->id)?->answers ?? [];
             $sectionData = $answers[$definition['sections'][0]['key'] ?? ''] ?? [];
             $cells = [$zone->name];

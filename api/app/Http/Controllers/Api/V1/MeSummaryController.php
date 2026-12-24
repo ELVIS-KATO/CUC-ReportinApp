@@ -156,13 +156,12 @@ class MeSummaryController extends Controller
 
         $first = Submission::query()
             ->where(function ($q) use ($wanted) {
+                // By subject key, as My Forms: a district that moved zone keeps its report (L17).
                 foreach ($wanted as [$form, $period, $subject]) {
                     $q->orWhere(fn ($s) => $s
                         ->where('form_id', $form->id)
                         ->where('period_id', $period->id)
-                        ->where('subject_type', $subject['subject_type'])
-                        ->where('district_id', $subject['district_id'])
-                        ->where('zone_id', $subject['zone_id']));
+                        ->where('subject_key', SubmissionService::subjectKeyOf($subject)));
                 }
             })
             ->get()
@@ -170,8 +169,12 @@ class MeSummaryController extends Controller
             ->map(fn ($rows) => $rows->first());
 
         $due = 0;
-        foreach ($wanted as [$form, $period]) {
+        foreach ($wanted as [$form, $period, $subject]) {
             $submission = $first->get($form->id);
+            // Not due when nothing can start: the subject is not listed on the period's start (L83).
+            if (! $submission && ! SubmissionService::subjectListed($subject, $period->starts_on->toDateString(), (int) $user->conference_id)) {
+                continue;
+            }
             if ($submission) {
                 $submission->setRelation('form', $form)->setRelation('period', $period);
             }

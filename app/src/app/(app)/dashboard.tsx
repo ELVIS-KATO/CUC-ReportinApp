@@ -8,6 +8,7 @@ import { FontSize, Fonts, Radius } from '../../constants/theme';
 import { useDashboard } from '../../features/dashboards/api';
 import { useChurches } from '../../features/churches/api';
 import { useDraft, useMyForms } from '../../features/forms/api';
+import { startFailText } from '../../features/structure/model';
 import type { MyFormItem } from '../../features/forms/types';
 import { api, ApiError } from '../../lib/api';
 import { useTerms } from '../../i18n/useTerms';
@@ -359,6 +360,7 @@ export default function Dashboard() {
             title={draft.isPending ? t('forms.opening') : t('common.continue')}
             onPress={() => openDueNow(dueNow)}
           />
+          {draft.error ? <Text accessibilityRole="alert" style={[styles.dueError, { color: theme.danger }]}>{startFailText(draft.error, (k) => t(k), t('fill.start_failed'))}</Text> : null}
         </GlassCard>
       ) : null}
 
@@ -522,6 +524,7 @@ export default function Dashboard() {
 }
 
 const styles = StyleSheet.create({
+  dueError: { fontFamily: Fonts.bodyMedium, fontSize: FontSize.sm, marginTop: 8 },
   scopeLine: { fontSize: FontSize.sm, fontFamily: Fonts.bodySemi, marginBottom: 4 },
   scopeSwitch: { marginBottom: 10 },
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 },

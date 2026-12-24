@@ -15,6 +15,7 @@ use App\Models\Zone;
 use App\Services\AnnouncementAudience;
 use App\Services\AuditLogger;
 use App\Services\NotificationService;
+use App\Services\Structure\StructureTimeline;
 use App\Support\Access;
 use App\Support\ConferenceClock;
 use Illuminate\Http\JsonResponse;
@@ -159,9 +160,11 @@ class CommsAdminController extends Controller
         $form = Form::query()->where('key', $input['form_key'])->firstOrFail();
         $period = Period::findOrFail($input['period_id']);
 
+        // The structure listed on the period's start (L17).
+        $on = $period->starts_on->toDateString();
         $subjects = $form->subject_level === 'zone'
-            ? Zone::query()->get()->map(fn ($z) => ['type' => 'zone', 'id' => $z->id, 'name' => $z->name])
-            : District::query()->where('status', 'active')->get()->map(fn ($d) => ['type' => 'district', 'id' => $d->id, 'name' => $d->name]);
+            ? Zone::query()->whereIn('id', StructureTimeline::listedZoneIds($on))->get()->map(fn ($z) => ['type' => 'zone', 'id' => $z->id, 'name' => $z->name])
+            : District::query()->whereIn('id', StructureTimeline::listedDistrictIds($on))->get()->map(fn ($d) => ['type' => 'district', 'id' => $d->id, 'name' => $d->name]);
 
         $sent = 0;
         foreach ($subjects as $subject) {

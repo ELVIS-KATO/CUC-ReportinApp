@@ -12,6 +12,7 @@ use App\Models\Submission;
 use App\Models\User;
 use App\Services\RecipientResolver;
 use App\Services\ReportScope;
+use App\Services\Structure\StructureTimeline;
 use App\Support\Settings\FigureSources;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -48,9 +49,9 @@ class ChurchFiguresController extends Controller
         abort_unless($this->mayView($request->user(), $district, $period, $statsFormKey ? $forms->get($statsFormKey) : null), 403,
             'This district is outside your scope.');
 
+        // The churches listed in the district on the period's start (L17).
         $churches = Church::query()
-            ->where('district_id', $district->id)
-            ->where('active', true)
+            ->whereIn('id', StructureTimeline::churchIds($district->id, $period->starts_on->toDateString()))
             ->orderBy('sort')->orderBy('name')
             ->get(['id', 'name', 'type']);
 

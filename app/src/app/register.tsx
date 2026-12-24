@@ -7,13 +7,16 @@ import { Colors, FontSize, Radius } from '../constants/theme';
 import { api, ApiError } from '../lib/api';
 import { useTerms } from '../i18n/useTerms';
 import { isValidPassword, passwordErrorText, passwordRuleText } from '../lib/passwordRule';
+import {
+  churchesOf, churchIdForRequest, churchStep, placeComplete, registerErrorKey, registerReviewKey, type RegisterPosition,
+} from '../lib/registration';
 import { useTheme } from '../lib/theme';
 import { GlassCard } from '../ui/GlassCard';
 import { NeuButton } from '../ui/NeuButton';
 import { NeuInput } from '../ui/NeuInput';
 import { Screen } from '../ui/Screen';
 
-type District = { id: number; name: string };
+type District = { id: number; name: string; churches?: { id: number; name: string }[] };
 type Zone = { id: number; code: string; name: string; type: string; districts: District[] };
 type Directory = { conferences: { id: number; name: string; zones: Zone[] }[] };
 
@@ -28,19 +31,22 @@ export default function Register() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
-  const [position, setPosition] = useState<'district_pastor' | 'associate_pastor'>('district_pastor');
+  const [position, setPosition] = useState<RegisterPosition>('district_pastor');
   const [claimsLeadership, setClaimsLeadership] = useState(false);
   const [zoneId, setZoneId] = useState<number | null>(null);
   const [districtId, setDistrictId] = useState<number | null>(null);
+  const [churchId, setChurchId] = useState<number | null>(null);
   const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
 
-  const POSITIONS = [
+  const POSITIONS: { key: RegisterPosition; label: string; hint: string }[] = [
     { key: 'district_pastor', label: t('auth.position_district_pastor'), hint: t('auth.position_pastor_hint') },
     { key: 'associate_pastor', label: t('auth.position_associate'), hint: t('auth.position_associate_hint') },
-  ] as const;
+    { key: 'church_treasurer', label: t('auth.position_church_treasurer'), hint: t('auth.position_treasurer_hint') },
+    { key: 'assistant_treasurer', label: t('auth.position_assistant_treasurer'), hint: t('auth.position_assistant_treasurer_hint') },
+  ];
 
   useEffect(() => {
     api<Directory>('directory/registration', { auth: false })
@@ -59,10 +65,11 @@ export default function Register() {
     email.includes('@') &&
     isValidPassword(password) &&
     password === confirm &&
-    districtId !== null &&
+    placeComplete({ position, districtId, churchId, districts: selectedZone?.districts ?? [] }) &&
     accepted;
 
   async function submit() {
+    const churchForRequest = churchIdForRequest({ position, districtId, churchId, districts: selectedZone?.districts ?? [] });
     setError(null);
     setFieldErrors({});
     setBusy(true);
@@ -77,6 +84,7 @@ export default function Register() {
           password,
           zone_id: zoneId,
           district_id: districtId,
+          ...(churchForRequest !== undefined ? { church_id: churchForRequest } : {}),
           position,
           claims_zone_leadership: position === 'district_pastor' && claimsLeadership,
           accept_policy: true,
@@ -85,7 +93,8 @@ export default function Register() {
       router.replace({ pathname: '/pending', params: { fresh: '1' } });
     } catch (e) {
       if (e instanceof ApiError) {
-        setError(e.message);
+        const key = e.status === 422 ? registerErrorKey(e.code) : null;
+        setError(key ? t(key) : e.message);
         if (e.fields) setFieldErrors(e.fields);
       } else setError(t('auth.register_failed'));
     } finally {
@@ -98,7 +107,7 @@ export default function Register() {
       <View style={styles.page}>
         <Text style={[styles.heading, { color: theme.text }]}>{t('auth.register_title')}</Text>
         <Text style={[styles.sub, { color: theme.textSoft }]}>
-          {t('auth.register_sub')}
+          {t(registerReviewKey(position), { approver: terms.role('district_pastor').toLowerCase() })}
         </Text>
 
         <GlassCard>
@@ -141,8 +150,8 @@ export default function Register() {
           {POSITIONS.map((p) => (
             <Pressable
               key={p.key}
-              onPress={() => { setPosition(p.key); if (p.key !== 'district_pastor') setClaimsLeadership(false); }}
-              style={[styles.choice, { backgroundColor: theme.inputBg, borderColor: theme.glassBorder }, position === p.key && styles.choiceActive]}
+              onPress={() => { setPosition(p.key); if (p.key !== 'district_pastor') setClaimsLeadership(false); if (churchStep(p.key) === 'none') setChurchId(null); }}
+              style={[styles.choice, { backgroundColor: theme.inputBg, borderColor: theme.glassBorder }, position === p.key && { borderColor: theme.accent, backgroundColor: theme.hover }]}
               accessibilityRole="radio"
               accessibilityState={{ selected: position === p.key }}
             >
@@ -159,12 +168,13 @@ export default function Register() {
                 onPress={() => {
                   setZoneId(z.id);
                   setDistrictId(null);
+                  setChurchId(null);
                 }}
-                style={[styles.chip, { backgroundColor: theme.inputBg, borderColor: theme.glassBorder }, zoneId === z.id && styles.chipActive]}
+                style={[styles.chip, { backgroundColor: theme.inputBg, borderColor: theme.glassBorder }, zoneId === z.id && { backgroundColor: theme.accent, borderColor: theme.accent }]}
                 accessibilityRole="button"
                 accessibilityState={{ selected: zoneId === z.id }}
               >
-                <Text style={[styles.chipText, { color: theme.text }, zoneId === z.id && styles.chipTextActive]}>{z.name}</Text>
+                <Text style={[styles.chipText, { color: zoneId === z.id ? theme.card : theme.text }]}>{z.name}</Text>
               </Pressable>
             ))}
           </View>
@@ -176,8 +186,8 @@ export default function Register() {
                 {selectedZone.districts.map((d) => (
                   <Pressable
                     key={d.id}
-                    onPress={() => setDistrictId(d.id)}
-                    style={[styles.districtRow, { borderColor: theme.glassBorder }, districtId === d.id && styles.districtRowActive]}
+                    onPress={() => { setDistrictId(d.id); setChurchId(null); }}
+                    style={[styles.districtRow, { borderColor: theme.glassBorder }, districtId === d.id && { borderColor: theme.accent, backgroundColor: theme.hover }]}
                     accessibilityRole="button"
                     accessibilityState={{ selected: districtId === d.id }}
                   >
@@ -188,6 +198,33 @@ export default function Register() {
             </>
           ) : null}
           {fieldErrors.district_id ? <Text style={styles.errText}>{fieldErrors.district_id[0]}</Text> : null}
+
+          {districtId !== null && selectedZone && churchStep(position) !== 'none' ? (
+            <>
+              <Text style={[styles.sectionLabel, { color: theme.textSoft }]}>
+                {t(churchStep(position) === 'optional' ? 'auth.church_optional' : 'auth.church_in', { district: selectedZone.districts.find((d) => d.id === districtId)?.name ?? '' })}
+              </Text>
+              {churchStep(position) === 'optional' ? <Text style={[styles.choiceHint, { color: theme.textSoft, marginBottom: 6 }]}>{t('auth.church_optional_hint')}</Text> : null}
+              {churchesOf(selectedZone.districts, districtId).length === 0 ? (
+                <Text style={[styles.choiceHint, { color: theme.textSoft }]}>{t('auth.no_churches_listed')}</Text>
+              ) : (
+                <View style={styles.districtList}>
+                  {churchesOf(selectedZone.districts, districtId).map((c) => (
+                    <Pressable
+                      key={c.id}
+                      onPress={() => setChurchId(churchId === c.id && churchStep(position) === 'optional' ? null : c.id)}
+                      style={[styles.districtRow, { borderColor: theme.glassBorder }, churchId === c.id && { borderColor: theme.accent, backgroundColor: theme.hover }]}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: churchId === c.id }}
+                    >
+                      <Text style={[styles.districtName, { color: churchId === c.id ? theme.accent : theme.text }]}>{c.name}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
+              {fieldErrors.church_id ? <Text style={styles.errText}>{fieldErrors.church_id[0]}</Text> : null}
+            </>
+          ) : null}
 
           {position === 'district_pastor' && districtId !== null && selectedZone ? (
             <>
@@ -201,11 +238,11 @@ export default function Register() {
                   <Pressable
                     key={key}
                     onPress={() => setClaimsLeadership(val)}
-                    style={[styles.chip, { backgroundColor: theme.inputBg, borderColor: theme.glassBorder }, claimsLeadership === val && styles.chipActive]}
+                    style={[styles.chip, { backgroundColor: theme.inputBg, borderColor: theme.glassBorder }, claimsLeadership === val && { backgroundColor: theme.accent, borderColor: theme.accent }]}
                     accessibilityRole="button"
                     accessibilityState={{ selected: claimsLeadership === val }}
                   >
-                    <Text style={[styles.chipText, { color: theme.text }, claimsLeadership === val && styles.chipTextActive]}>{t(`common.${key}`)}</Text>
+                    <Text style={[styles.chipText, { color: claimsLeadership === val ? theme.card : theme.text }]}>{t(`common.${key}`)}</Text>
                   </Pressable>
                 ))}
               </View>
@@ -216,7 +253,7 @@ export default function Register() {
           ) : null}
 
           <Pressable onPress={() => setAccepted(!accepted)} style={styles.policyRow} accessibilityRole="checkbox" accessibilityState={{ checked: accepted }}>
-            <View style={[styles.checkbox, accepted && styles.checkboxOn]}>{accepted ? <Text style={styles.tick}>✓</Text> : null}</View>
+            <View style={[styles.checkbox, { borderColor: theme.accent }, accepted && { backgroundColor: theme.accent }]}>{accepted ? <Text style={[styles.tick, { color: theme.card }]}>✓</Text> : null}</View>
             <Text style={[styles.policyText, { color: theme.text }]}>
               {t('auth.policy_accept')}
             </Text>
@@ -244,9 +281,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     borderWidth: 1,
   },
-  chipActive: { backgroundColor: Colors.navy, borderColor: Colors.navy },
   chipText: { fontSize: FontSize.sm, fontWeight: '600' },
-  chipTextActive: { color: Colors.white },
   districtList: { maxHeight: 220 },
   districtRow: {
     paddingVertical: 10,
@@ -255,7 +290,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     marginBottom: 6,
   },
-  districtRowActive: { borderColor: Colors.navy, backgroundColor: 'rgba(0,51,101,0.08)' },
   districtName: { fontSize: FontSize.base },
   choice: {
     borderRadius: Radius.control,
@@ -263,7 +297,6 @@ const styles = StyleSheet.create({
     padding: 12,
     marginBottom: 8,
   },
-  choiceActive: { borderColor: Colors.navy, backgroundColor: 'rgba(0,51,101,0.08)' },
   choiceTitle: { fontWeight: '700', fontSize: FontSize.base },
   choiceHint: { fontSize: FontSize.xs, marginTop: 2 },
   policyRow: { flexDirection: 'row', alignItems: 'flex-start', marginVertical: 14, gap: 10 },
@@ -272,13 +305,11 @@ const styles = StyleSheet.create({
     height: 24,
     borderRadius: 8,
     borderWidth: 2,
-    borderColor: Colors.navy,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 1,
   },
-  checkboxOn: { backgroundColor: Colors.navy },
-  tick: { color: Colors.white, fontWeight: '800' },
+  tick: { fontWeight: '800' },
   policyText: { flex: 1, fontSize: FontSize.sm },
   errorBanner: {
     color: Colors.danger,

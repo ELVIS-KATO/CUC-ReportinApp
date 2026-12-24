@@ -1,6 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api } from '../../lib/api';
+import { useConfig } from '../../lib/ConfigProvider';
+import { todayIn } from '../structure/model';
+import { withoutRetired, type OrgZone } from './orgFilter';
 
 /** Admin-suite endpoints (R5) — every hook mirrors one API group, gated by its permission. */
 
@@ -94,13 +97,16 @@ export function useUserAction() {
   };
 }
 
-export type OrgZone = { id: number; code: string; name: string; type?: string; districts: { id: number; name: string }[] };
+export type { OrgDistrict, OrgZone } from './orgFilter';
 
-export function useOrgDirectory() {
+export function useOrgDirectory(options: { includeRetired?: boolean } = {}) {
+  const includeRetired = options.includeRetired ?? false;
+  const { config } = useConfig();
+  const today = todayIn(config.signed_in?.calendar.timezone ?? 'UTC');
   return useQuery({
     queryKey: ['directory-org'],
     queryFn: () => api<{ zones: OrgZone[] }>('directory/org'),
-    select: (d) => d.zones,
+    select: (d) => (includeRetired ? d.zones : withoutRetired(d.zones, today)),
     staleTime: 300_000,
   });
 }
@@ -203,6 +209,6 @@ export function useAnnouncements() {
 }
 
 export type CsvPreviewRow = {
-  line: number; ok: boolean; errors: string[]; district: string | null;
+  line: number; ok: boolean; errors: string[]; error_codes?: string[]; district: string | null;
   church_name: string; type: string; active: boolean; action: 'create' | 'update';
 };

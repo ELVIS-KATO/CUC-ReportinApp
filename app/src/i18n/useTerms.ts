@@ -17,8 +17,10 @@ export function useTerms() {
     () => ({
       term,
       level: (level: 'zone' | 'station' | 'district' | 'church', count?: number) => term(`level.${level}`, count),
-      role: (role: string) => term(`role.${role}`, undefined, role.replace(/_/g, ' ')),
+      role: (role: string) => term(`role.${role}`),
       department: (key: string, fallbackName?: string) => term(`department.${key}`, undefined, fallbackName),
+      /** Church or district type name from the terms (`church_type.<key>`), English or the active language. */
+      typeName: (level: 'church' | 'district', key: string, fallbackName?: string) => term(`${level}_type.${key}`, undefined, fallbackName),
     }),
     [term],
   );

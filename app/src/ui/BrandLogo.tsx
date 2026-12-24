@@ -1,6 +1,7 @@
 import { Image } from 'expo-image';
 import { StyleSheet } from 'react-native';
 
+import { Colors } from '../constants/theme';
 import { useConfig } from '../lib/ConfigProvider';
 
 /**
@@ -23,5 +24,5 @@ export function BrandLogo({ size = 36, uri }: { size?: number; uri?: string | nu
 }
 
 const styles = StyleSheet.create({
-  logo: { backgroundColor: '#ffffff' },
+  logo: { backgroundColor: Colors.white },
 });

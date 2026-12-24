@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { useTranslation } from 'react-i18next';
 
-import { FontSize, Fonts, Radius } from '../../constants/theme';
+import { Colors, FontSize, Fonts, Radius } from '../../constants/theme';
 import { useTheme } from '../../lib/theme';
 import { NeuButton } from '../../ui/NeuButton';
 import { pickFileWeb } from '../admin/upload';
@@ -51,7 +51,7 @@ const styles = StyleSheet.create({
   wrap: { marginBottom: 16 },
   label: { fontFamily: Fonts.bodySemi, fontSize: FontSize.sm, marginBottom: 6 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 16, flexWrap: 'wrap' },
-  logo: { width: 72, height: 72, borderWidth: 1, borderRadius: Radius.control, backgroundColor: '#ffffff' },
+  logo: { width: 72, height: 72, borderWidth: 1, borderRadius: Radius.control, backgroundColor: Colors.white },
   buttons: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   help: { fontFamily: Fonts.body, fontSize: FontSize.xs, marginTop: 6 },
 });

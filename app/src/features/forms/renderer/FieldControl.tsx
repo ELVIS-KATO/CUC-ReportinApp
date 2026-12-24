@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { Colors, FontSize, Fonts, Radius } from '../../../constants/theme';
+import { FontSize, Fonts, Radius, type Theme } from '../../../constants/theme';
 import { useTheme } from '../../../lib/theme';
 import { fieldBox } from '../../../ui/field';
 import { SegmentedControl } from '../../../ui/SegmentedControl';
@@ -45,7 +45,7 @@ export function FieldControl({ field, value, onChange, onToggleNa, na, locked, r
           disabled={disabled}
           onChange={(v) => onChange(v === 'yes')}
         />
-        {naPill(field, na, onToggleNa)}
+        {naPill(field, na, onToggleNa, theme)}
         {error ? <Text accessibilityRole="alert" style={[styles.error, { color: theme.danger }]}>{error}</Text> : null}
       </View>
     );
@@ -69,7 +69,7 @@ export function FieldControl({ field, value, onChange, onToggleNa, na, locked, r
     return (
       <View style={styles.wrap}>
         <SegmentedControl options={options} value={showValue || null} disabled={disabled} onChange={(v) => onChange(v)} />
-        {naPill(field, na, onToggleNa)}
+        {naPill(field, na, onToggleNa, theme)}
         {error ? <Text accessibilityRole="alert" style={[styles.error, { color: theme.danger }]}>{error}</Text> : null}
       </View>
     );
@@ -110,7 +110,7 @@ export function FieldControl({ field, value, onChange, onToggleNa, na, locked, r
             type === 'long_text' && styles.longText,
           ]}
         />
-        {naPill(field, na, onToggleNa)}
+        {naPill(field, na, onToggleNa, theme)}
       </View>
       {locked ? <Text style={[styles.lockHint, { color: theme.textSoft }]}>{t('forms.read_only')}</Text> : null}
       {error ? <Text accessibilityRole="alert" style={[styles.error, { color: theme.danger }]}>{error}</Text> : null}
@@ -118,15 +118,15 @@ export function FieldControl({ field, value, onChange, onToggleNa, na, locked, r
   );
 }
 
-function naPill(field: FieldDef, na: boolean | undefined, onToggleNa?: () => void) {
+function naPill(field: FieldDef, na: boolean | undefined, onToggleNa: (() => void) | undefined, theme: Theme) {
   if (!field.na || !onToggleNa) return null;
   return (
     <Pressable
       accessibilityRole="button"
       onPress={onToggleNa}
-      style={[styles.naPill, na && styles.naPillActive]}
+      style={[styles.naPill, { borderColor: theme.borderStrong }, na && { backgroundColor: theme.accent, borderColor: theme.accent }]}
     >
-      <Text style={[styles.naText, na && styles.naTextActive]}>N/A</Text>
+      <Text style={[styles.naText, { color: theme.textSoft }, na && { color: theme.onAccent }]}>N/A</Text>
     </Pressable>
   );
 }
@@ -172,11 +172,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: Radius.pill,
     borderWidth: 1,
-    borderColor: '#7d8aa3',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  naPillActive: { backgroundColor: Colors.teal, borderColor: Colors.teal },
-  naText: { color: '#3d5166', fontSize: FontSize.xs, fontFamily: Fonts.bodySemi },
-  naTextActive: { color: Colors.white },
+  naText: { fontSize: FontSize.xs, fontFamily: Fonts.bodySemi },
 });

@@ -94,7 +94,7 @@ export function PastorReports() {
               tab === item.key && { backgroundColor: theme.accent, borderColor: theme.accent },
             ]}
           >
-            <Text style={[styles.tabText, { color: tab === item.key ? '#fff' : theme.text }]}>{item.label}</Text>
+            <Text style={[styles.tabText, { color: tab === item.key ? Colors.white : theme.text }]}>{item.label}</Text>
           </Pressable>
         ))}
       </View>
@@ -154,7 +154,7 @@ function MonthStrip({
                 active && { backgroundColor: theme.accent, borderColor: theme.accent },
               ]}
             >
-              <Text style={[styles.stripLabel, { color: active ? '#fff' : theme.text }]}>
+              <Text style={[styles.stripLabel, { color: active ? Colors.white : theme.text }]}>
                 {new Date(year, m - 1, 1).toLocaleDateString('en-GB', { month: 'short' })}
               </Text>
               {summary && summary.status !== 'not_started' ? (
@@ -324,7 +324,7 @@ function QuarterlyTab({ districtId, year, month }: { districtId: number | undefi
               quarter === q && { backgroundColor: theme.accent, borderColor: theme.accent },
             ]}
           >
-            <Text style={[styles.tabText, { color: quarter === q ? '#fff' : theme.text }]}>Q{q}</Text>
+            <Text style={[styles.tabText, { color: quarter === q ? Colors.white : theme.text }]}>Q{q}</Text>
           </Pressable>
         ))}
         <Text style={[styles.small, { color: theme.textSoft, marginLeft: 8 }]}>{year}</Text>
@@ -433,7 +433,7 @@ function HistoryTab() {
                 year === y && { backgroundColor: theme.accent, borderColor: theme.accent },
               ]}
             >
-              <Text style={[styles.tabText, { color: year === y ? '#fff' : theme.text }]}>{y}</Text>
+              <Text style={[styles.tabText, { color: year === y ? Colors.white : theme.text }]}>{y}</Text>
             </Pressable>
           ))}
         </View>
@@ -449,7 +449,7 @@ function HistoryTab() {
                 quarter === q && { backgroundColor: theme.accent, borderColor: theme.accent },
               ]}
             >
-              <Text style={[styles.tabText, { color: quarter === q ? '#fff' : theme.text }]}>
+              <Text style={[styles.tabText, { color: quarter === q ? Colors.white : theme.text }]}>
                 {q == null ? t('common.all') : `Q${q}`}
               </Text>
             </Pressable>
@@ -466,7 +466,7 @@ function HistoryTab() {
                 month == null && { backgroundColor: theme.accent, borderColor: theme.accent },
               ]}
             >
-              <Text style={[styles.tabText, { color: month == null ? '#fff' : theme.text }]}>{t('common.all')}</Text>
+              <Text style={[styles.tabText, { color: month == null ? Colors.white : theme.text }]}>{t('common.all')}</Text>
             </Pressable>
             {[(quarter - 1) * 3 + 1, (quarter - 1) * 3 + 2, (quarter - 1) * 3 + 3].map((m) => (
               <Pressable
@@ -479,7 +479,7 @@ function HistoryTab() {
                   month === m && { backgroundColor: theme.accent, borderColor: theme.accent },
                 ]}
               >
-                <Text style={[styles.tabText, { color: month === m ? '#fff' : theme.text }]}>
+                <Text style={[styles.tabText, { color: month === m ? Colors.white : theme.text }]}>
                   {new Date(2000, m - 1, 1).toLocaleDateString('en-GB', { month: 'short' })}
                 </Text>
               </Pressable>
@@ -523,14 +523,14 @@ const styles = StyleSheet.create({
   subtitle: { fontSize: 13, fontFamily: Fonts.body, marginTop: 6, marginBottom: 8 },
   stripWrap: { marginVertical: Spacing(2) },
   strip: { gap: 8, paddingVertical: 4 },
-  stripItem: {
+  stripItem: { minHeight: 44, justifyContent: 'center',
     borderWidth: 1, borderRadius: Radius.control, paddingHorizontal: 14, paddingVertical: 8,
     alignItems: 'center', flexDirection: 'row', gap: 6,
   },
   stripLabel: { fontSize: 13, fontFamily: Fonts.bodyBold },
   dot: { width: 8, height: 8, borderRadius: 4 },
   tabRow: { flexDirection: 'row', gap: 10, marginVertical: Spacing(2) },
-  tab: { borderWidth: 1, borderRadius: Radius.pill, paddingHorizontal: 18, paddingVertical: 8 },
+  tab: { minHeight: 44, justifyContent: 'center', borderWidth: 1, borderRadius: Radius.pill, paddingHorizontal: 18, paddingVertical: 8 },
   tabText: { fontSize: 13, fontFamily: Fonts.bodyBold },
   tabBody: { marginTop: Spacing(2), gap: 14 },
   tableCard: { padding: 0, overflow: 'hidden' },

@@ -1,6 +1,7 @@
 import type {
   HistoryEntry, Kind, MovePreview, RefList, RetirePreview, SentRef, StructureChurch, StructureTree, TreeDistrict, TreeZone,
 } from './api';
+import { isIsoDate } from '../../lib/calendar';
 
 /** The shape of `ApiError` (lib/api.ts), checked by its fields so this module stays free of React Native imports and runs in node tests. */
 type ApiErrorLike = { status: number; code: string; details?: unknown };
@@ -215,24 +216,8 @@ export function matches(text: string, needle: string): boolean {
 
 // ---- dates ----
 
-export const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-
-export function isIsoDate(value: string): boolean {
-  if (!ISO_DATE.test(value)) return false;
-  const d = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
-}
-
-/** Today as `Y-m-d` in a given time zone (the conference's), by the device clock. */
-export function todayIn(timeZone: string, now: Date = new Date()): string {
-  try {
-    const parts = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
-    if (ISO_DATE.test(parts)) return parts;
-  } catch {
-    // unknown zone: fall through to UTC
-  }
-  return now.toISOString().slice(0, 10);
-}
+// The date helpers live in lib/calendar (shared with the date picker); re-exported for this feature.
+export { ISO_DATE, isIsoDate, todayIn } from '../../lib/calendar';
 
 // ---- move and retire previews ----
 

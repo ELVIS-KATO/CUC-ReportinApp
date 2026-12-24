@@ -64,6 +64,6 @@ const styles = StyleSheet.create({
   remove: { color: Colors.danger },
   meta: { fontSize: FontSize.sm, marginTop: 4 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
-  chip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6, minHeight: 32 },
+  chip: { minHeight: 44, justifyContent: 'center', borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6, },
   chipText: { fontSize: FontSize.xs, fontWeight: '600' },
 });

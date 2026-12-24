@@ -1,21 +1,28 @@
 import { Link, Redirect, router, Slot, usePathname } from 'expo-router';
-import { Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { Breakpoint, Colors, FontSize, Fonts, Radius, elevation } from '../../constants/theme';
+import { FontSize, Fonts, Radius, elevation } from '../../constants/theme';
 import { useAuth } from '../../lib/auth';
 import { useConfig } from '../../lib/ConfigProvider';
+import { navFor, splitTabs, type NavItem } from '../../lib/nav';
+import { shellLayout } from '../../lib/responsive';
+import { tabLabelBreaks, tabLabelFit } from '../../lib/tab-label';
 import { homeFor } from '../../lib/session';
 import { useTheme } from '../../lib/theme';
 import { listenForPushTaps } from '../../lib/push';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { HostInstance } from 'react-native';
 import { NotificationBell } from '../../features/notifications/NotificationBell';
-import { useUnreadCount } from '../../features/notifications/api';
 import { SearchBox } from '../../features/search/SearchBox';
 import { useMyForms } from '../../features/forms/api';
 import { useOnline } from '../../offline/net';
 import { Avatar } from '../../ui/Avatar';
-import { Icon, type IconName } from '../../ui/Icon';
+import { GlassSurface } from '../../ui/GlassSurface';
+import { Icon } from '../../ui/Icon';
+import { Overlay } from '../../ui/Overlay';
+import { Popover } from '../../ui/Popover';
+import { ScreenTransition } from '../../ui/ScreenTransition';
 import { OfflineBanner } from '../../ui/states';
 import { BrandLogo } from '../../ui/BrandLogo';
 import { LanguageToggle } from '../../ui/LanguageToggle';
@@ -24,29 +31,27 @@ import { ThemeToggle } from '../../ui/ThemeToggle';
 const SIDEBAR_OPEN = 248;
 const SIDEBAR_SLIM = 68;
 
-type NavItem = { href: string; labelKey: string; icon: IconName; show: boolean };
-
 /**
- * Signed-in shell. Tablet/PC: slim icon sidebar (collapsible, notification badge) plus a
- * compact top bar with breadcrumb, context and avatar. Phone: compact top bar and a bottom
- * tab bar with a "More" sheet for the rest of the menu (spec 7.8).
+ * Signed-in shell. Tablet/PC: slim icon sidebar (collapsible) plus a
+ * compact top bar with breadcrumb, context, notification bell and avatar menu (the same for every role, L23). Phone: compact top bar and a bottom
+ * tab bar with a "More" sheet when the menu has more than five entries. The menu itself comes from lib/nav.ts;
+ * the size rules from lib/responsive.ts.
  */
 export default function AppLayout() {
   const { user, loading, can } = useAuth();
   const { t } = useTranslation();
   const { appName } = useConfig();
-  const { theme, resolved } = useTheme();
+  const { theme } = useTheme();
   const pathname = usePathname();
   const online = useOnline();
   const { width } = useWindowDimensions();
-  const wide = width >= Breakpoint.tablet;
+  const layout = shellLayout(width);
+  const wide = layout.sidebar;
   const [expandedPref, setExpandedPref] = useState<boolean | null>(null);
-  const expanded = expandedPref ?? width >= Breakpoint.desktop;
+  const expanded = expandedPref ?? layout.sidebarExpanded;
   const [moreOpen, setMoreOpen] = useState(false);
   const { data: myForms } = useMyForms();
-  const { data: unread } = useUnreadCount();
-  const unreadCount = unread ?? 0;
-
+  
   // Tapping a native push notification deep-links to the report (spec 3 push behaviour).
   useEffect(() => {
     let unsub: (() => void) | undefined;
@@ -60,28 +65,10 @@ export default function AppLayout() {
   const home = homeFor(user);
   if (home !== '/(app)/dashboard') return <Redirect href={home as never} />;
 
-  const canFill = can('reports.fill.district') || can('reports.fill.zone') || user.roles.includes('delegated_user');
-  const adminPerms = ['users.manage', 'departments.manage', 'delegations.manage', 'currencies.manage', 'settings.manage', 'targets.manage', 'audit.view', 'data.purge', 'structure.manage'];
-  const items: NavItem[] = [
-    { href: '/(app)/dashboard', labelKey: 'nav.home', icon: 'home', show: true },
-    { href: '/(app)/forms', labelKey: 'nav.my_forms', icon: 'forms', show: canFill },
-    { href: '/(app)/reports', labelKey: 'nav.reports', icon: 'reports', show: true },
-    { href: '/(app)/churches', labelKey: 'nav.churches', icon: 'churches', show: can('reports.fill.district') || can('structure.rename') },
-    { href: '/(app)/approvals', labelKey: 'nav.approvals', icon: 'approvals', show: can('users.approve') },
-    { href: '/(app)/announcements', labelKey: 'nav.announcements', icon: 'announcements', show: can('announcements.send') || can('reminders.send') },
-    { href: '/(app)/admin', labelKey: 'nav.admin', icon: 'admin', show: adminPerms.some((p) => can(p)) },
-    { href: '/(app)/backups', labelKey: 'nav.backups', icon: 'backups', show: can('backups.manage') },
-    { href: '/(app)/notifications', labelKey: 'nav.notifications', icon: 'bell', show: true },
-    { href: '/(app)/profile', labelKey: 'nav.profile', icon: 'user', show: true },
-  ];
-  const visible = items.filter((i) => i.show);
-
-  // Phone tabs: Home, My Forms or Reports, Notifications, Profile — everything else lives under "More".
-  const tabHrefs = canFill
-    ? ['/(app)/dashboard', '/(app)/forms', '/(app)/notifications', '/(app)/profile']
-    : ['/(app)/dashboard', '/(app)/reports', '/(app)/notifications', '/(app)/profile'];
-  const tabs = visible.filter((i) => tabHrefs.includes(i.href));
-  const more = visible.filter((i) => !tabHrefs.includes(i.href));
+  const visible = navFor({ roles: user.roles, can });
+  // Phone tab bar: the entries when five fit, else the first four plus "More" (Notifications and Profile are in the top bar).
+  const { tabs, more } = splitTabs(visible);
+  const slot = width / Math.max(1, tabs.length + (more.length > 0 ? 1 : 0));
 
   const urgent = (myForms ?? []).find((i) => ['returned', 'overdue', 'due_soon', 'draft'].includes(i.display_status));
 
@@ -92,21 +79,19 @@ export default function AppLayout() {
 
   const posting = user.postings?.[0];
   const context = posting ? `${posting.district.name} · ${posting.zone.name}` : user.conference?.name ?? '';
-  const current = visible.find((i) => isActive(i.href));
-
-  const badge = (n: number) => (n > 0 ? (
-    <View style={styles.badge}><Text style={styles.badgeText}>{n > 99 ? '99+' : n}</Text></View>
-  ) : null);
-
-  const railBg = resolved === 'dark' ? '#03101f' : Colors.navy;
+  const topBarPages = [{ href: '/(app)/notifications', labelKey: 'nav.notifications' }, { href: '/(app)/profile', labelKey: 'nav.profile' }];
+  const current = [...visible, ...topBarPages].find((i) => isActive(i.href));
+  // The context chip is dropped when the top bar is too narrow to keep the breadcrumb readable (main width under 760).
+  const mainWidth = width - (wide ? (expanded ? SIDEBAR_OPEN : SIDEBAR_SLIM) : 0);
+  const showContextChip = wide && !!context && mainWidth >= 760;
 
   return (
-    <View style={[styles.root, { backgroundColor: theme.page }]}>
+    <View style={[styles.root, { backgroundColor: theme.page }]} {...({ dataSet: { printFlow: '1' } } as object)}>
       {wide ? (
-        <View style={[styles.sidebar, { width: expanded ? SIDEBAR_OPEN : SIDEBAR_SLIM, backgroundColor: railBg }]}>
+        <GlassSurface tone="rail" chrome style={[styles.sidebar, { width: expanded ? SIDEBAR_OPEN : SIDEBAR_SLIM }]}>
           <View style={[styles.brandRow, !expanded && styles.brandRowSlim]}>
             <BrandLogo size={36} />
-            {expanded ? <Text style={styles.brand} numberOfLines={1}>{appName}</Text> : null}
+            {expanded ? <Text style={[styles.brand, { color: theme.rail.fgActive }]} numberOfLines={1}>{appName}</Text> : null}
           </View>
           <View style={styles.sideNav}>
             {visible.map((i) => (
@@ -116,7 +101,6 @@ export default function AppLayout() {
                 label={t(i.labelKey)}
                 active={isActive(i.href)}
                 expanded={expanded}
-                badgeCount={i.href === '/(app)/notifications' ? unreadCount : 0}
               />
             ))}
           </View>
@@ -127,14 +111,14 @@ export default function AppLayout() {
             onPress={() => setExpandedPref(!expanded)}
             style={[styles.sideItem, styles.collapse, !expanded && styles.sideItemSlim]}
           >
-            <Icon name={expanded ? 'chevron-left' : 'chevron-right'} size={22} color="#d6dcf2" />
-            {expanded ? <Text style={styles.sideText}>{t('nav.collapse')}</Text> : null}
+            <Icon name={expanded ? 'chevron-left' : 'chevron-right'} size={22} color={theme.rail.fg} />
+            {expanded ? <Text style={[styles.sideText, { color: theme.rail.fg }]}>{t('nav.collapse')}</Text> : null}
           </Pressable>
-        </View>
+        </GlassSurface>
       ) : null}
 
-      <View style={styles.main}>
-        <View style={[styles.topBar, elevation(theme, 1), { backgroundColor: theme.card, borderBottomColor: theme.border }]}>
+      <View style={styles.main} {...({ dataSet: { printFlow: '1' } } as object)}>
+        <GlassSurface level="bar" chrome style={[styles.topBar, elevation(theme, 1)]}>
           {wide ? (
             <View style={styles.crumbs} accessibilityRole="header">
               <Text style={[styles.crumb, { color: theme.textSoft }]} numberOfLines={1}>{appName}</Text>
@@ -155,27 +139,25 @@ export default function AppLayout() {
             </View>
           )}
           <View style={{ flex: 1 }} />
-          {width >= Breakpoint.desktop ? <SearchBox /> : null}
-          {wide && context ? (
+          {layout.searchInTopBar ? <SearchBox /> : null}
+          {showContextChip ? (
             <View style={[styles.contextChip, { borderColor: theme.border, backgroundColor: theme.hover }]}>
               <Text style={[styles.contextText, { color: theme.text }]} numberOfLines={1}>{context}</Text>
             </View>
           ) : null}
           <LanguageToggle />
           <ThemeToggle />
-          {!wide ? <NotificationBell /> : null}
-          <Link href={'/(app)/profile' as never} asChild>
-            <Pressable accessibilityRole="button" accessibilityLabel={t('nav.profile')} style={styles.avatarWrap}>
-              <Avatar name={user.name} size={36} />
-            </Pressable>
-          </Link>
-        </View>
-        <View style={styles.body}>
+          <NotificationBell />
+          <AvatarMenu name={user.name} />
+        </GlassSurface>
+        <View style={styles.body} {...({ dataSet: { printFlow: '1' } } as object)}>
           {!online ? <View style={styles.offlineWrap}><OfflineBanner /></View> : null}
-          <Slot />
+          <ScreenTransition routeKey={pathname}>
+            <Slot />
+          </ScreenTransition>
         </View>
         {!wide ? (
-          <View style={[styles.tabBar, { borderTopColor: theme.border, backgroundColor: theme.card }]}>
+          <GlassSurface level="bar" chrome style={styles.tabBar}>
             {tabs.map((i) => {
               const active = isActive(i.href);
               return (
@@ -183,11 +165,8 @@ export default function AppLayout() {
                   <Pressable style={styles.tabItem} accessibilityRole="link" accessibilityState={{ selected: active }}>
                     <View style={[styles.tabPill, active && { backgroundColor: theme.hover }]}>
                       <Icon name={i.icon} size={22} color={active ? theme.accent : theme.textSoft} />
-                      {i.href === '/(app)/notifications' ? badge(unreadCount) : null}
                     </View>
-                    <Text style={[styles.tabText, { color: theme.textSoft }, active && { color: theme.accent, fontFamily: Fonts.bodyBold }]} numberOfLines={1}>
-                      {t(i.labelKey)}
-                    </Text>
+                    <TabLabel label={t(i.labelKey)} slot={slot} color={active ? theme.accent : theme.textSoft} bold={active} />
                   </Pressable>
                 </Link>
               );
@@ -195,93 +174,118 @@ export default function AppLayout() {
             {more.length > 0 ? (
               <Pressable style={styles.tabItem} accessibilityRole="button" onPress={() => setMoreOpen(true)}>
                 <View style={styles.tabPill}><Icon name="more" size={22} color={theme.textSoft} /></View>
-                <Text style={[styles.tabText, { color: theme.textSoft }]}>{t('nav.more')}</Text>
+                <TabLabel label={t('nav.more')} slot={slot} color={theme.textSoft} />
               </Pressable>
             ) : null}
-          </View>
+          </GlassSurface>
         ) : null}
       </View>
 
-      <Modal visible={moreOpen} transparent animationType="fade" onRequestClose={() => setMoreOpen(false)}>
-        <View style={styles.sheetBackdrop}>
-          <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel={t('common.close')} onPress={() => setMoreOpen(false)} />
-          <View style={[styles.sheet, elevation(theme, 3), { backgroundColor: theme.card, borderColor: theme.border }]}>
-            <Text style={[styles.sheetTitle, { color: theme.text }]}>{t('nav.more')}</Text>
-            {more.map((i) => (
-              <Pressable
-                key={i.href}
-                accessibilityRole="link"
-                onPress={() => { setMoreOpen(false); router.push(i.href as never); }}
-                style={[styles.sheetItem, isActive(i.href) && { backgroundColor: theme.hover }]}
-              >
-                <Icon name={i.icon} size={22} color={theme.accent} />
-                <Text style={[styles.sheetText, { color: theme.text }]}>{t(i.labelKey)}</Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-      </Modal>
+      <Overlay visible={moreOpen} onClose={() => setMoreOpen(false)} variant="sheet" title={t('nav.more')}>
+        {more.map((i) => (
+          <Pressable
+            key={i.href}
+            accessibilityRole="link"
+            onPress={() => { setMoreOpen(false); router.push(i.href as never); }}
+            style={[styles.sheetItem, isActive(i.href) && { backgroundColor: theme.hover }]}
+          >
+            <Icon name={i.icon} size={22} color={theme.accent} />
+            <Text style={[styles.sheetText, { color: theme.text }]}>{t(i.labelKey)}</Text>
+          </Pressable>
+        ))}
+      </Overlay>
 
       {!wide && urgent ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t('common.continue')}
-          style={styles.fab}
+          style={[styles.fab, { backgroundColor: theme.fab.bg, shadowColor: theme.shadow }]}
           onPress={() => router.push(
             (urgent.submission_id
               ? `/(app)/forms/${urgent.submission_id}`
               : `/(app)/forms/new?form=${urgent.form.key}&period=${urgent.period.id}`) as never,
           )}
         >
-          <Text style={styles.fabText}>▶</Text>
+          <Text style={[styles.fabText, { color: theme.fab.fg }]}>▶</Text>
         </Pressable>
       ) : null}
     </View>
   );
 }
 
-/** One sidebar entry: icon, label (when expanded) and an optional unread badge. Hover tint on web. */
-function SideLink({ item, label, active, expanded, badgeCount }: { item: NavItem; label: string; active: boolean; expanded: boolean; badgeCount: number }) {
-  const { t } = useTranslation();
+/** One sidebar entry: icon and label (when expanded). Hover tint on web. */
+function SideLink({ item, label, active, expanded }: { item: NavItem; label: string; active: boolean; expanded: boolean }) {
+  const { theme } = useTheme();
   const [hover, setHover] = useState(false);
-  const badge = badgeCount > 0 ? (
-    <View style={styles.badge}><Text style={styles.badgeText}>{badgeCount > 99 ? '99+' : badgeCount}</Text></View>
-  ) : null;
   return (
     <Link href={item.href as never} asChild>
       <Pressable
         onHoverIn={() => setHover(true)}
         onHoverOut={() => setHover(false)}
-        style={StyleSheet.flatten([styles.sideItem, !expanded && styles.sideItemSlim, (active || hover) && styles.sideItemOn])}
+        style={StyleSheet.flatten([styles.sideItem, !expanded && styles.sideItemSlim, (active || hover) && { backgroundColor: theme.rail.hover }])}
         accessibilityRole="link"
-        accessibilityLabel={badgeCount > 0 ? `${label} (${badgeCount}) ${t('common.unread', 'unread')}`.trim() : label}
+        accessibilityLabel={label}
         accessibilityState={{ selected: active }}
       >
-        {active ? <View style={styles.activeBar} /> : null}
-        <View>
-          <Icon name={item.icon} size={22} color={active ? '#ffffff' : '#d6dcf2'} />
-          {!expanded ? badge : null}
-        </View>
-        {expanded ? <Text style={[styles.sideText, active && styles.sideTextOn]} numberOfLines={1}>{label}</Text> : null}
-        {expanded ? <View style={{ marginLeft: 'auto' }}>{badge ? <View style={[styles.badge, styles.badgeInline]}><Text style={styles.badgeText}>{badgeCount > 99 ? '99+' : badgeCount}</Text></View> : null}</View> : null}
+        {active ? <View style={[styles.activeBar, { backgroundColor: theme.rail.indicator }]} /> : null}
+        <Icon name={item.icon} size={22} color={active ? theme.rail.fgActive : theme.rail.fg} />
+        {expanded ? <Text style={[styles.sideText, { color: active ? theme.rail.fgActive : theme.rail.fg }]} numberOfLines={1}>{label}</Text> : null}
       </Pressable>
     </Link>
   );
 }
 
+/** Top-bar profile menu: the avatar opens Profile and Sign out (a popover on PC and tablet, a sheet on phones). */
+function AvatarMenu({ name }: { name: string }) {
+  const { t } = useTranslation();
+  const { theme } = useTheme();
+  const { signOut } = useAuth();
+  const anchor = useRef<HostInstance>(null);
+  const [open, setOpen] = useState(false);
+  const go = (fn: () => void) => () => { setOpen(false); fn(); };
+  return (
+    <>
+      <Pressable ref={anchor} accessibilityRole="button" accessibilityLabel={t('nav.profile_menu')} accessibilityState={{ expanded: open }} onPress={() => setOpen(true)} style={styles.avatarWrap}>
+        <Avatar name={name} size={36} />
+      </Pressable>
+      <Popover visible={open} onClose={() => setOpen(false)} anchorRef={anchor} title={name} minWidth={200}>
+        <Pressable accessibilityRole="link" onPress={go(() => router.push('/(app)/profile' as never))} style={styles.sheetItem}>
+          <Icon name="user" size={22} color={theme.accent} />
+          <Text style={[styles.sheetText, { color: theme.text }]}>{t('nav.profile')}</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" onPress={go(() => { void signOut().then(() => router.replace('/login')); })} style={styles.sheetItem}>
+          <Icon name="close" size={22} color={theme.danger} />
+          <Text style={[styles.sheetText, { color: theme.danger }]}>{t('common.sign_out')}</Text>
+        </Pressable>
+      </Popover>
+    </>
+  );
+}
+
+/** Phone tab label: shrinks to fit (10 px floor), then wraps to two lines; never truncated. */
+function TabLabel({ label, slot, color, bold }: { label: string; slot: number; color: string; bold?: boolean }) {
+  const fit = tabLabelFit(label, slot);
+  return (
+    <Text
+      style={[styles.tabText, { color, fontSize: fit.fontSize, lineHeight: Math.round(fit.fontSize * 1.2) }, bold && { fontFamily: Fonts.bodyBold }]}
+      numberOfLines={fit.lines}
+    >
+      {fit.lines === 2 ? tabLabelBreaks(label, slot, fit.fontSize) : label}
+    </Text>
+  );
+}
+
 const styles = StyleSheet.create({
   root: { flex: 1, flexDirection: 'row' },
-  sidebar: { paddingTop: 12, paddingHorizontal: 10, paddingBottom: 12 },
+  sidebar: { paddingTop: 12, paddingHorizontal: 10, paddingBottom: 12, borderWidth: 0, borderRightWidth: StyleSheet.hairlineWidth },
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 20, paddingHorizontal: 6, minHeight: 44 },
   brandRowSlim: { justifyContent: 'center', paddingHorizontal: 0 },
-  brand: { flex: 1, fontFamily: Fonts.headingExtra, color: '#ffffff', fontSize: FontSize.base },
+  brand: { flex: 1, fontFamily: Fonts.headingExtra, fontSize: FontSize.base },
   sideNav: { gap: 4 },
   sideItem: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 14, borderRadius: Radius.control, overflow: 'hidden' },
   sideItemSlim: { justifyContent: 'center', paddingHorizontal: 0 },
-  sideItemOn: { backgroundColor: 'rgba(255,255,255,0.14)' },
-  activeBar: { position: 'absolute', left: 0, top: 8, bottom: 8, width: 3, borderRadius: 2, backgroundColor: Colors.mist },
-  sideText: { flexShrink: 1, fontFamily: Fonts.bodySemi, fontSize: FontSize.sm, color: '#d6dcf2' },
-  sideTextOn: { color: '#ffffff' },
+  activeBar: { position: 'absolute', left: 0, top: 8, bottom: 8, width: 3, borderRadius: 2 },
+  sideText: { flexShrink: 1, fontFamily: Fonts.bodySemi, fontSize: FontSize.sm },
   collapse: { marginTop: 8 },
   main: { flex: 1, minWidth: 0 },
   topBar: {
@@ -290,6 +294,7 @@ const styles = StyleSheet.create({
     gap: 4,
     paddingHorizontal: 16,
     minHeight: 60,
+    borderWidth: 0,
     borderBottomWidth: 1,
     zIndex: 10,
   },
@@ -303,28 +308,11 @@ const styles = StyleSheet.create({
   contextText: { fontSize: FontSize.sm, fontFamily: Fonts.bodySemi },
   avatarWrap: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginLeft: 4 },
   body: { flex: 1 },
-  tabBar: { flexDirection: 'row', borderTopWidth: 1, paddingTop: 6, paddingBottom: 6 },
-  tabItem: { flex: 1, minHeight: 56, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  tabBar: { flexDirection: 'row', borderWidth: 0, borderTopWidth: 1, paddingTop: 6, paddingBottom: 6 },
+  tabItem: { flex: 1, minHeight: 56, paddingHorizontal: 2, alignItems: 'center', justifyContent: 'center', gap: 2 },
   tabPill: { width: 56, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
-  tabText: { fontSize: 11, fontFamily: Fonts.bodySemi },
-  badge: {
-    position: 'absolute',
-    top: -6,
-    right: -8,
-    minWidth: 18,
-    height: 18,
-    borderRadius: 9,
-    paddingHorizontal: 4,
-    backgroundColor: '#c8102e',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  badgeInline: { position: 'relative', top: 0, right: 0 },
-  badgeText: { color: '#ffffff', fontSize: 10, fontFamily: Fonts.bodyBold },
+  tabText: { fontSize: 11, fontFamily: Fonts.bodySemi, textAlign: 'center' },
   offlineWrap: { paddingHorizontal: 16, paddingTop: 8 },
-  sheetBackdrop: { flex: 1, backgroundColor: 'rgba(3,16,31,0.5)', justifyContent: 'flex-end' },
-  sheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, padding: 16, paddingBottom: 28 },
-  sheetTitle: { fontFamily: Fonts.heading, fontSize: FontSize.lg, marginBottom: 8, paddingHorizontal: 8 },
   sheetItem: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 12, borderRadius: Radius.control },
   sheetText: { fontFamily: Fonts.bodySemi, fontSize: FontSize.base },
   fab: {
@@ -334,14 +322,12 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: Colors.teal,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: Colors.navy,
     shadowOpacity: 0.3,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 4 },
     elevation: 6,
   },
-  fabText: { color: Colors.white, fontSize: 20, fontFamily: Fonts.bodyBold },
+  fabText: { fontSize: 20, fontFamily: Fonts.bodyBold },
 });

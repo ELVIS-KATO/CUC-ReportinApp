@@ -86,7 +86,7 @@ export function SearchBox() {
                 key={hit.id}
                 accessibilityRole="button"
                 onPress={() => go(hit)}
-                style={({ pressed }) => [styles.hit, pressed && styles.hitPressed]}
+                style={({ pressed }) => [styles.hit, pressed && { backgroundColor: theme.hover }]}
               >
                 <Text style={[styles.hitTitle, { color: theme.text }]} numberOfLines={1}>
                   {hit.form ?? t('common.form')} · {hit.subject ?? ''}
@@ -129,7 +129,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   hit: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 6 },
-  hitPressed: { backgroundColor: 'rgba(0,51,101,0.08)' },
   hitTitle: { fontSize: FontSize.sm, fontFamily: Fonts.bodySemi },
   hitSub: { fontSize: FontSize.xs, fontFamily: Fonts.body },
   empty: { padding: 14, fontSize: FontSize.sm, fontFamily: Fonts.body, textAlign: 'center' },

@@ -348,7 +348,7 @@ export default function Dashboard() {
           <View style={styles.dueRow}>
             <MiniRing pct={dueNow.completeness_pct} size={64} color={theme.link} track={theme.skeleton} />
             <View style={{ flex: 1, marginLeft: 12 }}>
-              <Text style={[styles.dueWhen, { color: theme.warn }]}>
+              <Text style={[styles.dueWhen, { color: theme.warnText }]}>
                 {t('dashboard.due_now', { date: dueNow.period.due_on })}
               </Text>
               <Text style={[styles.dueTitle, { color: theme.text }]} numberOfLines={2}>

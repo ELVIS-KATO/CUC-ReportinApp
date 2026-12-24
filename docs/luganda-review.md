@@ -83,3 +83,124 @@ English copy in `lg.json`; needs a Luganda-speaking officer. (`admin.delegation_
 - `forms.row_n`, `forms.cycle_weekly`, `forms.cycle_annual`
 - `reports.filter_week`, `reports.filter_year_cycle`
 - `roles.delegated_user`
+
+## Phase 3 strings awaiting translation (24 Dec 2026)
+
+319 new keys, all English placeholders in `lg.json`.
+
+**First: seen by every user** (menus, pickers, lists, staff page). Translate these before a Luganda rollout:
+
+- `nav.my_reports`
+- `nav.staff`
+- `nav.profile_menu`
+- `ui.prev_month`
+- `ui.next_month`
+- `ui.date_before_min`
+- `ui.date_after_max`
+- `ui.date_hint`
+- `ui.choose_date`
+- `ui.today`
+- `ui.clear`
+- `ui.search_options`
+- `ui.search_in`
+- `ui.selected_count`
+- `ui.select_all`
+- `ui.select_none`
+- `ui.no_matches`
+- `ui.remove_item`
+- `ui.type_to_search`
+- `ui.choose`
+- `ui.open_list`
+- `ui.close_list`
+- `ui.dismiss`
+- `ui.fiscal_year`
+- `ui.fiscal_year_label`
+- `ui.half_label`
+- `ui.quarter_label`
+- `ui.sabbath_label`
+- `ui.this_period`
+- `ui.period_kind.week`
+- `ui.period_kind.month`
+- `ui.period_kind.quarter`
+- `ui.period_kind.half`
+- `ui.period_kind.year`
+- `ui.rotate_hint`
+- `staff.title`
+- `staff.description`
+- `staff.roles`
+- `staff.postings`
+- `staff.search_label`
+- `staff.search_placeholder`
+- `staff.load_failed`
+- `staff.empty`
+- `staff.empty_search`
+- `staff.empty_search_hint`
+- `staff.call`
+- `staff.write`
+
+**Later: gallery and treasurer sample screens.** These are only reachable from the gallery (L32, L98). Translate the `treasury.*` keys when phase 11 makes the treasurer screens live; the `gallery.*` keys can stay English (IT admin only).
+
+- `gallery.col_amount.*` (1 key)
+- `gallery.col_church.*` (1 key)
+- `gallery.col_note.*` (1 key)
+- `gallery.col_status.*` (1 key)
+- `gallery.description.*` (1 key)
+- `gallery.dialog_text.*` (1 key)
+- `gallery.dialog_title.*` (1 key)
+- `gallery.empty_hint.*` (1 key)
+- `gallery.empty_title.*` (1 key)
+- `gallery.glass_forced_solid.*` (1 key)
+- `gallery.glass_mode.*` (1 key)
+- `gallery.glass_off.*` (1 key)
+- `gallery.glass_on.*` (1 key)
+- `gallery.glass_text.*` (1 key)
+- `gallery.ink_accent.*` (1 key)
+- `gallery.ink_link.*` (1 key)
+- `gallery.ink_soft.*` (1 key)
+- `gallery.ink_text.*` (1 key)
+- `gallery.kpi_label.*` (1 key)
+- `gallery.open_dialog.*` (1 key)
+- `gallery.open_sheet.*` (1 key)
+- `gallery.reduce_motion_note.*` (1 key)
+- `gallery.sample_choice_a.*` (1 key)
+- `gallery.sample_choice_b.*` (1 key)
+- `gallery.sample_choice_c.*` (1 key)
+- `gallery.sample_error.*` (1 key)
+- `gallery.sample_helper.*` (1 key)
+- `gallery.sample_money.*` (1 key)
+- `gallery.sample_name.*` (1 key)
+- `gallery.section.*` (13 keys)
+- `gallery.show_toast_error.*` (1 key)
+- `gallery.show_toast_info.*` (1 key)
+- `gallery.show_toast_ok.*` (1 key)
+- `gallery.state.*` (8 keys)
+- `gallery.surface.*` (1 key)
+- `gallery.theme.*` (1 key)
+- `gallery.tile_subtitle.*` (1 key)
+- `gallery.tile_title.*` (1 key)
+- `gallery.title.*` (1 key)
+- `gallery.toast_error.*` (1 key)
+- `gallery.toast_info.*` (1 key)
+- `gallery.toast_ok.*` (1 key)
+- `gallery.toc.*` (1 key)
+- `gallery.toggle_glass.*` (1 key)
+- `gallery.treasurer_link.*` (1 key)
+- `gallery.treasurer_link_hint.*` (1 key)
+- `treasury.book.*` (45 keys)
+- `treasury.declaration.*` (36 keys)
+- `treasury.description.*` (1 key)
+- `treasury.entry.*` (14 keys)
+- `treasury.executive.*` (21 keys)
+- `treasury.givers.*` (9 keys)
+- `treasury.history.*` (8 keys)
+- `treasury.home.*` (15 keys)
+- `treasury.newgiver.*` (22 keys)
+- `treasury.sabbath_of.*` (1 key)
+- `treasury.sample_banner.*` (1 key)
+- `treasury.sample_banner_text.*` (1 key)
+- `treasury.signoff.*` (11 keys)
+- `treasury.slip.*` (10 keys)
+- `treasury.status.*` (4 keys)
+- `treasury.title.*` (1 key)
+- `treasury.view.*` (6 keys)
+- `treasury.views_label.*` (1 key)

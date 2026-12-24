@@ -325,7 +325,7 @@ function RecentSubmissions() {
           key={s.id}
           accessibilityRole="button"
           onPress={() => router.push(`/(app)/reports/${s.id}` as never)}
-          style={({ pressed }) => [styles.recentRow, pressed && styles.recentRowPressed]}
+          style={({ pressed }) => [styles.recentRow, { borderTopColor: theme.border }, pressed && styles.recentRowPressed]}
         >
           <View style={styles.recentRowMain}>
             <Text style={[styles.recentForm, { color: theme.text }]} numberOfLines={1}>
@@ -429,7 +429,7 @@ const styles = StyleSheet.create({
   pagerOff: { opacity: 0.35 },
   recentCard: { paddingVertical: 12, paddingHorizontal: 16, marginBottom: 14 },
   recentTitle: { fontSize: FontSize.base, fontFamily: Fonts.headingExtra, marginBottom: 6 },
-  recentRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, paddingVertical: 8, borderTopWidth: 1, borderTopColor: 'rgba(0,51,101,0.08)' },
+  recentRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, paddingVertical: 8, borderTopWidth: 1 },
   recentRowPressed: { opacity: 0.6 },
   recentRowMain: { flex: 1, minWidth: 0 },
   recentForm: { fontSize: FontSize.sm, fontFamily: Fonts.bodySemi },

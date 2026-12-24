@@ -58,20 +58,97 @@ export const Fonts = {
 
 export const Spacing = (n: number) => n * 4;
 
+/** Text and fills that sit on brand-coloured areas (navy hero, teal buttons); the same in both themes. */
+export const OnBrand = {
+  text: '#ffffff',
+  textSoft: 'rgba(255,255,255,0.85)',
+  tint: 'rgba(255,255,255,0.16)',
+  tintStrong: 'rgba(255,255,255,0.22)',
+  border: 'rgba(255,255,255,0.25)',
+  ring: 'rgba(255,255,255,0.9)',
+  /** Light navy hero gradient used behind the profile header swatches. */
+  swatchFrom: '#ffffff',
+  swatchTo: '#dfe4f5',
+  swatchAlt: '#eef0fa',
+  swatchBorder: 'rgba(0,0,0,0.12)',
+};
+
+/** The white sheet of paper in print previews (letterhead): paper stays white in both themes. */
+export const Paper = {
+  bg: '#ffffff',
+  border: '#c9cfdd',
+  ink: '#1b2433',
+  muted: '#475066',
+  rule: '#c9cfdd',
+};
+
+type Tint = { bg: string; fg: string };
+
 export type Theme = {
   background: string;
   gradientEnd: string;
   surface: string;
-  glassFill: string;
+  /**
+   * Surface layers (L29). Each is a visible step from the one before it:
+   * surface0 page, surface1 card, surface2 raised (sheets, menus, popovers),
+   * surface3 overlay (dialogs, tooltips). In the light theme the steps are carried by the
+   * border and the elevation shadow because the card is already white.
+   */
+  surface0: string;
+  surface1: string;
+  surface2: string;
+  surface3: string;
+  /**
+   * Glass (L26). `fill` and `fillRaised` are translucent; they are chosen so text passes
+   * WCAG AA even when the blur is off and the backdrop is pure black or pure white.
+   * The opaque fallback is surface1 / surface2.
+   */
+  glass: { fill: string; fillRaised: string; border: string };
+  /** The sidebar rail: a navy tinted glass with light text. */
+  rail: {
+    fill: string;
+    solid: string;
+    border: string;
+    fg: string;
+    fgActive: string;
+    hover: string;
+    indicator: string;
+    /** Focus ring colour on the rail (the page focus colour does not show on navy). */
+    focus: string;
+  };
   glassBorder: string;
+  /** Modal / sheet backdrop. */
+  scrim: string;
+  /** Drag handle on a bottom sheet. */
+  handle: string;
+  /** Keyboard focus ring colour: at least 3:1 on every surface. */
+  focus: string;
+  /** Text on an `accent`-filled control (selected chip, primary action). */
+  onAccent: string;
+  /** Text on a `danger`-filled control. */
+  onDanger: string;
+  /** Unread-count badge. */
+  badge: { bg: string; fg: string };
+  /** "x of y filled" badge on a form section while it is still open. */
+  sectionBadge: { bg: string; border: string; fg: string };
+  /** Floating "continue" button. */
+  fab: { bg: string; fg: string };
+  /** Tinted banner backgrounds and borders for error / info / warning / success notices. */
+  dangerBg: string;
+  infoBg: string;
+  warnBorder: string;
+  dangerBorder: string;
+  okBorder: string;
   text: string;
   textSoft: string;
   /** Emphasis text (active tabs, unread titles, section accents) — stays AA-legible on each background. */
   accent: string;
   inputBg: string;
-  /** Page background behind cards. */
+  /** Fill of an underline input (L25): a step off the card so the field reads as a field; the bottom border carries the state. */
+  field: string;
+  /** Page background behind cards (alias of surface0). */
   page: string;
-  /** Card / panel fill (solid; glass only frames hero areas). */
+  /** Card / panel fill (alias of surface1). */
   card: string;
   /** 1px hairline around cards, tables and inputs. */
   border: string;
@@ -92,19 +169,69 @@ export type Theme = {
   /** Semantic chart colours (good / watch / bad) legible on the card. */
   good: string;
   warn: string;
+  /** Amber as TEXT (AA on every surface). `warn` stays the chart/fill amber; the light one is below 4.5:1 as text. */
+  warnText: string;
   bad: string;
+  /** Colours of the Reports inbox and zone cards. */
+  report: {
+    submitted: string;
+    late: string;
+    missing: string;
+    bad: string;
+    noData: string;
+    lateSegment: string;
+    line: string;
+    tableBorder: string;
+    tableRow: string;
+    raised: string;
+    track: string;
+    chipBg: string;
+    chipBorder: string;
+    pillGood: Tint;
+    pillWarn: Tint;
+    pillBad: Tint;
+    pillDraft: Tint;
+  };
 };
 
 export const LightTheme: Theme = {
   background: '#ffffff',
   gradientEnd: Colors.mist,
   surface: '#ffffff',
-  glassFill: '#ffffff',
+  surface0: '#f3f5fb',
+  surface1: '#ffffff',
+  surface2: '#ffffff',
+  surface3: '#ffffff',
+  glass: { fill: 'rgba(255,255,255,0.9)', fillRaised: 'rgba(255,255,255,0.94)', border: '#d9deee' },
+  rail: {
+    fill: 'rgba(0,51,101,0.92)',
+    solid: Colors.navy,
+    border: 'rgba(255,255,255,0.12)',
+    fg: '#d6dcf2',
+    fgActive: '#ffffff',
+    hover: 'rgba(255,255,255,0.14)',
+    indicator: Colors.mist,
+    focus: '#ffffff',
+  },
   glassBorder: '#d9deee',
+  scrim: 'rgba(11,31,51,0.4)',
+  handle: 'rgba(0,51,101,0.25)',
+  focus: '#00508f',
+  onAccent: '#ffffff',
+  onDanger: '#ffffff',
+  badge: { bg: '#c8102e', fg: '#ffffff' },
+  sectionBadge: { bg: 'rgba(44,110,138,0.14)', border: 'rgba(44,110,138,0.35)', fg: Colors.teal },
+  fab: { bg: Colors.teal, fg: '#ffffff' },
+  dangerBg: 'rgba(179,38,30,0.08)',
+  infoBg: 'rgba(0,128,128,0.10)',
+  warnBorder: 'rgba(178,106,0,0.5)',
+  dangerBorder: 'rgba(178,59,59,0.5)',
+  okBorder: 'rgba(0,140,90,0.4)',
   text: Colors.ink,
   textSoft: Colors.inkSoft,
   accent: Colors.navy,
   inputBg: '#ffffff',
+  field: '#eef1fa',
   page: '#f3f5fb',
   card: '#ffffff',
   border: '#d9deee',
@@ -117,32 +244,100 @@ export const LightTheme: Theme = {
   chart: ['#003365', '#2c6e8a', '#7a86c9', '#e0a43a', '#c0504d', '#4aa37b', '#8d6bb0'],
   good: '#1e7f5c',
   warn: '#b26a00',
+  warnText: '#8a5200',
   bad: '#b3261e',
+  report: {
+    submitted: Colors.teal,
+    late: '#9a5b00',
+    missing: '#4b56a8',
+    bad: '#c1333f',
+    noData: '#c3ccd4',
+    lateSegment: '#e0970e',
+    line: 'rgba(0,51,101,0.10)',
+    tableBorder: 'rgba(0,51,101,0.14)',
+    tableRow: 'rgba(0,51,101,0.08)',
+    raised: 'rgba(0,51,101,0.05)',
+    track: 'rgba(0,51,101,0.10)',
+    chipBg: 'rgba(255,255,255,0.65)',
+    chipBorder: 'rgba(0,51,101,0.18)',
+    pillGood: { bg: 'rgba(20,124,113,0.14)', fg: '#0e6f64' },
+    pillWarn: { bg: 'rgba(224,151,14,0.16)', fg: '#9a5b00' },
+    pillBad: { bg: 'rgba(193,51,63,0.12)', fg: '#c1333f' },
+    pillDraft: { bg: 'rgba(75,86,168,0.12)', fg: '#4b56a8' },
+  },
 };
 
 export const DarkTheme: Theme = {
   background: '#061528',
   gradientEnd: '#0a2340',
   surface: '#0e2a4a',
-  glassFill: '#0e2a4a',
-  glassBorder: '#24436a',
+  surface0: '#061528',
+  surface1: '#0e2a4a',
+  surface2: '#163d68',
+  surface3: '#1f4d82',
+  glass: { fill: 'rgba(14,42,74,0.86)', fillRaised: 'rgba(22,61,104,0.95)', border: '#4672a8' },
+  rail: {
+    fill: 'rgba(3,16,31,0.92)',
+    solid: '#03101f',
+    border: 'rgba(200,214,236,0.14)',
+    fg: '#d6dcf2',
+    fgActive: '#ffffff',
+    hover: 'rgba(255,255,255,0.12)',
+    indicator: '#8ecbff',
+    focus: '#ffffff',
+  },
+  glassBorder: '#4672a8',
+  scrim: 'rgba(2,9,18,0.66)',
+  handle: 'rgba(200,214,236,0.4)',
+  focus: '#8ecbff',
+  onAccent: '#061528',
+  onDanger: '#4d1713',
+  badge: { bg: '#ff8f8a', fg: '#3d0a07' },
+  sectionBadge: { bg: 'rgba(108,195,230,0.16)', border: 'rgba(108,195,230,0.45)', fg: '#6cc3e6' },
+  fab: { bg: '#2c6e8a', fg: '#ffffff' },
+  dangerBg: 'rgba(255,168,160,0.12)',
+  infoBg: 'rgba(79,195,201,0.14)',
+  warnBorder: 'rgba(242,184,75,0.55)',
+  dangerBorder: 'rgba(255,143,138,0.55)',
+  okBorder: 'rgba(111,208,160,0.5)',
   text: '#f2f6ff',
   textSoft: '#b9c6dd',
   accent: '#8ecbff',
   inputBg: '#0a2038',
+  field: '#0a2038',
   page: '#061528',
   card: '#0e2a4a',
-  border: '#24436a',
+  border: '#4672a8',
   borderStrong: '#7f9bc2',
-  hover: '#133659',
+  hover: '#1a4271',
   link: '#8ecbff',
   shadow: '#000000',
   skeleton: '#18395f',
   danger: '#ffa8a0',
   chart: ['#6cb4ff', '#4fc3c9', '#a9b4f2', '#f2b84b', '#ff8f8a', '#6fd0a0', '#c6a3ea'],
-  good: '#4cc79a',
+  good: '#5fd6aa',
   warn: '#f2b84b',
-  bad: '#ff8f8a',
+  warnText: '#f2b84b',
+  bad: '#ffaaa5',
+  report: {
+    submitted: '#6cc3e6',
+    late: '#e0a43a',
+    missing: '#a9b4f0',
+    bad: '#ff9d98',
+    noData: '#5a7396',
+    lateSegment: '#e0970e',
+    line: 'rgba(200,206,233,0.15)',
+    tableBorder: 'rgba(200,206,233,0.22)',
+    tableRow: 'rgba(200,206,233,0.12)',
+    raised: 'rgba(255,255,255,0.10)',
+    track: 'rgba(255,255,255,0.14)',
+    chipBg: 'rgba(255,255,255,0.08)',
+    chipBorder: 'rgba(200,206,233,0.30)',
+    pillGood: { bg: 'rgba(79,195,201,0.18)', fg: '#6fd9c8' },
+    pillWarn: { bg: 'rgba(242,184,75,0.18)', fg: '#f2b84b' },
+    pillBad: { bg: 'rgba(255,143,138,0.18)', fg: '#ff9d98' },
+    pillDraft: { bg: 'rgba(169,180,242,0.18)', fg: '#b9c2f6' },
+  },
 };
 
 /** Elevation levels: 1 resting card, 2 raised / popover, 3 modal. */

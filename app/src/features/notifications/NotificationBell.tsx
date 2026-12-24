@@ -18,8 +18,8 @@ export function NotificationBell() {
       <Pressable accessibilityRole="button" accessibilityLabel={label} style={styles.bell}>
         <Icon name="bell" size={22} color={theme.text} />
         {(unread ?? 0) > 0 ? (
-          <View style={styles.badge}>
-            <Text style={styles.badgeText}>{unread! > 99 ? '99+' : unread}</Text>
+          <View style={[styles.badge, { backgroundColor: theme.badge.bg }]}>
+            <Text style={[styles.badgeText, { color: theme.badge.fg }]}>{unread! > 99 ? '99+' : unread}</Text>
           </View>
         ) : null}
       </Pressable>
@@ -36,10 +36,9 @@ const styles = StyleSheet.create({
     minWidth: 18,
     height: 18,
     borderRadius: 9,
-    backgroundColor: '#c8102e',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 4,
   },
-  badgeText: { color: '#ffffff', fontSize: 10, fontFamily: Fonts.bodyBold },
+  badgeText: { fontSize: 10, fontFamily: Fonts.bodyBold },
 });

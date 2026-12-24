@@ -10,6 +10,7 @@ import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useTheme } from '../../lib/theme';
 import { GlassCard } from '../../ui/GlassCard';
+import { InlineMessage } from '../../ui/InlineMessage';
 import { NeuButton } from '../../ui/NeuButton';
 import { Chip } from '../../ui/Chip';
 import { PageHeader } from '../../ui/PageHeader';
@@ -86,8 +87,8 @@ function ComposeTab() {
           .then(() => { setForm({ title: '', body: '', audience: 'all' }); setMsg(t('admin.published_done')); })
           .catch((e) => setErr(e.message));
       }} />
-      {msg ? <Text style={styles.ok}>{msg}</Text> : null}
-      {err ? <Text style={styles.error}>{err}</Text> : null}
+      {msg ? <InlineMessage kind="ok">{msg}</InlineMessage> : null}
+      {err ? <InlineMessage kind="error">{err}</InlineMessage> : null}
     </GlassCard>
   );
 }
@@ -111,11 +112,11 @@ function SentTab() {
             </Text>
           </View>
           {!a.published_at ? (
-            <Pressable onPress={() => publish.mutateAsync(a.id).catch((e) => setErr(e.message))} accessibilityRole="button"><Text style={styles.ok}>{t('common.publish')}</Text></Pressable>
+            <Pressable onPress={() => publish.mutateAsync(a.id).catch((e) => setErr(e.message))} accessibilityRole="button" style={styles.publish}><Text style={[styles.ok, { color: theme.good }]}>{t('common.publish')}</Text></Pressable>
           ) : null}
         </GlassCard>
       ))}
-      {err ? <Text style={styles.error}>{err}</Text> : null}
+      {err ? <InlineMessage kind="error">{err}</InlineMessage> : null}
     </>
   );
 }
@@ -142,8 +143,8 @@ function RemindersTab() {
           .then((r) => setResult(t('admin.reminders_sent', { count: r.recipients })))
           .catch((e) => setErr(e.message));
       }} />
-      {result ? <Text style={styles.ok}>{result}</Text> : null}
-      {err ? <Text style={styles.error}>{err}</Text> : null}
+      {result ? <InlineMessage kind="ok">{result}</InlineMessage> : null}
+      {err ? <InlineMessage kind="error">{err}</InlineMessage> : null}
     </GlassCard>
   );
 }
@@ -159,6 +160,6 @@ const styles = StyleSheet.create({
   row: { marginBottom: 8, flexDirection: 'row', alignItems: 'center' },
   name: { fontWeight: '700' },
   meta: { fontSize: FontSize.sm, marginTop: 2 },
-  ok: { color: '#1e7f5c', fontWeight: '700', marginTop: 8 },
-  error: { color: '#b3261e', marginTop: 8 },
+  ok: { fontWeight: '700' },
+  publish: { minHeight: 44, justifyContent: 'center', marginTop: 4 },
 });

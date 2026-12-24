@@ -46,7 +46,7 @@ export default function BackupsScreen() {
       <Text style={[styles.title, { color: theme.text }]}>{t('backups.title')}</Text>
 
       {stale && !isLoading ? (
-        <GlassCard style={styles.warn}>
+        <GlassCard style={[styles.warn, { borderColor: theme.warnBorder }]}>
           <Text style={styles.warnText}>
             {backups.length === 0 ? t('backups.none_ever') : t('backups.stale')}
           </Text>
@@ -89,7 +89,7 @@ export default function BackupsScreen() {
 
 const styles = StyleSheet.create({
   title: { fontSize: FontSize.lg, fontFamily: Fonts.headingExtra, marginBottom: 12 },
-  warn: { borderColor: 'rgba(178,106,0,0.5)', marginBottom: 12 },
+  warn: { marginBottom: 12 },
   warnText: { color: Colors.warning, fontFamily: Fonts.bodySemi },
   actions: { flexDirection: 'row', gap: 10, marginBottom: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },

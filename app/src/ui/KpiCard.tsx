@@ -4,7 +4,7 @@ import Svg, { Polyline } from 'react-native-svg';
 import { useTranslation } from 'react-i18next';
 
 import { Fonts, FontSize, Radius, Type, kpiTone, type KpiTone } from '../constants/theme';
-import { useReducedMotion } from '../hooks/use-reduced-motion';
+import { useMotion } from '../hooks/use-motion';
 import { useTheme } from '../lib/theme';
 import { useBreakpoint } from './Screen';
 
@@ -36,7 +36,9 @@ export function KpiCard({ label, value, unit, previous, spark, delta, footer, to
   const { theme } = useTheme();
   const c = kpiTone(tone, theme);
   const { phone } = useBreakpoint();
-  const reduceMotion = useReducedMotion();
+  const motion = useMotion();
+  const reduceMotion = motion.reduced;
+  const countUpMs = motion.ms('countUp');
   const parsed = typeof value === 'number' ? value : value == null ? null : Number(value);
   const numeric = parsed != null && Number.isFinite(parsed) ? parsed : null;
   const [display, setDisplay] = useState(numeric ?? 0);
@@ -53,9 +55,14 @@ export function KpiCard({ label, value, unit, previous, spark, delta, footer, to
     if (numeric == null || reduceMotion) return undefined;
     const anim = new Animated.Value(0);
     const id = anim.addListener(({ value: v }) => setDisplay(Math.round(v)));
-    Animated.timing(anim, { toValue: numeric, duration: 600, useNativeDriver: false }).start();
-    return () => anim.removeListener(id);
-  }, [numeric, reduceMotion]);
+    Animated.timing(anim, { toValue: numeric, duration: countUpMs, useNativeDriver: false }).start();
+    return () => {
+      // Never leave a half-counted figure behind: stop and show the real value.
+      anim.stopAnimation();
+      anim.removeListener(id);
+      setDisplay(numeric);
+    };
+  }, [numeric, reduceMotion, countUpMs]);
 
   const up = numeric != null && previous != null && numeric >= Number(previous);
   const trendColor = up ? c.fg : theme.danger;
@@ -120,7 +127,7 @@ const styles = StyleSheet.create({
   },
   top: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
   label: { flex: 1, fontSize: FontSize.base, fontFamily: Fonts.bodySemi, lineHeight: 22 },
-  arrow: { width: 36, height: 36, borderRadius: Radius.control, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  arrow: { width: 44, height: 44, borderRadius: Radius.control, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   arrowText: { fontSize: 16, fontFamily: Fonts.bodySemi },
   value: { fontSize: Type.kpi.fontSize, lineHeight: Type.kpi.lineHeight, fontFamily: Fonts.heading, marginTop: 2 },
   valuePhone: { fontSize: 32, lineHeight: 38 },

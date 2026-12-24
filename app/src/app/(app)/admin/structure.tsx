@@ -21,6 +21,7 @@ import { NeuButton } from '../../../ui/NeuButton';
 import { NeuInput } from '../../../ui/NeuInput';
 import { PageHeader } from '../../../ui/PageHeader';
 import { Screen } from '../../../ui/Screen';
+import { useToast } from '../../../ui/ToastProvider';
 import { ErrorState, OfflineBanner, SkeletonBlock } from '../../../ui/states';
 
 const WIDE = 900;
@@ -44,17 +45,12 @@ export default function AdminStructure() {
   const [selected, setSelected] = useState<NodeRef | null>(null);
   const [drill, setDrill] = useState<NodeRef | null>(null);
   const [adding, setAdding] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const toast = useToast();
 
   useEffect(() => {
     const id = setTimeout(() => setSearch(query), 300);
     return () => clearTimeout(id);
   }, [query]);
-  useEffect(() => {
-    if (!notice) return;
-    const id = setTimeout(() => setNotice(null), 8000);
-    return () => clearTimeout(id);
-  }, [notice]);
 
   const tree = useStructureTree({ includeRetired: showRetired, search }, can('structure.manage'));
   const data = tree.data;
@@ -73,7 +69,7 @@ export default function AdminStructure() {
   if (!can('structure.manage')) return <Redirect href="/(app)/admin" />;
 
   const offline = tree.error instanceof ApiError && tree.error.status === 0;
-  const flash = (m: string) => setNotice(m);
+  const flash = (m: string) => toast.success(m, { duration: 8000 });
   const counts = data?.counts;
 
   const filters = (
@@ -137,7 +133,6 @@ export default function AdminStructure() {
           ))}
         </View>
 
-        {notice ? <Banner tone="ok">{notice}</Banner> : null}
         {offline ? <OfflineBanner /> : null}
 
         {tab === 'types' ? (

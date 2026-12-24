@@ -111,8 +111,8 @@ export default function Register() {
         </Text>
 
         <GlassCard>
-          {loadError ? <Text style={styles.errorBanner}>{loadError}</Text> : null}
-          {error ? <Text style={styles.errorBanner}>{error}</Text> : null}
+          {loadError ? <Text style={[styles.errorBanner, { color: theme.danger, backgroundColor: theme.dangerBg }]}>{loadError}</Text> : null}
+          {error ? <Text style={[styles.errorBanner, { color: theme.danger, backgroundColor: theme.dangerBg }]}>{error}</Text> : null}
 
           <NeuInput label={t('common.full_name')} value={name} onChangeText={setName} error={fieldErrors.name?.[0]} />
           <NeuInput
@@ -312,8 +312,6 @@ const styles = StyleSheet.create({
   tick: { fontWeight: '800' },
   policyText: { flex: 1, fontSize: FontSize.sm },
   errorBanner: {
-    color: Colors.danger,
-    backgroundColor: 'rgba(179, 38, 30, 0.08)',
     borderRadius: 12,
     padding: 10,
     marginBottom: 12,

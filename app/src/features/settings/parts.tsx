@@ -58,7 +58,7 @@ export function ToggleChip({ label, on, onPress, disabled }: { label: string; on
 /** Small status tag (kind of a figure, "Missing", "Overridden"). */
 export function Tag({ label, tone = 'neutral' }: { label: string; tone?: 'neutral' | 'warn' | 'info' }) {
   const { theme } = useTheme();
-  const colour = tone === 'warn' ? theme.warn : tone === 'info' ? theme.link : theme.textSoft;
+  const colour = tone === 'warn' ? theme.warnText : tone === 'info' ? theme.link : theme.textSoft;
   return (
     <View style={[styles.tag, { borderColor: colour }]}>
       <Text style={[styles.tagText, { color: colour }]}>{label}</Text>

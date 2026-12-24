@@ -1,31 +1,35 @@
-import { Colors } from '../../constants/theme';
 import { useTheme } from '../../lib/theme';
 
 /**
- * Colours of the Reports inbox (mockup Reports.dc.html). The three status
- * accents are the mockup's own; on the light theme they are deepened so the
- * text stays readable on white glass (the mockup is dark-only). Everything
- * else comes from the theme tokens.
+ * Colours of the Reports inbox (mockup Reports.dc.html). Every value lives in the theme
+ * (`theme.report`, tuned per theme for AA); this hook only flattens them for the screens.
  */
 export function useReportsPalette() {
   const { theme, resolved } = useTheme();
-  const dark = resolved === 'dark';
+  const r = theme.report;
   return {
     theme,
-    dark,
-    submitted: dark ? '#6cc3e6' : Colors.teal,
-    late: dark ? '#e0a43a' : '#9a5b00',
-    missing: dark ? '#a9b4f0' : '#4b56a8',
+    dark: resolved === 'dark',
+    submitted: r.submitted,
+    late: r.late,
+    missing: r.missing,
+    bad: r.bad,
+    noData: r.noData,
+    lateSegment: r.lateSegment,
     /** Thin separators between tree rows. */
-    line: dark ? 'rgba(200,206,233,0.15)' : 'rgba(0,51,101,0.10)',
+    line: r.line,
     /** Church-table outline and header rule. */
-    tableBorder: dark ? 'rgba(200,206,233,0.22)' : 'rgba(0,51,101,0.14)',
-    tableRow: dark ? 'rgba(200,206,233,0.12)' : 'rgba(0,51,101,0.08)',
+    tableBorder: r.tableBorder,
+    tableRow: r.tableRow,
     /** Raised table header/footer fill. */
-    raised: dark ? 'rgba(255,255,255,0.10)' : 'rgba(0,51,101,0.05)',
-    track: dark ? 'rgba(255,255,255,0.14)' : 'rgba(0,51,101,0.10)',
-    chipBg: dark ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.65)',
-    chipBorder: dark ? 'rgba(200,206,233,0.30)' : 'rgba(0,51,101,0.18)',
+    raised: r.raised,
+    track: r.track,
+    chipBg: r.chipBg,
+    chipBorder: r.chipBorder,
+    pillGood: r.pillGood,
+    pillWarn: r.pillWarn,
+    pillBad: r.pillBad,
+    pillDraft: r.pillDraft,
   };
 }
 

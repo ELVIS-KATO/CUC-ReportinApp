@@ -329,7 +329,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 },
-  chip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6, minHeight: 32 },
+  chip: { minHeight: 44, justifyContent: 'center', borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6, },
   chipOn: { backgroundColor: Colors.navy },
   chipText: { fontSize: FontSize.xs, fontWeight: '600' },
   chipTextOn: { color: Colors.white },

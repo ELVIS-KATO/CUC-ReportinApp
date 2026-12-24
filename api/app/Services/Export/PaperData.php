@@ -53,6 +53,9 @@ final class PaperData
 
         $sections = [];
         foreach ($definition['sections'] ?? [] as $section) {
+            if (($section['layout'] ?? null) === 'sign_off') {
+                continue; // no answers; the paper model draws the confirmations (L109, stage B3)
+            }
             $sections[] = self::section($section, $answers[$section['key']] ?? null);
         }
 

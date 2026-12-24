@@ -1,4 +1,5 @@
 {
+  "schema_version": 2,
   "key": "district_monthly",
   "display_name": "District Leader Monthly Report",
   "title": {
@@ -7,8 +8,8 @@
   },
   "cycle": "monthly",
   "subject_level": "district",
+  "entry_mode": "district",
   "owner_department": null,
-  "scope_switch": null,
   "header": [
     {
       "key": "month_year",
@@ -31,13 +32,10 @@
     {
       "id": "A",
       "key": "a",
+      "letter": "A",
       "title": {
-        "en": "A. GENERAL INFORMATION"
+        "en": "GENERAL INFORMATION"
       },
-      "assigned_role": null,
-      "visible_to": [
-        "everyone"
-      ],
       "layout": "fields",
       "fields": [
         {
@@ -122,32 +120,33 @@
     {
       "id": "B",
       "key": "b",
+      "letter": "B",
       "title": {
-        "en": "B. PASTORAL MINISTRY AND CHURCH VISITATION"
+        "en": "PASTORAL MINISTRY AND CHURCH VISITATION"
       },
-      "assigned_role": null,
-      "visible_to": [
-        "ministerial_family"
-      ],
       "layout": "table",
       "columns": [
         {
           "key": "no",
           "label": {
             "en": "No."
-          }
+          },
+          "width": 5.7,
+          "align": "center"
         },
         {
           "key": "activity",
           "label": {
             "en": "Activity"
-          }
+          },
+          "width": 50.5
         },
         {
           "key": "value",
           "label": {
             "en": "Number/Details"
-          }
+          },
+          "width": 38.3
         }
       ],
       "rows": [
@@ -276,32 +275,33 @@
     {
       "id": "C",
       "key": "c",
+      "letter": "C",
       "title": {
-        "en": "C. EVANGELISM AND CHURCH GROWTH"
+        "en": "EVANGELISM AND CHURCH GROWTH"
       },
-      "assigned_role": null,
-      "visible_to": [
-        "personal_ministry_amr_men"
-      ],
       "layout": "table",
       "columns": [
         {
           "key": "no",
           "label": {
             "en": "No."
-          }
+          },
+          "width": 5.7,
+          "align": "center"
         },
         {
           "key": "activity",
           "label": {
             "en": "Activity"
-          }
+          },
+          "width": 50.6
         },
         {
           "key": "value",
           "label": {
             "en": "Number/Details"
-          }
+          },
+          "width": 39
         }
       ],
       "rows": [
@@ -410,32 +410,33 @@
     {
       "id": "D",
       "key": "d",
+      "letter": "D",
       "title": {
-        "en": "D. CHURCH LEADERSHIP AND ADMINISTRATION"
+        "en": "CHURCH LEADERSHIP AND ADMINISTRATION"
       },
-      "assigned_role": null,
-      "visible_to": [
-        "executive_secretary"
-      ],
       "layout": "table",
       "columns": [
         {
           "key": "no",
           "label": {
             "en": "No."
-          }
+          },
+          "width": 5.7,
+          "align": "center"
         },
         {
           "key": "activity",
           "label": {
             "en": "Activity"
-          }
+          },
+          "width": 47.6
         },
         {
           "key": "value",
           "label": {
             "en": "Number/Details"
-          }
+          },
+          "width": 42
         }
       ],
       "rows": [
@@ -544,33 +545,33 @@
     {
       "id": "E",
       "key": "e",
+      "letter": "E",
       "title": {
-        "en": "E. FINANCIAL PERFORMANCE AND ACCOUNTABILITY"
+        "en": "FINANCIAL PERFORMANCE AND ACCOUNTABILITY"
       },
-      "assigned_role": null,
-      "visible_to": [
-        "executive_treasurer",
-        "stewardship_development_pgd"
-      ],
       "layout": "table",
       "columns": [
         {
           "key": "no",
           "label": {
             "en": "No."
-          }
+          },
+          "width": 5.7,
+          "align": "center"
         },
         {
           "key": "indicator",
           "label": {
             "en": "Indicator"
-          }
+          },
+          "width": 40.6
         },
         {
           "key": "value",
           "label": {
             "en": "Amount (UGX)"
-          }
+          },
+          "width": 49
         }
       ],
       "rows": [
@@ -678,33 +679,33 @@
     {
       "id": "F",
       "key": "f",
+      "letter": "F",
       "title": {
-        "en": "F. DEPARTMENTAL MINISTRIES AND LEADERSHIP DEVELOPMENT"
+        "en": "DEPARTMENTAL MINISTRIES AND LEADERSHIP DEVELOPMENT"
       },
-      "assigned_role": null,
-      "visible_to": [
-        "executive_secretary",
-        "every_departmental"
-      ],
       "layout": "table",
       "columns": [
         {
           "key": "no",
           "label": {
             "en": "No."
-          }
+          },
+          "width": 5.7,
+          "align": "center"
         },
         {
           "key": "activity",
           "label": {
             "en": "Activity"
-          }
+          },
+          "width": 48.2
         },
         {
           "key": "value",
           "label": {
             "en": "Number/Details"
-          }
+          },
+          "width": 42.4
         }
       ],
       "rows": [
@@ -793,32 +794,33 @@
     {
       "id": "G",
       "key": "g",
+      "letter": "G",
       "title": {
-        "en": "G. EDUCATION AND INSTITUTIONAL OVERSIGHT"
+        "en": "EDUCATION AND INSTITUTIONAL OVERSIGHT"
       },
-      "assigned_role": null,
-      "visible_to": [
-        "education_parl"
-      ],
       "layout": "table",
       "columns": [
         {
           "key": "no",
           "label": {
             "en": "No."
-          }
+          },
+          "width": 5.7,
+          "align": "center"
         },
         {
           "key": "activity",
           "label": {
             "en": "Activity"
-          }
+          },
+          "width": 53.7
         },
         {
           "key": "value",
           "label": {
             "en": "Number/Details"
-          }
+          },
+          "width": 36.9
         }
       ],
       "rows": [
@@ -877,33 +879,33 @@
     {
       "id": "H",
       "key": "h",
+      "letter": "H",
       "title": {
-        "en": "H. COMMUNITY RELATIONS AND CHURCH WELFARE"
+        "en": "COMMUNITY RELATIONS AND CHURCH WELFARE"
       },
-      "assigned_role": null,
-      "visible_to": [
-        "health_ministries",
-        "women_children"
-      ],
       "layout": "table",
       "columns": [
         {
           "key": "no",
           "label": {
             "en": "No."
-          }
+          },
+          "width": 5.7,
+          "align": "center"
         },
         {
           "key": "activity",
           "label": {
             "en": "Activity"
-          }
+          },
+          "width": 52
         },
         {
           "key": "value",
           "label": {
             "en": "Number/Details"
-          }
+          },
+          "width": 38.6
         }
       ],
       "rows": [
@@ -972,32 +974,33 @@
     {
       "id": "I",
       "key": "i",
+      "letter": "I",
       "title": {
-        "en": "I. CHURCH RECORDS AND REPORTING"
+        "en": "CHURCH RECORDS AND REPORTING"
       },
-      "assigned_role": null,
-      "visible_to": [
-        "officers"
-      ],
       "layout": "table",
       "columns": [
         {
           "key": "no",
           "label": {
             "en": "No."
-          }
+          },
+          "width": 5.7,
+          "align": "center"
         },
         {
           "key": "requirement",
           "label": {
             "en": "Reporting Requirement"
-          }
+          },
+          "width": 45.8
         },
         {
           "key": "value",
           "label": {
             "en": "Status/Remarks"
-          }
+          },
+          "width": 44.8
         }
       ],
       "rows": [
@@ -1078,13 +1081,10 @@
     {
       "id": "J",
       "key": "j",
+      "letter": "J",
       "title": {
-        "en": "J. KEY ACHIEVEMENTS DURING THE MONTH"
+        "en": "KEY ACHIEVEMENTS DURING THE MONTH"
       },
-      "assigned_role": null,
-      "visible_to": [
-        "officers"
-      ],
       "layout": "narrative",
       "fields": [
         {
@@ -1100,13 +1100,10 @@
     {
       "id": "K",
       "key": "k",
+      "letter": "K",
       "title": {
-        "en": "K. CHALLENGES AND ISSUES REQUIRING CUC ATTENTION"
+        "en": "CHALLENGES AND ISSUES REQUIRING CUC ATTENTION"
       },
-      "assigned_role": null,
-      "visible_to": [
-        "officers"
-      ],
       "layout": "repeating_table",
       "printed_rows": 4,
       "min_rows": 0,
@@ -1117,7 +1114,8 @@
             "en": "Challenge/Issue"
           },
           "type": "text",
-          "required": true
+          "required": true,
+          "width": 31.2
         },
         {
           "key": "action_taken",
@@ -1125,7 +1123,8 @@
             "en": "Action Taken"
           },
           "type": "text",
-          "required": true
+          "required": true,
+          "width": 29.7
         },
         {
           "key": "support_required",
@@ -1133,20 +1132,18 @@
             "en": "Support Required from CUC"
           },
           "type": "text",
-          "required": true
+          "required": true,
+          "width": 32.2
         }
       ]
     },
     {
       "id": "L",
       "key": "l",
+      "letter": "L",
       "title": {
-        "en": "L. PRIORITIES AND PLANNED ACTIVITIES FOR THE FOLLOWING MONTH"
+        "en": "PRIORITIES AND PLANNED ACTIVITIES FOR THE FOLLOWING MONTH"
       },
-      "assigned_role": null,
-      "visible_to": [
-        "officers"
-      ],
       "layout": "repeating_table",
       "printed_rows": 5,
       "min_rows": 0,
@@ -1157,7 +1154,8 @@
             "en": "Planned Activity"
           },
           "type": "text",
-          "required": true
+          "required": true,
+          "width": 35.7
         },
         {
           "key": "outcome",
@@ -1165,7 +1163,8 @@
             "en": "Expected Outcome"
           },
           "type": "text",
-          "required": true
+          "required": true,
+          "width": 25.2
         },
         {
           "key": "target_date",
@@ -1173,20 +1172,18 @@
             "en": "Target Date"
           },
           "type": "date",
-          "required": true
+          "required": true,
+          "width": 32.4
         }
       ]
     },
     {
       "id": "M",
       "key": "m",
+      "letter": "M",
       "title": {
-        "en": "M. GENERAL REMARKS"
+        "en": "GENERAL REMARKS"
       },
-      "assigned_role": null,
-      "visible_to": [
-        "officers"
-      ],
       "layout": "narrative",
       "fields": [
         {
@@ -1202,19 +1199,16 @@
     {
       "id": "N",
       "key": "n",
+      "letter": "N",
       "title": {
-        "en": "N. DECLARATION AND APPROVAL"
+        "en": "DECLARATION AND APPROVAL"
       },
-      "assigned_role": null,
-      "visible_to": [
-        "officers"
-      ],
       "layout": "fields",
       "fields": [
         {
           "key": "n_declaration_text",
-          "type": "heading",
-          "label": {
+          "type": "static_text",
+          "text": {
             "en": "I certify that the information provided in this report is true and reflects the pastoral, evangelistic, administrative and financial activities conducted in my district during the reporting month."
           }
         },
@@ -1233,6 +1227,18 @@
           },
           "type": "text",
           "required": true
+        }
+      ]
+    },
+    {
+      "key": "n_sign_off",
+      "layout": "sign_off",
+      "entries": [
+        {
+          "role": "submitter",
+          "label": {
+            "en": "DISTRICT LEADER (PASTOR)"
+          }
         }
       ]
     }
@@ -1266,6 +1272,6 @@
   "print": {
     "paper": "A4",
     "orientation": "portrait",
-    "template": "paper"
+    "font_pt": 10
   }
 }

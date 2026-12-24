@@ -1,4 +1,5 @@
 {
+  "schema_version": 2,
   "key": "sabbath_school_q",
   "display_name": "Sabbath School Quarterly Report",
   "title": {
@@ -7,8 +8,8 @@
   },
   "cycle": "quarterly",
   "subject_level": "district",
+  "entry_mode": "district",
   "owner_department": "personal_ministry_amr_men",
-  "scope_switch": null,
   "header": [
     {
       "key": "quarter_year",
@@ -50,7 +51,6 @@
       "title": {
         "en": "COORDINATOR"
       },
-      "assigned_role": null,
       "layout": "fields",
       "fields": [
         {
@@ -77,26 +77,29 @@
       "title": {
         "en": "SECTION A: SABBATH SCHOOL ORGANIZATION AND COVERAGE"
       },
-      "assigned_role": null,
       "layout": "table",
       "columns": [
         {
           "key": "no",
           "label": {
             "en": "No."
-          }
+          },
+          "width": 5.7,
+          "align": "center"
         },
         {
           "key": "indicator",
           "label": {
             "en": "Reporting Indicator"
-          }
+          },
+          "width": 65.8
         },
         {
           "key": "value",
           "label": {
             "en": "Number"
-          }
+          },
+          "width": 39.1
         }
       ],
       "rows": [
@@ -177,26 +180,29 @@
       "title": {
         "en": "SECTION B: SABBATH SCHOOL MEMBERSHIP BY AGE GROUP"
       },
-      "assigned_role": null,
       "layout": "table",
       "columns": [
         {
           "key": "no",
           "label": {
             "en": "No."
-          }
+          },
+          "width": 5.7,
+          "align": "center"
         },
         {
           "key": "division",
           "label": {
             "en": "Division"
-          }
+          },
+          "width": 50.8
         },
         {
           "key": "members",
           "label": {
             "en": "Number of Members"
-          }
+          },
+          "width": 54.2
         }
       ],
       "rows": [
@@ -307,26 +313,29 @@
       "title": {
         "en": "SECTION C: SABBATH SCHOOL BIBLE STUDY AND QUARTERLIES"
       },
-      "assigned_role": null,
       "layout": "table",
       "columns": [
         {
           "key": "no",
           "label": {
             "en": "No."
-          }
+          },
+          "width": 5.7,
+          "align": "center"
         },
         {
           "key": "indicator",
           "label": {
             "en": "Reporting Indicator"
-          }
+          },
+          "width": 47
         },
         {
           "key": "value",
           "label": {
             "en": "Number"
-          }
+          },
+          "width": 57.9
         }
       ],
       "rows": [
@@ -428,26 +437,29 @@
       "title": {
         "en": "SECTION D: TEACHER TRAINING AND LEADERSHIP DEVELOPMENT"
       },
-      "assigned_role": null,
       "layout": "table",
       "columns": [
         {
           "key": "no",
           "label": {
             "en": "No."
-          }
+          },
+          "width": 5.7,
+          "align": "center"
         },
         {
           "key": "indicator",
           "label": {
             "en": "Reporting Indicator"
-          }
+          },
+          "width": 53.7
         },
         {
           "key": "value",
           "label": {
             "en": "Number"
-          }
+          },
+          "width": 51.3
         }
       ],
       "rows": [
@@ -530,26 +542,29 @@
       "title": {
         "en": "SECTION E: SABBATH SCHOOL PROGRAMMES AND SPECIAL EVENTS"
       },
-      "assigned_role": null,
       "layout": "table",
       "columns": [
         {
           "key": "no",
           "label": {
             "en": "No."
-          }
+          },
+          "width": 5.7,
+          "align": "center"
         },
         {
           "key": "indicator",
           "label": {
             "en": "Reporting Indicator"
-          }
+          },
+          "width": 56.1
         },
         {
           "key": "value",
           "label": {
             "en": "Number"
-          }
+          },
+          "width": 48
         }
       ],
       "rows": [
@@ -650,26 +665,29 @@
       "title": {
         "en": "SECTION F: ATTENDANCE AND PARTICIPATION"
       },
-      "assigned_role": null,
       "layout": "table",
       "columns": [
         {
           "key": "no",
           "label": {
             "en": "No."
-          }
+          },
+          "width": 5.7,
+          "align": "center"
         },
         {
           "key": "indicator",
           "label": {
             "en": "Reporting Indicator"
-          }
+          },
+          "width": 56.4
         },
         {
           "key": "value",
           "label": {
             "en": "Number"
-          }
+          },
+          "width": 48.1
         }
       ],
       "rows": [
@@ -741,26 +759,29 @@
       "title": {
         "en": "SECTION G: SABBATH SCHOOL EVANGELISM AND COMMUNITY OUTREACH"
       },
-      "assigned_role": null,
       "layout": "table",
       "columns": [
         {
           "key": "no",
           "label": {
             "en": "No."
-          }
+          },
+          "width": 5.7,
+          "align": "center"
         },
         {
           "key": "indicator",
           "label": {
             "en": "Reporting Indicator"
-          }
+          },
+          "width": 53.7
         },
         {
           "key": "value",
           "label": {
             "en": "Number"
-          }
+          },
+          "width": 50.4
         }
       ],
       "rows": [
@@ -782,7 +803,8 @@
           },
           "type": "integer",
           "required": true,
-          "zero": "allowed"
+          "zero": "allowed",
+          "default_expr": "monthly_sum('c.c5')"
         },
         {
           "no": "3",
@@ -802,7 +824,8 @@
           },
           "type": "integer",
           "required": true,
-          "zero": "allowed"
+          "zero": "allowed",
+          "default_expr": "monthly_sum('c.c9')"
         },
         {
           "no": "5",
@@ -842,26 +865,29 @@
       "title": {
         "en": "SECTION H: SABBATH SCHOOL INVESTMENT AND MISSION OFFERINGS"
       },
-      "assigned_role": null,
       "layout": "table",
       "columns": [
         {
           "key": "no",
           "label": {
             "en": "No."
-          }
+          },
+          "width": 5.7,
+          "align": "center"
         },
         {
           "key": "indicator",
           "label": {
             "en": "Reporting Indicator"
-          }
+          },
+          "width": 53.7
         },
         {
           "key": "value",
           "label": {
             "en": "Amount (UGX)"
-          }
+          },
+          "width": 51.2
         }
       ],
       "rows": [
@@ -922,26 +948,29 @@
       "title": {
         "en": "SECTION I: FACILITIES, RESOURCES AND PROGRAMME MANAGEMENT"
       },
-      "assigned_role": null,
       "layout": "table",
       "columns": [
         {
           "key": "no",
           "label": {
             "en": "No."
-          }
+          },
+          "width": 5.7,
+          "align": "center"
         },
         {
           "key": "indicator",
           "label": {
             "en": "Reporting Indicator"
-          }
+          },
+          "width": 60.7
         },
         {
           "key": "value",
           "label": {
             "en": "Number/Status"
-          }
+          },
+          "width": 44.3
         }
       ],
       "rows": [
@@ -1013,26 +1042,29 @@
       "title": {
         "en": "SECTION J: CONFERENCE/DISTRICT REPORTING COMPLIANCE"
       },
-      "assigned_role": null,
       "layout": "table",
       "columns": [
         {
           "key": "no",
           "label": {
             "en": "No."
-          }
+          },
+          "width": 5.7,
+          "align": "center"
         },
         {
           "key": "indicator",
           "label": {
             "en": "Reporting Indicator"
-          }
+          },
+          "width": 54.4
         },
         {
           "key": "value",
           "label": {
             "en": "Number"
-          }
+          },
+          "width": 50.5
         }
       ],
       "rows": [
@@ -1094,7 +1126,6 @@
       "title": {
         "en": "SECTION K: ACHIEVEMENTS, CHALLENGES AND RECOMMENDATIONS"
       },
-      "assigned_role": null,
       "layout": "narrative",
       "fields": [
         {
@@ -1137,13 +1168,12 @@
       "title": {
         "en": "SECTION L: CERTIFICATION AND APPROVAL"
       },
-      "assigned_role": null,
       "layout": "fields",
       "fields": [
         {
           "key": "l_declaration_text",
-          "type": "heading",
-          "label": {
+          "type": "static_text",
+          "text": {
             "en": "I certify that the information provided in this report is accurate and reflects the Sabbath School activities and performance within my district during the reporting quarter."
           }
         },
@@ -1162,6 +1192,18 @@
           },
           "type": "text",
           "required": true
+        }
+      ]
+    },
+    {
+      "key": "l_sign_off",
+      "layout": "sign_off",
+      "entries": [
+        {
+          "role": "submitter",
+          "label": {
+            "en": "DISTRICT LEADER"
+          }
         }
       ]
     }
@@ -1195,6 +1237,6 @@
   "print": {
     "paper": "A4",
     "orientation": "portrait",
-    "template": "paper"
+    "font_pt": 10
   }
 }

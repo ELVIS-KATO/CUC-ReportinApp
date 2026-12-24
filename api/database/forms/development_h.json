@@ -1,17 +1,18 @@
 {
+  "schema_version": 2,
   "key": "development_h",
   "display_name": "Development Department Bi-annual Report",
   "title": {
     "en": "Church Development Department Bi-annual Report",
     "lg": null
   },
-  "cycle": "biannual",
-  "subject_level": "district",
-  "owner_department": "stewardship_development_pgd",
-  "scope_switch": null,
   "instructions": {
     "en": "This report/record entails church property and developments and should be filled with accuracy as it will be the actual representation of an entity"
   },
+  "cycle": "biannual",
+  "subject_level": "district",
+  "entry_mode": "district",
+  "owner_department": "stewardship_development_pgd",
   "header": [
     {
       "key": "district",
@@ -37,7 +38,6 @@
       "title": {
         "en": "Organization"
       },
-      "assigned_role": null,
       "layout": "fields",
       "fields": [
         {
@@ -52,6 +52,7 @@
         },
         {
           "key": "organised",
+          "no": "a",
           "label": {
             "en": "Number of Organized churches"
           },
@@ -62,6 +63,7 @@
         },
         {
           "key": "companies",
+          "no": "b",
           "label": {
             "en": "Number of Companies"
           },
@@ -72,6 +74,7 @@
         },
         {
           "key": "branches",
+          "no": "c",
           "label": {
             "en": "Number of Sabbath School branches"
           },
@@ -88,11 +91,17 @@
       "title": {
         "en": "Structures"
       },
-      "assigned_role": null,
       "layout": "fields",
       "fields": [
         {
+          "type": "heading",
+          "label": {
+            "en": "Churches"
+          }
+        },
+        {
           "key": "st_complete",
+          "no": "a",
           "label": {
             "en": "Number of churches with complete church buildings"
           },
@@ -103,6 +112,7 @@
         },
         {
           "key": "st_incomplete",
+          "no": "b",
           "label": {
             "en": "Number of churches with incomplete church structure"
           },
@@ -113,6 +123,7 @@
         },
         {
           "key": "st_only_land",
+          "no": "c",
           "label": {
             "en": "Number of churches with only land"
           },
@@ -123,6 +134,7 @@
         },
         {
           "key": "st_renting",
+          "no": "d",
           "label": {
             "en": "Number of churches renting"
           },
@@ -139,7 +151,6 @@
       "title": {
         "en": "Lands"
       },
-      "assigned_role": null,
       "layout": "fields",
       "fields": [
         {
@@ -154,6 +165,7 @@
         },
         {
           "key": "l_titles",
+          "no": "a",
           "label": {
             "en": "Number of lands with titles"
           },
@@ -164,6 +176,7 @@
         },
         {
           "key": "l_kabaka",
+          "no": "b",
           "label": {
             "en": "Number of churches on Kabaka Land"
           },
@@ -174,6 +187,7 @@
         },
         {
           "key": "l_agreements",
+          "no": "c",
           "label": {
             "en": "Number of lands with agreements only"
           },
@@ -184,6 +198,7 @@
         },
         {
           "key": "l_nodocs",
+          "no": "d",
           "label": {
             "en": "Number of lands without any documents"
           },
@@ -200,11 +215,11 @@
       "title": {
         "en": "Worker's houses"
       },
-      "assigned_role": null,
       "layout": "fields",
       "fields": [
         {
           "key": "w_complete",
+          "no": "a",
           "label": {
             "en": "Number of organized churches with a complete worker's house"
           },
@@ -215,6 +230,7 @@
         },
         {
           "key": "w_incomplete",
+          "no": "b",
           "label": {
             "en": "Number of organized churches with an incomplete worker's house"
           },
@@ -225,6 +241,7 @@
         },
         {
           "key": "w_without",
+          "no": "c",
           "label": {
             "en": "Number of organized churches without a worker's house"
           },
@@ -235,6 +252,7 @@
         },
         {
           "key": "w_renting",
+          "no": "d",
           "label": {
             "en": "Number of organized churches renting a worker's house"
           },
@@ -251,26 +269,29 @@
       "title": {
         "en": "Church Projects"
       },
-      "assigned_role": null,
       "layout": "table",
       "columns": [
         {
           "key": "no",
           "label": {
             "en": "No."
-          }
+          },
+          "width": 6,
+          "align": "center"
         },
         {
           "key": "indicator",
           "label": {
             "en": "Indicator"
-          }
+          },
+          "width": 70
         },
         {
           "key": "value",
           "label": {
             "en": "Number"
-          }
+          },
+          "width": 24
         }
       ],
       "rows": [
@@ -498,11 +519,11 @@
       "title": {
         "en": "Members status"
       },
-      "assigned_role": null,
       "layout": "fields",
       "fields": [
         {
           "key": "m_p7",
+          "no": "a",
           "label": {
             "en": "Number of baptized members with basic education (P.7)"
           },
@@ -513,6 +534,7 @@
         },
         {
           "key": "m_nop7",
+          "no": "b",
           "label": {
             "en": "Number of baptized members without basic education (P.7)"
           },
@@ -523,6 +545,7 @@
         },
         {
           "key": "m_self",
+          "no": "c",
           "label": {
             "en": "Number of baptized members in self-employment"
           },
@@ -533,6 +556,7 @@
         },
         {
           "key": "m_under",
+          "no": "d",
           "label": {
             "en": "Number of baptized members under employment"
           },
@@ -543,6 +567,7 @@
         },
         {
           "key": "m_nojob",
+          "no": "e",
           "label": {
             "en": "Number of baptized members without a job"
           },
@@ -559,7 +584,6 @@
       "title": {
         "en": "Development Oriented Seminars"
       },
-      "assigned_role": null,
       "layout": "repeating_table",
       "printed_rows": 10,
       "min_rows": 0,
@@ -570,7 +594,8 @@
             "en": "Dates"
           },
           "type": "text",
-          "required": true
+          "required": true,
+          "width": 12.9
         },
         {
           "key": "type",
@@ -578,7 +603,8 @@
             "en": "Type of Seminar"
           },
           "type": "text",
-          "required": true
+          "required": true,
+          "width": 21.5
         },
         {
           "key": "scope",
@@ -586,7 +612,8 @@
             "en": "Church/District/Zone"
           },
           "type": "text",
-          "required": true
+          "required": true,
+          "width": 24.3
         },
         {
           "key": "facilitator",
@@ -594,7 +621,8 @@
             "en": "Facilitator"
           },
           "type": "text",
-          "required": true
+          "required": true,
+          "width": 19.6
         },
         {
           "key": "attendance",
@@ -603,7 +631,8 @@
           },
           "type": "integer",
           "required": true,
-          "min": 0
+          "min": 0,
+          "width": 16.3
         }
       ]
     },
@@ -613,7 +642,6 @@
       "title": {
         "en": "SIGNATORIES"
       },
-      "assigned_role": null,
       "layout": "fields",
       "fields": [
         {
@@ -647,6 +675,18 @@
           },
           "type": "declaration",
           "required": true
+        }
+      ]
+    },
+    {
+      "key": "sign_off",
+      "layout": "sign_off",
+      "entries": [
+        {
+          "role": "submitter",
+          "label": {
+            "en": "DISTRICT LEADER"
+          }
         }
       ]
     }
@@ -712,6 +752,6 @@
   "print": {
     "paper": "A4",
     "orientation": "portrait",
-    "template": "paper"
+    "font_pt": 10
   }
 }

@@ -1,0 +1,369 @@
+{
+  "key": "stewardship_q",
+  "display_name": "Stewardship Quarterly Report",
+  "title": {
+    "en": "STEWARDSHIP QUARTLY PROGRESS REPORT FORM",
+    "lg": null
+  },
+  "cycle": "quarterly",
+  "subject_level": "district",
+  "owner_department": "stewardship_development_pgd",
+  "scope_switch": true,
+  "header": [
+    {
+      "key": "date",
+      "type": "auto",
+      "source": "submission.date",
+      "label": {
+        "en": "Date"
+      }
+    },
+    {
+      "key": "quarter",
+      "type": "auto",
+      "source": "period.label",
+      "label": {
+        "en": "Quarter"
+      }
+    },
+    {
+      "key": "district",
+      "type": "auto",
+      "source": "district.name",
+      "label": {
+        "en": "DISTRICT"
+      }
+    }
+  ],
+  "sections": [
+    {
+      "id": "CHURCH",
+      "key": "church",
+      "title": {
+        "en": "CHURCH REPORT"
+      },
+      "assigned_role": null,
+      "layout": "blocks",
+      "block_sections": [
+        {
+          "id": "HEAD",
+          "key": "head",
+          "title": {
+            "en": "MEMBERSHIP AND PARTICIPATION"
+          },
+          "assigned_role": null,
+          "layout": "fields",
+          "fields": [
+            {
+              "key": "total_membership",
+              "label": {
+                "en": "Total Membership"
+              },
+              "type": "integer",
+              "required": true,
+              "zero": "not_allowed",
+              "min": 1,
+              "prefill": "last_membership"
+            },
+            {
+              "key": "tithe_participants",
+              "label": {
+                "en": "Membership Participating in Returning Tithe"
+              },
+              "type": "integer",
+              "required": true,
+              "zero": "allowed",
+              "min": 0
+            },
+            {
+              "key": "tithe_pct",
+              "label": {
+                "en": "Percentage"
+              },
+              "type": "percent",
+              "calc": "round(pct($tithe_participants, $total_membership), 1)"
+            },
+            {
+              "key": "offering_participants",
+              "label": {
+                "en": "Membership Participating in Giving Offering"
+              },
+              "type": "integer",
+              "required": true,
+              "zero": "allowed",
+              "min": 0
+            },
+            {
+              "key": "offering_pct",
+              "label": {
+                "en": "Percentage"
+              },
+              "type": "percent",
+              "calc": "round(pct($offering_participants, $total_membership), 1)"
+            }
+          ]
+        },
+        {
+          "id": "TITHES",
+          "key": "tithes",
+          "title": {
+            "en": "Tithes and Offerings Received"
+          },
+          "assigned_role": null,
+          "layout": "matrix",
+          "totals_label": {
+            "en": "Total Sum of T & O"
+          },
+          "rows": [
+            {
+              "key": "tithe_returned",
+              "label": {
+                "en": "Total Tithe Returned"
+              }
+            },
+            {
+              "key": "offering_given",
+              "label": {
+                "en": "Total Offering Given"
+              }
+            }
+          ],
+          "columns": [
+            {
+              "key": "m1",
+              "label": {
+                "en": "1st Month"
+              },
+              "type": "currency",
+              "required": true,
+              "zero": "allowed",
+              "min": 0,
+              "total": "sum"
+            },
+            {
+              "key": "m2",
+              "label": {
+                "en": "2nd Month"
+              },
+              "type": "currency",
+              "required": true,
+              "zero": "allowed",
+              "min": 0,
+              "total": "sum"
+            },
+            {
+              "key": "m3",
+              "label": {
+                "en": "3rd Month"
+              },
+              "type": "currency",
+              "required": true,
+              "zero": "allowed",
+              "min": 0,
+              "total": "sum"
+            }
+          ]
+        },
+        {
+          "id": "ACTIVITIES",
+          "key": "activities",
+          "title": {
+            "en": "Stewardship Activities"
+          },
+          "assigned_role": null,
+          "layout": "matrix",
+          "rows": [
+            {
+              "key": "wop",
+              "label": {
+                "en": "Stewardship WOP"
+              }
+            },
+            {
+              "key": "wop_attendance",
+              "label": {
+                "en": "Total attendence"
+              }
+            },
+            {
+              "key": "seminars",
+              "label": {
+                "en": "Seminars Conducted"
+              }
+            },
+            {
+              "key": "seminars_attendance",
+              "label": {
+                "en": "Total Attendance"
+              }
+            },
+            {
+              "key": "visits",
+              "label": {
+                "en": "Visits Conducted"
+              }
+            },
+            {
+              "key": "commitments",
+              "label": {
+                "en": "Commitments Signed"
+              }
+            },
+            {
+              "key": "standing_orders",
+              "label": {
+                "en": "Standing Orders Sent"
+              }
+            },
+            {
+              "key": "app_letters",
+              "label": {
+                "en": "App. Letters Issued (KAH)"
+              }
+            },
+            {
+              "key": "sabbath",
+              "label": {
+                "en": "Stewardship Sabbath conducted"
+              }
+            }
+          ],
+          "columns": [
+            {
+              "key": "m1",
+              "label": {
+                "en": "1st Month"
+              },
+              "type": "integer",
+              "required": true,
+              "zero": "allowed",
+              "min": 0
+            },
+            {
+              "key": "m2",
+              "label": {
+                "en": "2nd Month"
+              },
+              "type": "integer",
+              "required": true,
+              "zero": "allowed",
+              "min": 0
+            },
+            {
+              "key": "m3",
+              "label": {
+                "en": "3rd Month"
+              },
+              "type": "integer",
+              "required": true,
+              "zero": "allowed",
+              "min": 0
+            }
+          ]
+        },
+        {
+          "id": "QUESTIONS",
+          "key": "questions",
+          "title": {
+            "en": "QUESTIONS"
+          },
+          "assigned_role": null,
+          "layout": "fields",
+          "fields": [
+            {
+              "key": "strategic_plan",
+              "label": {
+                "en": "Do you have a strategic plan for the Stewardship Ministries at your local church?"
+              },
+              "type": "yes_no",
+              "required": true
+            },
+            {
+              "key": "challenges",
+              "label": {
+                "en": "What Challenges do you face in this ministry?"
+              },
+              "type": "long_text",
+              "required": false
+            },
+            {
+              "key": "remedies",
+              "label": {
+                "en": "What are your proposed remedies to these Challenges?"
+              },
+              "type": "long_text",
+              "required": false
+            }
+          ]
+        },
+        {
+          "id": "SIGN",
+          "key": "sign",
+          "title": {
+            "en": "Signatures and Rubber Stamp"
+          },
+          "assigned_role": null,
+          "layout": "fields",
+          "fields": [
+            {
+              "key": "coordinator_name",
+              "label": {
+                "en": "Stewardship Coordinator, Name"
+              },
+              "type": "text",
+              "required": true
+            },
+            {
+              "key": "district_leader_name",
+              "label": {
+                "en": "District Leader Name"
+              },
+              "type": "text",
+              "required": true
+            },
+            {
+              "key": "treasurer_name",
+              "label": {
+                "en": "Local church Treasurer, Name"
+              },
+              "type": "text",
+              "required": true
+            },
+            {
+              "key": "declaration",
+              "label": {
+                "en": "I certify this report is accurate"
+              },
+              "type": "declaration",
+              "required": true
+            }
+          ]
+        }
+      ],
+      "block_checks": [
+        {
+          "id": "st-tithe-over",
+          "severity": "error",
+          "expr": "$tithe_participants > $total_membership",
+          "message": {
+            "en": "Members participating in returning tithe cannot exceed total membership."
+          }
+        },
+        {
+          "id": "st-offering-over",
+          "severity": "error",
+          "expr": "$offering_participants > $total_membership",
+          "message": {
+            "en": "Members participating in giving offering cannot exceed total membership."
+          }
+        }
+      ]
+    }
+  ],
+  "checks": [],
+  "print": {
+    "paper": "A4",
+    "orientation": "portrait",
+    "template": "paper"
+  }
+}

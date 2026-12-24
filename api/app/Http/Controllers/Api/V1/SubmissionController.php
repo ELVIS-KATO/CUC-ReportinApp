@@ -395,7 +395,8 @@ class SubmissionController extends Controller
         }
         $form = Form::query()->where('key', $filters['form'])->first();
         $period = Period::query()->find((int) $filters['period']);
-        if (! $form || ! $period || $form->subject_level !== 'district') {
+        // District-level in that period: the version governing it decides (D65, L118).
+        if (! $form || ! $period || $form->subjectLevelFor($period) !== 'district') {
             return null;
         }
         // The structure listed on the period's start (L17): its districts, and their zones then.

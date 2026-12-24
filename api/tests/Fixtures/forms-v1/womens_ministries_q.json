@@ -1,0 +1,158 @@
+{
+  "key": "womens_ministries_q",
+  "display_name": "Women's Ministries Statistical Report",
+  "title": {
+    "en": "Central Uganda Conference Women's Ministries Statistical Report",
+    "lg": null
+  },
+  "cycle": "quarterly",
+  "subject_level": "zone",
+  "owner_department": "women_children",
+  "scope_switch": null,
+  "header": [
+    {
+      "key": "year",
+      "type": "auto",
+      "source": "period.year",
+      "label": {
+        "en": "Year"
+      }
+    },
+    {
+      "key": "quarter",
+      "type": "auto",
+      "source": "period.label",
+      "label": {
+        "en": "Quarter"
+      }
+    }
+  ],
+  "sections": [
+    {
+      "id": "REPORT",
+      "key": "report",
+      "title": {
+        "en": "STATISTICAL REPORT"
+      },
+      "assigned_role": null,
+      "layout": "fields",
+      "fields": [
+        {
+          "key": "entity",
+          "label": {
+            "en": "NAME OF THE ENTITY"
+          },
+          "type": "auto",
+          "source": "zone.name",
+          "read_only": true
+        },
+        {
+          "key": "retreats",
+          "label": {
+            "en": "Retreats/Congress/Conference"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "min": 0
+        },
+        {
+          "key": "sda_women",
+          "label": {
+            "en": "SDA Women Attending"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "min": 0
+        },
+        {
+          "key": "non_sda_women",
+          "label": {
+            "en": "Non-SDA Women Attending"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "min": 0
+        },
+        {
+          "key": "reclaimed",
+          "label": {
+            "en": "Reclaimed"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "min": 0
+        },
+        {
+          "key": "training_seminars",
+          "label": {
+            "en": "Members Training Seminars"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "min": 0
+        },
+        {
+          "key": "evangelistic_meetings",
+          "label": {
+            "en": "Series of Evangelistic Meetings"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "min": 0
+        },
+        {
+          "key": "other_meetings",
+          "label": {
+            "en": "Other Meetings"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "min": 0
+        },
+        {
+          "key": "scholarships_gc",
+          "label": {
+            "en": "Scholarships Awarded through GC WM"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "min": 0
+        },
+        {
+          "key": "scholarships_division",
+          "label": {
+            "en": "Scholarships Award through Division WM"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "min": 0
+        },
+        {
+          "key": "baptisms",
+          "label": {
+            "en": "Baptisms"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "min": 0
+        }
+      ]
+    }
+  ],
+  "checks": [],
+  "print": {
+    "paper": "A4",
+    "orientation": "landscape",
+    "template": "paper"
+  }
+}

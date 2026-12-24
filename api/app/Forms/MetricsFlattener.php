@@ -100,7 +100,7 @@ final class MetricsFlattener
 
     private static function pushScalar(array &$metrics, array $field, string $sectionKey, array $sectionAnswers, array $numericTypes): void
     {
-        if (in_array($field['type'] ?? null, ['heading', 'blank'], true) || empty($field['key'])) {
+        if (in_array($field['type'] ?? null, ['heading', 'blank', 'static_text'], true) || empty($field['key'])) {
             return;
         }
         $value = $sectionAnswers[$field['key']] ?? null;

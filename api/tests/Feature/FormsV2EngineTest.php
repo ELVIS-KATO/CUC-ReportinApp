@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\Export\PaperData;
 use App\Services\SubmissionService;
 use App\Support\CurrentConference;
+use Database\Seeders\FormSeeder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
@@ -104,7 +105,12 @@ function v2Valid(array $overrides = []): array
 
 test('a stored v1 definition reads as v2 and its row is never rewritten', function () {
     v2Within(function () {
-        $form = Form::query()->where('key', 'stewardship_q')->firstOrFail();
+        // The stewardship report as it was stored before the definitions became v2 (stage B2),
+        // published under a test key the way FormSeeder publishes a file.
+        $definition = json_decode((string) file_get_contents(base_path('tests/Fixtures/forms-v1/stewardship_q.json')), true, flags: JSON_THROW_ON_ERROR);
+        $definition['key'] = 'v2engine_stewardship_q';
+        (new ReflectionMethod(FormSeeder::class, 'publish'))->invoke(new FormSeeder, $definition);
+        $form = Form::query()->where('key', 'v2engine_stewardship_q')->firstOrFail();
         $version = $form->currentVersion;
         $raw = DB::table('form_versions')->where('id', $version->id)->value('definition');
 

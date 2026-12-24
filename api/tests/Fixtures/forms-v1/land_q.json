@@ -1,0 +1,562 @@
+{
+  "key": "land_q",
+  "display_name": "Church Land Quarterly Report",
+  "title": {
+    "en": "QUARTERLY CHURCH LAND REPORTING FORM",
+    "lg": null
+  },
+  "cycle": "quarterly",
+  "subject_level": "district",
+  "owner_department": "stewardship_development_pgd",
+  "scope_switch": null,
+  "header": [
+    {
+      "key": "quarter",
+      "type": "auto",
+      "source": "period.label",
+      "label": {
+        "en": "Reporting Quarter"
+      }
+    },
+    {
+      "key": "year",
+      "type": "auto",
+      "source": "period.year",
+      "label": {
+        "en": "Year"
+      }
+    },
+    {
+      "key": "zone",
+      "type": "auto",
+      "source": "zone.name",
+      "label": {
+        "en": "Station/Zone"
+      }
+    },
+    {
+      "key": "district",
+      "type": "auto",
+      "source": "district.name",
+      "label": {
+        "en": "District"
+      }
+    },
+    {
+      "key": "officer",
+      "type": "auto",
+      "source": "pastor.name",
+      "label": {
+        "en": "Name of Reporting Officer"
+      }
+    },
+    {
+      "key": "submitted_at",
+      "type": "auto",
+      "source": "submission.date",
+      "label": {
+        "en": "Date of Submission"
+      }
+    }
+  ],
+  "sections": [
+    {
+      "id": "A",
+      "key": "a",
+      "title": {
+        "en": "SECTION A: LAND INVENTORY AND OWNERSHIP STATUS"
+      },
+      "assigned_role": null,
+      "layout": "repeating_table",
+      "printed_rows": 10,
+      "min_rows": 0,
+      "instructions": {
+        "en": "Use this section to report all church land within your district, including previously acquired land and any new acquisitions."
+      },
+      "columns": [
+        {
+          "key": "location",
+          "label": {
+            "en": "Location of Land"
+          },
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "block",
+          "label": {
+            "en": "Block"
+          },
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "plot",
+          "label": {
+            "en": "Plot"
+          },
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "registration",
+          "label": {
+            "en": "Type of Registration"
+          },
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "date_acquired",
+          "label": {
+            "en": "Date Acquired"
+          },
+          "type": "date",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "B",
+      "key": "b",
+      "title": {
+        "en": "SECTION B: LAND DOCUMENTATION STATUS"
+      },
+      "assigned_role": null,
+      "layout": "repeating_table",
+      "printed_rows": 5,
+      "min_rows": 0,
+      "derive_rows": {
+        "from": "a",
+        "copy": {
+          "location": "location"
+        }
+      },
+      "columns": [
+        {
+          "key": "location",
+          "label": {
+            "en": "Location"
+          },
+          "type": "text",
+          "read_only": true
+        },
+        {
+          "key": "title_available",
+          "label": {
+            "en": "Title Available"
+          },
+          "type": "yes_no",
+          "required": true
+        },
+        {
+          "key": "survey_plan",
+          "label": {
+            "en": "Survey Plan Available"
+          },
+          "type": "yes_no",
+          "required": true
+        },
+        {
+          "key": "land_agreement",
+          "label": {
+            "en": "Land Agreement Available"
+          },
+          "type": "yes_no",
+          "required": true
+        },
+        {
+          "key": "boundaries_marked",
+          "label": {
+            "en": "Physical Boundaries Marked"
+          },
+          "type": "yes_no",
+          "required": true
+        },
+        {
+          "key": "remarks",
+          "label": {
+            "en": "Remarks"
+          },
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "C",
+      "key": "c",
+      "title": {
+        "en": "SECTION C: LAND ISSUES AND CHALLENGES"
+      },
+      "assigned_role": null,
+      "layout": "repeating_table",
+      "printed_rows": 6,
+      "min_rows": 0,
+      "columns": [
+        {
+          "key": "location",
+          "label": {
+            "en": "Location"
+          },
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "issue",
+          "label": {
+            "en": "Nature of Land Issue/Challenge"
+          },
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "action_taken",
+          "label": {
+            "en": "Action Taken"
+          },
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "support_required",
+          "label": {
+            "en": "Support Required"
+          },
+          "type": "text",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "D",
+      "key": "d",
+      "title": {
+        "en": "SECTION D: NEW LAND ACQUISITIONS DURING THE QUARTER"
+      },
+      "assigned_role": null,
+      "layout": "repeating_table",
+      "printed_rows": 6,
+      "min_rows": 0,
+      "columns": [
+        {
+          "key": "location",
+          "label": {
+            "en": "Location"
+          },
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "land_size",
+          "label": {
+            "en": "Land Size"
+          },
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "block",
+          "label": {
+            "en": "Block"
+          },
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "plot",
+          "label": {
+            "en": "Plot"
+          },
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "registration",
+          "label": {
+            "en": "Registration Type"
+          },
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "date_acquired",
+          "label": {
+            "en": "Date Acquired"
+          },
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "purchase_price",
+          "label": {
+            "en": "Purchase Price (UGX)"
+          },
+          "type": "currency",
+          "required": false,
+          "min": 0
+        }
+      ]
+    },
+    {
+      "id": "E",
+      "key": "e",
+      "title": {
+        "en": "SECTION E: LAND DEVELOPMENT AND UTILISATION"
+      },
+      "assigned_role": null,
+      "layout": "repeating_table",
+      "printed_rows": 6,
+      "min_rows": 0,
+      "columns": [
+        {
+          "key": "location",
+          "label": {
+            "en": "Location"
+          },
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "current_use",
+          "label": {
+            "en": "Current Use of Land"
+          },
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "development",
+          "label": {
+            "en": "Development Undertaken During the Quarter"
+          },
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "planned",
+          "label": {
+            "en": "Planned Development"
+          },
+          "type": "text",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "F",
+      "key": "f",
+      "title": {
+        "en": "SECTION F: QUARTERLY SUMMARY"
+      },
+      "assigned_role": null,
+      "layout": "table",
+      "columns": [
+        {
+          "key": "indicator",
+          "label": {
+            "en": "Indicator"
+          }
+        },
+        {
+          "key": "value",
+          "label": {
+            "en": "Number"
+          }
+        }
+      ],
+      "rows": [
+        {
+          "no": "1",
+          "key": "f_total",
+          "label": {
+            "en": "Total number of church land properties"
+          },
+          "type": "integer",
+          "required": true,
+          "min": 0,
+          "default_expr": "count($a.location)"
+        },
+        {
+          "no": "2",
+          "key": "f_titles",
+          "label": {
+            "en": "Total number of properties with land titles"
+          },
+          "type": "integer",
+          "required": true,
+          "min": 0,
+          "default_expr": "countif($b.title_available, '=', 1)"
+        },
+        {
+          "no": "3",
+          "key": "f_no_titles",
+          "label": {
+            "en": "Total number of properties without land titles"
+          },
+          "type": "integer",
+          "required": true,
+          "min": 0,
+          "default_expr": "$f_total - $f_titles"
+        },
+        {
+          "no": "4",
+          "key": "f_survey",
+          "label": {
+            "en": "Total number of properties with survey plans"
+          },
+          "type": "integer",
+          "required": true,
+          "min": 0,
+          "default_expr": "countif($b.survey_plan, '=', 1)"
+        },
+        {
+          "no": "5",
+          "key": "f_disputes",
+          "label": {
+            "en": "Total number of properties with unresolved land disputes"
+          },
+          "type": "integer",
+          "required": true,
+          "min": 0,
+          "default_expr": "countdistinct($c.location)"
+        },
+        {
+          "no": "6",
+          "key": "f_new",
+          "label": {
+            "en": "Number of new land acquisitions during the quarter"
+          },
+          "type": "integer",
+          "required": true,
+          "min": 0,
+          "default_expr": "count($d.location)"
+        },
+        {
+          "no": "7",
+          "key": "f_surveyed",
+          "label": {
+            "en": "Number of properties surveyed during the quarter"
+          },
+          "type": "integer",
+          "required": true,
+          "min": 0
+        },
+        {
+          "no": "8",
+          "key": "f_marked",
+          "label": {
+            "en": "Number of properties with marked boundaries"
+          },
+          "type": "integer",
+          "required": true,
+          "min": 0,
+          "default_expr": "countif($b.boundaries_marked, '=', 1)"
+        }
+      ]
+    },
+    {
+      "id": "G",
+      "key": "g",
+      "title": {
+        "en": "FOR CUC OFFICE USE"
+      },
+      "assigned_role": "executive_secretary",
+      "review_panel": true,
+      "layout": "fields",
+      "fields": [
+        {
+          "key": "date_received",
+          "label": {
+            "en": "Date Received"
+          },
+          "type": "date"
+        },
+        {
+          "key": "reviewed_by",
+          "label": {
+            "en": "Reviewed By"
+          },
+          "type": "text"
+        },
+        {
+          "key": "remarks",
+          "label": {
+            "en": "Remarks"
+          },
+          "type": "long_text"
+        },
+        {
+          "key": "signature",
+          "label": {
+            "en": "Signature"
+          },
+          "type": "text"
+        }
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "id": "land-f-total",
+      "severity": "warning",
+      "expr": "$f_total != count($a.location)",
+      "message": {
+        "en": "Total properties differs from the number of rows in Section A."
+      }
+    },
+    {
+      "id": "land-f-titles",
+      "severity": "warning",
+      "expr": "$f_titles != countif($b.title_available, '=', 1)",
+      "message": {
+        "en": "Properties with titles differs from the Title Available answers in Section B."
+      }
+    },
+    {
+      "id": "land-f-no-titles",
+      "severity": "warning",
+      "expr": "$f_no_titles != $f_total - $f_titles",
+      "message": {
+        "en": "Properties without titles should equal total properties minus properties with titles."
+      }
+    },
+    {
+      "id": "land-f-survey",
+      "severity": "warning",
+      "expr": "$f_survey != countif($b.survey_plan, '=', 1)",
+      "message": {
+        "en": "Properties with survey plans differs from the Survey Plan Available answers in Section B."
+      }
+    },
+    {
+      "id": "land-f-disputes",
+      "severity": "warning",
+      "expr": "$f_disputes != countdistinct($c.location)",
+      "message": {
+        "en": "Unresolved land disputes should equal the number of distinct locations in Section C."
+      }
+    },
+    {
+      "id": "land-f-new",
+      "severity": "warning",
+      "expr": "$f_new != count($d.location)",
+      "message": {
+        "en": "New land acquisitions differs from the number of rows in Section D."
+      }
+    },
+    {
+      "id": "land-f-marked",
+      "severity": "warning",
+      "expr": "$f_marked != countif($b.boundaries_marked, '=', 1)",
+      "message": {
+        "en": "Properties with marked boundaries differs from the Physical Boundaries Marked answers in Section B."
+      }
+    }
+  ],
+  "print": {
+    "paper": "A4",
+    "orientation": "portrait",
+    "template": "paper"
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "key": "monthly_financial",
+  "title": { "en": "Monthly Financial Report", "lg": null },
+  "cycle": "monthly",
+  "subject_level": "district",
+  "owner_department": "stewardship_development_pgd",
+  "scope_switch": null,
+  "sections": [
+    {
+      "id": "DETAILS",
+      "key": "details",
+      "title": { "en": "REPORT DETAILS" },
+      "assigned_role": null,
+      "visible_to": ["officers", "stewardship_development_pgd", "zone_leader"],
+      "layout": "fields",
+      "fields": [
+        { "key": "pastor_name", "label": { "en": "Name of pastor" }, "type": "text", "required": true, "prefill": "user.name" },
+        { "key": "month", "label": { "en": "Month" }, "type": "auto", "source": "period.label", "prefill": "period.label", "read_only": true, "required": true }
+      ]
+    },
+    {
+      "id": "REMITTANCES",
+      "key": "remittances",
+      "title": { "en": "Remittances" },
+      "assigned_role": null,
+      "visible_to": ["officers", "stewardship_development_pgd", "zone_leader"],
+      "layout": "church_table",
+      "card_layout": true,
+      "require_church_rows": true,
+      "row_label_column": { "key": "church_name", "label": { "en": "Church" } },
+      "columns": [
+        { "key": "tithe", "label": { "en": "Tithe" }, "type": "integer", "required": false, "zero": "allowed", "min": 0, "total": "sum" },
+        { "key": "camp_off", "label": { "en": "Camp Off" }, "type": "integer", "required": false, "zero": "allowed", "min": 0, "total": "sum" },
+        { "key": "combined_offering", "label": { "en": "Combined offering" }, "type": "integer", "required": false, "zero": "allowed", "min": 0, "total": "sum" },
+        { "key": "sabbath_13", "label": { "en": "13th Sabbath" }, "type": "integer", "required": false, "zero": "allowed", "min": 0, "total": "sum" },
+        { "key": "kah", "label": { "en": "KAH" }, "type": "integer", "required": false, "zero": "allowed", "min": 0, "total": "sum" },
+        { "key": "prime", "label": { "en": "Prime" }, "type": "integer", "required": false, "zero": "allowed", "min": 0, "total": "sum" },
+        { "key": "hope_tv", "label": { "en": "Hope T.V" }, "type": "integer", "required": false, "zero": "allowed", "min": 0, "total": "sum" },
+        { "key": "adra", "label": { "en": "ADRA" }, "type": "integer", "required": false, "zero": "allowed", "min": 0, "total": "sum" },
+        { "key": "total", "label": { "en": "Total" }, "type": "currency", "calc": "sum($tithe, $camp_off, $combined_offering, $sabbath_13, $kah, $prime, $hope_tv, $adra)", "blank_as_zero": true, "read_only": true, "total": "sum" }
+      ]
+    }
+  ],
+  "checks": [],
+  "print": { "paper": "A4", "orientation": "portrait", "template": "paper" }
+}

@@ -22,7 +22,7 @@ use Tests\TestCase;
  * the count must stay the same and within the budget.
  */
 
-const QB_DASHBOARD_BUDGET = 25;
+const QB_DASHBOARD_BUDGET = 26; // p4 B2: +1, the forms' published versions, read once so each period uses its own version's subject (L118)
 
 const QB_LIST_BUDGET = 20;
 

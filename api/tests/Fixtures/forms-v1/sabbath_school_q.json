@@ -1,0 +1,1200 @@
+{
+  "key": "sabbath_school_q",
+  "display_name": "Sabbath School Quarterly Report",
+  "title": {
+    "en": "SABBATH SCHOOL QUARTERLY REPORTING FORM",
+    "lg": null
+  },
+  "cycle": "quarterly",
+  "subject_level": "district",
+  "owner_department": "personal_ministry_amr_men",
+  "scope_switch": null,
+  "header": [
+    {
+      "key": "quarter_year",
+      "type": "auto",
+      "source": "period.label",
+      "label": {
+        "en": "QUARTER / YEAR"
+      }
+    },
+    {
+      "key": "district",
+      "type": "auto",
+      "source": "district.name",
+      "label": {
+        "en": "DISTRICT"
+      }
+    },
+    {
+      "key": "district_leader",
+      "type": "auto",
+      "source": "pastor.name",
+      "label": {
+        "en": "DISTRICT LEADER"
+      }
+    },
+    {
+      "key": "submitted_at",
+      "type": "auto",
+      "source": "submission.date",
+      "label": {
+        "en": "DATE OF SUBMISSION"
+      }
+    }
+  ],
+  "sections": [
+    {
+      "id": "HEAD",
+      "key": "head",
+      "title": {
+        "en": "COORDINATOR"
+      },
+      "assigned_role": null,
+      "layout": "fields",
+      "fields": [
+        {
+          "key": "coordinator_name",
+          "label": {
+            "en": "NAME OF THE SABBATH SCHOOL DISTRICT COORDINATOR"
+          },
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "coordinator_contact",
+          "label": {
+            "en": "CONTACT"
+          },
+          "type": "text",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "A",
+      "key": "a",
+      "title": {
+        "en": "SECTION A: SABBATH SCHOOL ORGANIZATION AND COVERAGE"
+      },
+      "assigned_role": null,
+      "layout": "table",
+      "columns": [
+        {
+          "key": "no",
+          "label": {
+            "en": "No."
+          }
+        },
+        {
+          "key": "indicator",
+          "label": {
+            "en": "Reporting Indicator"
+          }
+        },
+        {
+          "key": "value",
+          "label": {
+            "en": "Number"
+          }
+        }
+      ],
+      "rows": [
+        {
+          "no": "1",
+          "key": "a1",
+          "label": {
+            "en": "Number of Branch Sabbath Schools"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "2",
+          "key": "a2",
+          "label": {
+            "en": "Number of Company Sabbath Schools"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "3",
+          "key": "a3",
+          "label": {
+            "en": "Number of Organized Church Sabbath Schools"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "4",
+          "key": "a4",
+          "label": {
+            "en": "Total Number of Sabbath Schools"
+          },
+          "type": "integer",
+          "calc": "$a1 + $a2 + $a3"
+        },
+        {
+          "no": "5",
+          "key": "a5",
+          "label": {
+            "en": "Number of Sabbath Schools with Active Councils"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "6",
+          "key": "a6",
+          "label": {
+            "en": "Number of Sabbath Schools Following Action Units"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "7",
+          "key": "a7",
+          "label": {
+            "en": "Number of Churches with Functional Sabbath School Committees"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        }
+      ]
+    },
+    {
+      "id": "B",
+      "key": "b",
+      "title": {
+        "en": "SECTION B: SABBATH SCHOOL MEMBERSHIP BY AGE GROUP"
+      },
+      "assigned_role": null,
+      "layout": "table",
+      "columns": [
+        {
+          "key": "no",
+          "label": {
+            "en": "No."
+          }
+        },
+        {
+          "key": "division",
+          "label": {
+            "en": "Division"
+          }
+        },
+        {
+          "key": "members",
+          "label": {
+            "en": "Number of Members"
+          }
+        }
+      ],
+      "rows": [
+        {
+          "no": "1",
+          "key": "b1",
+          "label": {
+            "en": "Beginners (0–3 years)"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "2",
+          "key": "b2",
+          "label": {
+            "en": "Kindergarten (4–6 years)"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "3",
+          "key": "b3",
+          "label": {
+            "en": "Primary (7–9 years)"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "4",
+          "key": "b4",
+          "label": {
+            "en": "Junior (10–12 years)"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "5",
+          "key": "b5",
+          "label": {
+            "en": "Earliteen (13–14 years)"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "6",
+          "key": "b6",
+          "label": {
+            "en": "Youth (15–18 years)"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "7",
+          "key": "b7",
+          "label": {
+            "en": "Young Adults (19–35 years)"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "8",
+          "key": "b8",
+          "label": {
+            "en": "Adults (36 years and above)"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "9",
+          "key": "b9",
+          "label": {
+            "en": "Baptismal Class Members"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "",
+          "key": "b_total",
+          "label": {
+            "en": "TOTAL SABBATH SCHOOL MEMBERSHIP"
+          },
+          "type": "integer",
+          "calc": "$b1 + $b2 + $b3 + $b4 + $b5 + $b6 + $b7 + $b8 + $b9"
+        }
+      ]
+    },
+    {
+      "id": "C",
+      "key": "c",
+      "title": {
+        "en": "SECTION C: SABBATH SCHOOL BIBLE STUDY AND QUARTERLIES"
+      },
+      "assigned_role": null,
+      "layout": "table",
+      "columns": [
+        {
+          "key": "no",
+          "label": {
+            "en": "No."
+          }
+        },
+        {
+          "key": "indicator",
+          "label": {
+            "en": "Reporting Indicator"
+          }
+        },
+        {
+          "key": "value",
+          "label": {
+            "en": "Number"
+          }
+        }
+      ],
+      "rows": [
+        {
+          "no": "1",
+          "key": "c1",
+          "label": {
+            "en": "Members Reading Their Quarterlies Daily"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "2",
+          "key": "c2",
+          "label": {
+            "en": "Beginners' Quarterlies Sold"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "3",
+          "key": "c3",
+          "label": {
+            "en": "Kindergarten Quarterlies Sold"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "4",
+          "key": "c4",
+          "label": {
+            "en": "Primary Quarterlies Sold"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "5",
+          "key": "c5",
+          "label": {
+            "en": "Junior and Earliteen Quarterlies Sold"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "6",
+          "key": "c6",
+          "label": {
+            "en": "Youth Quarterlies Sold"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "7",
+          "key": "c7",
+          "label": {
+            "en": "Young Adult Quarterlies Sold"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "8",
+          "key": "c8",
+          "label": {
+            "en": "Adult Quarterlies Sold"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "9",
+          "key": "c9",
+          "label": {
+            "en": "Number of Sabbath School Baptized Members"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        }
+      ]
+    },
+    {
+      "id": "D",
+      "key": "d",
+      "title": {
+        "en": "SECTION D: TEACHER TRAINING AND LEADERSHIP DEVELOPMENT"
+      },
+      "assigned_role": null,
+      "layout": "table",
+      "columns": [
+        {
+          "key": "no",
+          "label": {
+            "en": "No."
+          }
+        },
+        {
+          "key": "indicator",
+          "label": {
+            "en": "Reporting Indicator"
+          }
+        },
+        {
+          "key": "value",
+          "label": {
+            "en": "Number"
+          }
+        }
+      ],
+      "rows": [
+        {
+          "no": "1",
+          "key": "d1",
+          "label": {
+            "en": "Sabbath School Councils Held"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "2",
+          "key": "d2",
+          "label": {
+            "en": "Sabbath School Teacher Training Courses Conducted"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "3",
+          "key": "d3",
+          "label": {
+            "en": "Sabbath School Teacher Training Course Graduates"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "4",
+          "key": "d4",
+          "label": {
+            "en": "Churches Holding Weekly Teachers' Classes"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "5",
+          "key": "d5",
+          "label": {
+            "en": "Sabbath School Teachers Trained During the Quarter"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "6",
+          "key": "d6",
+          "label": {
+            "en": "Sabbath School Leaders Trained During the Quarter"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "default_expr": "monthly_sum('f.f5')"
+        },
+        {
+          "no": "7",
+          "key": "d7",
+          "label": {
+            "en": "Churches with Active Sabbath School Committees"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        }
+      ]
+    },
+    {
+      "id": "E",
+      "key": "e",
+      "title": {
+        "en": "SECTION E: SABBATH SCHOOL PROGRAMMES AND SPECIAL EVENTS"
+      },
+      "assigned_role": null,
+      "layout": "table",
+      "columns": [
+        {
+          "key": "no",
+          "label": {
+            "en": "No."
+          }
+        },
+        {
+          "key": "indicator",
+          "label": {
+            "en": "Reporting Indicator"
+          }
+        },
+        {
+          "key": "value",
+          "label": {
+            "en": "Number"
+          }
+        }
+      ],
+      "rows": [
+        {
+          "no": "1",
+          "key": "e1",
+          "label": {
+            "en": "Sabbath School Guest Days Conducted"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "2",
+          "key": "e2",
+          "label": {
+            "en": "13th Sabbath Programmes Conducted"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "3",
+          "key": "e3",
+          "label": {
+            "en": "Sabbath School Decision Days Conducted"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "4",
+          "key": "e4",
+          "label": {
+            "en": "Sabbath School Promotion Days Conducted"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "5",
+          "key": "e5",
+          "label": {
+            "en": "Sabbath School Rallies Conducted"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "6",
+          "key": "e6",
+          "label": {
+            "en": "Vacation Bible Schools Conducted"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "7",
+          "key": "e7",
+          "label": {
+            "en": "Sabbath School Appreciation Programmes Conducted"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "8",
+          "key": "e8",
+          "label": {
+            "en": "Other Special Sabbath School Programmes Conducted"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "9",
+          "key": "e9",
+          "label": {
+            "en": "TOTAL SPECIAL PROGRAMMES CONDUCTED"
+          },
+          "type": "integer",
+          "calc": "$e1 + $e2 + $e3 + $e4 + $e5 + $e6 + $e7 + $e8"
+        }
+      ]
+    },
+    {
+      "id": "F",
+      "key": "f",
+      "title": {
+        "en": "SECTION F: ATTENDANCE AND PARTICIPATION"
+      },
+      "assigned_role": null,
+      "layout": "table",
+      "columns": [
+        {
+          "key": "no",
+          "label": {
+            "en": "No."
+          }
+        },
+        {
+          "key": "indicator",
+          "label": {
+            "en": "Reporting Indicator"
+          }
+        },
+        {
+          "key": "value",
+          "label": {
+            "en": "Number"
+          }
+        }
+      ],
+      "rows": [
+        {
+          "no": "1",
+          "key": "f1",
+          "label": {
+            "en": "Total Sabbath School Attendance During the Quarter"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "2",
+          "key": "f2",
+          "label": {
+            "en": "Average Weekly Sabbath School Attendance"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "3",
+          "key": "f3",
+          "label": {
+            "en": "Total Non-Adventist Attendance"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "4",
+          "key": "f4",
+          "label": {
+            "en": "Visitors and Guests Received"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "5",
+          "key": "f5",
+          "label": {
+            "en": "Converts Resulting from Sabbath School Guest Days"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "6",
+          "key": "f6",
+          "label": {
+            "en": "Members Participating in Sabbath School Outreach"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        }
+      ]
+    },
+    {
+      "id": "G",
+      "key": "g",
+      "title": {
+        "en": "SECTION G: SABBATH SCHOOL EVANGELISM AND COMMUNITY OUTREACH"
+      },
+      "assigned_role": null,
+      "layout": "table",
+      "columns": [
+        {
+          "key": "no",
+          "label": {
+            "en": "No."
+          }
+        },
+        {
+          "key": "indicator",
+          "label": {
+            "en": "Reporting Indicator"
+          }
+        },
+        {
+          "key": "value",
+          "label": {
+            "en": "Number"
+          }
+        }
+      ],
+      "rows": [
+        {
+          "no": "1",
+          "key": "g1",
+          "label": {
+            "en": "Sabbath School Classes Conducting Outreach"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "2",
+          "key": "g2",
+          "label": {
+            "en": "Bible Study Interests Generated"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "3",
+          "key": "g3",
+          "label": {
+            "en": "Bible Studies Conducted Through Sabbath School"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "4",
+          "key": "g4",
+          "label": {
+            "en": "Community Outreach Activities Conducted"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "5",
+          "key": "g5",
+          "label": {
+            "en": "Home and Member Visitation Activities Conducted"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "6",
+          "key": "g6",
+          "label": {
+            "en": "Community Service Projects Conducted"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "7",
+          "key": "g7",
+          "label": {
+            "en": "Baptisms Resulting from Sabbath School Evangelism"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        }
+      ]
+    },
+    {
+      "id": "H",
+      "key": "h",
+      "title": {
+        "en": "SECTION H: SABBATH SCHOOL INVESTMENT AND MISSION OFFERINGS"
+      },
+      "assigned_role": null,
+      "layout": "table",
+      "columns": [
+        {
+          "key": "no",
+          "label": {
+            "en": "No."
+          }
+        },
+        {
+          "key": "indicator",
+          "label": {
+            "en": "Reporting Indicator"
+          }
+        },
+        {
+          "key": "value",
+          "label": {
+            "en": "Amount (UGX)"
+          }
+        }
+      ],
+      "rows": [
+        {
+          "no": "1",
+          "key": "h1",
+          "label": {
+            "en": "Total Sabbath School Mission Offerings"
+          },
+          "type": "currency",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "2",
+          "key": "h2",
+          "label": {
+            "en": "Total Sabbath School Investment Offerings"
+          },
+          "type": "currency",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "3",
+          "key": "h3",
+          "label": {
+            "en": "Total 13th Sabbath Offerings"
+          },
+          "type": "currency",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "4",
+          "key": "h4",
+          "label": {
+            "en": "Other Sabbath School Special Offerings"
+          },
+          "type": "currency",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "",
+          "key": "h_total",
+          "label": {
+            "en": "TOTAL OFFERINGS"
+          },
+          "type": "currency",
+          "calc": "$h1 + $h2 + $h3 + $h4"
+        }
+      ]
+    },
+    {
+      "id": "I",
+      "key": "i",
+      "title": {
+        "en": "SECTION I: FACILITIES, RESOURCES AND PROGRAMME MANAGEMENT"
+      },
+      "assigned_role": null,
+      "layout": "table",
+      "columns": [
+        {
+          "key": "no",
+          "label": {
+            "en": "No."
+          }
+        },
+        {
+          "key": "indicator",
+          "label": {
+            "en": "Reporting Indicator"
+          }
+        },
+        {
+          "key": "value",
+          "label": {
+            "en": "Number/Status"
+          }
+        }
+      ],
+      "rows": [
+        {
+          "no": "1",
+          "key": "i1",
+          "label": {
+            "en": "Churches with Adequate Sabbath School Classrooms"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "2",
+          "key": "i2",
+          "label": {
+            "en": "Churches with Adequate Sabbath School Teaching Materials"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "3",
+          "key": "i3",
+          "label": {
+            "en": "Churches with Functional Audio-Visual Equipment"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "4",
+          "key": "i4",
+          "label": {
+            "en": "Churches with Active Sabbath School Music Programmes"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "5",
+          "key": "i5",
+          "label": {
+            "en": "Churches with Updated Sabbath School Records"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "6",
+          "key": "i6",
+          "label": {
+            "en": "Churches with Approved Quarterly Sabbath School Plans"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        }
+      ]
+    },
+    {
+      "id": "J",
+      "key": "j",
+      "title": {
+        "en": "SECTION J: CONFERENCE/DISTRICT REPORTING COMPLIANCE"
+      },
+      "assigned_role": null,
+      "layout": "table",
+      "columns": [
+        {
+          "key": "no",
+          "label": {
+            "en": "No."
+          }
+        },
+        {
+          "key": "indicator",
+          "label": {
+            "en": "Reporting Indicator"
+          }
+        },
+        {
+          "key": "value",
+          "label": {
+            "en": "Number"
+          }
+        }
+      ],
+      "rows": [
+        {
+          "no": "1",
+          "key": "j1",
+          "label": {
+            "en": "Total Church Districts in the Station/Zone"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "not_allowed",
+          "prefill": "districts_in_zone"
+        },
+        {
+          "no": "2",
+          "key": "j2",
+          "label": {
+            "en": "Districts that Submitted Sabbath School Reports"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "3",
+          "key": "j3",
+          "label": {
+            "en": "Churches Expected to Submit Sabbath School Reports"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "4",
+          "key": "j4",
+          "label": {
+            "en": "Churches that Submitted Sabbath School Reports"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "5",
+          "key": "j5",
+          "label": {
+            "en": "Churches that Did Not Submit Reports"
+          },
+          "type": "integer",
+          "calc": "$j3 - $j4"
+        }
+      ]
+    },
+    {
+      "id": "K",
+      "key": "k",
+      "title": {
+        "en": "SECTION K: ACHIEVEMENTS, CHALLENGES AND RECOMMENDATIONS"
+      },
+      "assigned_role": null,
+      "layout": "narrative",
+      "fields": [
+        {
+          "key": "k_achievements",
+          "label": {
+            "en": "Major Achievements During the Quarter"
+          },
+          "type": "long_text",
+          "required": false
+        },
+        {
+          "key": "k_challenges",
+          "label": {
+            "en": "Major Challenges Experienced"
+          },
+          "type": "long_text",
+          "required": false
+        },
+        {
+          "key": "k_recommendations",
+          "label": {
+            "en": "Recommendations and Support Required from CUC"
+          },
+          "type": "long_text",
+          "required": false
+        },
+        {
+          "key": "k_priorities",
+          "label": {
+            "en": "Planned Priorities for the Next Quarter"
+          },
+          "type": "long_text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "L",
+      "key": "l",
+      "title": {
+        "en": "SECTION L: CERTIFICATION AND APPROVAL"
+      },
+      "assigned_role": null,
+      "layout": "fields",
+      "fields": [
+        {
+          "key": "l_declaration_text",
+          "type": "heading",
+          "label": {
+            "en": "I certify that the information provided in this report is accurate and reflects the Sabbath School activities and performance within my district during the reporting quarter."
+          }
+        },
+        {
+          "key": "l_declaration",
+          "label": {
+            "en": "I certify this report is accurate"
+          },
+          "type": "declaration",
+          "required": true
+        },
+        {
+          "key": "l_leader_name",
+          "label": {
+            "en": "DISTRICT LEADER Name"
+          },
+          "type": "text",
+          "required": true
+        }
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "id": "ss-j2",
+      "severity": "error",
+      "expr": "$j2 > $j1",
+      "message": {
+        "en": "Districts that submitted cannot exceed the districts in the zone."
+      }
+    },
+    {
+      "id": "ss-j4",
+      "severity": "error",
+      "expr": "$j4 > $j3",
+      "message": {
+        "en": "Churches that submitted cannot exceed the churches expected to submit."
+      }
+    },
+    {
+      "id": "ss-b-total",
+      "severity": "warning",
+      "expr": "abs($b_total - stats_metric('stats.6')) > stats_metric('stats.6') * 0.25",
+      "message": {
+        "en": "Section B total membership differs from the district's membership (Secretary's Statistical Report) by more than 25 percent."
+      }
+    }
+  ],
+  "print": {
+    "paper": "A4",
+    "orientation": "portrait",
+    "template": "paper"
+  }
+}

@@ -4,6 +4,9 @@ use App\Models\Department;
 use App\Models\Form;
 use App\Models\Period;
 use App\Models\Submission;
+use App\Services\Export\PaperData;
+use App\Services\SectionVisibility;
+use App\Support\CurrentConference;
 use Illuminate\Support\Facades\Auth;
 
 use function Pest\Laravel\getJson;
@@ -43,7 +46,8 @@ it('shows fillers and officers every section but narrows a departmental viewer',
     $payload = getJson("/api/v1/submissions/{$this->submission->id}", $this->tokenHeaders($dept))->assertOk()->json();
     $keys = sectionKeys($payload);
     // Sections routed to ministerial_family in database/data/form_routing.json (D74).
-    expect($keys)->toBe(['a', 'b', 'd', 'f', 'h', 'j', 'k', 'l', 'm', 'n']);
+    // The sign-off section (D3) goes with whatever the viewer sees.
+    expect($keys)->toBe(['a', 'b', 'd', 'f', 'h', 'j', 'k', 'l', 'm', 'n', 'n_sign_off']);
     expect(array_keys($payload['submission']['answers']))->each->toBeIn($keys);
 
     // Officer sees everything.
@@ -75,4 +79,27 @@ it('limits the PDF export to the viewer sections', function () {
     $this->postToUnit($other, 'health_ministries');
     Auth::forgetGuards();
     $this->get("/api/v1/submissions/{$this->submission->id}/pdf", $this->tokenHeaders($other))->assertForbidden();
+});
+
+it('adds the sign-off section to any routed part of the report, never on its own, and the paper model skips it', function () {
+    $within = fn (callable $fn) => app(CurrentConference::class)->within($this->cuc()->id, $fn);
+    $submission = $within(fn () => Submission::query()->with(['form', 'formVersion', 'period', 'district', 'zone', 'conference'])->findOrFail($this->submission->id));
+    $definition = $submission->formVersion->definition;
+    expect(collect($definition['sections'])->firstWhere('key', 'n_sign_off')['layout'] ?? null)->toBe('sign_off');
+
+    $dept = $this->makeUser('departmental_director');
+    $this->postToUnit($dept, 'education_parl');
+    [$cut, $answers] = $within(fn () => SectionVisibility::filter($definition, ['a' => [], 'g' => [], 'n' => ['n_leader_name' => 'X']], $dept, $submission));
+    expect(array_column($cut['sections'], 'key'))->toBe(['a', 'g', 'n_sign_off'])
+        ->and(array_keys($answers))->toBe(['a', 'g']);
+
+    // A viewer routed to nothing of the form sees no section, the sign-off included.
+    $none = $this->makeUser('departmental_director');
+    $this->postToUnit($none, 'health_ministries');
+    [$nothing] = $within(fn () => SectionVisibility::filter($definition, [], $none, $submission));
+    expect(array_column($nothing['sections'], 'key'))->not->toContain('n_sign_off');
+
+    // The paper model draws the sign-off with the stage B3 layout, not as a section of its own yet.
+    $model = $within(fn () => PaperData::build($submission, $this->makeUser('president')));
+    expect(collect($model['sections'])->pluck('key')->filter())->not->toContain('n_sign_off');
 });

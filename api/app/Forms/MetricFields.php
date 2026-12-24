@@ -41,7 +41,7 @@ final class MetricFields
                 ? ($section['columns'] ?? [])
                 : [...($section['rows'] ?? []), ...($section['fields'] ?? []), ...($section['items'] ?? [])];
             foreach ($items as $item) {
-                if (! is_array($item) || ! isset($item['key']) || in_array($item['type'] ?? null, ['heading', 'blank'], true)) {
+                if (! is_array($item) || ! isset($item['key']) || in_array($item['type'] ?? null, ['heading', 'blank', 'static_text'], true)) {
                     continue;
                 }
                 $type = $item['type'] ?? 'integer';

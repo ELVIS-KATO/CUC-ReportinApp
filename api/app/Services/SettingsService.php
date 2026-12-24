@@ -333,7 +333,9 @@ final class SettingsService
             if (! $form || self::publishedDefinition($conferenceId, $key) === null) {
                 return [null, 'The form '.(is_string($key) ? $key : '').' does not exist or has no published version.'];
             }
-            if ($form->subject_level !== 'zone') {
+            // A form that is, or was, filled per zone (the Women's report keeps its assembled sheet
+            // after it moved to districts, L118).
+            if (! $form->hasZoneVersion()) {
                 return [null, "The form {$key} is not filled per zone, so it has no assembled export."];
             }
         }
@@ -425,7 +427,7 @@ final class SettingsService
             'dashboard.figures' => self::figureOptions($conferenceId),
             'exports.assembled_forms' => ['forms' => array_values(array_map(
                 fn (array $s) => ['form_key' => $s['form']->key, 'form_name' => $s['name']],
-                array_filter(self::sourceForms($conferenceId), fn (array $s) => $s['form']->subject_level === 'zone'),
+                array_filter(self::sourceForms($conferenceId), fn (array $s) => $s['form']->hasZoneVersion()),
             ))],
             default => $entry['options'],
         };

@@ -231,7 +231,7 @@ class DemoDataSeeder extends Seeder
                 if (! $period) {
                     continue;
                 }
-                if ($form->subject_level === 'zone') {
+                if ($form->subjectLevelFor($period) === 'zone') {
                     foreach (Zone::query()->orderBy('sort')->get() as $i => $zone) {
                         if (($i % 10) / 10 >= $coverage && $i !== 0) {
                             continue;

@@ -5,11 +5,13 @@ namespace App\Models;
 use App\Models\Concerns\BelongsToConference;
 use App\Services\ReportingRules;
 use App\Support\ConferenceClock;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 
 class Form extends Model
 {
@@ -113,6 +115,54 @@ class Form extends Model
         $version = $eligible->last() ?? $published->first();
 
         return ($version->cycle ?? $this->cycle) === $period->cycle ? $version : null;
+    }
+
+    /**
+     * Who reports of this form are about in the period: the subject level of the version governing
+     * it (D65, L118: the Women's report is per zone up to the quarter its district version takes
+     * over), else the form row's. Lists and dashboards about a period read this, not the form row,
+     * which follows today's version.
+     */
+    public function subjectLevelFor(Period $period): string
+    {
+        return $this->versionForPeriod($period)?->subject_level ?? $this->subject_level;
+    }
+
+    /**
+     * Load each form's published versions without their definitions: enough for versionForPeriod(),
+     * subjectLevelFor() and subjectLevels() over many forms and periods in one query.
+     *
+     * @param  Collection<int, Form>  $forms
+     * @return Collection<int, Form>
+     */
+    public static function withVersionShapes(Collection $forms): Collection
+    {
+        $versions = FormVersion::query()->whereIn('form_id', $forms->pluck('id'))->whereNotNull('published_at')
+            ->get(['id', 'form_id', 'version', 'published_at', 'applies_from', 'cycle', 'subject_level'])->groupBy('form_id');
+
+        return $forms->each(fn (Form $f) => $f->setRelation('versions', $versions->get($f->id, new EloquentCollection)));
+    }
+
+    /**
+     * Every subject level the form's published versions have used (a form whose subject changed,
+     * D65, has reports of both).
+     *
+     * @return list<string>
+     */
+    public function subjectLevels(): array
+    {
+        $published = $this->relationLoaded('versions')
+            ? $this->versions->whereNotNull('published_at')
+            : $this->versions()->whereNotNull('published_at')->get(['id', 'subject_level']);
+        $levels = $published->pluck('subject_level')->filter()->unique()->values()->all();
+
+        return $levels === [] ? [$this->subject_level] : $levels;
+    }
+
+    /** Has any published version of this form been filled per zone (the assembled zone export)? */
+    public function hasZoneVersion(): bool
+    {
+        return in_array('zone', $this->subjectLevels(), true);
     }
 
     /** May a report of this form be started for the period (a version of the period's cycle governs it)? */

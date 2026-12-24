@@ -1,0 +1,260 @@
+{
+  "key": "youth_m",
+  "display_name": "Youth Ministries Monthly Report",
+  "title": {
+    "en": "YOUTH MINISTRIES REPORTING ACTIVITIES",
+    "lg": null
+  },
+  "cycle": "monthly",
+  "subject_level": "district",
+  "owner_department": "youth_chaplaincy_music",
+  "scope_switch": null,
+  "header": [
+    {
+      "key": "month_year",
+      "type": "auto",
+      "source": "period.label",
+      "label": {
+        "en": "MONTH / YEAR"
+      }
+    },
+    {
+      "key": "district",
+      "type": "auto",
+      "source": "district.name",
+      "label": {
+        "en": "DISTRICT"
+      }
+    },
+    {
+      "key": "submitted_by",
+      "type": "auto",
+      "source": "pastor.name",
+      "label": {
+        "en": "SUBMITTED BY"
+      }
+    }
+  ],
+  "sections": [
+    {
+      "id": "A",
+      "key": "a",
+      "title": {
+        "en": "A. YOUTH MINISTRIES"
+      },
+      "assigned_role": null,
+      "layout": "table",
+      "columns": [
+        {
+          "key": "no",
+          "label": {
+            "en": "No."
+          }
+        },
+        {
+          "key": "indicator",
+          "label": {
+            "en": "Reporting Indicator"
+          }
+        },
+        {
+          "key": "value",
+          "label": {
+            "en": "Number"
+          }
+        }
+      ],
+      "rows": [
+        {
+          "no": "1",
+          "key": "a1",
+          "label": {
+            "en": "Number of youth-led evangelistic and community service activities conducted"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "min": 0
+        },
+        {
+          "no": "2",
+          "key": "a2",
+          "label": {
+            "en": "Number of young people participating in youth ministry activities"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "min": 0
+        },
+        {
+          "no": "3",
+          "key": "a3",
+          "label": {
+            "en": "Number of youth baptisms during the reporting period"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "min": 0
+        }
+      ]
+    },
+    {
+      "id": "B",
+      "key": "b",
+      "title": {
+        "en": "B. PUBLIC CAMPUS MINISTRIES (PCM)"
+      },
+      "assigned_role": null,
+      "layout": "table",
+      "columns": [
+        {
+          "key": "no",
+          "label": {
+            "en": "No."
+          }
+        },
+        {
+          "key": "indicator",
+          "label": {
+            "en": "Reporting Indicator"
+          }
+        },
+        {
+          "key": "value",
+          "label": {
+            "en": "Number"
+          }
+        }
+      ],
+      "rows": [
+        {
+          "no": "1",
+          "key": "b1",
+          "label": {
+            "en": "Number of PCM fellowship or outreach activities conducted"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "min": 0
+        },
+        {
+          "no": "2",
+          "key": "b2",
+          "label": {
+            "en": "Number of students participating in PCM activities"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "min": 0
+        }
+      ]
+    },
+    {
+      "id": "C",
+      "key": "c",
+      "title": {
+        "en": "C. CHAPLAINCY MINISTRIES"
+      },
+      "assigned_role": null,
+      "layout": "table",
+      "columns": [
+        {
+          "key": "no",
+          "label": {
+            "en": "No."
+          }
+        },
+        {
+          "key": "indicator",
+          "label": {
+            "en": "Reporting Indicator"
+          }
+        },
+        {
+          "key": "value",
+          "label": {
+            "en": "Number"
+          }
+        }
+      ],
+      "rows": [
+        {
+          "no": "1",
+          "key": "c1",
+          "label": {
+            "en": "Number of Church schools in your district"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "min": 0
+        },
+        {
+          "no": "2",
+          "key": "c2",
+          "label": {
+            "en": "Number of church-related schools"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "min": 0
+        },
+        {
+          "no": "3",
+          "key": "c3",
+          "label": {
+            "en": "Number of primary schools"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "min": 0
+        },
+        {
+          "no": "4",
+          "key": "c4",
+          "label": {
+            "en": "Number of secondary schools"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "min": 0
+        },
+        {
+          "no": "5",
+          "key": "c5",
+          "label": {
+            "en": "Number of spiritual programs conducted in schools and other institutions"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "min": 0
+        },
+        {
+          "no": "6",
+          "key": "c6",
+          "label": {
+            "en": "Number of institutions reached through chaplaincy ministry"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "min": 0
+        }
+      ]
+    }
+  ],
+  "checks": [],
+  "print": {
+    "paper": "A4",
+    "orientation": "portrait",
+    "template": "paper"
+  }
+}

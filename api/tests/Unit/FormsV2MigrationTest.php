@@ -1,0 +1,228 @@
+<?php
+
+use App\Forms\Definition;
+use App\Forms\DefinitionUpgrader;
+use App\Forms\DefinitionValidator;
+
+/*
+ * Stage B2 (L108, L114, L118): the 14 definitions were rewritten as schema v2. tests/Fixtures/forms-v1
+ * holds each file exactly as it was before (the published v1). Every answer a report can hold must
+ * still map 1:1: the same answer paths, with the same type, formula and rules, so no stored answer
+ * is lost, renamed or read differently (D45).
+ */
+
+const B2_FIXTURES = __DIR__.'/../Fixtures/forms-v1';
+
+/** L114: the entry mode of every form. */
+const B2_ENTRY_MODES = [
+    'church_monthly' => 'both', 'church_tithe_q' => 'both', 'monthly_financial' => 'both', 'stewardship_q' => 'both',
+    'secretary_stats_q' => 'both', 'district_monthly' => 'district', 'sabbath_school_q' => 'district',
+    'personal_ministries_q' => 'district', 'digital_media_q' => 'district', 'land_q' => 'district',
+    'development_h' => 'district', 'youth_m' => 'district', 'youth_q' => 'district', 'womens_ministries_q' => 'district',
+];
+
+/** D44 (docs/paper-forms/INVENTORY.md "Page layout choice"): wide tables print landscape. */
+const B2_LANDSCAPE = [
+    'church_monthly', 'digital_media_q', 'secretary_stats_q', 'womens_ministries_q', 'church_tithe_q', 'land_q', 'monthly_financial',
+];
+
+/**
+ * The only meaning changes B2 makes, path by path: L113 starting values (figures the three District
+ * Leader monthlies collect) and the Women's entity, which names the district once it is per district.
+ */
+const B2_CHANGES = [
+    'sabbath_school_q' => ['g.g2' => ['default_expr' => "monthly_sum('c.c5')"], 'g.g4' => ['default_expr' => "monthly_sum('c.c9')"]],
+    'womens_ministries_q' => ['report.entity' => ['source' => 'district.name']],
+];
+
+/** Element keys that decide what an answer is and how it is read; labels, notes and layout are free. */
+const B2_MEANING = [
+    'type', 'calc', 'prefill', 'source', 'read_only', 'required', 'zero', 'na', 'min', 'max', 'step', 'options',
+    'blank_as_zero', 'carry_forward', 'carry_from', 'running_total', 'total', 'column',
+];
+
+function b2Load(string $path): array
+{
+    return json_decode((string) file_get_contents($path), true, flags: JSON_THROW_ON_ERROR);
+}
+
+/** @return array<string, array<string, mixed>> answer path => what the answer means */
+function b2AnswerPaths(array $definition): array
+{
+    $out = [];
+    foreach ($definition['sections'] ?? [] as $section) {
+        b2SectionPaths($section, (string) $section['key'], $out);
+    }
+    ksort($out);
+
+    return $out;
+}
+
+function b2SectionPaths(array $section, string $prefix, array &$out): void
+{
+    $isAnswer = fn (array $e) => isset($e['key']) && ! in_array($e['type'] ?? null, ['heading', 'blank', 'static_text'], true);
+    $meaning = fn (array $e) => array_intersect_key($e, array_flip(B2_MEANING)) + ['type' => 'integer', 'default_expr' => $e['default_expr'] ?? null];
+
+    switch ($section['layout'] ?? 'fields') {
+        case 'fields':
+        case 'narrative':
+        case 'two_column_items':
+            foreach ([...($section['fields'] ?? []), ...($section['items'] ?? [])] as $e) {
+                if ($isAnswer($e)) {
+                    $out["{$prefix}.{$e['key']}"] = $meaning($e);
+                }
+            }
+            break;
+        case 'table':
+            foreach ($section['rows'] ?? [] as $e) {
+                if ($isAnswer($e)) {
+                    $out["{$prefix}.{$e['key']}"] = $meaning($e);
+                }
+            }
+            break;
+        case 'matrix':
+            foreach ($section['rows'] ?? [] as $row) {
+                foreach ($section['columns'] ?? [] as $c) {
+                    if ($isAnswer($c)) {
+                        $out["{$prefix}.{$row['key']}.{$c['key']}"] = $meaning($c);
+                    }
+                }
+            }
+            break;
+        case 'church_table':
+            foreach ($section['columns'] ?? [] as $c) {
+                if ($isAnswer($c)) {
+                    $out["{$prefix}.*.{$c['key']}"] = $meaning($c);
+                }
+            }
+            break;
+        case 'repeating_table':
+            foreach ($section['columns'] ?? [] as $c) {
+                if ($isAnswer($c)) {
+                    $out["{$prefix}.[].{$c['key']}"] = $meaning($c);
+                }
+            }
+            $out["{$prefix}.[]"] = ['derive_rows' => $section['derive_rows'] ?? null, 'min_rows' => $section['min_rows'] ?? null];
+            break;
+        case 'blocks':
+            foreach ($section['block_sections'] ?? [] as $inner) {
+                b2SectionPaths($inner, "{$prefix}.*.{$inner['key']}", $out);
+            }
+            break;
+        case 'sign_off':
+            break; // no answers (D3)
+        default:
+            throw new RuntimeException("unknown layout in {$prefix}");
+    }
+}
+
+/** @return array<string, array{severity: string, expr: string}> every check by section and id */
+function b2Checks(array $definition): array
+{
+    $out = [];
+    $add = function (string $where, array $checks) use (&$out) {
+        foreach ($checks as $c) {
+            $out["{$where}:{$c['id']}"] = ['severity' => $c['severity'], 'expr' => $c['expr']];
+        }
+    };
+    $add('form', $definition['checks'] ?? []);
+    $walk = function (array $sections, string $prefix) use (&$walk, $add) {
+        foreach ($sections as $s) {
+            $add("{$prefix}{$s['key']}.row", $s['row_checks'] ?? []);
+            $add("{$prefix}{$s['key']}.block", $s['block_checks'] ?? []);
+            $walk($s['block_sections'] ?? [], "{$prefix}{$s['key']}.");
+        }
+    };
+    $walk($definition['sections'] ?? [], '');
+    ksort($out);
+
+    return $out;
+}
+
+function b2Forms(): array
+{
+    $keys = array_map(fn ($f) => basename($f, '.json'), glob(B2_FIXTURES.'/*.json'));
+    sort($keys);
+
+    return $keys;
+}
+
+test('the v1 fixtures are the 14 definitions, and every one has its v2 file', function () {
+    expect(b2Forms())->toHaveCount(14)
+        ->and(b2Forms())->toBe(collect(glob(database_path('forms/*.json')))->map(fn ($f) => basename($f, '.json'))->sort()->values()->all());
+});
+
+test('every v2 definition keeps the answers of its v1 one, path for path (D45, L108)', function (string $key) {
+    $old = DefinitionUpgrader::toV2(b2Load(B2_FIXTURES."/{$key}.json"));
+    $new = b2Load(database_path("forms/{$key}.json"));
+
+    $oldPaths = b2AnswerPaths($old);
+    $newPaths = b2AnswerPaths($new);
+    expect(array_keys($newPaths))->toBe(array_keys($oldPaths), "{$key}: an answer path was lost, renamed or added");
+
+    foreach ($oldPaths as $path => $meaning) {
+        $expected = array_replace($meaning, B2_CHANGES[$key][$path] ?? []);
+        expect($newPaths[$path])->toEqual($expected, "{$key}.{$path} changed its meaning");
+    }
+    foreach (B2_CHANGES[$key] ?? [] as $path => $change) {
+        // A listed change is a real change: a starting value where there was none, a new source.
+        foreach ($change as $k => $value) {
+            expect($oldPaths[$path][$k] ?? null)->not->toBe($value);
+        }
+    }
+
+    // Checks, cycle and the other document keys that decide how a report is read stay the same.
+    expect(b2Checks($new))->toBe(b2Checks($old));
+    foreach (['key', 'cycle', 'applies_from', 'owner_department', 'row_statuses', 'requires_sign_off', 'filler', 'due_rule'] as $k) {
+        expect($new[$k] ?? null)->toBe($old[$k] ?? null, "{$key}: {$k}");
+    }
+    // The title block keeps every header item it had (the paper view prints them, L109).
+    $headerKeys = fn (array $d) => array_column($d['header'] ?? [], 'key');
+    expect(array_diff($headerKeys($old), $headerKeys($new)))->toBe([]);
+})->with(b2Forms());
+
+test('every v2 file is schema v2 with its entry mode and A4 page (L106, L114, D44)', function (string $key) {
+    $file = b2Load(database_path("forms/{$key}.json"));
+    expect($file['schema_version'] ?? null)->toBe(2)
+        ->and(DefinitionUpgrader::toV2($file))->toBe($file) // already v2: nothing for the upgrader to do
+        ->and($file['entry_mode'])->toBe(B2_ENTRY_MODES[$key])
+        ->and($file['print']['paper'])->toBe('A4')
+        ->and($file['print']['orientation'])->toBe(in_array($key, B2_LANDSCAPE, true) ? 'landscape' : 'portrait')
+        ->and($file['print']['font_pt'])->toBeGreaterThanOrEqual(8);
+    // No v1 key is left (the validator refuses them in a v2 document, `removed_key`) and the engine
+    // accepts the file.
+    expect(DefinitionValidator::issues($file))->toBe([])
+        ->and((new Definition($file))->key())->toBe($key);
+})->with(b2Forms());
+
+test('the sections with signature lines on paper end in a sign-off (D3)', function () {
+    $signOffs = [];
+    foreach (b2Forms() as $key) {
+        foreach (b2Load(database_path("forms/{$key}.json"))['sections'] as $i => $section) {
+            if ($section['layout'] === 'sign_off') {
+                $signOffs[$key][] = [$section['key'], array_column($section['entries'], 'role')];
+            }
+        }
+    }
+
+    expect($signOffs)->toEqual([
+        'district_monthly' => [['n_sign_off', ['submitter']]],
+        'sabbath_school_q' => [['l_sign_off', ['submitter']]],
+        'development_h' => [['sign_off', ['submitter']]],
+        'stewardship_q' => [['sign_off', ['submitter']]],
+        'land_q' => [['g_sign_off', ['receiver']]],
+    ]);
+});
+
+test('the Women\'s zone version is kept unchanged as history; the current file is per district (L118)', function () {
+    $history = database_path('forms/history/womens_ministries_q.v1.json');
+    expect(file_get_contents($history))->toBe(file_get_contents(B2_FIXTURES.'/womens_ministries_q.json'));
+
+    $zone = b2Load($history);
+    $district = b2Load(database_path('forms/womens_ministries_q.json'));
+    expect($zone['subject_level'])->toBe('zone')
+        ->and($district['subject_level'])->toBe('district')
+        // The first quarter after publishing (the default rule, so it never switches an open quarter).
+        ->and($district)->not->toHaveKey('applies_from')
+        ->and(collect($district['sections'][0]['fields'])->firstWhere('key', 'entity')['source'])->toBe('district.name');
+});

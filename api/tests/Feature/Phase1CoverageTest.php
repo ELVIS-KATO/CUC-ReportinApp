@@ -147,7 +147,7 @@ test('district_monthly sections reach each recipient unit as routed, and a secti
     ]));
 
     $shown = $this->getJson("/api/v1/submissions/{$submission->id}", covh($education))->assertOk()->json('submission.definition.sections');
-    expect(array_column($shown, 'key'))->toBe(['a', 'g']);
+    expect(array_column($shown, 'key'))->toBe(['a', 'g', 'n_sign_off']); // the sign-off goes with what is shown (D3)
 
     $this->postJson("/api/v1/submissions/{$submission->id}/received", [], covh($ministerial))->assertOk();
     $this->postJson("/api/v1/submissions/{$submission->id}/review", ['note' => 'Please check section K'], covh($ministerial))->assertOk();

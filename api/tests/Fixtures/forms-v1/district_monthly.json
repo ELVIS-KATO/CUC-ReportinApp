@@ -1,0 +1,1271 @@
+{
+  "key": "district_monthly",
+  "display_name": "District Leader Monthly Report",
+  "title": {
+    "en": "DISTRICT LEADER MONTHLY REPORT FORM",
+    "lg": null
+  },
+  "cycle": "monthly",
+  "subject_level": "district",
+  "owner_department": null,
+  "scope_switch": null,
+  "header": [
+    {
+      "key": "month_year",
+      "type": "auto",
+      "source": "period.label",
+      "label": {
+        "en": "REPORTING MONTH / YEAR"
+      }
+    },
+    {
+      "key": "submitted_at",
+      "type": "auto",
+      "source": "submission.date",
+      "label": {
+        "en": "Date of Submission"
+      }
+    }
+  ],
+  "sections": [
+    {
+      "id": "A",
+      "key": "a",
+      "title": {
+        "en": "A. GENERAL INFORMATION"
+      },
+      "assigned_role": null,
+      "visible_to": [
+        "everyone"
+      ],
+      "layout": "fields",
+      "fields": [
+        {
+          "key": "a_leader_name",
+          "label": {
+            "en": "Name of District Leader"
+          },
+          "type": "auto",
+          "read_only": true,
+          "prefill": null,
+          "required": false
+        },
+        {
+          "key": "a_district",
+          "label": {
+            "en": "Church District"
+          },
+          "type": "auto",
+          "read_only": true,
+          "required": false
+        },
+        {
+          "key": "a_zone",
+          "label": {
+            "en": "Station/Zone"
+          },
+          "type": "auto",
+          "read_only": true,
+          "required": false
+        },
+        {
+          "key": "a_organised_churches",
+          "label": {
+            "en": "Number of Organized Churches"
+          },
+          "type": "integer",
+          "read_only": true,
+          "prefill": "church_count.organised",
+          "required": false
+        },
+        {
+          "key": "a_companies",
+          "label": {
+            "en": "Number of Companies"
+          },
+          "type": "integer",
+          "read_only": true,
+          "prefill": "church_count.company",
+          "required": false
+        },
+        {
+          "key": "a_congregations",
+          "label": {
+            "en": "Number of Congregations"
+          },
+          "type": "integer",
+          "read_only": true,
+          "prefill": "church_count.congregations",
+          "required": false
+        },
+        {
+          "key": "a_members",
+          "label": {
+            "en": "Number of Church Members"
+          },
+          "type": "integer",
+          "prefill": "last_membership",
+          "required": true,
+          "zero": "not_allowed"
+        },
+        {
+          "key": "a_submission_date",
+          "label": {
+            "en": "Date of Submission"
+          },
+          "type": "auto",
+          "read_only": true,
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "B",
+      "key": "b",
+      "title": {
+        "en": "B. PASTORAL MINISTRY AND CHURCH VISITATION"
+      },
+      "assigned_role": null,
+      "visible_to": [
+        "ministerial_family"
+      ],
+      "layout": "table",
+      "columns": [
+        {
+          "key": "no",
+          "label": {
+            "en": "No."
+          }
+        },
+        {
+          "key": "activity",
+          "label": {
+            "en": "Activity"
+          }
+        },
+        {
+          "key": "value",
+          "label": {
+            "en": "Number/Details"
+          }
+        }
+      ],
+      "rows": [
+        {
+          "no": "1",
+          "key": "b1",
+          "label": {
+            "en": "Churches visited during the month"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "2",
+          "key": "b2",
+          "label": {
+            "en": "Churches where Divine Services were conducted"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "3",
+          "key": "b3",
+          "label": {
+            "en": "Churches where Holy Communion was conducted"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "4",
+          "key": "b4",
+          "label": {
+            "en": "Baptismal services conducted"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "5",
+          "key": "b5",
+          "label": {
+            "en": "Child dedication services conducted"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "6",
+          "key": "b6",
+          "label": {
+            "en": "Wedding ceremonies conducted"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "7",
+          "key": "b7",
+          "label": {
+            "en": "Funeral services conducted"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "8",
+          "key": "b8",
+          "label": {
+            "en": "House blessings conducted"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "9",
+          "key": "b9",
+          "label": {
+            "en": "Sick members visited"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "10",
+          "key": "b10",
+          "label": {
+            "en": "Members counselled"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "11",
+          "key": "b11",
+          "label": {
+            "en": "New members visited and integrated"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "12",
+          "key": "b12",
+          "label": {
+            "en": "Church discipline cases handled"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        }
+      ]
+    },
+    {
+      "id": "C",
+      "key": "c",
+      "title": {
+        "en": "C. EVANGELISM AND CHURCH GROWTH"
+      },
+      "assigned_role": null,
+      "visible_to": [
+        "personal_ministry_amr_men"
+      ],
+      "layout": "table",
+      "columns": [
+        {
+          "key": "no",
+          "label": {
+            "en": "No."
+          }
+        },
+        {
+          "key": "activity",
+          "label": {
+            "en": "Activity"
+          }
+        },
+        {
+          "key": "value",
+          "label": {
+            "en": "Number/Details"
+          }
+        }
+      ],
+      "rows": [
+        {
+          "no": "1",
+          "key": "c1",
+          "label": {
+            "en": "Public evangelistic campaigns conducted"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "2",
+          "key": "c2",
+          "label": {
+            "en": "Revival meetings conducted"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "3",
+          "key": "c3",
+          "label": {
+            "en": "Personal evangelism/outreach activities conducted"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "4",
+          "key": "c4",
+          "label": {
+            "en": "Active small groups"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "5",
+          "key": "c5",
+          "label": {
+            "en": "Bible study interests reached"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "6",
+          "key": "c6",
+          "label": {
+            "en": "Baptisms during the month"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "7",
+          "key": "c7",
+          "label": {
+            "en": "New companies organized"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "8",
+          "key": "c8",
+          "label": {
+            "en": "New Sabbath School branches established"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "9",
+          "key": "c9",
+          "label": {
+            "en": "Community outreach activities conducted"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "10",
+          "key": "c10",
+          "label": {
+            "en": "Prison, hospital and chaplaincy ministry activities"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        }
+      ]
+    },
+    {
+      "id": "D",
+      "key": "d",
+      "title": {
+        "en": "D. CHURCH LEADERSHIP AND ADMINISTRATION"
+      },
+      "assigned_role": null,
+      "visible_to": [
+        "executive_secretary"
+      ],
+      "layout": "table",
+      "columns": [
+        {
+          "key": "no",
+          "label": {
+            "en": "No."
+          }
+        },
+        {
+          "key": "activity",
+          "label": {
+            "en": "Activity"
+          }
+        },
+        {
+          "key": "value",
+          "label": {
+            "en": "Number/Details"
+          }
+        }
+      ],
+      "rows": [
+        {
+          "no": "1",
+          "key": "d1",
+          "label": {
+            "en": "District Council meetings held"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "2",
+          "key": "d2",
+          "label": {
+            "en": "Church Board meetings held"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "3",
+          "key": "d3",
+          "label": {
+            "en": "Church Business meetings held"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "4",
+          "key": "d4",
+          "label": {
+            "en": "Churches with approved annual budgets"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "5",
+          "key": "d5",
+          "label": {
+            "en": "Churches with departmental work plans"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "6",
+          "key": "d6",
+          "label": {
+            "en": "Churches visited for administrative supervision"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "7",
+          "key": "d7",
+          "label": {
+            "en": "Churches with updated membership records"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "8",
+          "key": "d8",
+          "label": {
+            "en": "Churches with updated financial records"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "9",
+          "key": "d9",
+          "label": {
+            "en": "Official reports submitted to CUC"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "10",
+          "key": "d10",
+          "label": {
+            "en": "Policy implementation issues addressed"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        }
+      ]
+    },
+    {
+      "id": "E",
+      "key": "e",
+      "title": {
+        "en": "E. FINANCIAL PERFORMANCE AND ACCOUNTABILITY"
+      },
+      "assigned_role": null,
+      "visible_to": [
+        "executive_treasurer",
+        "stewardship_development_pgd"
+      ],
+      "layout": "table",
+      "columns": [
+        {
+          "key": "no",
+          "label": {
+            "en": "No."
+          }
+        },
+        {
+          "key": "indicator",
+          "label": {
+            "en": "Indicator"
+          }
+        },
+        {
+          "key": "value",
+          "label": {
+            "en": "Amount (UGX)"
+          }
+        }
+      ],
+      "rows": [
+        {
+          "no": "1",
+          "key": "e1",
+          "label": {
+            "en": "Total Tithe received"
+          },
+          "type": "currency",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "2",
+          "key": "e2",
+          "label": {
+            "en": "Total Tithe remitted to CUC"
+          },
+          "type": "currency",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "3",
+          "key": "e3",
+          "label": {
+            "en": "Total Church Offerings received"
+          },
+          "type": "currency",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "4",
+          "key": "e4",
+          "label": {
+            "en": "Total Church Offerings remitted"
+          },
+          "type": "currency",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "5",
+          "key": "e5",
+          "label": {
+            "en": "Kireka Adventist Hospital contributions"
+          },
+          "type": "currency",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "6",
+          "key": "e6",
+          "label": {
+            "en": "Other special offerings"
+          },
+          "type": "currency",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "7",
+          "key": "e7",
+          "label": {
+            "en": "Outstanding financial reports"
+          },
+          "type": "currency",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "8",
+          "key": "e8",
+          "label": {
+            "en": "Prime Radio offerings"
+          },
+          "type": "currency",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "",
+          "key": "e_submitted",
+          "label": {
+            "en": "Number of churches that submitted monthly financial reports"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "",
+          "key": "e_not_submitted",
+          "label": {
+            "en": "Number of churches that did not submit financial reports"
+          },
+          "type": "integer",
+          "calc": "$a_organised_churches - $e_submitted"
+        }
+      ]
+    },
+    {
+      "id": "F",
+      "key": "f",
+      "title": {
+        "en": "F. DEPARTMENTAL MINISTRIES AND LEADERSHIP DEVELOPMENT"
+      },
+      "assigned_role": null,
+      "visible_to": [
+        "executive_secretary",
+        "every_departmental"
+      ],
+      "layout": "table",
+      "columns": [
+        {
+          "key": "no",
+          "label": {
+            "en": "No."
+          }
+        },
+        {
+          "key": "activity",
+          "label": {
+            "en": "Activity"
+          }
+        },
+        {
+          "key": "value",
+          "label": {
+            "en": "Number/Details"
+          }
+        }
+      ],
+      "rows": [
+        {
+          "no": "1",
+          "key": "f1",
+          "label": {
+            "en": "Departmental training programmes conducted"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "2",
+          "key": "f2",
+          "label": {
+            "en": "Church officers trained"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "3",
+          "key": "f3",
+          "label": {
+            "en": "Elders trained"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "4",
+          "key": "f4",
+          "label": {
+            "en": "Deacons and Deaconesses trained"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "5",
+          "key": "f5",
+          "label": {
+            "en": "Sabbath School leaders trained"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "6",
+          "key": "f6",
+          "label": {
+            "en": "Youth leaders trained"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "7",
+          "key": "f7",
+          "label": {
+            "en": "Departmental seminars/workshops conducted"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "8",
+          "key": "f8",
+          "label": {
+            "en": "Churches with active departmental programmes"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        }
+      ]
+    },
+    {
+      "id": "G",
+      "key": "g",
+      "title": {
+        "en": "G. EDUCATION AND INSTITUTIONAL OVERSIGHT"
+      },
+      "assigned_role": null,
+      "visible_to": [
+        "education_parl"
+      ],
+      "layout": "table",
+      "columns": [
+        {
+          "key": "no",
+          "label": {
+            "en": "No."
+          }
+        },
+        {
+          "key": "activity",
+          "label": {
+            "en": "Activity"
+          }
+        },
+        {
+          "key": "value",
+          "label": {
+            "en": "Number/Details"
+          }
+        }
+      ],
+      "rows": [
+        {
+          "no": "1",
+          "key": "g1",
+          "label": {
+            "en": "Primary school management board meetings attended"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "2",
+          "key": "g2",
+          "label": {
+            "en": "Secondary school board meetings attended"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "3",
+          "key": "g3",
+          "label": {
+            "en": "Church educational institutions visited"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "4",
+          "key": "g4",
+          "label": {
+            "en": "Institutional challenges addressed"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "5",
+          "key": "g5",
+          "label": {
+            "en": "Follow-up actions taken"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        }
+      ]
+    },
+    {
+      "id": "H",
+      "key": "h",
+      "title": {
+        "en": "H. COMMUNITY RELATIONS AND CHURCH WELFARE"
+      },
+      "assigned_role": null,
+      "visible_to": [
+        "health_ministries",
+        "women_children"
+      ],
+      "layout": "table",
+      "columns": [
+        {
+          "key": "no",
+          "label": {
+            "en": "No."
+          }
+        },
+        {
+          "key": "activity",
+          "label": {
+            "en": "Activity"
+          }
+        },
+        {
+          "key": "value",
+          "label": {
+            "en": "Number/Details"
+          }
+        }
+      ],
+      "rows": [
+        {
+          "no": "1",
+          "key": "h1",
+          "label": {
+            "en": "Community engagement activities conducted"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "2",
+          "key": "h2",
+          "label": {
+            "en": "Community leaders engaged"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "3",
+          "key": "h3",
+          "label": {
+            "en": "Welfare and benevolence activities conducted"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "4",
+          "key": "h4",
+          "label": {
+            "en": "Members assisted in times of need"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "5",
+          "key": "h5",
+          "label": {
+            "en": "Interfaith or civic engagements conducted"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        },
+        {
+          "no": "6",
+          "key": "h6",
+          "label": {
+            "en": "Conflict resolution and reconciliation cases handled"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed"
+        }
+      ]
+    },
+    {
+      "id": "I",
+      "key": "i",
+      "title": {
+        "en": "I. CHURCH RECORDS AND REPORTING"
+      },
+      "assigned_role": null,
+      "visible_to": [
+        "officers"
+      ],
+      "layout": "table",
+      "columns": [
+        {
+          "key": "no",
+          "label": {
+            "en": "No."
+          }
+        },
+        {
+          "key": "requirement",
+          "label": {
+            "en": "Reporting Requirement"
+          }
+        },
+        {
+          "key": "value",
+          "label": {
+            "en": "Status/Remarks"
+          }
+        }
+      ],
+      "rows": [
+        {
+          "no": "1",
+          "key": "i1",
+          "label": {
+            "en": "Monthly tithe reports submitted"
+          },
+          "type": "yes_no",
+          "required": true
+        },
+        {
+          "no": "2",
+          "key": "i2",
+          "label": {
+            "en": "Monthly offering reports submitted"
+          },
+          "type": "yes_no",
+          "required": true
+        },
+        {
+          "no": "3",
+          "key": "i3",
+          "label": {
+            "en": "Membership records updated"
+          },
+          "type": "yes_no",
+          "required": true
+        },
+        {
+          "no": "4",
+          "key": "i4",
+          "label": {
+            "en": "Baptismal records updated"
+          },
+          "type": "yes_no",
+          "required": true
+        },
+        {
+          "no": "5",
+          "key": "i5",
+          "label": {
+            "en": "Church board minutes maintained"
+          },
+          "type": "yes_no",
+          "required": true
+        },
+        {
+          "no": "6",
+          "key": "i6",
+          "label": {
+            "en": "Church business meeting minutes maintained"
+          },
+          "type": "yes_no",
+          "required": true
+        },
+        {
+          "no": "7",
+          "key": "i7",
+          "label": {
+            "en": "ACMS records updated"
+          },
+          "type": "yes_no",
+          "required": true
+        },
+        {
+          "no": "8",
+          "key": "i8",
+          "label": {
+            "en": "Other required reports submitted"
+          },
+          "type": "yes_no",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "J",
+      "key": "j",
+      "title": {
+        "en": "J. KEY ACHIEVEMENTS DURING THE MONTH"
+      },
+      "assigned_role": null,
+      "visible_to": [
+        "officers"
+      ],
+      "layout": "narrative",
+      "fields": [
+        {
+          "key": "j_achievements",
+          "label": {
+            "en": "Key achievements during the month"
+          },
+          "type": "long_text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "K",
+      "key": "k",
+      "title": {
+        "en": "K. CHALLENGES AND ISSUES REQUIRING CUC ATTENTION"
+      },
+      "assigned_role": null,
+      "visible_to": [
+        "officers"
+      ],
+      "layout": "repeating_table",
+      "printed_rows": 4,
+      "min_rows": 0,
+      "columns": [
+        {
+          "key": "challenge",
+          "label": {
+            "en": "Challenge/Issue"
+          },
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "action_taken",
+          "label": {
+            "en": "Action Taken"
+          },
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "support_required",
+          "label": {
+            "en": "Support Required from CUC"
+          },
+          "type": "text",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "L",
+      "key": "l",
+      "title": {
+        "en": "L. PRIORITIES AND PLANNED ACTIVITIES FOR THE FOLLOWING MONTH"
+      },
+      "assigned_role": null,
+      "visible_to": [
+        "officers"
+      ],
+      "layout": "repeating_table",
+      "printed_rows": 5,
+      "min_rows": 0,
+      "columns": [
+        {
+          "key": "activity",
+          "label": {
+            "en": "Planned Activity"
+          },
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "outcome",
+          "label": {
+            "en": "Expected Outcome"
+          },
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "target_date",
+          "label": {
+            "en": "Target Date"
+          },
+          "type": "date",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "M",
+      "key": "m",
+      "title": {
+        "en": "M. GENERAL REMARKS"
+      },
+      "assigned_role": null,
+      "visible_to": [
+        "officers"
+      ],
+      "layout": "narrative",
+      "fields": [
+        {
+          "key": "m_remarks",
+          "label": {
+            "en": "General remarks"
+          },
+          "type": "long_text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "N",
+      "key": "n",
+      "title": {
+        "en": "N. DECLARATION AND APPROVAL"
+      },
+      "assigned_role": null,
+      "visible_to": [
+        "officers"
+      ],
+      "layout": "fields",
+      "fields": [
+        {
+          "key": "n_declaration_text",
+          "type": "heading",
+          "label": {
+            "en": "I certify that the information provided in this report is true and reflects the pastoral, evangelistic, administrative and financial activities conducted in my district during the reporting month."
+          }
+        },
+        {
+          "key": "n_declaration",
+          "label": {
+            "en": "I certify that the information provided in this report is true and reflects the pastoral, evangelistic, administrative and financial activities conducted in my district during the reporting month."
+          },
+          "type": "declaration",
+          "required": true
+        },
+        {
+          "key": "n_leader_name",
+          "label": {
+            "en": "DISTRICT LEADER (PASTOR) Name"
+          },
+          "type": "text",
+          "required": true
+        }
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "id": "dm-e-tithe",
+      "severity": "error",
+      "expr": "$e2 > $e1",
+      "message": {
+        "en": "Tithe remitted cannot exceed tithe received."
+      }
+    },
+    {
+      "id": "dm-e-offerings",
+      "severity": "error",
+      "expr": "$e4 > $e3",
+      "message": {
+        "en": "Offerings remitted cannot exceed offerings received."
+      }
+    },
+    {
+      "id": "dm-e-submitted",
+      "severity": "error",
+      "expr": "$e_submitted > $a_organised_churches",
+      "message": {
+        "en": "Churches that submitted financial reports cannot exceed the organised churches."
+      }
+    }
+  ],
+  "print": {
+    "paper": "A4",
+    "orientation": "portrait",
+    "template": "paper"
+  }
+}

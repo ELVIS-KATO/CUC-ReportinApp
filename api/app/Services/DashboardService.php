@@ -62,7 +62,9 @@ final class DashboardService
 
     private function __construct(private readonly User $user)
     {
-        $this->forms = Form::query()->orderBy('id')->get()->keyBy('id');
+        // With their versions' shapes: per period, which version governs it and whether its reports
+        // are about districts or zones (D65, L118).
+        $this->forms = Form::withVersionShapes(Form::query()->orderBy('id')->get())->keyBy('id');
         $this->districtModels = District::query()->orderBy('name')->orderBy('id')->get(['id', 'conference_id', 'zone_id', 'name', 'retired_on']);
         $this->districts = collect();
         $this->zones = Zone::query()->orderBy('sort')->orderBy('id')->get(['id', 'code', 'name', 'sort']);
@@ -132,7 +134,7 @@ final class DashboardService
                 'conference', 'zone' => $this->submissionStatus($districtIds, $period, $six),
                 'department' => $this->multiFormStatus($forms, $period, $districtIds, $zoneIds, $six, true),
                 'district' => $this->multiFormStatus(
-                    $this->publishedForms()->where('subject_level', 'district')->values(),
+                    $this->publishedForms()->filter(fn (Form $f) => $f->subjectLevelFor($period) === 'district')->values(),
                     $period, $districtIds, $zoneIds, $six, false),
                 default => null,
             },
@@ -333,7 +335,7 @@ final class DashboardService
             if (! $period) {
                 continue;
             }
-            $isDistrict = $form->subject_level === 'district';
+            $isDistrict = $form->subjectLevelFor($period) === 'district';
             $expected = $isDistrict ? $districtIds->count() : $zoneIds->count();
             if ($expected === 0) {
                 continue;
@@ -734,16 +736,18 @@ final class DashboardService
         $inQuarter = self::endingIn($window, $quarter);
 
         $formPeriods = [];
+        $zoneLevel = []; // form id => its reports in this quarter are about zones (the period's version)
         foreach ($forms as $form) {
             $periods = $inQuarter->where('cycle', $form->cycle)->values();
             if ($periods->isNotEmpty()) {
                 $formPeriods[$form->id] = $periods;
+                $zoneLevel[$form->id] = $form->subjectLevelFor($periods->last()) === 'zone';
             }
         }
 
         // One query for every form's submitted reports in the quarter, grouped in memory.
-        $zoneFormIds = $forms->filter(fn (Form $f) => isset($formPeriods[$f->id]) && $f->subject_level === 'zone')->pluck('id');
-        $districtFormIds = $forms->filter(fn (Form $f) => isset($formPeriods[$f->id]) && $f->subject_level !== 'zone')->pluck('id');
+        $zoneFormIds = $forms->filter(fn (Form $f) => isset($formPeriods[$f->id]) && $zoneLevel[$f->id])->pluck('id');
+        $districtFormIds = $forms->filter(fn (Form $f) => isset($formPeriods[$f->id]) && ! $zoneLevel[$f->id])->pluck('id');
         $allSubs = $formPeriods === [] ? collect() : Submission::query()
             ->whereIn('period_id', $inQuarter->pluck('id'))
             ->where('status', 'submitted')
@@ -772,8 +776,8 @@ final class DashboardService
                 continue;
             }
             $formIds->push($form->id);
-            $zoneLevel = $form->subject_level === 'zone';
-            $subjectCount = $zoneLevel ? $zoneIds->count() : $districtIds->count();
+            $isZone = $zoneLevel[$form->id];
+            $subjectCount = $isZone ? $zoneIds->count() : $districtIds->count();
             $subs = $allSubs->get($form->id, collect())->groupBy('period_id');
 
             $row = ['form_key' => $form->key, 'form_title' => $form->name, 'expected' => 0, 'on_time' => 0, 'late' => 0, 'missing' => 0];
@@ -783,16 +787,16 @@ final class DashboardService
                 if ($withZones) {
                     // Every subject owes one report this period, grouped under its zone
                     // (zone-level forms owe one per zone; district forms one per district).
-                    foreach ($zoneLevel ? $zoneIds : $districtZone->values() as $zoneId) {
+                    foreach ($isZone ? $zoneIds : $districtZone->values() as $zoneId) {
                         $perZone[$zoneId]['expected'] = ($perZone[$zoneId]['expected'] ?? 0) + 1;
                     }
                 }
                 foreach ($subs->get($p->id, collect()) as $s) {
-                    $subjectId = $zoneLevel ? $s->zone_id : $s->district_id;
+                    $subjectId = $isZone ? $s->zone_id : $s->district_id;
                     $isLate = (bool) $s->is_late;
                     $isLate ? $row['late']++ : $row['on_time']++;
                     if ($withZones) {
-                        $zid = $zoneLevel ? $subjectId : ($districtZone[$subjectId] ?? null);
+                        $zid = $isZone ? $subjectId : ($districtZone[$subjectId] ?? null);
                         if ($zid !== null) {
                             $perZone[$zid][$isLate ? 'late' : 'on_time'] = ($perZone[$zid][$isLate ? 'late' : 'on_time'] ?? 0) + 1;
                         }
@@ -1061,12 +1065,11 @@ final class DashboardService
     /** Per-district compliance across the current set of latest periods (zone/conference views). */
     private function districtBreakdown(Collection $forms, Collection $districtIds): array
     {
-        $districtForms = $forms->where('subject_level', 'district');
         $latest = $this->latestStarted();
         $latestPeriodIds = [];
-        foreach ($districtForms as $form) {
+        foreach ($forms as $form) {
             $period = $latest->get($form->cycle);
-            if ($period) {
+            if ($period && $form->subjectLevelFor($period) === 'district') {
                 $latestPeriodIds[] = [$form->id, $period->id, $form->dueOn($period)->endOfDay()->isPast()];
             }
         }

@@ -1,4 +1,5 @@
 {
+  "schema_version": 2,
   "key": "youth_q",
   "display_name": "Youth Ministries Quarterly Report",
   "title": {
@@ -7,8 +8,8 @@
   },
   "cycle": "quarterly",
   "subject_level": "district",
+  "entry_mode": "district",
   "owner_department": "youth_chaplaincy_music",
-  "scope_switch": null,
   "header": [
     {
       "key": "quarter_year",
@@ -39,29 +40,33 @@
     {
       "id": "A",
       "key": "a",
+      "letter": "A",
       "title": {
-        "en": "A. YOUTH MINISTRIES"
+        "en": "YOUTH MINISTRIES"
       },
-      "assigned_role": null,
       "layout": "table",
       "columns": [
         {
           "key": "no",
           "label": {
             "en": "No."
-          }
+          },
+          "width": 6,
+          "align": "center"
         },
         {
           "key": "indicator",
           "label": {
             "en": "Reporting Indicator"
-          }
+          },
+          "width": 70
         },
         {
           "key": "value",
           "label": {
             "en": "Number"
-          }
+          },
+          "width": 24
         }
       ],
       "rows": [
@@ -117,7 +122,6 @@
       "title": {
         "en": "Membership of each club/ministry, disaggregated by gender"
       },
-      "assigned_role": null,
       "layout": "matrix",
       "rows": [
         {
@@ -182,29 +186,33 @@
     {
       "id": "B",
       "key": "b",
+      "letter": "B",
       "title": {
-        "en": "B. PUBLIC CAMPUS MINISTRIES (PCM)"
+        "en": "PUBLIC CAMPUS MINISTRIES (PCM)"
       },
-      "assigned_role": null,
       "layout": "table",
       "columns": [
         {
           "key": "no",
           "label": {
             "en": "No."
-          }
+          },
+          "width": 6,
+          "align": "center"
         },
         {
           "key": "indicator",
           "label": {
             "en": "Reporting Indicator"
-          }
+          },
+          "width": 70
         },
         {
           "key": "value",
           "label": {
             "en": "Number"
-          }
+          },
+          "width": 24
         }
       ],
       "rows": [
@@ -246,29 +254,33 @@
     {
       "id": "C",
       "key": "c",
+      "letter": "C",
       "title": {
-        "en": "C. CHAPLAINCY MINISTRIES"
+        "en": "CHAPLAINCY MINISTRIES"
       },
-      "assigned_role": null,
       "layout": "table",
       "columns": [
         {
           "key": "no",
           "label": {
             "en": "No."
-          }
+          },
+          "width": 6,
+          "align": "center"
         },
         {
           "key": "indicator",
           "label": {
             "en": "Reporting Indicator"
-          }
+          },
+          "width": 70
         },
         {
           "key": "value",
           "label": {
             "en": "Number"
-          }
+          },
+          "width": 24
         }
       ],
       "rows": [
@@ -299,29 +311,33 @@
     {
       "id": "D",
       "key": "d",
+      "letter": "D",
       "title": {
-        "en": "D. MUSIC MINISTRIES"
+        "en": "MUSIC MINISTRIES"
       },
-      "assigned_role": null,
       "layout": "table",
       "columns": [
         {
           "key": "no",
           "label": {
             "en": "No."
-          }
+          },
+          "width": 6,
+          "align": "center"
         },
         {
           "key": "indicator",
           "label": {
             "en": "Reporting Indicator"
-          }
+          },
+          "width": 70
         },
         {
           "key": "value",
           "label": {
             "en": "Number"
-          }
+          },
+          "width": 24
         }
       ],
       "rows": [
@@ -365,6 +381,6 @@
   "print": {
     "paper": "A4",
     "orientation": "portrait",
-    "template": "paper"
+    "font_pt": 10
   }
 }

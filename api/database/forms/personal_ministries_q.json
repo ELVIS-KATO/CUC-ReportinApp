@@ -1,4 +1,5 @@
 {
+  "schema_version": 2,
   "key": "personal_ministries_q",
   "display_name": "Personal Ministries Quarterly Report",
   "title": {
@@ -7,8 +8,8 @@
   },
   "cycle": "quarterly",
   "subject_level": "district",
+  "entry_mode": "district",
   "owner_department": "personal_ministry_amr_men",
-  "scope_switch": null,
   "header": [
     {
       "key": "quarter_year",
@@ -34,7 +35,6 @@
       "title": {
         "en": "ACTIVITIES"
       },
-      "assigned_role": null,
       "layout": "two_column_items",
       "items": [
         {
@@ -378,7 +378,6 @@
       "title": {
         "en": "DECLARATION"
       },
-      "assigned_role": null,
       "layout": "fields",
       "fields": [
         {
@@ -429,6 +428,6 @@
   "print": {
     "paper": "A4",
     "orientation": "portrait",
-    "template": "paper"
+    "font_pt": 9
   }
 }

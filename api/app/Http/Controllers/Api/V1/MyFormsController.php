@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Exceptions\AppException;
 use App\Http\Controllers\Controller;
+use App\Models\Form;
 use App\Models\Period;
 use App\Models\Submission;
 use App\Models\User;
@@ -56,12 +57,23 @@ class MyFormsController extends Controller
      */
     private function items(User $user, bool $includePast): array
     {
+        // One entry per form and subject level the caller fills: a form whose subject changed
+        // (D65, L118: Women's moved from zones to districts) lists each period under the level of
+        // the version governing it, so a zone leader still finds an open zone quarter (D45) and a
+        // pastor is never offered one.
+        $forms = Form::withVersionShapes(Form::query()->where('status', 'published')
+            ->whereNotNull('current_version_id')->with('department')->get());
         $entries = [];
-        foreach (ReportScope::fillableForms($user)->load('department') as $form) {
-            try {
-                $entries[] = [$form, SubmissionService::subjectFor($user, $form)];
-            } catch (AppException) {
-                continue; // canFill passed but no subject — nothing to report on
+        foreach ($forms as $form) {
+            foreach ($form->subjectLevels() as $level) {
+                if (! ReportScope::canFill($user, $form, $level)) {
+                    continue;
+                }
+                try {
+                    $entries[] = [$form, SubmissionService::subjectFor($user, $form, $level), $level];
+                } catch (AppException) {
+                    continue; // canFill passed but no subject — nothing to report on
+                }
             }
         }
         $cycles = collect($entries)->map(fn ($e) => $e[0]->cycle)->unique()->values();
@@ -75,8 +87,9 @@ class MyFormsController extends Controller
             : Period::latestStartedByCycle($cycles)->map(fn (Period $p) => collect([$p]));
 
         $wanted = [];
-        foreach ($entries as [$form, $subject]) {
-            $periods = $periodsByCycle->get($form->cycle, collect());
+        foreach ($entries as [$form, $subject, $level]) {
+            $periods = $periodsByCycle->get($form->cycle, collect())
+                ->filter(fn (Period $p) => $form->subjectLevelFor($p) === $level)->values();
             if ($periods->isNotEmpty()) {
                 $wanted[] = [$form, $subject, $periods];
             }

@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Form;
 use App\Models\Period;
 use App\Models\Submission;
+use App\Models\Zone;
 use App\Services\Export\AssembledWomens;
 use App\Services\Export\PaperData;
 use App\Services\RecipientResolver;
@@ -82,12 +83,17 @@ class ExportController extends Controller
             || ($user->hasPermissionTo('reports.view.seen_by')
                 && RecipientResolver::viewerUnitIds($form)->intersect($user->currentUnitIds())->isNotEmpty()), 403);
 
-        $data = AssembledWomens::build($form, $period, $this->locale($request));
+        // ?zone=: the zone summary (D36): the zone's districts, one row each, once the form is
+        // filled per district; a zone-level quarter shows that zone's own row.
+        $zoneId = $request->validate(['zone' => ['nullable', 'integer']])['zone'] ?? null;
+        $zone = $zoneId === null ? null : Zone::query()->findOrFail((int) $zoneId);
+        $data = AssembledWomens::build($form, $period, $this->locale($request), $zone);
+        $name = $form->key.'-'.$period->label.($zone ? '-'.$zone->code : '');
 
         if ($format === 'pdf') {
             return Pdf::loadView('reports.submission', $data)
                 ->setPaper('a4', 'landscape')
-                ->download($form->key.'-'.$period->label.'.pdf');
+                ->download($name.'.pdf');
         }
 
         return Excel::download(
@@ -100,7 +106,7 @@ class ExportController extends Controller
                     return view('reports.submission-xlsx', $this->data);
                 }
             },
-            $form->key.'-'.$period->label.'.xlsx',
+            $name.'.xlsx',
         );
     }
 

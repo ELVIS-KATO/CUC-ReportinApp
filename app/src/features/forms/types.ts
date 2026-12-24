@@ -103,7 +103,7 @@ export type Submission = {
   district_id: number | null;
   zone_id: number | null;
   zone: string | null;
-  department: { id: number; name: string } | null;
+  department: { id: number; key?: string; name: string } | null;
   status: 'draft' | 'submitted' | 'returned';
   display_status: DisplayStatus;
   is_late: boolean;

@@ -7,9 +7,11 @@ use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\BackupController;
 use App\Http\Controllers\Api\V1\ChurchController;
 use App\Http\Controllers\Api\V1\ChurchFiguresController;
+use App\Http\Controllers\Api\V1\ConfigController;
 use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\DeviceController;
 use App\Http\Controllers\Api\V1\DirectoryController;
+use App\Http\Controllers\Api\V1\DistrictController;
 use App\Http\Controllers\Api\V1\DistrictReportsController;
 use App\Http\Controllers\Api\V1\ExportController;
 use App\Http\Controllers\Api\V1\FormController;
@@ -28,6 +30,9 @@ use Illuminate\Support\Facades\Route;
 // Prefix /api/v1 (bootstrap/app.php). Sanctum bearer tokens for web and native alike.
 
 Route::get('directory/registration', [DirectoryController::class, 'registration']);
+// Phase 2 (L12, L16): public configuration and translations; a valid token adds the signed-in part.
+Route::get('config', [ConfigController::class, 'config'])->middleware('throttle:config');
+Route::get('i18n/{locale}', [ConfigController::class, 'i18n'])->where('locale', '[a-z]{2}')->middleware('throttle:config');
 Route::post('auth/register', [AuthController::class, 'register'])->middleware('throttle:10,1');
 Route::post('auth/login', [AuthController::class, 'login']);
 Route::post('auth/forgot-password', [PasswordResetController::class, 'forgot'])->middleware('throttle:password-reset');
@@ -101,7 +106,8 @@ Route::middleware(['auth:sanctum', 'conference'])->group(function () {
             Route::get('submissions/export.xlsx', [ExportController::class, 'listXlsx']);
             Route::get('submissions/{submission}/pdf', [ExportController::class, 'pdf'])->whereNumber('submission');
             Route::get('submissions/{submission}/xlsx', [ExportController::class, 'xlsx'])->whereNumber('submission');
-            Route::get('forms/womens_ministries_q/periods/{period}/assembled.{format}', [ExportController::class, 'assembledWomens'])
+            // Assembled zone exports: the forms listed in setting exports.assembled_forms (D81).
+            Route::get('forms/{form:key}/periods/{period}/assembled.{format}', [ExportController::class, 'assembled'])
                 ->whereNumber('period')->whereIn('format', ['pdf', 'xlsx']);
         });
 
@@ -138,6 +144,8 @@ Route::middleware(['auth:sanctum', 'conference'])->group(function () {
         Route::get('churches', [ChurchController::class, 'index']);
         Route::post('churches', [ChurchController::class, 'store']);
         Route::put('churches/{church}', [ChurchController::class, 'update'])->whereNumber('church');
+        // Phase 2B (D29, L70): officers rename a district or change its type.
+        Route::put('districts/{district}', [DistrictController::class, 'update'])->whereNumber('district');
 
         Route::get('directory/org', [DirectoryController::class, 'org']);
         Route::get('announcements', [AnnouncementController::class, 'index']);
@@ -206,9 +214,12 @@ Route::middleware(['auth:sanctum', 'conference'])->group(function () {
             Route::put('admin/currencies/{currency}', [Admin\ReferenceAdminController::class, 'updateCurrency'])->whereNumber('currency');
         });
         Route::middleware('permission:settings.manage')->group(function () {
-            Route::get('admin/settings', [Admin\ReferenceAdminController::class, 'settings']);
-            Route::put('admin/settings', [Admin\ReferenceAdminController::class, 'updateSettings']);
-            Route::post('admin/settings/logo', [Admin\ReferenceAdminController::class, 'uploadLogo']);
+            Route::get('admin/settings', [Admin\SettingsAdminController::class, 'show']);
+            Route::put('admin/settings', [Admin\SettingsAdminController::class, 'update']);
+            Route::post('admin/settings/logo', [Admin\SettingsAdminController::class, 'uploadLogo']);
+            Route::delete('admin/settings/logo', [Admin\SettingsAdminController::class, 'deleteLogo']);
+            Route::get('admin/translations', [Admin\TranslationAdminController::class, 'index']);
+            Route::put('admin/translations', [Admin\TranslationAdminController::class, 'update']);
             Route::get('admin/churches/import/template', [Admin\ChurchImportController::class, 'template']);
             Route::post('admin/churches/import', [Admin\ChurchImportController::class, 'import']);
         });
@@ -237,6 +248,30 @@ Route::middleware(['auth:sanctum', 'conference'])->group(function () {
             Route::delete('design/forms/{form:key}/draft', [Admin\DesignController::class, 'discardDraft']);
             Route::get('design/templates', [Admin\DesignController::class, 'templates']);
             Route::post('design/formula/test', [Admin\DesignController::class, 'testFormula']);
+        });
+        // Phase 2B: CUC's structure managed by the IT admin (D29, D38, D42, L17-L22).
+        Route::middleware('permission:structure.manage')->prefix('admin/structure')->group(function () {
+            $s = Admin\StructureAdminController::class;
+            Route::get('tree', [$s, 'tree']);
+            Route::get('types', [$s, 'types']);
+            Route::post('types', [$s, 'storeType']);
+            Route::put('types/{type}', [$s, 'updateType'])->whereNumber('type');
+            Route::post('types/{type}/retire', [$s, 'retireType'])->whereNumber('type');
+            Route::post('types/{type}/restore', [$s, 'restoreType'])->whereNumber('type');
+            Route::post('zones', [$s, 'storeZone']);
+            Route::put('zones/{zone}', [$s, 'updateZone'])->whereNumber('zone');
+            Route::post('districts', [$s, 'storeDistrict']);
+            Route::put('districts/{district}', [$s, 'updateDistrict'])->whereNumber('district');
+            Route::post('districts/{district}/move/preview', [$s, 'previewDistrictMove'])->whereNumber('district');
+            Route::post('districts/{district}/move', [$s, 'moveDistrict'])->whereNumber('district');
+            Route::post('churches', [$s, 'storeChurch']);
+            Route::put('churches/{church}', [$s, 'updateChurch'])->whereNumber('church');
+            Route::post('churches/{church}/move/preview', [$s, 'previewChurchMove'])->whereNumber('church');
+            Route::post('churches/{church}/move', [$s, 'moveChurch'])->whereNumber('church');
+            Route::post('{kind}/{id}/retire/preview', [$s, 'retirePreview'])->whereIn('kind', ['zones', 'districts', 'churches'])->whereNumber('id');
+            Route::post('{kind}/{id}/retire', [$s, 'retire'])->whereIn('kind', ['zones', 'districts', 'churches'])->whereNumber('id');
+            Route::post('{kind}/{id}/restore', [$s, 'restore'])->whereIn('kind', ['zones', 'districts', 'churches'])->whereNumber('id');
+            Route::get('{kind}/{id}/history', [$s, 'history'])->whereIn('kind', ['zones', 'districts', 'churches', 'types'])->whereNumber('id');
         });
         Route::get('admin/audit-logs', [Admin\OpsAdminController::class, 'auditLogs'])->middleware('permission:audit.view');
         Route::post('admin/purge', [Admin\OpsAdminController::class, 'purge'])->middleware('permission:data.purge');

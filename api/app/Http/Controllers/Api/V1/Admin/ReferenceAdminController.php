@@ -7,15 +7,13 @@ use App\Models\Currency;
 use App\Models\Form;
 use App\Models\Target;
 use App\Services\AuditLogger;
-use App\Services\ReportingRules;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 
 /**
- * Reference data: currencies (one default, deactivated not deleted), conference settings
- * (name, logo, language, currency, due-date offset for not-yet-generated periods) and targets.
+ * Reference data: currencies (one default, deactivated not deleted) and targets. Conference
+ * settings are SettingsAdminController.
  */
 class ReferenceAdminController extends Controller
 {
@@ -70,79 +68,6 @@ class ReferenceAdminController extends Controller
         AuditLogger::record('currency.update', $currency->conference_id, $request->user()->id, 'currency', $currency->id, array_keys($input));
 
         return response()->json(['currency' => $currency->fresh()->only('id', 'code', 'name', 'symbol', 'decimals', 'is_default', 'active')]);
-    }
-
-    // ---- Settings ----
-
-    public function settings(Request $request): JsonResponse
-    {
-        $conference = $request->user()->conference;
-
-        // The due offset and reminder days are reporting policies (D33, D34): shown as they apply
-        // from the next monthly period, which is what a save here changes.
-        return response()->json(['settings' => [
-            'name' => $conference->name,
-            'logo_url' => $conference->logo_path ? url(Storage::url($conference->logo_path)) : null,
-            'default_language' => $conference->default_language,
-            'default_currency' => $conference->default_currency,
-            ...ReportingRules::legacySettings($conference->id, ReportingRules::nextEffectiveFrom('monthly')),
-        ]]);
-    }
-
-    public function updateSettings(Request $request): JsonResponse
-    {
-        $input = $request->validate([
-            'name' => ['sometimes', 'string', 'max:200'],
-            'default_language' => ['sometimes', 'string', 'max:8'],
-            'default_currency' => ['sometimes', 'string', 'max:8', 'exists:currencies,code'],
-            'due_offset_days' => ['sometimes', 'integer', 'min:0', 'max:30'],
-            'reminder_days_before' => ['sometimes', 'array', 'max:5'],
-            'reminder_days_before.*' => ['integer', 'min:0', 'max:30'],
-            'reminder_days_after' => ['sometimes', 'array', 'max:5'],
-            'reminder_days_after.*' => ['integer', 'min:0', 'max:30'],
-        ]);
-        $user = $request->user();
-        $conference = $user->conference;
-        DB::transaction(function () use ($input, $conference, $user) {
-            $conference->update(array_intersect_key($input, array_flip(['name', 'default_language', 'default_currency'])));
-            // Shortcuts for the reporting policies of the monthly, quarterly and biannual cycles:
-            // effective from each cycle's next period, audited (D33). The old settings rows are no
-            // longer written or read.
-            foreach (ReportingRules::LEGACY_CYCLES as $cycle) {
-                if (array_key_exists('due_offset_days', $input)) {
-                    ReportingRules::put($user, 'cycle', $cycle, null, 'due_rule',
-                        ['type' => 'days_after_end', 'days' => (int) $input['due_offset_days']], 'Set on the settings screen');
-                }
-                if (array_key_exists('reminder_days_before', $input) || array_key_exists('reminder_days_after', $input)) {
-                    $from = ReportingRules::nextEffectiveFrom($cycle);
-                    $current = ReportingRules::cycleValue($conference->id, $cycle, $from, 'reminders');
-                    $shown = ReportingRules::legacySettings($conference->id, $from, $cycle);
-                    ReportingRules::put($user, 'cycle', $cycle, null, 'reminders', ReportingRules::remindersFromLegacy(
-                        $input['reminder_days_before'] ?? $shown['reminder_days_before'],
-                        $input['reminder_days_after'] ?? $shown['reminder_days_after'],
-                        $current,
-                    ), 'Set on the settings screen');
-                }
-            }
-        });
-        AuditLogger::record('settings.update', $conference->id, $user->id, 'conference', $conference->id, array_keys($input));
-
-        return $this->settings($request);
-    }
-
-    /** Conference logo (png/svg ≤1MB) — replaces the placeholder in the app and PDFs. */
-    public function uploadLogo(Request $request): JsonResponse
-    {
-        $request->validate(['logo' => ['required', 'file', 'mimes:png,svg', 'max:1024']]);
-        $conference = $request->user()->conference;
-        $path = $request->file('logo')->store("brand/{$conference->id}", 'public');
-        if ($conference->logo_path) {
-            Storage::disk('public')->delete($conference->logo_path);
-        }
-        $conference->update(['logo_path' => $path]);
-        AuditLogger::record('settings.logo', $conference->id, $request->user()->id, 'conference', $conference->id, ['path' => $path]);
-
-        return response()->json(['logo_url' => url(Storage::url($path))]);
     }
 
     // ---- Targets ----

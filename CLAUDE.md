@@ -45,7 +45,7 @@ Workflow per feature: requirement and D-numbers → affected components and cont
 ## Core rules
 - Never assume. When the code, the requirements, a paper form or a request is unclear, ask the owner. A smudged cell on a scan is a question, not a guess.
 - Work phase by phase in the order of `docs/AGENT_PROMPT.md`, commit prefixes `setup:`, `p0:` … `p11:`. Do not start a phase with unanswered questions for it.
-- Prove every phase: Pest (with a timeout), `tsc`, lint, Vitest, screenshots at 1440 px and 390 px in light and dark, PDF previews of changed forms. Report failures honestly.
+- Prove every phase: the Pest files for what changed (D85: no full suite per phase; one full run after the last phase), `tsc`, lint, Vitest, screenshots at 1440 px and 390 px in light and dark, PDF previews of changed forms. Report failures honestly.
 - Money is `DECIMAL(20,4)` with a currency. Every tenant table has `conference_id` and a global scope. Soft deletes everywhere except `audit_logs`. Forms are data run by the form engine, never hard-coded screens.
 - Submitted reports look exactly like the paper originals on screen, in print, PDF and Excel (D9, D30). Prints and exports never show "late" (D53); the app shows submission status.
 - Members' giving by name is visible only to the roles in D2 (with D24 and D51), and every view is audited.

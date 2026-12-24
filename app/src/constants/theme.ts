@@ -1,5 +1,5 @@
 /**
- * CUC design tokens (spec section 7.1). Light theme default; dark derived.
+ * Design tokens (spec section 7.1). Light theme default; dark derived.
  */
 export const Colors = {
   navy: '#003365',

@@ -14,7 +14,9 @@ use App\Models\User;
 use App\Models\Zone;
 use App\Services\NotificationService;
 use App\Services\RecipientResolver;
+use App\Services\Structure\StructureTimeline;
 use App\Support\Access;
+use App\Support\ConferenceClock;
 use App\Support\CurrentConference;
 use Illuminate\Console\Command;
 use Illuminate\Support\Collection;
@@ -45,18 +47,22 @@ class NotifyOverdue extends Command
     private function sweep(Conference $conference): void
     {
         $periods = Period::query()
-            ->where('due_on', '<', now()->toDateString())
-            ->where('due_on', '>=', now()->subDays(self::WINDOW_DAYS)->toDateString())
+            ->where('due_on', '<', ConferenceClock::today($conference->id))
+            ->where('due_on', '>=', ConferenceClock::now($conference->id)->subDays(self::WINDOW_DAYS)->toDateString())
             ->get();
         if ($periods->isEmpty()) {
             return;
         }
 
         $forms = Form::query()->where('status', 'published')->with('versions')->get();
-        $districts = District::query()->where('status', 'active')->with('zone')->get();
+        $allDistricts = District::query()->with('zone')->get();
+        $allZones = Zone::query()->get();
         $officers = $this->officers();
 
         foreach ($periods as $period) {
+            // The structure listed on the period's start (L17).
+            $on = $period->starts_on->toDateString();
+            $districts = $allDistricts->whereIn('id', StructureTimeline::listedDistrictIds($on))->values();
             foreach ($forms as $form) {
                 $version = $form->versionForPeriod($period);
                 if (! $version || ! $form->dueOn($period)->endOfDay()->isPast()) {
@@ -69,7 +75,7 @@ class NotifyOverdue extends Command
                 }
                 $subjects = $level === 'district'
                     ? $districts->map(fn (District $d) => ['type' => 'district', 'id' => $d->id, 'district' => $d])
-                    : Zone::query()->get()->map(fn ($z) => ['type' => 'zone', 'id' => $z->id, 'zone' => $z]);
+                    : $allZones->whereIn('id', StructureTimeline::listedZoneIds($on))->values()->map(fn ($z) => ['type' => 'zone', 'id' => $z->id, 'zone' => $z]);
 
                 // Submitted or waived subjects are done (D64).
                 $missing = Submission::query()
@@ -122,7 +128,10 @@ class NotifyOverdue extends Command
         // The form's recipients (D64) follow up, with the pastors' contacts.
         $departmentMembers = RecipientResolver::recipientUsers($form);
 
-        $zoneId = isset($subject['district']) ? $subject['district']->zone_id : $subject['id'];
+        // The zone the district was in on the period's start (L17).
+        $zoneId = isset($subject['district'])
+            ? (StructureTimeline::zoneOf($subject['district']->id, $period->starts_on->toDateString()) ?? $subject['district']->zone_id)
+            : $subject['id'];
         $zoneLeader = User::query()->where('status', 'approved')
             ->whereHas('postings', fn ($q) => $q->current()->where('post_type', Posting::TYPE_ZONE)->where('zone_id', $zoneId))->get();
 

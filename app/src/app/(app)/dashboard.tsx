@@ -8,9 +8,14 @@ import { FontSize, Fonts, Radius } from '../../constants/theme';
 import { useDashboard } from '../../features/dashboards/api';
 import { useChurches } from '../../features/churches/api';
 import { useDraft, useMyForms } from '../../features/forms/api';
+import { startFailText } from '../../features/structure/model';
 import type { MyFormItem } from '../../features/forms/types';
 import { api, ApiError } from '../../lib/api';
+import { useTerms } from '../../i18n/useTerms';
 import { useAuth } from '../../lib/auth';
+import { currencyKey } from '../../lib/config';
+import { useConfig } from '../../lib/ConfigProvider';
+import { MILLION, toMillions } from '../../lib/money';
 import { useTheme } from '../../lib/theme';
 import { ChartCard } from '../../ui/ChartCard';
 import { GlassCard } from '../../ui/GlassCard';
@@ -37,6 +42,8 @@ function shortQuarter(label: string): string {
 export default function Dashboard() {
   const { user, can } = useAuth();
   const { t } = useTranslation();
+  const terms = useTerms();
+  const { currency } = useConfig();
   const { theme } = useTheme();
   const [periodId, setPeriodId] = useState<number | undefined>();
   const [zoneId, setZoneId] = useState<number | undefined>();
@@ -108,12 +115,12 @@ export default function Dashboard() {
   const hasContent = (data?.kpis ?? []).length > 0 || !!status || trend6.length > 1;
   const trendLabels = trend6.map((p) => shortQuarter(p.label));
 
-  // Tithe units adapt to the data: millions with 1 decimal once anything reaches 1M UGX.
+  // Tithe units adapt to the data: millions with 1 decimal once anything reaches a million of the organisation's currency.
   const titheZones = data?.tithe_by_zone ?? [];
   const titheChurches = data?.tithe_by_church ?? [];
   const titheMax = Math.max(0, ...titheZones.flatMap((z) => [z.received, z.remitted]), ...titheChurches.flatMap((c) => [c.received, c.remitted]));
-  const titheMillions = titheMax >= 1_000_000;
-  const titheVal = (v: number) => (titheMillions ? Math.round(v / 100_000) / 10 : v);
+  const titheMillions = titheMax >= MILLION;
+  const titheVal = (v: number) => (titheMillions ? toMillions(v) : v);
 
   /** Compact label for the by-church charts (names can be long). */
   const trunc = (s: string, n = 12) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -291,7 +298,7 @@ export default function Dashboard() {
 
       {titheZones.length > 0 ? (
         <ChartCard
-          title={titheMillions ? t('dashboard.tithe_zone_title') : t('dashboard.tithe_zone_title_plain')}
+          title={titheMillions ? t(currencyKey('dashboard.tithe_zone_title', currency.code), { currency: currency.code }) : t(currencyKey('dashboard.tithe_zone_title_plain', currency.code), { currency: currency.code })}
           kind="grouped"
           labels={titheZones.map((z) => z.code)}
           series={[
@@ -353,6 +360,7 @@ export default function Dashboard() {
             title={draft.isPending ? t('forms.opening') : t('common.continue')}
             onPress={() => openDueNow(dueNow)}
           />
+          {draft.error ? <Text accessibilityRole="alert" style={[styles.dueError, { color: theme.danger }]}>{startFailText(draft.error, (k) => t(k), t('fill.start_failed'))}</Text> : null}
         </GlassCard>
       ) : null}
 
@@ -365,7 +373,7 @@ export default function Dashboard() {
 
       {titheChurches.length > 0 ? (
         <ChartCard
-          title={titheMillions ? t('dashboard.tithe_church_title') : t('dashboard.tithe_church_title_plain')}
+          title={titheMillions ? t(currencyKey('dashboard.tithe_church_title', currency.code), { currency: currency.code }) : t(currencyKey('dashboard.tithe_church_title_plain', currency.code), { currency: currency.code })}
           kind="grouped"
           labels={titheChurches.map((c) => trunc(c.name))}
           series={[
@@ -458,8 +466,8 @@ export default function Dashboard() {
           />
           {view === 'conference' || view === 'department' ? (
             <FilterChip
-              label={ctx?.zone?.code ?? t('dashboard.all_zones')}
-              accessibilityLabel={t('dashboard.pick_zone')}
+              label={ctx?.zone?.code ?? t('dashboard.all_zones', { zones: terms.level('zone', 2).toLowerCase() })}
+              accessibilityLabel={t('dashboard.pick_zone', { zone: terms.level('zone').toLowerCase() })}
               onPress={() => setPicker('zone')}
             />
           ) : null}
@@ -490,13 +498,13 @@ export default function Dashboard() {
           </Pressable>
         ))}
       </Modal>
-      <Modal visible={picker === 'zone'} title={t('dashboard.pick_zone')} onClose={() => setPicker(null)}>
+      <Modal visible={picker === 'zone'} title={t('dashboard.pick_zone', { zone: terms.level('zone').toLowerCase() })} onClose={() => setPicker(null)}>
         <Pressable
           accessibilityRole="button"
           onPress={() => { setZoneId(undefined); setPicker(null); }}
           style={styles.pickRow}
         >
-          <Text style={[styles.pickText, { color: !ctx?.zone ? theme.link : theme.text }]}>{t('dashboard.all_zones')}</Text>
+          <Text style={[styles.pickText, { color: !ctx?.zone ? theme.link : theme.text }]}>{t('dashboard.all_zones', { zones: terms.level('zone', 2).toLowerCase() })}</Text>
         </Pressable>
         {(ctx?.zones ?? []).map((z, i) => (
           <Pressable
@@ -516,6 +524,7 @@ export default function Dashboard() {
 }
 
 const styles = StyleSheet.create({
+  dueError: { fontFamily: Fonts.bodyMedium, fontSize: FontSize.sm, marginTop: 8 },
   scopeLine: { fontSize: FontSize.sm, fontFamily: Fonts.bodySemi, marginBottom: 4 },
   scopeSwitch: { marginBottom: 10 },
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 },

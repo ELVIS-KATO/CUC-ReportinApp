@@ -29,7 +29,7 @@ class AuthController extends Controller
             'zone_id' => ['required', 'integer'],
             'district_id' => ['required', 'integer'],
             'position' => ['required', Rule::in(Posting::REGISTRABLE_POSITIONS)],
-            // D37: a treasurer registers for one church of the district.
+            // D37: a treasurer registers for one church of the district; D24: an associate may name theirs.
             'church_id' => [Rule::requiredIf(in_array($request->input('position'), Posting::TREASURER_POSITIONS, true)), 'nullable', 'integer'],
             'claims_zone_leadership' => ['sometimes', 'boolean'],
             'accept_policy' => ['accepted'],

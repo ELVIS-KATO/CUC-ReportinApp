@@ -6,6 +6,7 @@ use App\Exceptions\AppException;
 use App\Models\Intervention;
 use App\Models\Submission;
 use App\Models\User;
+use App\Services\Translations\FormLabels;
 use App\Support\Access;
 use Illuminate\Support\Facades\DB;
 
@@ -131,7 +132,7 @@ final class InterventionService
             'form' => ['id' => $submission->form->id, 'key' => $submission->form->key, 'name' => $submission->form->name],
             'period' => ['id' => $submission->period->id, 'label' => $submission->period->label],
             'subject' => SubmissionService::subjectName($submission),
-            'definition' => $definition,
+            'definition' => FormLabels::overlay($definition, $submission->form->key, (int) $submission->conference_id),
             'answers' => $answers,
             'submitted_at' => $submission->submitted_at?->toIso8601String(),
             'read_only' => true,

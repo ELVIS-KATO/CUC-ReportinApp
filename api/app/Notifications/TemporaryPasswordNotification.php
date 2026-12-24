@@ -2,6 +2,8 @@
 
 namespace App\Notifications;
 
+use App\Support\ConferenceClock;
+use App\Support\Settings\Settings;
 use Carbon\CarbonInterface;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -30,14 +32,17 @@ final class TemporaryPasswordNotification extends Notification implements Should
 
     public function toMail(object $notifiable): MailMessage
     {
-        $expires = $this->expiresAt->copy()->setTimezone('Africa/Kampala')->format('j M Y, H:i');
+        $conferenceId = $notifiable->conference_id ?? null;
+        $timezone = ConferenceClock::timezone($conferenceId);
+        $expires = $this->expiresAt->copy()->setTimezone($timezone)->format('j M Y, H:i');
+        $app = (string) Settings::instance()->get('org.app_name', $conferenceId);
 
         return (new MailMessage)
-            ->subject(__('cuc.mail.temporary_password.subject'))
+            ->subject(__('cuc.mail.temporary_password.subject', ['app' => $app]))
             ->greeting(__('cuc.mail.temporary_password.greeting', ['name' => $notifiable->name]))
-            ->line(__('cuc.mail.temporary_password.set'))
+            ->line(__('cuc.mail.temporary_password.set', ['app' => $app]))
             ->line(__('cuc.mail.temporary_password.first_sign_in'))
-            ->line(__('cuc.mail.temporary_password.expires', ['expires' => $expires]))
+            ->line(__('cuc.mail.temporary_password.expires', ['expires' => $expires, 'timezone' => $timezone]))
             ->action(__('cuc.mail.temporary_password.action'), config('app.frontend_url').'/login')
             ->line(__('cuc.mail.temporary_password.not_expected'));
     }

@@ -4,15 +4,13 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { Colors, FontSize } from '../../../constants/theme';
-import { useAdminMutation, useCurrencies, useSettings, useTargets } from '../../../features/admin/api';
-import { parseReminderDays } from '../../../features/admin/reminderDays';
-import { pickFileWeb, postFile } from '../../../features/admin/upload';
+import { useAdminMutation, useCurrencies, useTargets } from '../../../features/admin/api';
 import { api } from '../../../lib/api';
+import { useTerms } from '../../../i18n/useTerms';
 import { useAuth } from '../../../lib/auth';
 import { useTheme } from '../../../lib/theme';
 import { GlassCard } from '../../../ui/GlassCard';
 import { NeuButton } from '../../../ui/NeuButton';
-import { NeuInput } from '../../../ui/NeuInput';
 import { Screen } from '../../../ui/Screen';
 import { SegmentedControl } from '../../../ui/SegmentedControl';
 import { SkeletonBlock } from '../../../ui/states';
@@ -22,80 +20,22 @@ export default function AdminReference() {
   const { t } = useTranslation();
   const { theme } = useTheme();
   const TABS = [
-    { value: 'settings', label: t('admin.settings') },
     { value: 'currencies', label: t('admin.currencies') },
     { value: 'targets', label: t('admin.targets') },
   ];
-  const tabs = TABS.filter((tb) =>
-    tb.value === 'settings' ? can('settings.manage') : tb.value === 'currencies' ? can('currencies.manage') : can('targets.manage'));
+  const tabs = TABS.filter((tb) => (tb.value === 'currencies' ? can('currencies.manage') : can('targets.manage')));
   const params = useLocalSearchParams<{ tab?: string }>();
   const [tab, setTab] = useState(() =>
-    tabs.some((tb) => tb.value === params.tab) ? (params.tab as string) : (tabs[0]?.value ?? 'settings'));
+    tabs.some((tb) => tb.value === params.tab) ? (params.tab as string) : (tabs[0]?.value ?? 'currencies'));
 
   return (
     <Screen>
       <Text style={[styles.title, { color: theme.text }]}>{t('admin.reference_title')}</Text>
       <SegmentedControl options={tabs} value={tab} onChange={setTab} />
       <View style={{ height: 12 }} />
-      {tab === 'settings' ? <SettingsTab /> : null}
       {tab === 'currencies' ? <CurrenciesTab /> : null}
       {tab === 'targets' ? <TargetsTab /> : null}
     </Screen>
-  );
-}
-
-function SettingsTab() {
-  const { t } = useTranslation();
-  const { theme } = useTheme();
-  const { data, refetch } = useSettings();
-  const [name, setName] = useState<string | null>(null);
-  const [offset, setOffset] = useState<string | null>(null);
-  const [remindBefore, setRemindBefore] = useState<string | null>(null);
-  const [remindAfter, setRemindAfter] = useState<string | null>(null);
-  const save = useAdminMutation((b: Record<string, unknown>) => api('admin/settings', { method: 'PUT', body: b }), ['admin-settings']);
-  const [err, setErr] = useState<string | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
-
-  if (!data) return <SkeletonBlock lines={4} />;
-  const inputStyle = [styles.input, { color: theme.text, backgroundColor: theme.inputBg, borderColor: theme.glassBorder }];
-  const beforeRaw = remindBefore ?? String((data.reminder_days_before ?? [])[0] ?? '');
-  const afterRaw = remindAfter ?? String((data.reminder_days_after ?? [])[0] ?? '');
-  const before = parseReminderDays(beforeRaw);
-  const after = parseReminderDays(afterRaw);
-  return (
-    <GlassCard style={styles.card}>
-      <Text style={[styles.section, { color: theme.text }]}>{t('common.conference')}</Text>
-      <TextInput value={name ?? data.name} onChangeText={setName} placeholder={t('admin.conference_name')} placeholderTextColor={theme.textSoft} style={inputStyle} accessibilityLabel={t('admin.conference_name')} />
-      <TextInput value={offset ?? String(data.due_offset_days)} onChangeText={setOffset} placeholder={t('admin.due_offset_placeholder')} placeholderTextColor={theme.textSoft} style={inputStyle} keyboardType="number-pad" accessibilityLabel={t('admin.due_offset_placeholder')} />
-      <Text style={[styles.meta, { color: theme.textSoft }]}>{t('admin.reminder_window_hint')}</Text>
-      <NeuInput label={t('admin.reminder_days_before_placeholder')} value={beforeRaw} onChangeText={setRemindBefore} keyboardType="number-pad" error={before === null ? t('admin.reminder_days_invalid') : undefined} />
-      <NeuInput label={t('admin.reminder_days_after_placeholder')} value={afterRaw} onChangeText={setRemindAfter} keyboardType="number-pad" error={after === null ? t('admin.reminder_days_invalid') : undefined} />
-      <Text style={[styles.meta, { color: theme.textSoft }]}>{t('admin.language_currency', { language: data.default_language, currency: data.default_currency })}</Text>
-      <View style={styles.btnRow}>
-        <NeuButton title={t('common.save')} onPress={() => {
-          setErr(null);
-          setMsg(null);
-          // The server keeps one value per side (the window ends); blank = none on that side.
-          if (before === null || after === null) { setErr(t('admin.reminder_days_invalid')); return; }
-          save.mutateAsync({
-            name: name ?? data.name,
-            due_offset_days: Number(offset ?? data.due_offset_days),
-            reminder_days_before: before,
-            reminder_days_after: after,
-          })
-            .then(() => setMsg(t('common.saved'))).catch((e) => setErr(e.message));
-        }} />
-        <NeuButton title={t('admin.upload_logo')} onPress={async () => {
-          const file = await pickFileWeb('.png,.svg');
-          if (!file) return;
-          postFile<{ logo_url: string }>('admin/settings/logo', 'logo', file)
-            .then(() => { setMsg(t('admin.logo_updated')); void refetch(); })
-            .catch((e) => setErr(e.message));
-        }} />
-      </View>
-      {msg ? <Text style={styles.ok}>{msg}</Text> : null}
-      {err ? <Text style={styles.error}>{err}</Text> : null}
-    </GlassCard>
   );
 }
 
@@ -145,6 +85,7 @@ function CurrenciesTab() {
 
 function TargetsTab() {
   const { t } = useTranslation();
+  const terms = useTerms();
   const { theme } = useTheme();
   const { data, isLoading } = useTargets();
   const [form, setForm] = useState({ form_key: 'church_tithe_q', field_key: '', scope_type: 'conference', year: String(new Date().getFullYear()), quarter: '', value: '' });
@@ -163,7 +104,7 @@ function TargetsTab() {
       </View>
       <View style={styles.inline}>
         <SegmentedControl
-          options={[{ value: 'conference', label: t('common.conference') }, { value: 'zone', label: t('common.zone') }, { value: 'district', label: t('common.district') }]}
+          options={[{ value: 'conference', label: t('common.conference') }, { value: 'zone', label: terms.level('zone') }, { value: 'district', label: terms.level('district') }]}
           value={form.scope_type}
           onChange={(v) => set('scope_type', v)}
         />

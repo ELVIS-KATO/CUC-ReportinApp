@@ -4,7 +4,7 @@ namespace App\Services;
 
 use App\Exceptions\AppException;
 use App\Models\Submission;
-use Illuminate\Support\Carbon;
+use App\Support\ConferenceClock;
 
 /**
  * D33: when a report may be sent is a reporting-policy choice per cycle (or per form): any time,
@@ -19,7 +19,7 @@ final class SendGate
         $state = ['open' => true, 'gate' => $gate];
 
         if (in_array($gate, ['after_period_end', 'after_period_end_and_monthlies'], true)) {
-            $ends = Carbon::parse($submission->period->ends_on->toDateString(), 'Africa/Kampala')->endOfDay();
+            $ends = ConferenceClock::parse($submission->period->ends_on->toDateString(), $submission->conference_id)->endOfDay();
             if ($ends->isFuture()) {
                 $state['open'] = false;
                 $state['opens_on'] = $ends->copy()->addDay()->toDateString();

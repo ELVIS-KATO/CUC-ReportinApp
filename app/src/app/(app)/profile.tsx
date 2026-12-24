@@ -4,7 +4,7 @@ import Constants from 'expo-constants';
 import { useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import type { TFunction } from 'i18next';
+import { useTerms } from '../../i18n/useTerms';
 
 import { Colors, FontSize, Fonts, Radius, Spacing } from '../../constants/theme';
 import { useDashboard } from '../../features/dashboards/api';
@@ -29,15 +29,11 @@ const WIDE = 900;
 const TABS = ['overview', 'appearance', 'notifications', 'security', 'device'] as const;
 type Tab = (typeof TABS)[number];
 
-function roleLabel(role: string | undefined, t: TFunction): string {
-  if (!role) return '';
-  return t(`roles.${role}`, role.replace(/_/g, ' ')).replace(/\b\w/g, (c) => c.toUpperCase());
-}
-
 /** Profile hub — hero, then tabbed settings panes inside one card. */
 export default function Profile() {
   const { user, signOut } = useAuth();
   const { t } = useTranslation();
+  const terms = useTerms();
   const { theme, mode, setMode, liteLook, setLiteLook } = useTheme();
   const { width } = useWindowDimensions();
   const wide = width >= WIDE;
@@ -86,7 +82,7 @@ export default function Profile() {
               <View style={[!wide && { alignItems: 'center' }]}>
                 <Text style={styles.heroName}>{user?.name}</Text>
                 <View style={[styles.rolePill, !wide && { alignSelf: 'center' }]}>
-                  <Text style={styles.rolePillText}>{roleLabel(user?.roles[0], t)}</Text>
+                  <Text style={styles.rolePillText}>{(user?.roles[0] ? terms.role(user.roles[0]) : '')}</Text>
                 </View>
                 <Text style={[styles.heroMeta, !wide && { textAlign: 'center' }]}>
                   {[user?.email, user?.phone, user?.conference?.name].filter(Boolean).join(' · ')}
@@ -128,10 +124,10 @@ export default function Profile() {
                 <Detail label={t('common.name')} value={user?.name} />
                 <Detail label={t('common.email')} value={user?.email} />
                 <Detail label={t('common.phone')} value={user?.phone} />
-                <Detail label={t('profile.roles_label')} value={user?.roles.map((r) => roleLabel(r, t)).join(', ')} />
+                <Detail label={t('profile.roles_label')} value={user?.roles.map((r) => terms.role(r)).join(', ')} />
                 <Detail
                   label={t('profile.postings_label')}
-                  value={user?.postings.map((p) => `${roleLabel(p.position, t)} — ${p.district.name}, ${p.zone.name}`).join('\n') || '—'}
+                  value={user?.postings.map((p) => `${terms.role(p.position)} — ${p.district.name}, ${p.zone.name}`).join('\n') || '—'}
                 />
                 <Detail label={t('profile.conference_label')} value={user?.conference?.name} />
                 <Detail label={t('profile.language')} value={language === 'lg' ? 'Luganda' : 'English'} />

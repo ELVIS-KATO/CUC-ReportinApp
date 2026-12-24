@@ -22,6 +22,7 @@ use Database\Seeders\DatabaseSeeder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\PermissionRegistrar;
+use Tests\TestCase;
 
 /*
  * Lead follow-ups after the phase 1 review: assistant and delegated seats only through their own
@@ -152,6 +153,7 @@ test('a pastor who also holds the assistant role keeps the pastor grants without
 // ---------------------------------------------------------------- 2: derived values in the history
 
 test('an edit records the calculated paths it changed, and giving rows stay hidden from non-D2 viewers', function () {
+    $this->onDate(TestCase::BEFORE_2027); // sends a report of the current quarter: the 2026 send rule ("monthlies first")
     $pastor = $this->makeUser('district_pastor', $this->district('Makerere'));
     $submission = lfWithGivingCalc(lfSentSabbath($pastor));
     $director = $this->makeUser('departmental_director');
@@ -199,6 +201,7 @@ test('percent and underscore in search are literal on /staff and /admin/users', 
 // ---------------------------------------------------------------- 4: quiet auto receipt
 
 test('an automatic receipt is skipped quietly when the report changed status under the lock', function () {
+    $this->onDate(TestCase::BEFORE_2027); // sends a report of the current quarter: the 2026 send rule ("monthlies first")
     $pastor = $this->makeUser('district_pastor', $this->district('Makerere'));
     $submission = lfSentSabbath($pastor);
     $director = $this->makeUser('departmental_director');
@@ -215,6 +218,7 @@ test('an automatic receipt is skipped quietly when the report changed status und
 });
 
 test('the GET still shows the report when it is returned between the open and the receipt lock', function () {
+    $this->onDate(TestCase::BEFORE_2027); // sends a report of the current quarter: the 2026 send rule ("monthlies first")
     $pastor = $this->makeUser('district_pastor', $this->district('Makerere'));
     $submission = lfSentSabbath($pastor);
     $director = $this->makeUser('departmental_director');
@@ -297,6 +301,7 @@ test('an unknown cycle is still refused', function () {
 // ---------------------------------------------------------------- 7b: F10, the v1 2026 window
 
 test('the 2026 monthly church_monthly counts departmental reports of the calendar year', function () {
+    $this->onDate(TestCase::BEFORE_2027); // church_monthly is monthly in 2026
     $district = $this->district('Makerere');
     $pastor = $this->makeUser('district_pastor', $district);
     $make = function (string $formKey, Period $period) use ($district, $pastor) {

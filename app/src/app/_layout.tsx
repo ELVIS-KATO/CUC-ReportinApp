@@ -12,6 +12,7 @@ import { useEffect } from 'react';
 
 import i18n from '../i18n';
 import { AuthProvider, useAuth } from '../lib/auth';
+import { ConfigProvider } from '../lib/ConfigProvider';
 import { getLocalPreferences } from '../lib/preferences';
 import { ThemeProvider, useTheme } from '../lib/theme';
 
@@ -58,6 +59,7 @@ export default function RootLayout() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
+        <ConfigProvider>
         <ThemeProvider>
           <LanguageSync />
           <ThemedStatusBar />
@@ -73,6 +75,7 @@ export default function RootLayout() {
             <Stack.Screen name="(app)" />
           </Stack>
         </ThemeProvider>
+        </ConfigProvider>
       </AuthProvider>
     </QueryClientProvider>
   );

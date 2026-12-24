@@ -44,6 +44,21 @@ return [
         'draft_conflict' => 'Someone else changed the same fields while you were editing. Choose which values to keep.',
         'posting_warnings' => 'This posting breaks the usual pattern. Check the warnings and confirm to save it.',
         'send_gate_closed' => 'This report cannot be sent yet: :reason',
+        'period_in_use' => 'A later period already has a report, so this calendar change cannot be applied.',
+        // Phase 2B: structure (D29, L17-L22, L55-L66).
+        'date_too_early' => 'That date is too early: a report already sent would change. The earliest date is :date.',
+        'same_parent' => 'It is already there on that date.',
+        'parent_retired' => 'That zone or district is retired on that date.',
+        'item_retired' => 'This item is retired on that date. Restore it first.',
+        'already_retired' => 'This item is already retired.',
+        'not_retired' => 'This item is not retired.',
+        'has_active_children' => 'Move or retire what it still contains first.',
+        'type_retired' => 'That type is retired and cannot be chosen.',
+        'type_key_taken' => 'A type with this key already exists (keys are never reused).',
+        'zone_code_taken' => 'A zone with this code already exists.',
+        'district_name_taken' => 'A district with this name already exists in that zone.',
+        'structure_warnings' => 'This breaks the usual pattern. Check the warnings and confirm to save it.',
+        'subject_retired' => 'This church, district or zone is not listed for that period, so no new report can be started for it.',
         'edit_window_closed' => 'The time to edit this report has ended. Ask to edit it instead.',
         'edit_request_pending' => 'A request to edit this report is already waiting for a decision.',
         'edit_request_not_needed' => 'This report can still be edited without a request.',
@@ -79,11 +94,11 @@ return [
 
     'mail' => [
         'temporary_password' => [
-            'subject' => 'Your CUC Reporting password was changed',
+            'subject' => 'Your :app password was changed',
             'greeting' => 'Hello :name,',
-            'set' => 'The IT admin has set a temporary password on your CUC Reporting account. They will tell you what it is.',
+            'set' => 'The IT admin has set a temporary password on your :app account. They will tell you what it is.',
             'first_sign_in' => 'When you sign in with it, you will be asked to choose your own new password before you can continue.',
-            'expires' => 'The temporary password stops working on :expires (Kampala time) if it has not been used.',
+            'expires' => 'The temporary password stops working on :expires (:timezone time) if it has not been used.',
             'action' => 'Sign in',
             'not_expected' => 'If you did not expect this, contact the Conference office.',
         ],
@@ -177,5 +192,10 @@ return [
 
     'delegation' => [
         'all_forms' => 'all forms',
+    ],
+
+    'print' => [
+        // The subject line of an assembled export: every unit of a level, e.g. "All zones".
+        'all_of' => 'All :levels',
     ],
 ];

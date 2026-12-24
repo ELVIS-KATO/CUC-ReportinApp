@@ -7,6 +7,7 @@ use App\Models\Church;
 use App\Models\District;
 use App\Models\Posting;
 use App\Models\User;
+use App\Services\Structure\StructureTimeline;
 use App\Support\CurrentConference;
 use App\Support\Phone;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -20,7 +21,7 @@ use Illuminate\Support\Facades\DB;
 final class RegistrationService
 {
     /**
-     * @param  array{name: string, phone: string, email: string, password: string, zone_id: int, district_id: int, position: string}  $input
+     * @param  array{name: string, phone: string, email: string, password: string, zone_id: int, district_id: int, position: string, church_id?: ?int}  $input
      * @return array{user: User, flagged_conflict: bool}
      */
     public function register(array $input): array
@@ -32,20 +33,28 @@ final class RegistrationService
         // Public endpoint: no conference in context yet, so the district is read unscoped.
         $district = District::withoutGlobalScope('conference')->with(['zone' => fn ($q) => $q->withoutGlobalScope('conference')])
             ->find($input['district_id']);
-        if (! $district || $district->zone_id !== (int) $input['zone_id'] || ! $district->zone) {
+        if (! $district || $district->zone_id !== (int) $input['zone_id'] || ! $district->zone
+            || ! StructureTimeline::districtListed($district->id, StructureTimeline::today($district->conference_id), $district->conference_id)) {
             throw AppException::invalid('district_not_in_zone', 'district_id');
         }
         $conferenceId = $district->conference_id;
 
-        // D37: treasurers claim one church of the district; their pastors approve them.
+        // D37: treasurers claim one church of the district; their pastors approve them. D24, D25: an
+        // associate pastor may name their church (optional, like the IT admin's account form). Either
+        // must be a church listed in the chosen district today (not retired, L19).
         $isTreasurer = in_array($input['position'], Posting::TREASURER_POSITIONS, true);
+        $isAssociate = $input['position'] === Posting::ASSOCIATE_PASTOR;
         $church = null;
-        if ($isTreasurer) {
-            $church = Church::withoutGlobalScope('conference')->where('district_id', $district->id)
-                ->where('active', true)->find($input['church_id'] ?? 0);
-            if (! $church) {
-                throw AppException::invalid('church_required', 'church_id');
+        $associateChurchId = null;
+        if ($isTreasurer || ($isAssociate && ! empty($input['church_id']))) {
+            $listed = StructureTimeline::churchIds($district->id, StructureTimeline::today($conferenceId), $conferenceId);
+            $found = in_array((int) ($input['church_id'] ?? 0), $listed, true)
+                ? Church::withoutGlobalScope('conference')->find((int) $input['church_id'])
+                : null;
+            if (! $found) {
+                throw $isTreasurer ? AppException::invalid('church_required', 'church_id') : AppException::invalid('church_not_in_district', 'church_id');
             }
+            $isTreasurer ? $church = $found : $associateChurchId = $found->id;
         }
 
         $exists = User::query()->where('conference_id', $conferenceId)
@@ -55,7 +64,7 @@ final class RegistrationService
         }
 
         try {
-            return app(CurrentConference::class)->within($conferenceId, fn () => DB::transaction(function () use ($input, $phone, $email, $district, $conferenceId, $isTreasurer, $church) {
+            return app(CurrentConference::class)->within($conferenceId, fn () => DB::transaction(function () use ($input, $phone, $email, $district, $conferenceId, $isTreasurer, $church, $associateChurchId) {
                 $user = User::query()->create([
                     'conference_id' => $conferenceId,
                     'name' => trim($input['name']),
@@ -98,6 +107,7 @@ final class RegistrationService
                     'user_id' => $user->id,
                     'post_type' => Posting::TYPE_DISTRICT,
                     'district_id' => $district->id,
+                    'church_id' => $associateChurchId,
                     'position' => $input['position'],
                     // Only a district pastor can carry the zone/station leadership claim.
                     'claims_zone_leadership' => $input['position'] === 'district_pastor'
@@ -113,7 +123,7 @@ final class RegistrationService
                     ['user_id' => $user->id, 'district_id' => $district->id],
                 );
                 AuditLogger::record('auth.register', $conferenceId, $user->id, 'user', $user->id, [
-                    'district_id' => $district->id, 'position' => $input['position'], 'flagged_conflict' => $flagged,
+                    'district_id' => $district->id, 'church_id' => $associateChurchId, 'position' => $input['position'], 'flagged_conflict' => $flagged,
                 ]);
 
                 return ['user' => $user, 'flagged_conflict' => $flagged];

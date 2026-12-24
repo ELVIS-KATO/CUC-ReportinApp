@@ -9,6 +9,7 @@ use App\Models\Submission;
 use App\Models\User;
 use App\Models\Zone;
 use App\Services\ReportingRules;
+use App\Services\Structure\StructureTimeline;
 use App\Support\CurrentConference;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -36,6 +37,8 @@ function qbQueries(TestCase $t, string $uri, User $user): int
 {
     Auth::forgetGuards();
     app()->forgetInstance(ReportingRules::class);
+    // Per-request memos start empty, as in production (one PHP process per request).
+    app()->forgetInstance(StructureTimeline::class);
     $headers = qbHelper($t, 'tokenHeaders', $user);
     DB::flushQueryLog();
     DB::enableQueryLog();
@@ -65,7 +68,7 @@ function qbAddLoad(TestCase $t, int $n, Zone $zone, string $tag): void
     app(CurrentConference::class)->within($conferenceId, function () use ($n, $zone, $tag) {
         $quarter = qbQuarter();
         $districts = collect(range(1, $n))->map(fn ($i) => District::query()->create([
-            'zone_id' => $zone->id, 'name' => "QB {$tag} District {$i}", 'status' => 'active',
+            'zone_id' => $zone->id, 'name' => "QB {$tag} District {$i}",
         ]));
         $templates = Form::query()->whereIn('key', ['secretary_stats_q', 'youth_q'])->get();
         foreach ($templates as $template) {

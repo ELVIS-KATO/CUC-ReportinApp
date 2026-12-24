@@ -15,6 +15,8 @@ use App\Models\User;
 use App\Models\Zone;
 use App\Services\NotificationService;
 use App\Services\ReportingRules;
+use App\Services\Structure\StructureTimeline;
+use App\Support\ConferenceClock;
 use App\Support\CurrentConference;
 use Carbon\CarbonInterface;
 use Illuminate\Console\Command;
@@ -56,8 +58,8 @@ class NotifyReminders extends Command
 
     private function sweep(Conference $conference): void
     {
-        // All day arithmetic in Africa/Kampala — the business timezone deadlines mean.
-        $today = Carbon::now('Africa/Kampala')->startOfDay();
+        // All day arithmetic in the conference timezone (D82): the calendar days deadlines mean.
+        $today = ConferenceClock::now()->startOfDay();
 
         $periods = Period::query()
             ->where('ends_on', '>=', $today->copy()->subDays(self::WINDOW_BACK_DAYS)->toDateString())
@@ -73,11 +75,14 @@ class NotifyReminders extends Command
             ->map(fn (AppNotification $n) => $n->data['key'] ?? null)->filter()->flip()->map(fn () => true)->all();
 
         $forms = Form::query()->where('status', 'published')->with('versions')->get();
-        $districts = District::query()->where('status', 'active')->get();
-        // Zones have no status column — the global scope already excludes soft-deleted ones.
-        $zones = Zone::query()->get();
+        $allDistricts = District::query()->get();
+        $allZones = Zone::query()->get();
 
         foreach ($periods as $period) {
+            // The structure listed on the period's start (L17): retired items get no reminder.
+            $on = $period->starts_on->toDateString();
+            $districts = $allDistricts->whereIn('id', StructureTimeline::listedDistrictIds($on))->values();
+            $zones = $allZones->whereIn('id', StructureTimeline::listedZoneIds($on))->values();
             foreach ($forms as $form) {
                 $version = $form->versionForPeriod($period);
                 if (! $version) {
@@ -91,7 +96,7 @@ class NotifyReminders extends Command
                 $level = $version->subject_level ?? $form->subject_level;
                 $subjects = match ($level) {
                     'zone' => $zones->map(fn (Zone $z) => ['type' => 'zone', 'id' => $z->id, 'name' => $z->name]),
-                    'church' => Church::query()->where('active', true)->whereIn('district_id', $districts->pluck('id'))->get()
+                    'church' => Church::query()->whereIn('id', StructureTimeline::churchIdsOf($districts->pluck('id'), $on))->get()
                         ->map(fn (Church $c) => ['type' => 'church', 'id' => $c->id, 'name' => $c->name]),
                     default => $districts->map(fn (District $d) => ['type' => 'district', 'id' => $d->id, 'name' => $d->name]),
                 };
@@ -148,7 +153,9 @@ class NotifyReminders extends Command
         $postings = match ($subject['type']) {
             'church' => $form->filler === 'treasury'
                 ? fn ($q) => $q->current()->where('post_type', Posting::TYPE_CHURCH)->where('church_id', $subject['id'])
-                : fn ($q) => $q->activePastorate()->where('district_id', Church::query()->whereKey($subject['id'])->value('district_id')),
+                // The pastors of the district that lists the church for this period (L17).
+                : fn ($q) => $q->activePastorate()->where('district_id', StructureTimeline::districtOf((int) $subject['id'], $period->starts_on->toDateString())
+                    ?? Church::query()->whereKey($subject['id'])->value('district_id')),
             'zone' => fn ($q) => $q->current()->where('post_type', Posting::TYPE_ZONE)->where('zone_id', $subject['id']),
             default => fn ($q) => $q->activePastorate()->where('district_id', $subject['id']),
         };

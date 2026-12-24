@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Forms\LabelTokens;
 use App\Http\Controllers\Controller;
-use App\Models\Church;
 use App\Models\Department;
 use App\Models\District;
 use App\Models\DraftFieldEdit;
@@ -14,6 +13,7 @@ use App\Models\Posting;
 use App\Models\Submission;
 use App\Models\SubmissionRevision;
 use App\Models\User;
+use App\Models\Zone;
 use App\Services\AuditLogger;
 use App\Services\GivingAccess;
 use App\Services\NotificationService;
@@ -22,8 +22,10 @@ use App\Services\RecipientResolver;
 use App\Services\ReportScope;
 use App\Services\SectionVisibility;
 use App\Services\SignOffService;
+use App\Services\Structure\StructureTimeline;
 use App\Services\SubmissionEditService;
 use App\Services\SubmissionService;
+use App\Services\Translations\FormLabels;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -396,12 +398,14 @@ class SubmissionController extends Controller
         if (! $form || ! $period || $form->subject_level !== 'district') {
             return null;
         }
-        $districts = ReportScope::rosterDistrictsQuery($user, $form);
+        // The structure listed on the period's start (L17): its districts, and their zones then.
+        $on = $period->starts_on->toDateString();
+        $districts = ReportScope::rosterDistrictsQuery($user, $form, $on);
         if ($districts === null) {
             return null;
         }
         $districts
-            ->when(! empty($filters['zone']), fn (Builder $q) => $q->where('zone_id', (int) $filters['zone']))
+            ->when(! empty($filters['zone']), fn (Builder $q) => $q->whereIn('id', StructureTimeline::districtIds((int) $filters['zone'], $on)))
             ->when(! empty($filters['district']), fn (Builder $q) => $q->whereKey((int) $filters['district']));
 
         return ['form' => $form, 'period' => $period, 'districts' => $districts];
@@ -439,16 +443,15 @@ class SubmissionController extends Controller
         $withPastors = $seeContacts || $user->hasPermissionTo('reports.view.zone');
         $pastors = $withPastors ? $this->districtPastors($districts->keys()->all()) : collect();
 
-        // One grouped count query — the cards show "N churches" per district row.
-        $churchCounts = Church::withoutGlobalScope('conference')
-            ->whereIn('district_id', $districts->keys()->all())
-            ->selectRaw('district_id, count(*) as c')
-            ->groupBy('district_id')
-            ->pluck('c', 'district_id');
+        // The cards show "N churches" per district row: the churches listed on the period's start.
+        $on = $roster['period']->starts_on->toDateString();
+        $churchCounts = $districts->keys()->mapWithKeys(fn ($id) => [$id => count(StructureTimeline::churchIds((int) $id, $on))]);
+        $movedZones = [];
 
         $zones = [];
         foreach ($districts as $district) {
-            $zone = $district->zone;
+            $zoneId = StructureTimeline::zoneOf($district->id, $on) ?? (int) $district->zone_id;
+            $zone = (int) $district->zone_id === $zoneId ? $district->zone : ($movedZones[$zoneId] ??= Zone::query()->find($zoneId));
             $zoneKey = 'zone:'.($zone?->id ?? 0);
             $zones[$zoneKey] ??= $this->node($zoneKey, $zone?->name, $zone?->sort ?? 9999) + [
                 'code' => $zone?->code,
@@ -688,6 +691,7 @@ class SubmissionController extends Controller
             'zone' => $s->district?->zone?->name ?? $s->zone?->name,
             'department' => $s->form->department ? [
                 'id' => $s->form->department->id,
+                'key' => $s->form->department->key,
                 'name' => $s->form->department->name,
             ] : null,
             'status' => $s->status,
@@ -720,7 +724,8 @@ class SubmissionController extends Controller
             [$definition, $answers] = SectionVisibility::filter(
                 $s->formVersion->definition, $s->answers ?? [], request()->user(), $s);
             $out['answers'] = $answers;
-            $out['definition'] = LabelTokens::apply($definition, $s->period);
+            // Saved form-label translations are an overlay on read (L11); the version never changes.
+            $out['definition'] = LabelTokens::apply(FormLabels::overlay($definition, $s->form->key, (int) $s->conference_id), $s->period);
             $visibleKeys = array_column($definition['sections'] ?? [], 'key');
             $out['attachments'] = $s->attachments
                 ->filter(fn ($a) => SectionVisibility::canSeeAttachment(request()->user(), $s, (string) $a->field_key, $visibleKeys))

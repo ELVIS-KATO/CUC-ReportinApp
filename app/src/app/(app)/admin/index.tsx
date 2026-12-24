@@ -8,6 +8,7 @@ import { useAdminOverview } from '../../../features/admin/overview';
 import en from '../../../i18n/en.json';
 import lg from '../../../i18n/lg.json';
 import { useAuth } from '../../../lib/auth';
+import { useTerms } from '../../../i18n/useTerms';
 import { useTheme } from '../../../lib/theme';
 import { GlassCard } from '../../../ui/GlassCard';
 import { Screen } from '../../../ui/Screen';
@@ -49,13 +50,14 @@ function lgPendingCount(node: unknown, other: unknown): number {
 export default function AdminIndex() {
   const { can, user } = useAuth();
   const { t } = useTranslation();
+  const terms = useTerms();
   const { theme } = useTheme();
   const { width } = useWindowDimensions();
   const wide = width >= WIDE;
   const { data: ov } = useAdminOverview();
 
   const role = user?.roles[0];
-  const roleLabel = role ? t(`roles.${role}`, role.replace(/_/g, ' ')).replace(/\b\w/g, (c) => c.toUpperCase()) : '';
+  const roleLabel = role ? terms.role(role) : '';
 
   const attention: { text: string; action: string; href: string; warn?: boolean }[] = [];
   const a = ov?.attention;
@@ -106,13 +108,32 @@ export default function AdminIndex() {
       ],
     },
     {
+      key: 'structure', glyph: '🌳', title: t('structure.card_title'), hint: t('structure.card_hint'),
+      stat: null,
+      show: can('structure.manage'),
+      chips: [
+        { label: t('structure.chip_tree'), href: '/(app)/admin/structure' },
+        { label: t('structure.chip_types'), href: '/(app)/admin/structure?tab=types' },
+      ],
+    },
+    {
+      key: 'settings', glyph: '⚙', title: t('settings.card_title'), hint: t('settings.card_hint'),
+      stat: null,
+      show: can('settings.manage'),
+      chips: [
+        { label: t('settings.chip_organisation'), href: '/(app)/admin/settings?section=organisation' },
+        { label: t('settings.chip_calendar'), href: '/(app)/admin/settings?section=calendar' },
+        { label: t('settings.nav_translations'), href: '/(app)/admin/translations' },
+        { label: t('settings.nav_terminology'), href: '/(app)/admin/terminology' },
+      ],
+    },
+    {
       key: 'reference', glyph: '⇄', title: t('admin.reference_title'), hint: t('admin.reference_hint'),
       stat: ov?.reference ? t(ov.reference.targets_set ? 'admin.stat_reference' : 'admin.stat_reference_unset', { code: ov.reference.default_currency ?? '—', year: ov.reference.targets_year }) : null,
-      show: can('currencies.manage') || can('settings.manage') || can('targets.manage'),
+      show: can('currencies.manage') || can('targets.manage'),
       chips: [
         ...(can('currencies.manage') ? [{ label: t('admin.chip_currencies'), href: '/(app)/admin/reference?tab=currencies' }] : []),
         ...(can('targets.manage') ? [{ label: t('admin.chip_targets'), href: '/(app)/admin/reference?tab=targets' }] : []),
-        ...(can('settings.manage') ? [{ label: t('admin.chip_logo'), href: '/(app)/admin/reference?tab=settings' }] : []),
         ...(can('users.manage') ? [{ label: t('admin.chip_churches'), href: '/(app)/churches' }] : []),
       ],
     },

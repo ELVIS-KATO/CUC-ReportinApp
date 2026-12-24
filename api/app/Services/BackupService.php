@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Backup;
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\Settings\Settings;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -26,7 +27,8 @@ final class BackupService
             mkdir($dir, 0755, true);
         }
 
-        $name = 'cuc-backup-'.now()->format('Ymd-His').'.sql.gz';
+        // File name prefix: setting backups.file_prefix (D80).
+        $name = Settings::instance()->get('backups.file_prefix').now()->format('Ymd-His').'.sql.gz';
         $path = $dir.DIRECTORY_SEPARATOR.$name;
 
         $mysqldump = self::mysqldumpPath();
@@ -131,7 +133,9 @@ final class BackupService
     {
         $pdo = DB::connection()->getPdo();
         $gz = gzopen($path, 'wb9');
-        gzwrite($gz, '-- CUC Reporting backup — '.now()->toIso8601String()." (php dumper)\n");
+        // One comment line: the app name is the IT admin's text, so no control character may end it.
+        $appName = preg_replace('/[\x00-\x1F\x7F]+/u', ' ', (string) Settings::instance()->get('org.app_name'));
+        gzwrite($gz, '-- '.$appName.' backup — '.now()->toIso8601String()." (php dumper)\n");
         gzwrite($gz, "SET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS=0;\n\n");
 
         $tablesColumn = 'Tables_in_'.DB::getDatabaseName();
@@ -179,9 +183,8 @@ final class BackupService
     /** Keep only the newest N backups (setting backups.retention, default 10). */
     private static function enforceRetention(): void
     {
-        $raw = Setting::query()->where('key', 'backups.retention')->value('value');
-        $decoded = is_string($raw) ? json_decode($raw, true) : $raw;
-        $keep = is_numeric($decoded) ? (int) $decoded : self::RETENTION_DEFAULT;
+        $value = Settings::instance()->get('backups.retention');
+        $keep = is_numeric($value) ? (int) $value : self::RETENTION_DEFAULT;
         $stale = Backup::query()->latest('id')->offset(max($keep, 1))->limit(PHP_INT_MAX)->get();
         foreach ($stale as $old) {
             @unlink(self::absolutePath($old));

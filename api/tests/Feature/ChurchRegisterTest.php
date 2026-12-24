@@ -50,7 +50,7 @@ test('church register seeder: creates rows with file order, reruns idempotent', 
 
     // Deactivating/editing a church survives a re-import; only sort is refreshed.
     $first = $churches->first();
-    app(CurrentConference::class)->within($district->conference_id, fn () => $first->update(['active' => false, 'type' => 'company']));
+    app(CurrentConference::class)->within($district->conference_id, fn () => $first->update(['retired_on' => now()->toDateString(), 'type' => 'company']));
     (new ChurchRegisterSeeder(registerCsv([
         ['CKZ', 'Masuliita', 'Second Church'],
         ['CKZ', 'Masuliita', 'First Church'],

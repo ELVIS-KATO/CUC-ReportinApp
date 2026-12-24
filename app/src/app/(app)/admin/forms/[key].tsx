@@ -12,6 +12,7 @@ import { recalculate } from '../../../../features/forms/calc';
 import { FormRenderer } from '../../../../features/forms/renderer/FormRenderer';
 import { label, type FieldDef, type FormDefinition, type SectionDef } from '../../../../features/forms/types';
 import { ApiError } from '../../../../lib/api';
+import { useTerms } from '../../../../i18n/useTerms';
 import { useTheme } from '../../../../lib/theme';
 import { GlassCard } from '../../../../ui/GlassCard';
 import { Modal } from '../../../../ui/Modal';
@@ -58,6 +59,7 @@ export default function DesignEditor() {
 
 function Editor({ formKey, detail, initial }: { formKey: string; detail: NonNullable<ReturnType<typeof useDesignForm>['data']>; initial: FormDefinition }) {
   const { t } = useTranslation();
+  const terms = useTerms();
   const { theme } = useTheme();
   const actions = useDesignActions(formKey);
   const testFormula = useTestFormula();
@@ -263,7 +265,7 @@ function Editor({ formKey, detail, initial }: { formKey: string; detail: NonNull
           />
           <Text style={[styles.fieldLabel, { color: theme.textSoft }]}>{t('admin.subject_level')}</Text>
           <SegmentedControl
-            options={[{ value: 'district', label: t('common.district') }, { value: 'zone', label: t('common.zone') }]}
+            options={[{ value: 'district', label: terms.level('district') }, { value: 'zone', label: terms.level('zone') }]}
             value={definition.subject_level ?? 'district'}
             onChange={(v) => update((d) => { d.subject_level = v; })}
           />

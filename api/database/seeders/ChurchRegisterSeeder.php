@@ -24,9 +24,7 @@ class ChurchRegisterSeeder extends Seeder
 {
     public const DEFAULT_PATH = __DIR__.'/../data/church_register.csv';
 
-    public function __construct(private ?string $path = null)
-    {
-    }
+    public function __construct(private ?string $path = null) {}
 
     public function run(): void
     {
@@ -58,12 +56,14 @@ class ChurchRegisterSeeder extends Seeder
                 $zone = $zones->get($zoneCode);
                 if (! $zone) {
                     $unresolved[] = "line {$line}: unknown zone_code '{$zoneCode}'";
+
                     continue;
                 }
                 $district = District::query()
                     ->where('zone_id', $zone->id)->where('name', $districtName)->first();
                 if (! $district) {
                     $unresolved[] = "line {$line}: no district '{$districtName}' in {$zoneCode}";
+
                     continue;
                 }
                 $rows[] = [$district->id, $churchName];
@@ -72,7 +72,7 @@ class ChurchRegisterSeeder extends Seeder
 
             if ($unresolved !== []) {
                 throw new RuntimeException(
-                    "Church register has ".count($unresolved)." unresolvable row(s):\n  ".implode("\n  ", $unresolved)
+                    'Church register has '.count($unresolved)." unresolvable row(s):\n  ".implode("\n  ", $unresolved)
                 );
             }
 
@@ -94,7 +94,6 @@ class ChurchRegisterSeeder extends Seeder
                             'district_id' => $districtId,
                             'name' => $name,
                             'type' => 'organised',
-                            'active' => true,
                             'sort' => $sort[$districtId],
                         ]);
                         $created++;

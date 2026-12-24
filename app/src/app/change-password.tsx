@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { Colors, FontSize, Fonts } from '../constants/theme';
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { useConfig } from '../lib/ConfigProvider';
 import { formatDateTime } from '../lib/format';
 import { homeFor } from '../lib/session';
 import { isValidPassword, passwordErrorText, passwordRuleText } from '../lib/passwordRule';
@@ -29,6 +30,7 @@ const KNOWN_ERRORS = ['current_password_wrong', 'password_unchanged', 'too_many_
 export default function ChangePasswordScreen() {
   const { user, loading, refresh, signOut } = useAuth();
   const { t, i18n } = useTranslation();
+  const { appName } = useConfig();
   const { theme } = useTheme();
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
@@ -80,8 +82,8 @@ export default function ChangePasswordScreen() {
         <ThemeToggle />
       </View>
       <View style={styles.logoBar}>
-        <BrandLogo size={56} uri={user.conference?.logo_url} />
-        <Text style={[styles.brand, { color: theme.text }]}>{t('common.app_name')}</Text>
+        <BrandLogo size={56} />
+        <Text style={[styles.brand, { color: theme.text }]}>{appName}</Text>
       </View>
 
       <GlassCard style={styles.card}>

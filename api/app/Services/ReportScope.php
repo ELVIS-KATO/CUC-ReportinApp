@@ -7,6 +7,8 @@ use App\Models\District;
 use App\Models\Form;
 use App\Models\Submission;
 use App\Models\User;
+use App\Services\Structure\StructureTimeline;
+use App\Support\ConferenceClock;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
@@ -96,13 +98,15 @@ final class ReportScope
     }
 
     /**
-     * The active districts this user is expected to see a district-level form for — the
-     * roster behind the "missing" rows of the grouped Reports view. Mirrors the viewing
-     * branches of submissionsQuery for one form. Null when the user cannot view the form.
+     * The districts this user is expected to see a district-level form for — the roster behind the
+     * "missing" rows of the grouped Reports view. Mirrors the viewing branches of submissionsQuery
+     * for one form. Null when the user cannot view the form. $on is the period's start: the
+     * districts listed on that date and their zone then (L17); without it, today.
      */
-    public static function rosterDistrictsQuery(User $user, Form $form): ?Builder
+    public static function rosterDistrictsQuery(User $user, Form $form, ?string $on = null): ?Builder
     {
-        $base = District::query()->where('status', 'active');
+        $on ??= StructureTimeline::today((int) $user->conference_id);
+        $base = District::query()->whereIn('id', StructureTimeline::listedDistrictIds($on, (int) $user->conference_id));
         if ($user->hasPermissionTo('reports.view.all')) {
             return $base;
         }
@@ -140,8 +144,10 @@ final class ReportScope
             return null;
         }
 
+        $inZones = StructureTimeline::districtIdsOf($zoneIds->unique()->values(), $on, (int) $user->conference_id);
+
         return $base->where(fn (Builder $q) => $q
-            ->whereIn('zone_id', $zoneIds->unique()->values())
+            ->whereIn('id', $inZones)
             ->orWhereIn('id', $districtIds->unique()->values()));
     }
 
@@ -228,7 +234,7 @@ final class ReportScope
         return $user->rememberPosting('delegations', function () use ($user) {
             $delegations = $user->delegations()
                 ->whereNull('revoked_at')
-                ->where(fn ($q) => $q->whereNull('expires_on')->orWhere('expires_on', '>=', now()->toDateString()))
+                ->where(fn ($q) => $q->whereNull('expires_on')->orWhere('expires_on', '>=', ConferenceClock::today($user->conference_id)))
                 ->get();
 
             return $delegations->isNotEmpty() && $user->holdsAdminRole() ? collect() : $delegations;
@@ -251,12 +257,14 @@ final class ReportScope
             return $submission->is_late ? 'late' : 'submitted';
         }
         $dueOn = $submission->period == null ? null
-            : ($submission->form == null ? $submission->period->due_on
+            : ($submission->form == null ? ConferenceClock::parse($submission->period->due_on->toDateString(), $submission->conference_id)
                 : $submission->form->dueOn($submission->period));
         if ($dueOn && $dueOn->endOfDay()->isPast()) {
             return 'overdue';
         }
-        if ($dueOn && now()->startOfDay()->diffInDays($dueOn->startOfDay(), false) <= 3) {
+        // Whole calendar days from today to the due day, both in the conference timezone (D82).
+        $today = ConferenceClock::parse(ConferenceClock::today($submission->conference_id), $submission->conference_id);
+        if ($dueOn && $today->diffInDays($dueOn->copy()->startOfDay(), false) <= 3) {
             return 'due_soon';
         }
 

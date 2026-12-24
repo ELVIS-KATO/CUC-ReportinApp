@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToConference;
 use App\Services\ReportingRules;
+use App\Support\ConferenceClock;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -60,7 +61,7 @@ class Form extends Model
      * forms.due_rule column is no longer read: migration 000013 copied it into form policy rows and
      * the form builder now writes policy rows, so a change is effective-dated like any other.
      *
-     * Anchored in Africa/Kampala: deadlines mean "end of that day in Kampala", so callers
+     * Anchored in the conference timezone (D82): deadlines mean "end of that day there", so callers
      * doing ->endOfDay()->isPast() compare against the right absolute moment regardless of
      * the app timezone. toDateString() still yields the same calendar date.
      */
@@ -72,7 +73,7 @@ class Form extends Model
             : null;
         $date = $offset === null ? $period->due_on : $period->ends_on->copy()->addDays((int) $offset);
 
-        return Carbon::parse($date->toDateString(), 'Africa/Kampala');
+        return ConferenceClock::parse($date->toDateString(), $this->conference_id);
     }
 
     /**
@@ -123,7 +124,7 @@ class Form extends Model
     /** The version that governs today, the one whose cycle and subject the form row shows. */
     public function governingVersion(): ?FormVersion
     {
-        $today = now('Africa/Kampala')->toDateString();
+        $today = ConferenceClock::today($this->conference_id);
         $published = $this->versions()->whereNotNull('published_at')->orderBy('version')->get();
 
         return $published->filter(fn (FormVersion $v) => self::appliesFrom($v) <= $today)->last() ?? $published->first();

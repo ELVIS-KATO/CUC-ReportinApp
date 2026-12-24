@@ -7,6 +7,7 @@ import { Colors, FontSize } from '../../../constants/theme';
 import { useAdminUser, useAdminUsers, useDepartments, useOrgDirectory, useUserAction, type TemporaryPassword } from '../../../features/admin/api';
 import { useChurches } from '../../../features/churches/api';
 import { copyText } from '../../../lib/copy';
+import { useTerms } from '../../../i18n/useTerms';
 import { formatDateTime } from '../../../lib/format';
 import { isValidPassword, passwordErrorText, passwordRuleText } from '../../../lib/passwordRule';
 import { ApiError } from '../../../lib/api';
@@ -20,6 +21,7 @@ import { NeuSelect } from '../../../ui/NeuSelect';
 import { Screen } from '../../../ui/Screen';
 import { SegmentedControl } from '../../../ui/SegmentedControl';
 import { EmptyState, ErrorState, OfflineBanner, SkeletonBlock } from '../../../ui/states';
+import { errorField, retiredErrorKey } from '../../../features/structure/model';
 
 // Roles an account can be created with. The API refuses it_admin and system_owner (D19),
 // officer_assistant (seats come from Teams > assistants) and delegated_user (Teams > delegations).
@@ -34,6 +36,7 @@ const FILTER_ROLES = [...ROLES, 'officer_assistant', 'delegated_user', 'system_o
 export default function AdminUsers() {
   const { can } = useAuth();
   const { t } = useTranslation();
+  const terms = useTerms();
   const { theme } = useTheme();
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
@@ -73,7 +76,7 @@ export default function AdminUsers() {
       <NeuSelect
         label={t('common.role')}
         value={role}
-        options={[{ value: '', label: t('common.all') }, ...FILTER_ROLES.map((r) => ({ value: r, label: t(`roles.${r}`, r.replace(/_/g, ' ')) }))]}
+        options={[{ value: '', label: t('common.all') }, ...FILTER_ROLES.map((r) => ({ value: r, label: terms.role(r) }))]}
         onChange={setRole}
       />
       <View style={{ height: 10 }} />
@@ -106,6 +109,7 @@ export default function AdminUsers() {
 function UserDetail({ id, onClose, onNotice, onIssued }: { id: number | null; onClose: () => void; onNotice: (m: string) => void; onIssued: (name: string, r: TemporaryPassword) => void }) {
   const { can } = useAuth();
   const { t, i18n } = useTranslation();
+  const terms = useTerms();
   const { theme } = useTheme();
   const { data: user } = useAdminUser(id);
   const [chosenPw, setChosenPw] = useState('');
@@ -114,17 +118,21 @@ function UserDetail({ id, onClose, onNotice, onIssued }: { id: number | null; on
   const [districtId, setDistrictId] = useState<number | undefined>();
   const [churchId, setChurchId] = useState<number | undefined>();
   const [position, setPosition] = useState('district_pastor');
-  const { data: districtChurches } = useChurches(position === 'associate_pastor' ? districtId : undefined);
+  const { data: districtChurches } = useChurches(position === 'associate_pastor' ? districtId : undefined, { activeOnly: true });
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [err, setErr] = useState<string | null>(null);
+  const [errAt, setErrAt] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
 
   const districts = zones.flatMap((z) => z.districts);
   const run = (p: Promise<unknown>, msg: string) => {
     setErr(null);
-    p.then(() => onNotice(msg)).catch((e) => setErr(e instanceof Error ? e.message : t('common.failed')));
+    setErrAt(null);
+    p.then(() => onNotice(msg)).catch((e) => { setErr(failText(t, e)); setErrAt(errorField(e)); });
   };
+  /** The label of the field the API named in a refusal is shown in the danger colour. */
+  const hot = (...fields: string[]) => (errAt !== null && fields.includes(errAt) ? { color: theme.danger } : null);
 
   const inputStyle = [styles.input, { color: theme.text, backgroundColor: theme.inputBg, borderColor: theme.glassBorder }];
 
@@ -134,7 +142,7 @@ function UserDetail({ id, onClose, onNotice, onIssued }: { id: number | null; on
         <>
           <Text style={[styles.meta, { color: theme.textSoft }]}>{user.email}{user.phone ? ` · ${user.phone}` : ''}</Text>
           <Text style={[styles.meta, { color: theme.textSoft }]}>{t('admin.roles_line', { roles: user.roles.join(', ') || '—' })}</Text>
-          {user.departments?.length ? <Text style={[styles.meta, { color: theme.textSoft }]}>{t('admin.departments_line', { list: user.departments.map((d) => d.name).join(', ') })}</Text> : null}
+          {user.departments?.length ? <Text style={[styles.meta, { color: theme.textSoft }]}>{t('admin.departments_line', { list: user.departments.map((d) => terms.department(d.key, d.name)).join(', ') })}</Text> : null}
           {user.password_temporary_until ? (
             <Text style={[styles.meta, { color: theme.textSoft }]}>{t('admin.password_temporary_until', { date: formatDateTime(user.password_temporary_until, i18n.language) })}</Text>
           ) : null}
@@ -153,7 +161,7 @@ function UserDetail({ id, onClose, onNotice, onIssued }: { id: number | null; on
           ) : null}
           {can('users.manage') ? (
             <>
-              <Text style={[styles.section, { color: theme.text }]}>{t('admin.change_posting')}</Text>
+              <Text style={[styles.section, { color: theme.text }, hot('district_id', 'zone_id', 'position')]}>{t('admin.change_posting')}</Text>
               <SegmentedControl
                 options={[{ value: 'district_pastor', label: t('auth.position_district_pastor') }, { value: 'associate_pastor', label: t('auth.position_associate') }]}
                 value={position}
@@ -169,7 +177,7 @@ function UserDetail({ id, onClose, onNotice, onIssued }: { id: number | null; on
               </View>
               {position === 'associate_pastor' && districtId ? (
                 <>
-                  <Text style={[styles.meta, { color: theme.textSoft, marginTop: 6 }]}>{t('admin.attached_church_hint')}</Text>
+                  <Text style={[styles.meta, { color: theme.textSoft, marginTop: 6 }, hot('church_id')]}>{t('admin.attached_church_hint')}</Text>
                   <View style={styles.pickRow}>
                     {(districtChurches ?? []).map((c) => (
                       <Pressable key={c.id} onPress={() => setChurchId(churchId === c.id ? undefined : c.id)} style={[styles.chip, { borderColor: theme.glassBorder }, churchId === c.id && styles.chipOn]} accessibilityRole="button" accessibilityState={{ selected: churchId === c.id }}>
@@ -214,7 +222,7 @@ function UserDetail({ id, onClose, onNotice, onIssued }: { id: number | null; on
               />
             </>
           ) : null}
-          {err ? <Text style={styles.error}>{err}</Text> : null}
+          {err ? <Text accessibilityRole="alert" style={styles.error}>{err}</Text> : null}
         </>
       ) : (
         <SkeletonBlock lines={4} />
@@ -223,20 +231,30 @@ function UserDetail({ id, onClose, onNotice, onIssued }: { id: number | null; on
   );
 }
 
+/** A retired district, church or zone is worded as a sentence; any other failure shows the message it came with. */
+function failText(t: (key: string) => string, e: unknown): string {
+  const key = retiredErrorKey(e);
+  return key ? t(key) : e instanceof Error ? e.message : t('common.failed');
+}
+
 function CreateAccount({ visible, onClose, onCreated }: { visible: boolean; onClose: () => void; onCreated: (name: string, r: TemporaryPassword) => void }) {
   const { t } = useTranslation();
+  const terms = useTerms();
   const { theme } = useTheme();
   const actions = useUserAction();
   const zones = useOrgDirectory().data ?? [];
   const { data: departments } = useDepartments();
   const [form, setForm] = useState({ name: '', email: '', phone: '', password: '', role: 'departmental_director', department_id: 0, district_id: 0, zone_id: 0, position: 'district_pastor', church_id: 0, zone_leader: false });
-  const { data: createChurches } = useChurches(form.role === 'associate_pastor' && form.district_id ? form.district_id : undefined);
+  const { data: createChurches } = useChurches(form.role === 'associate_pastor' && form.district_id ? form.district_id : undefined, { activeOnly: true });
   const [err, setErr] = useState<string | null>(null);
+  const [errAt, setErrAt] = useState<string | null>(null);
+  const hot = (...fields: string[]) => (errAt !== null && fields.includes(errAt) ? { color: theme.danger } : null);
   const set = (k: string, v: string | number | boolean) => setForm((f) => ({ ...f, [k]: v }));
   const districts = zones.flatMap((z) => z.districts);
 
   const submit = () => {
     setErr(null);
+    setErrAt(null);
     actions.create.mutateAsync({
       name: form.name, email: form.email, phone: form.phone || null, role: form.role,
       department_id: form.department_id || undefined,
@@ -246,7 +264,7 @@ function CreateAccount({ visible, onClose, onCreated }: { visible: boolean; onCl
       church_id: form.role === 'associate_pastor' && form.church_id ? form.church_id : undefined,
       zone_leader: form.role === 'district_pastor' && form.zone_leader ? true : undefined,
       password: form.password || undefined,
-    }).then((r) => onCreated(form.name, r)).catch((e) => setErr(e.message));
+    }).then((r) => onCreated(form.name, r)).catch((e) => { setErr(failText(t, e)); setErrAt(errorField(e)); });
   };
 
   const inputStyle = [styles.input, { color: theme.text, backgroundColor: theme.inputBg, borderColor: theme.glassBorder }];
@@ -271,17 +289,17 @@ function CreateAccount({ visible, onClose, onCreated }: { visible: boolean; onCl
       <View style={styles.pickRow}>
         {ROLES.map((r) => (
           <Pressable key={r} onPress={() => set('role', r)} style={chip(form.role === r)} accessibilityRole="button" accessibilityState={{ selected: form.role === r }}>
-            <Text style={chipText(form.role === r)}>{t(`roles.${r}`, r.replace(/_/g, ' '))}</Text>
+            <Text style={chipText(form.role === r)}>{terms.role(r)}</Text>
           </Pressable>
         ))}
       </View>
       {form.role === 'departmental_director' ? (
         <>
-          <Text style={[styles.section, { color: theme.text }]}>{t('common.department')}</Text>
+          <Text style={[styles.section, { color: theme.text }, hot('department_id')]}>{t('common.department')}</Text>
           <View style={styles.pickRow}>
             {(departments ?? []).map((d) => (
               <Pressable key={d.id} onPress={() => set('department_id', d.id)} style={chip(form.department_id === d.id)} accessibilityRole="button" accessibilityState={{ selected: form.department_id === d.id }}>
-                <Text style={chipText(form.department_id === d.id)}>{d.name}</Text>
+                <Text style={chipText(form.department_id === d.id)}>{terms.department(d.key, d.name)}</Text>
               </Pressable>
             ))}
           </View>
@@ -289,7 +307,7 @@ function CreateAccount({ visible, onClose, onCreated }: { visible: boolean; onCl
       ) : null}
       {['district_pastor', 'associate_pastor'].includes(form.role) ? (
         <>
-          <Text style={[styles.section, { color: theme.text }]}>{t('common.district')}</Text>
+          <Text style={[styles.section, { color: theme.text }, hot('district_id')]}>{terms.level('district')}</Text>
           <View style={styles.pickRow}>
             {districts.map((d) => (
               <Pressable key={d.id} onPress={() => { set('district_id', d.id); set('church_id', 0); set('zone_leader', false); }} style={chip(form.district_id === d.id)} accessibilityRole="button" accessibilityState={{ selected: form.district_id === d.id }}>
@@ -318,7 +336,7 @@ function CreateAccount({ visible, onClose, onCreated }: { visible: boolean; onCl
           ) : null}
           {form.role === 'associate_pastor' && form.district_id ? (
             <>
-              <Text style={[styles.section, { color: theme.text }]}>{t('admin.attached_church_hint')}</Text>
+              <Text style={[styles.section, { color: theme.text }, hot('church_id')]}>{t('admin.attached_church_hint')}</Text>
               <View style={styles.pickRow}>
                 {(createChurches ?? []).map((c) => (
                   <Pressable key={c.id} onPress={() => set('church_id', form.church_id === c.id ? 0 : c.id)} style={chip(form.church_id === c.id)} accessibilityRole="button" accessibilityState={{ selected: form.church_id === c.id }}>
@@ -332,7 +350,7 @@ function CreateAccount({ visible, onClose, onCreated }: { visible: boolean; onCl
       ) : null}
       {form.role === 'zone_leader' ? (
         <>
-          <Text style={[styles.section, { color: theme.text }]}>{t('common.zone')}</Text>
+          <Text style={[styles.section, { color: theme.text }, hot('zone_id')]}>{terms.level('zone')}</Text>
           <View style={styles.pickRow}>
             {zones.map((z) => (
               <Pressable key={z.id} onPress={() => { set('zone_id', z.id); set('district_id', 0); }} style={chip(form.zone_id === z.id)} accessibilityRole="button" accessibilityState={{ selected: form.zone_id === z.id }}>
@@ -342,7 +360,7 @@ function CreateAccount({ visible, onClose, onCreated }: { visible: boolean; onCl
           </View>
           {form.zone_id ? (
             <>
-              <Text style={[styles.section, { color: theme.text }]}>{t('admin.zone_leader_own_district')}</Text>
+              <Text style={[styles.section, { color: theme.text }, hot('district_id')]}>{t('admin.zone_leader_own_district')}</Text>
               <View style={styles.pickRow}>
                 {(zones.find((z) => z.id === form.zone_id)?.districts ?? []).map((d) => (
                   <Pressable key={d.id} onPress={() => set('district_id', form.district_id === d.id ? 0 : d.id)} style={chip(form.district_id === d.id)} accessibilityRole="button" accessibilityState={{ selected: form.district_id === d.id }}>
@@ -354,7 +372,7 @@ function CreateAccount({ visible, onClose, onCreated }: { visible: boolean; onCl
           ) : null}
         </>
       ) : null}
-      {err ? <Text style={styles.error}>{err}</Text> : null}
+      {err ? <Text accessibilityRole="alert" style={styles.error}>{err}</Text> : null}
       <View style={{ height: 12 }} />
       <NeuButton title={actions.create.isPending ? t('common.creating') : t('common.create')} disabled={!form.name || !form.email || actions.create.isPending || (form.password !== '' && !isValidPassword(form.password))} onPress={submit} />
     </Modal>

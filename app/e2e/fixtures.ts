@@ -1,7 +1,7 @@
 import { test as base } from '@playwright/test';
 
 /**
- * E2E base fixture: points the app at the test API via the `cuc_api_base`
+ * E2E base fixture: points the app at the test API via the `api_base`
  * localStorage override (see src/lib/api.ts) instead of relying on a baked
  * E2E_API_BASE_URL in the served bundle. An init script runs before any app
  * JS on every navigation, so even a stale Metro bundle is redirected.
@@ -14,7 +14,7 @@ export const test = base.extend({
   context: async ({ context }, use) => {
     await context.addInitScript((apiBase) => {
       try {
-        window.localStorage.setItem('cuc_api_base', apiBase);
+        window.localStorage.setItem('api_base', apiBase);
       } catch {
         // ignore — api.ts falls back to baked config
       }

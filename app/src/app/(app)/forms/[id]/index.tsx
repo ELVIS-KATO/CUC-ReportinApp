@@ -13,6 +13,7 @@ import { FormRenderer } from '../../../../features/forms/renderer/FormRenderer';
 import { label, type Answers, type SectionDef, type Submission } from '../../../../features/forms/types';
 import { missingFields } from '../../../../features/forms/missing';
 import { sectionProgress } from '../../../../features/forms/progress';
+import { useTerms } from '../../../../i18n/useTerms';
 import { ApiError } from '../../../../lib/api';
 import { mergeRemoteAnswers } from '../../../../offline/merge';
 import { clearQueue, collapseQueue, enqueue, getQueue } from '../../../../offline/queue';
@@ -22,6 +23,7 @@ import { ProgressBar } from '../../../../ui/ProgressBar';
 import { Screen } from '../../../../ui/Screen';
 import { StatusBadge } from '../../../../ui/StatusBadge';
 import { ErrorState, OfflineBanner, SkeletonBlock } from '../../../../ui/states';
+import { retiredErrorKey } from '../../../../features/structure/model';
 
 type SyncState = 'idle' | 'saving' | 'saved' | 'failed' | 'offline';
 
@@ -33,6 +35,7 @@ type SyncState = 'idle' | 'saving' | 'saved' | 'failed' | 'offline';
 export default function FillScreen() {
   const params = useLocalSearchParams<{ id: string; form?: string; period?: string }>();
   const { t } = useTranslation();
+  const terms = useTerms();
   const { theme } = useTheme();
   const isNew = params.id === 'new';
   const id = isNew ? null : Number(params.id);
@@ -336,7 +339,7 @@ export default function FillScreen() {
     return (
       <Screen>
         {draft.isError ? (
-          <ErrorState message={draft.error instanceof Error ? draft.error.message : t('fill.start_failed')} />
+          <ErrorState message={retiredErrorKey(draft.error) ? t(retiredErrorKey(draft.error) as string) : draft.error instanceof Error ? draft.error.message : t('fill.start_failed')} />
         ) : (
           <SkeletonBlock height={200} />
         )}
@@ -412,7 +415,7 @@ export default function FillScreen() {
       <View style={styles.chipRow}>
         <View style={[styles.infoChip, { borderColor: theme.glassBorder, backgroundColor: theme.inputBg }]}>
           <Text style={[styles.infoChipText, { color: theme.textSoft }]}>
-            {t('forms.goes_to', { who: submission.department?.name ?? t('forms.goes_officers') })}
+            {t('forms.goes_to', { who: submission.department ? terms.department(submission.department.key ?? '', submission.department.name) : t('forms.goes_officers') })}
           </Text>
         </View>
         {updatedBy ? (

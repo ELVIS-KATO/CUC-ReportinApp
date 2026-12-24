@@ -5,18 +5,29 @@ import { emitPasswordChangeRequired, isPasswordChangeRequired } from './session'
 import { clearToken, getToken } from './storage';
 
 /**
- * Base URL of the Laravel API. Overridable per build in app.json extra.apiBaseUrl;
+ * Base URL of the Laravel API. Overridable per build in app.config.ts extra.apiBaseUrl;
  * in development it defaults to the host machine of the Metro bundler so a phone on
  * the same network reaches `php artisan serve --host 0.0.0.0`.
  */
+const LEGACY_API_BASE_KEY = ['cuc', 'api_base'].join('_');
+
 function resolveBaseUrl(): string {
   // Escape hatch (web only, dev AND production): a stale bundle once shipped a
-  // baked test API port to real users. `cuc_api_base` in localStorage wins over
+  // baked test API port to real users. `api_base` in localStorage wins over
   // every baked-in value so recovery is a one-line console command, not a
   // rebuild — also useful if the API ever moves to another host.
   if (Platform.OS === 'web') {
     try {
-      const override = window.localStorage.getItem('cuc_api_base');
+      let override = window.localStorage.getItem('api_base');
+      if (!override) {
+        // One-time read of the pre-phase-2 key, moved to the neutral name.
+        const legacy = window.localStorage.getItem(LEGACY_API_BASE_KEY);
+        if (legacy) {
+          override = legacy;
+          window.localStorage.setItem('api_base', legacy);
+          window.localStorage.removeItem(LEGACY_API_BASE_KEY);
+        }
+      }
       if (override) return override.replace(/\/$/, '');
     } catch {
       // localStorage can be unavailable (private mode, sandboxed iframe)
@@ -35,7 +46,7 @@ function resolveBaseUrl(): string {
 
   if (__DEV__) {
     // On web, `hostUri` is undefined — the web manifest is inlined at build time
-    // from app.json and carries no dev-server host. Deriving the API host from the
+    // from app.config.ts and carries no dev-server host. Deriving the API host from the
     // browser's own location lets a phone on the same Wi-Fi reach the dev API.
     if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.hostname) {
       return `http://${window.location.hostname}:8000/api/v1`;
@@ -47,7 +58,7 @@ function resolveBaseUrl(): string {
     }
     return Platform.OS === 'android' ? 'http://10.0.2.2:8000/api/v1' : 'http://127.0.0.1:8000/api/v1';
   }
-  return 'https://cuc.example.com/api/v1';
+  return 'https://api.example.invalid/api/v1';
 }
 
 export const API_BASE = resolveBaseUrl();
@@ -114,7 +125,7 @@ export async function api<T = unknown>(path: string, options: Options = {}): Pro
         }
       }
     }
-    throw new ApiError(422, String(err.code ?? 'validation'), String(err.message ?? 'Please check the highlighted fields.'), fields);
+    throw new ApiError(422, String(err.code ?? 'validation'), String(err.message ?? 'Please check the highlighted fields.'), fields, err.details);
   }
   if (!response.ok) {
     // D76: a temporary password is in force; the auth provider sends the user to "Choose a new password".

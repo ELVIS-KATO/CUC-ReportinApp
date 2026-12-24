@@ -5,6 +5,7 @@ use App\Models\Period;
 use App\Models\Submission;
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
+use Tests\TestCase;
 
 /**
  * End-to-end: a pastor drafts, saves and submits the Sabbath School quarterly form;
@@ -38,6 +39,7 @@ function fullSabbathAnswers(array $overrides = []): array
 }
 
 test('a pastor drafts, saves with server recalculation, submits, and metrics are written', function () {
+    $this->onDate(TestCase::BEFORE_2027); // sends a report of the current quarter: the 2026 send rule ("monthlies first")
     $pastor = $this->makeUser('district_pastor', $this->district('Makerere'));
     $headers = $this->tokenHeaders($pastor);
     $form = Form::withoutGlobalScope('conference')->where('key', 'sabbath_school_q')->firstOrFail();
@@ -89,6 +91,7 @@ test('a pastor drafts, saves with server recalculation, submits, and metrics are
 });
 
 test('error checks block submission', function () {
+    $this->onDate(TestCase::BEFORE_2027); // sends a report of the current quarter: the 2026 send rule ("monthlies first")
     $pastor = $this->makeUser('district_pastor', $this->district('Makerere'));
     $headers = $this->tokenHeaders($pastor);
     $form = Form::withoutGlobalScope('conference')->where('key', 'sabbath_school_q')->firstOrFail();

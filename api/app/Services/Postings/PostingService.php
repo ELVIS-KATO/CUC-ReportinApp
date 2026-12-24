@@ -5,11 +5,14 @@ namespace App\Services\Postings;
 use App\Exceptions\AppException;
 use App\Models\Church;
 use App\Models\Department;
+use App\Models\District;
 use App\Models\EditRequest;
 use App\Models\Posting;
 use App\Models\User;
+use App\Models\Zone;
 use App\Services\AuditLogger;
 use App\Support\Access;
+use App\Support\ConferenceClock;
 use App\Support\CurrentConference;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\PermissionRegistrar;
@@ -58,13 +61,13 @@ final class PostingService
      */
     public static function end(Posting $posting, ?string $endsOn, ?User $actor, ?string $reason = null): Posting
     {
-        $endsOn ??= now('Africa/Kampala')->toDateString();
+        $endsOn ??= ConferenceClock::today();
 
         return DB::transaction(function () use ($posting, $endsOn, $actor, $reason) {
             $posting->ends_on = $endsOn;
             $posting->ended_by = $actor?->id;
             $posting->end_reason = $reason;
-            if ($endsOn <= now('Africa/Kampala')->toDateString()) {
+            if ($endsOn <= ConferenceClock::today()) {
                 $posting->status = 'ended';
             }
             $posting->save();
@@ -115,7 +118,7 @@ final class PostingService
     /** Nightly: active postings whose end date has passed are marked ended and their roles synced. */
     public static function expire(): int
     {
-        $today = now('Africa/Kampala')->toDateString();
+        $today = ConferenceClock::today();
         $expired = Posting::query()->where('status', 'active')->whereNotNull('ends_on')->where('ends_on', '<', $today)->get();
         foreach ($expired as $posting) {
             $posting->update(['status' => 'ended']);
@@ -193,7 +196,7 @@ final class PostingService
     {
         $a['position'] = Posting::normalisePosition((string) ($a['position'] ?? ''));
         $a['status'] ??= 'active';
-        $a['starts_on'] ??= now('Africa/Kampala')->toDateString();
+        $a['starts_on'] ??= ConferenceClock::today();
         if (($a['post_type'] ?? null) === Posting::TYPE_CHURCH && ! empty($a['church_id']) && empty($a['district_id'])) {
             $a['district_id'] = Church::query()->whereKey($a['church_id'])->value('district_id');
         }
@@ -248,6 +251,26 @@ final class PostingService
             throw AppException::invalid('it_admin_role_conflict', 'user_id');
         }
         $p->conference_id ??= $user->conference_id;
+        self::assertPostListed($p);
+    }
+
+    /**
+     * No new posting to retired structure (L83): the district, church or zone may not be retired on
+     * the posting's first day (or today, when that is later).
+     */
+    private static function assertPostListed(Posting $p): void
+    {
+        $starts = $p->starts_on instanceof \DateTimeInterface ? $p->starts_on->format('Y-m-d') : (string) $p->starts_on;
+        $on = max(ConferenceClock::today($p->conference_id), $starts);
+        foreach ([[District::class, 'district_id'], [Church::class, 'church_id'], [Zone::class, 'zone_id']] as [$model, $field]) {
+            if (empty($p->{$field})) {
+                continue;
+            }
+            $item = $model::withoutGlobalScope('conference')->where('conference_id', $p->conference_id)->find($p->{$field});
+            if ($item?->isRetiredOn($on)) {
+                throw AppException::invalid('item_retired', $field);
+            }
+        }
     }
 
     private static function target(Posting $p): ?int

@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Form;
 use App\Models\Period;
 use App\Services\ReportingRules;
+use App\Services\Translations\FormLabels;
+use App\Support\ConferenceClock;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -59,7 +61,7 @@ class FormController extends Controller
         $started = $request->boolean('started');
         $periods = Period::query()
             ->where('cycle', $form->cycle)
-            ->when($started, fn ($q) => $q->where('starts_on', '<=', now()->toDateString()))
+            ->when($started, fn ($q) => $q->where('starts_on', '<=', ConferenceClock::today($form->conference_id)))
             ->orderByDesc('year')->orderByDesc('number')
             ->limit($started ? 16 : 8)
             ->get();
@@ -72,7 +74,8 @@ class FormController extends Controller
                 'subject_level' => $form->subject_level,
                 'version' => $version->version,
             ],
-            'definition' => $version->definition,
+            // Saved form-label translations are an overlay on read (L11); the version never changes.
+            'definition' => FormLabels::overlay(is_array($version->definition) ? $version->definition : [], $form->key, (int) $form->conference_id),
             'periods' => $periods->map(fn (Period $p) => [
                 'id' => $p->id,
                 'label' => $p->label,

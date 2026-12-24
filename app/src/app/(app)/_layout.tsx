@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Breakpoint, Colors, FontSize, Fonts, Radius, elevation } from '../../constants/theme';
 import { useAuth } from '../../lib/auth';
+import { useConfig } from '../../lib/ConfigProvider';
 import { homeFor } from '../../lib/session';
 import { useTheme } from '../../lib/theme';
 import { listenForPushTaps } from '../../lib/push';
@@ -33,6 +34,7 @@ type NavItem = { href: string; labelKey: string; icon: IconName; show: boolean }
 export default function AppLayout() {
   const { user, loading, can } = useAuth();
   const { t } = useTranslation();
+  const { appName } = useConfig();
   const { theme, resolved } = useTheme();
   const pathname = usePathname();
   const online = useOnline();
@@ -59,7 +61,7 @@ export default function AppLayout() {
   if (home !== '/(app)/dashboard') return <Redirect href={home as never} />;
 
   const canFill = can('reports.fill.district') || can('reports.fill.zone') || user.roles.includes('delegated_user');
-  const adminPerms = ['users.manage', 'departments.manage', 'delegations.manage', 'currencies.manage', 'settings.manage', 'targets.manage', 'audit.view', 'data.purge'];
+  const adminPerms = ['users.manage', 'departments.manage', 'delegations.manage', 'currencies.manage', 'settings.manage', 'targets.manage', 'audit.view', 'data.purge', 'structure.manage'];
   const items: NavItem[] = [
     { href: '/(app)/dashboard', labelKey: 'nav.home', icon: 'home', show: true },
     { href: '/(app)/forms', labelKey: 'nav.my_forms', icon: 'forms', show: canFill },
@@ -103,8 +105,8 @@ export default function AppLayout() {
       {wide ? (
         <View style={[styles.sidebar, { width: expanded ? SIDEBAR_OPEN : SIDEBAR_SLIM, backgroundColor: railBg }]}>
           <View style={[styles.brandRow, !expanded && styles.brandRowSlim]}>
-            <BrandLogo size={36} uri={user?.conference?.logo_url} />
-            {expanded ? <Text style={styles.brand} numberOfLines={1}>{t('common.app_name')}</Text> : null}
+            <BrandLogo size={36} />
+            {expanded ? <Text style={styles.brand} numberOfLines={1}>{appName}</Text> : null}
           </View>
           <View style={styles.sideNav}>
             {visible.map((i) => (
@@ -135,7 +137,7 @@ export default function AppLayout() {
         <View style={[styles.topBar, elevation(theme, 1), { backgroundColor: theme.card, borderBottomColor: theme.border }]}>
           {wide ? (
             <View style={styles.crumbs} accessibilityRole="header">
-              <Text style={[styles.crumb, { color: theme.textSoft }]} numberOfLines={1}>{t('common.app_name')}</Text>
+              <Text style={[styles.crumb, { color: theme.textSoft }]} numberOfLines={1}>{appName}</Text>
               {current ? (
                 <>
                   <Icon name="chevron-right" size={16} color={theme.textSoft} />
@@ -145,9 +147,9 @@ export default function AppLayout() {
             </View>
           ) : (
             <View style={styles.brandRowPhone}>
-              <BrandLogo size={32} uri={user?.conference?.logo_url} />
+              <BrandLogo size={32} />
               <View style={{ flexShrink: 1 }}>
-                <Text style={[styles.brandSmall, { color: theme.text }]} numberOfLines={1}>{t('common.app_name')}</Text>
+                <Text style={[styles.brandSmall, { color: theme.text }]} numberOfLines={1}>{appName}</Text>
                 {context ? <Text style={[styles.contextSmall, { color: theme.textSoft }]} numberOfLines={1}>{context}</Text> : null}
               </View>
             </View>

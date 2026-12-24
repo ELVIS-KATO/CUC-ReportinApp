@@ -29,6 +29,8 @@ class ReportingPolicySeeder extends Seeder
     {
         $this->put($conferenceId, 'cycle', 'quarterly', null, 'send_gate', 'after_monthlies', self::LEGACY_FROM, 'Rule before phase 1');
         $this->put($conferenceId, 'cycle', 'quarterly', null, 'send_gate', 'after_period_end', self::QUARTERLY_CHANGE_FROM, 'Phase 1 default');
+        // The monthly forms a quarterly report waits for (D33): CUC's church grid (was the code default).
+        $this->put($conferenceId, 'cycle', 'quarterly', null, 'send_gate_monthly_forms', ['church_monthly'], self::LEGACY_FROM, 'Phase 2: was the code default');
 
         $setting = fn (string $key) => json_decode((string) DB::table('settings')->where('conference_id', $conferenceId)
             ->where('key', $key)->whereNull('deleted_at')->value('value'), true);

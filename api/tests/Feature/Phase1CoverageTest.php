@@ -13,6 +13,10 @@ use App\Support\CurrentConference;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role;
+use Tests\TestCase;
+
+// Pinned to a day before 2027 whatever the suite's date (TestCase::onDate). Sends reports of the current quarter, which the 2026 send rule ("monthlies first") allows; from Q1 2027 a quarter is sent only after it ends.
+beforeEach(fn () => $this->onDate(TestCase::BEFORE_2027));
 
 /*
  * DESIGN 10.3 rules that had no test (review F15): the grant table for every role, district_monthly

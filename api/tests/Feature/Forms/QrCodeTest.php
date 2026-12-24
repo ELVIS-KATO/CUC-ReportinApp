@@ -108,7 +108,7 @@ function qrDecodeSvg(string $svg): string
     return (string) (new QRCode)->readFromBlob($png);
 }
 
-test('the renderer draws a safe, size-free SVG document that encodes the verify link', function () {
+test('the renderer draws a safe, size-free SVG document with no skip on any host', function () {
     $url = 'https://reports.example.org/verify/q8Zt3kLm0aB7xYc2Vd9eWf4gHi5jKl6M';
     $svg = (new SvgQrRenderer)->svg($url);
 
@@ -144,8 +144,14 @@ test('the renderer draws a safe, size-free SVG document that encodes the verify 
     expect($rect->getAttribute('fill'))->toBe('#fff')
         ->and((int) $rect->getAttribute('width'))->toBe($size)
         ->and($svg)->toContain('fill="#000"')->toContain('M2 2 h1 v1 h-1Z')->not->toContain('M0 0 h1')
-        ->and(qrDecodeSvg($svg))->toBe($url)
         ->and((new SvgQrRenderer)->svg(''))->toBeNull();
+});
+
+// Only the decoding needs ext-gd: the safety and structure checks above run on every host (R12).
+test('the SVG reads back to the verify link', function () {
+    $url = 'https://reports.example.org/verify/q8Zt3kLm0aB7xYc2Vd9eWf4gHi5jKl6M';
+
+    expect(qrDecodeSvg((new SvgQrRenderer)->svg($url)))->toBe($url);
 })->skip(fn () => ! extension_loaded('gd'), 'decoding the SVG back needs ext-gd');
 
 test('the paper model carries the QR code of the shown version: its verify URL on FRONTEND_URL, null without a token', function () {

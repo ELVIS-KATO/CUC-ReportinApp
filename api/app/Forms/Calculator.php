@@ -40,12 +40,26 @@ final class Calculator
             // Calculated fields may depend on other calculated fields. Iterate passes
             // until stable; acyclic definition chains converge in a few passes.
             $maxPasses = count($calculated) + 1;
+            // Without any visible_if nothing is ever hidden: the formulas read the answers as they are.
+            $ruled = Visibility::hasRules($sections);
             for ($pass = 0; $pass < $maxPasses; $pass++) {
                 $before = json_encode($answers);
                 // Visibility is decided once a pass: a calculated value a rule reads settles in the next pass.
-                $hidden = self::hiddenOf($sections, $answers);
+                $hidden = $ruled ? self::hiddenOf($sections, $answers) : null;
+                // The masked copy is rebuilt only after a formula changed the answers (R13).
+                $view = null;
                 foreach ($calculated as $calc) {
-                    self::compute($definition, $answers, $calc, $prevAnswers, $churchCounts, $statsMetrics, $monthlySums, $extras, $sections, $hidden);
+                    if ($hidden === null) {
+                        self::compute($definition, $answers, $calc, $prevAnswers, $churchCounts, $statsMetrics, $monthlySums, $extras, $answers);
+
+                        continue;
+                    }
+                    $view ??= Visibility::mask($sections, $answers, $hidden);
+                    $snapshot = $answers;
+                    self::compute($definition, $answers, $calc, $prevAnswers, $churchCounts, $statsMetrics, $monthlySums, $extras, $view);
+                    if ($answers !== $snapshot) {
+                        $view = null;
+                    }
                 }
                 if (json_encode($answers) === $before) {
                     break;
@@ -79,27 +93,39 @@ final class Calculator
      */
     private static function applyDefaults(Definition $definition, array &$answers, array $prevAnswers, array $churchCounts, array $statsMetrics, array $monthlySums, array $extras, array $sections): void
     {
-        foreach ($definition->defaulted() as $default) {
+        $defaulted = $definition->defaulted();
+        if ($defaulted === []) {
+            return;
+        }
+        // What the formulas read (L122), decided once and again only after a default is written
+        // (R13): a visible_if may read a defaulted value.
+        $ruled = Visibility::hasRules($sections);
+        $view = null;
+        foreach ($defaulted as $default) {
             $current = $answers[$default['section_key']][$default['key']] ?? null;
             if ($current !== null && $current !== '') {
                 continue;
             }
-            $context = self::context(self::masked($sections, $answers, self::hiddenOf($sections, $answers)), $prevAnswers, $churchCounts, $statsMetrics, $monthlySums, false, $extras);
+            $view ??= $ruled ? self::masked($sections, $answers, self::hiddenOf($sections, $answers)) : $answers;
+            $context = self::context($view, $prevAnswers, $churchCounts, $statsMetrics, $monthlySums, false, $extras);
             try {
                 $value = Evaluator::evaluateString($default['expr'], $context);
             } catch (FormulaException) {
                 continue; // a starting value that does not parse (a pre-v2 version, D45) stays blank
             }
             $answers[$default['section_key']][$default['key']] = self::normalise($value);
+            $view = null;
         }
     }
 
-    /** @param array<string, mixed> $calc */
-    private static function compute(Definition $definition, array &$answers, array $calc, array $prevAnswers, array $churchCounts, array $statsMetrics, array $monthlySums, array $extras, array $sections, ?array $hidden): void
+    /**
+     * One calculated item, its formulas reading $view: the answers with hidden items blank (L122).
+     *
+     * @param  array<string, mixed>  $calc
+     */
+    private static function compute(Definition $definition, array &$answers, array $calc, array $prevAnswers, array $churchCounts, array $statsMetrics, array $monthlySums, array $extras, array $view): void
     {
         $blankAsZero = $calc['blank_as_zero'] ?? false;
-        // What the formulas read: the answers with hidden items blank (L122).
-        $view = self::masked($sections, $answers, $hidden);
 
         if ($calc['kind'] === 'scalar') {
             $context = self::context($view, $prevAnswers, $churchCounts, $statsMetrics, $monthlySums, $blankAsZero, $extras);

@@ -52,6 +52,9 @@
     /* A table never leaves its header, or a heading row, alone at the foot of a page: the header
        stays with the first rows, and the totals row with the last one. */
     table.grid thead tr, table.grid tr.lead, table.grid tr.heading, table.grid tr.before-totals { page-break-after: avoid; }
+    /* A header too tall to share a page with its first rows prints once and the rows flow (R1). */
+    table.grid thead.once { display: table-row-group; }
+    table.grid thead.once tr { page-break-after: auto; }
     td.heading { font-weight: bold; background: #f6f6f6; }
     tr.totals td { font-weight: bold; }
     td.calc { background: #fafafa; }
@@ -139,8 +142,9 @@
                     return implode(' ', $classes);
                 };
             @endphp
-            <table class="grid">
-                <thead>
+            {{-- A table whose figures do not fit across the page prints smaller (ColumnFit, D44, R1). --}}
+            <table class="grid"@isset($block['font_pt']) style="font-size: {{ (float) $block['font_pt'] }}pt"@endisset>
+                <thead class="{{ ($block['repeat_header'] ?? true) ? '' : 'once' }}">
                     <tr class="sizer">@foreach($t['widths'] as $w)<th style="width: {{ $w }}%"></th>@endforeach</tr>
                     @foreach($t['header'] as $hr)
                     <tr>@foreach($hr as $h)<th colspan="{{ $h['colspan'] }}" rowspan="{{ $h['rowspan'] }}" style="width: {{ $h['width'] }}%">{{ $h['text'] }}</th>@endforeach</tr>

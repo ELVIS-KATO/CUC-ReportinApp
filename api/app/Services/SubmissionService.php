@@ -186,17 +186,7 @@ final class SubmissionService
             if (! $prefill) {
                 continue;
             }
-            $value = match (true) {
-                $prefill === 'user.name' => $user?->name,
-                $prefill === 'period.label' => $submission->period?->label,
-                $prefill === 'districts_in_zone' => $submission->zone_id
-                    ? count(StructureTimeline::districtIds((int) $submission->zone_id, $submission->period->starts_on->toDateString(), (int) $submission->conference_id))
-                    : null,
-                // church_count.<type key> and church_count.congregations (every listed church), L82.
-                str_starts_with($prefill, 'church_count.') => ($counts ??= self::contextData($submission)[1])[substr($prefill, 13)] ?? null,
-                $prefill === 'last_membership' => $stats['stats.6'] ?? null,
-                default => null,
-            };
+            $value = self::prefillValue($submission, (string) $prefill, $user, $counts, $stats);
             if ($value !== null) {
                 $answers[$field['section_key']][$field['key']] = $value;
                 $changed = true;
@@ -321,6 +311,34 @@ final class SubmissionService
     private static function isBlankCell(mixed $value): bool
     {
         return $value === null || $value === '';
+    }
+
+    /**
+     * The starting value a `prefill` names: register counts and cross-form figures, null when
+     * there is none.
+     *
+     * @param  array<string, int>|null  $counts  the church counts, filled on first use
+     * @param  array<string, mixed>  $stats
+     */
+    private static function prefillValue(Submission $submission, string $prefill, ?User $user, ?array &$counts, array $stats): mixed
+    {
+        return match (true) {
+            $prefill === 'user.name' => $user?->name,
+            $prefill === 'period.label' => $submission->period?->label,
+            $prefill === 'districts_in_zone' => $submission->zone_id
+                ? count(StructureTimeline::districtIds((int) $submission->zone_id, $submission->period->starts_on->toDateString(), (int) $submission->conference_id))
+                : null,
+            // church_count.<type key> and church_count.congregations (every listed church), L82.
+            str_starts_with($prefill, 'church_count.') => ($counts ??= self::contextData($submission)[1])[substr($prefill, 13)] ?? null,
+            $prefill === 'last_membership' => $stats['stats.6'] ?? null,
+            default => null,
+        };
+    }
+
+    /** A read-only field with a `prefill` holds a server value (R11): the client never writes it. */
+    private static function serverPrefilled(array $field): bool
+    {
+        return ($field['read_only'] ?? false) && is_string($field['prefill'] ?? null) && $field['prefill'] !== '';
     }
 
     /**
@@ -1520,20 +1538,26 @@ final class SubmissionService
                     continue;
                 }
                 $field = $scalarTypes[$key];
-                if (! empty($field['calc']) || ($field['read_only'] ?? false) && $field['type'] === 'auto' || $field['type'] === 'static_text') {
+                if (! empty($field['calc']) || ($field['read_only'] ?? false) && $field['type'] === 'auto' || $field['type'] === 'static_text' || self::serverPrefilled($field)) {
                     continue;
                 }
                 $out[$sectionKey][$key] = self::coerce($field['type'], $value);
             }
         }
 
-        // Server-owned auto values (period label, district, …) survive every save mode,
-        // including a full replace that never echoes them back.
+        // Server-owned auto values (period label, district, …) and read-only prefilled values (the
+        // register's church counts, R11) survive every save mode, including a full replace that
+        // never echoes them back. A read-only prefilled value a save once dropped is filled again.
+        $counts = null;
         foreach ($definition->fields() as $field) {
-            if (($field['type'] ?? null) !== 'auto' || ! ($field['read_only'] ?? false)) {
+            $auto = ($field['type'] ?? null) === 'auto' && ($field['read_only'] ?? false);
+            if (! $auto && ! self::serverPrefilled($field)) {
                 continue;
             }
             $existing = $submission->answers[$field['section_key']][$field['key']] ?? null;
+            if (($existing === null || $existing === '') && ! $auto && $submission->exists && $submission->period !== null) {
+                $existing = self::prefillValue($submission, (string) $field['prefill'], null, $counts, []);
+            }
             if ($existing !== null && $existing !== '') {
                 $out[$field['section_key']][$field['key']] = $existing;
             }

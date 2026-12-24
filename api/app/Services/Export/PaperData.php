@@ -5,6 +5,7 @@ namespace App\Services\Export;
 use App\Forms\LabelTokens;
 use App\Forms\Rating;
 use App\Forms\Visibility;
+use App\Models\Posting;
 use App\Models\Submission;
 use App\Models\SubmissionRevision;
 use App\Models\User;
@@ -16,6 +17,7 @@ use App\Services\SignOffService;
 use App\Services\Translations\FormLabels;
 use App\Support\ConferenceClock;
 use App\Support\Settings\Settings;
+use ArrayObject;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use Illuminate\Support\Collection;
@@ -207,9 +209,11 @@ final class PaperData
 
         $submittedBy = $send?->actor?->name ?? ($shown === null ? $submission->submitter?->name : null);
         $submittedAt = $send?->created_at ?? ($shown === null ? $submission->submitted_at : null);
+        $submitterId = $send?->actor_id ?? ($shown === null ? $submission->submitted_by : null);
         if ($submission->status === 'draft') {
             $submittedBy = null;
             $submittedAt = null;
+            $submitterId = null;
         }
 
         $receiver = $submission->received_by ? User::query()->find($submission->received_by, ['id', 'name']) : null;
@@ -217,6 +221,9 @@ final class PaperData
             'submission' => $submission,
             'submitted_by' => $submittedBy,
             'submitted_at' => $submittedAt,
+            'submitter_id' => $submitterId === null ? null : (int) $submitterId,
+            // Answers worked out once per print and shared by every block (sentByPastorate).
+            'memo' => new ArrayObject,
             'receiver' => $receiver?->name,
             'received_at' => $submission->received_at,
             'conference_id' => $conferenceId,
@@ -870,8 +877,14 @@ final class PaperData
             [$name, $at] = match ($role) {
                 'submitter' => [$context['submitted_by'], $context['submitted_at']],
                 'receiver' => [$context['receiver'], $context['received_at']],
-                'treasurer', 'pastor' => (function () use (&$summary, $submission, $role) {
+                'treasurer', 'pastor' => (function () use (&$summary, $submission, $role, $context) {
                     $summary ??= SignOffService::summary($submission);
+                    if ($role === 'pastor' && ($summary['pastor'] ?? null) === null && self::sentByPastorate($submission, $context)) {
+                        // R3: a district report the district pastor (or an associate, D24) sent
+                        // carries their send as the District Leader's line, until the Lead decides
+                        // how the stewardship sign-off is recorded.
+                        return [$context['submitted_by'], $context['submitted_at']];
+                    }
 
                     return [$summary[$role]['by'] ?? null, isset($summary[$role]['at']) ? CarbonImmutable::parse($summary[$role]['at']) : null];
                 })(),
@@ -886,6 +899,34 @@ final class PaperData
         }
 
         return ['kind' => 'sign_off', ...$meta, 'entries' => $entries];
+    }
+
+    /**
+     * Whether the shown version was sent by a district pastor or associate (D24) of the report's
+     * district, posted there on the day it was sent.
+     */
+    private static function sentByPastorate(Submission $submission, array $context): bool
+    {
+        $at = $context['submitted_at'] ?? null;
+        if (empty($context['submitter_id']) || empty($context['submitted_by']) || ! $at instanceof DateTimeInterface || $submission->district_id === null) {
+            return false;
+        }
+        $memo = $context['memo'] ?? new ArrayObject;
+        if (isset($memo['pastorate'])) {
+            return $memo['pastorate'];
+        }
+        $day = CarbonImmutable::instance($at)->setTimezone(ConferenceClock::timezone((int) $submission->conference_id))->toDateString();
+
+        return $memo['pastorate'] = Posting::withoutGlobalScope('conference')
+            ->where('conference_id', $submission->conference_id)
+            ->where('user_id', $context['submitter_id'])
+            ->where('post_type', Posting::TYPE_DISTRICT)
+            ->where('district_id', $submission->district_id)
+            ->whereIn('position', Posting::PASTOR_POSITIONS)
+            ->whereIn('status', ['active', 'ended'])
+            ->where(fn ($q) => $q->whereNull('starts_on')->orWhere('starts_on', '<=', $day))
+            ->where(fn ($q) => $q->whereNull('ends_on')->orWhere('ends_on', '>=', $day))
+            ->exists();
     }
 
     // ----------------------------------------------------------------- table parts

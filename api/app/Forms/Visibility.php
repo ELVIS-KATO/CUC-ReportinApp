@@ -19,6 +19,31 @@ use App\Forms\Formula\FormulaException;
 final class Visibility
 {
     /**
+     * Whether any section, field, item, row or column of these sections has a `visible_if` rule;
+     * without one nothing is ever hidden (most forms), so callers skip the work (R13).
+     *
+     * @param  list<array<string, mixed>>  $sections
+     */
+    public static function hasRules(array $sections): bool
+    {
+        $ruled = fn (mixed $element) => is_array($element) && is_string($element['visible_if'] ?? null) && trim($element['visible_if']) !== '';
+        foreach ($sections as $section) {
+            if ($ruled($section)) {
+                return true;
+            }
+            foreach (['fields', 'items', 'rows', 'columns'] as $container) {
+                foreach (is_array($section[$container] ?? null) ? $section[$container] : [] as $element) {
+                    if ($ruled($element)) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Hidden items of a list of sections for these answers. Keys: section key, and
      * "section.field", "section.row" (matrix rows), "section.column".
      *

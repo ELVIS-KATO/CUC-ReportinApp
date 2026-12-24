@@ -1,8 +1,8 @@
 import { Link, Redirect, router, Slot, usePathname } from 'expo-router';
-import { Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { Breakpoint, Colors, FontSize, Fonts, Radius, elevation } from '../../constants/theme';
+import { Breakpoint, FontSize, Fonts, Radius, elevation } from '../../constants/theme';
 import { useAuth } from '../../lib/auth';
 import { useConfig } from '../../lib/ConfigProvider';
 import { homeFor } from '../../lib/session';
@@ -15,7 +15,10 @@ import { SearchBox } from '../../features/search/SearchBox';
 import { useMyForms } from '../../features/forms/api';
 import { useOnline } from '../../offline/net';
 import { Avatar } from '../../ui/Avatar';
+import { GlassSurface } from '../../ui/GlassSurface';
 import { Icon, type IconName } from '../../ui/Icon';
+import { Overlay } from '../../ui/Overlay';
+import { ScreenTransition } from '../../ui/ScreenTransition';
 import { OfflineBanner } from '../../ui/states';
 import { BrandLogo } from '../../ui/BrandLogo';
 import { LanguageToggle } from '../../ui/LanguageToggle';
@@ -35,7 +38,7 @@ export default function AppLayout() {
   const { user, loading, can } = useAuth();
   const { t } = useTranslation();
   const { appName } = useConfig();
-  const { theme, resolved } = useTheme();
+  const { theme } = useTheme();
   const pathname = usePathname();
   const online = useOnline();
   const { width } = useWindowDimensions();
@@ -95,18 +98,16 @@ export default function AppLayout() {
   const current = visible.find((i) => isActive(i.href));
 
   const badge = (n: number) => (n > 0 ? (
-    <View style={styles.badge}><Text style={styles.badgeText}>{n > 99 ? '99+' : n}</Text></View>
+    <View style={[styles.badge, { backgroundColor: theme.badge.bg }]}><Text style={[styles.badgeText, { color: theme.badge.fg }]}>{n > 99 ? '99+' : n}</Text></View>
   ) : null);
-
-  const railBg = resolved === 'dark' ? '#03101f' : Colors.navy;
 
   return (
     <View style={[styles.root, { backgroundColor: theme.page }]}>
       {wide ? (
-        <View style={[styles.sidebar, { width: expanded ? SIDEBAR_OPEN : SIDEBAR_SLIM, backgroundColor: railBg }]}>
+        <GlassSurface tone="rail" chrome style={[styles.sidebar, { width: expanded ? SIDEBAR_OPEN : SIDEBAR_SLIM }]}>
           <View style={[styles.brandRow, !expanded && styles.brandRowSlim]}>
             <BrandLogo size={36} />
-            {expanded ? <Text style={styles.brand} numberOfLines={1}>{appName}</Text> : null}
+            {expanded ? <Text style={[styles.brand, { color: theme.rail.fgActive }]} numberOfLines={1}>{appName}</Text> : null}
           </View>
           <View style={styles.sideNav}>
             {visible.map((i) => (
@@ -127,14 +128,14 @@ export default function AppLayout() {
             onPress={() => setExpandedPref(!expanded)}
             style={[styles.sideItem, styles.collapse, !expanded && styles.sideItemSlim]}
           >
-            <Icon name={expanded ? 'chevron-left' : 'chevron-right'} size={22} color="#d6dcf2" />
-            {expanded ? <Text style={styles.sideText}>{t('nav.collapse')}</Text> : null}
+            <Icon name={expanded ? 'chevron-left' : 'chevron-right'} size={22} color={theme.rail.fg} />
+            {expanded ? <Text style={[styles.sideText, { color: theme.rail.fg }]}>{t('nav.collapse')}</Text> : null}
           </Pressable>
-        </View>
+        </GlassSurface>
       ) : null}
 
       <View style={styles.main}>
-        <View style={[styles.topBar, elevation(theme, 1), { backgroundColor: theme.card, borderBottomColor: theme.border }]}>
+        <GlassSurface level="bar" chrome style={[styles.topBar, elevation(theme, 1)]}>
           {wide ? (
             <View style={styles.crumbs} accessibilityRole="header">
               <Text style={[styles.crumb, { color: theme.textSoft }]} numberOfLines={1}>{appName}</Text>
@@ -169,13 +170,15 @@ export default function AppLayout() {
               <Avatar name={user.name} size={36} />
             </Pressable>
           </Link>
-        </View>
+        </GlassSurface>
         <View style={styles.body}>
           {!online ? <View style={styles.offlineWrap}><OfflineBanner /></View> : null}
-          <Slot />
+          <ScreenTransition routeKey={pathname}>
+            <Slot />
+          </ScreenTransition>
         </View>
         {!wide ? (
-          <View style={[styles.tabBar, { borderTopColor: theme.border, backgroundColor: theme.card }]}>
+          <GlassSurface level="bar" chrome style={styles.tabBar}>
             {tabs.map((i) => {
               const active = isActive(i.href);
               return (
@@ -198,42 +201,36 @@ export default function AppLayout() {
                 <Text style={[styles.tabText, { color: theme.textSoft }]}>{t('nav.more')}</Text>
               </Pressable>
             ) : null}
-          </View>
+          </GlassSurface>
         ) : null}
       </View>
 
-      <Modal visible={moreOpen} transparent animationType="fade" onRequestClose={() => setMoreOpen(false)}>
-        <View style={styles.sheetBackdrop}>
-          <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel={t('common.close')} onPress={() => setMoreOpen(false)} />
-          <View style={[styles.sheet, elevation(theme, 3), { backgroundColor: theme.card, borderColor: theme.border }]}>
-            <Text style={[styles.sheetTitle, { color: theme.text }]}>{t('nav.more')}</Text>
-            {more.map((i) => (
-              <Pressable
-                key={i.href}
-                accessibilityRole="link"
-                onPress={() => { setMoreOpen(false); router.push(i.href as never); }}
-                style={[styles.sheetItem, isActive(i.href) && { backgroundColor: theme.hover }]}
-              >
-                <Icon name={i.icon} size={22} color={theme.accent} />
-                <Text style={[styles.sheetText, { color: theme.text }]}>{t(i.labelKey)}</Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-      </Modal>
+      <Overlay visible={moreOpen} onClose={() => setMoreOpen(false)} variant="sheet" title={t('nav.more')}>
+        {more.map((i) => (
+          <Pressable
+            key={i.href}
+            accessibilityRole="link"
+            onPress={() => { setMoreOpen(false); router.push(i.href as never); }}
+            style={[styles.sheetItem, isActive(i.href) && { backgroundColor: theme.hover }]}
+          >
+            <Icon name={i.icon} size={22} color={theme.accent} />
+            <Text style={[styles.sheetText, { color: theme.text }]}>{t(i.labelKey)}</Text>
+          </Pressable>
+        ))}
+      </Overlay>
 
       {!wide && urgent ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t('common.continue')}
-          style={styles.fab}
+          style={[styles.fab, { backgroundColor: theme.fab.bg, shadowColor: theme.shadow }]}
           onPress={() => router.push(
             (urgent.submission_id
               ? `/(app)/forms/${urgent.submission_id}`
               : `/(app)/forms/new?form=${urgent.form.key}&period=${urgent.period.id}`) as never,
           )}
         >
-          <Text style={styles.fabText}>▶</Text>
+          <Text style={[styles.fabText, { color: theme.fab.fg }]}>▶</Text>
         </Pressable>
       ) : null}
     </View>
@@ -243,27 +240,28 @@ export default function AppLayout() {
 /** One sidebar entry: icon, label (when expanded) and an optional unread badge. Hover tint on web. */
 function SideLink({ item, label, active, expanded, badgeCount }: { item: NavItem; label: string; active: boolean; expanded: boolean; badgeCount: number }) {
   const { t } = useTranslation();
+  const { theme } = useTheme();
   const [hover, setHover] = useState(false);
   const badge = badgeCount > 0 ? (
-    <View style={styles.badge}><Text style={styles.badgeText}>{badgeCount > 99 ? '99+' : badgeCount}</Text></View>
+    <View style={[styles.badge, { backgroundColor: theme.badge.bg }]}><Text style={[styles.badgeText, { color: theme.badge.fg }]}>{badgeCount > 99 ? '99+' : badgeCount}</Text></View>
   ) : null;
   return (
     <Link href={item.href as never} asChild>
       <Pressable
         onHoverIn={() => setHover(true)}
         onHoverOut={() => setHover(false)}
-        style={StyleSheet.flatten([styles.sideItem, !expanded && styles.sideItemSlim, (active || hover) && styles.sideItemOn])}
+        style={StyleSheet.flatten([styles.sideItem, !expanded && styles.sideItemSlim, (active || hover) && { backgroundColor: theme.rail.hover }])}
         accessibilityRole="link"
         accessibilityLabel={badgeCount > 0 ? `${label} (${badgeCount}) ${t('common.unread', 'unread')}`.trim() : label}
         accessibilityState={{ selected: active }}
       >
-        {active ? <View style={styles.activeBar} /> : null}
+        {active ? <View style={[styles.activeBar, { backgroundColor: theme.rail.indicator }]} /> : null}
         <View>
-          <Icon name={item.icon} size={22} color={active ? '#ffffff' : '#d6dcf2'} />
+          <Icon name={item.icon} size={22} color={active ? theme.rail.fgActive : theme.rail.fg} />
           {!expanded ? badge : null}
         </View>
-        {expanded ? <Text style={[styles.sideText, active && styles.sideTextOn]} numberOfLines={1}>{label}</Text> : null}
-        {expanded ? <View style={{ marginLeft: 'auto' }}>{badge ? <View style={[styles.badge, styles.badgeInline]}><Text style={styles.badgeText}>{badgeCount > 99 ? '99+' : badgeCount}</Text></View> : null}</View> : null}
+        {expanded ? <Text style={[styles.sideText, { color: active ? theme.rail.fgActive : theme.rail.fg }]} numberOfLines={1}>{label}</Text> : null}
+        {expanded ? <View style={{ marginLeft: 'auto' }}>{badge ? <View style={[styles.badge, styles.badgeInline, { backgroundColor: theme.badge.bg }]}><Text style={[styles.badgeText, { color: theme.badge.fg }]}>{badgeCount > 99 ? '99+' : badgeCount}</Text></View> : null}</View> : null}
       </Pressable>
     </Link>
   );
@@ -271,17 +269,15 @@ function SideLink({ item, label, active, expanded, badgeCount }: { item: NavItem
 
 const styles = StyleSheet.create({
   root: { flex: 1, flexDirection: 'row' },
-  sidebar: { paddingTop: 12, paddingHorizontal: 10, paddingBottom: 12 },
+  sidebar: { paddingTop: 12, paddingHorizontal: 10, paddingBottom: 12, borderWidth: 0, borderRightWidth: StyleSheet.hairlineWidth },
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 20, paddingHorizontal: 6, minHeight: 44 },
   brandRowSlim: { justifyContent: 'center', paddingHorizontal: 0 },
-  brand: { flex: 1, fontFamily: Fonts.headingExtra, color: '#ffffff', fontSize: FontSize.base },
+  brand: { flex: 1, fontFamily: Fonts.headingExtra, fontSize: FontSize.base },
   sideNav: { gap: 4 },
   sideItem: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 14, borderRadius: Radius.control, overflow: 'hidden' },
   sideItemSlim: { justifyContent: 'center', paddingHorizontal: 0 },
-  sideItemOn: { backgroundColor: 'rgba(255,255,255,0.14)' },
-  activeBar: { position: 'absolute', left: 0, top: 8, bottom: 8, width: 3, borderRadius: 2, backgroundColor: Colors.mist },
-  sideText: { flexShrink: 1, fontFamily: Fonts.bodySemi, fontSize: FontSize.sm, color: '#d6dcf2' },
-  sideTextOn: { color: '#ffffff' },
+  activeBar: { position: 'absolute', left: 0, top: 8, bottom: 8, width: 3, borderRadius: 2 },
+  sideText: { flexShrink: 1, fontFamily: Fonts.bodySemi, fontSize: FontSize.sm },
   collapse: { marginTop: 8 },
   main: { flex: 1, minWidth: 0 },
   topBar: {
@@ -290,6 +286,7 @@ const styles = StyleSheet.create({
     gap: 4,
     paddingHorizontal: 16,
     minHeight: 60,
+    borderWidth: 0,
     borderBottomWidth: 1,
     zIndex: 10,
   },
@@ -303,7 +300,7 @@ const styles = StyleSheet.create({
   contextText: { fontSize: FontSize.sm, fontFamily: Fonts.bodySemi },
   avatarWrap: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginLeft: 4 },
   body: { flex: 1 },
-  tabBar: { flexDirection: 'row', borderTopWidth: 1, paddingTop: 6, paddingBottom: 6 },
+  tabBar: { flexDirection: 'row', borderWidth: 0, borderTopWidth: 1, paddingTop: 6, paddingBottom: 6 },
   tabItem: { flex: 1, minHeight: 56, alignItems: 'center', justifyContent: 'center', gap: 2 },
   tabPill: { width: 56, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   tabText: { fontSize: 11, fontFamily: Fonts.bodySemi },
@@ -315,16 +312,12 @@ const styles = StyleSheet.create({
     height: 18,
     borderRadius: 9,
     paddingHorizontal: 4,
-    backgroundColor: '#c8102e',
     alignItems: 'center',
     justifyContent: 'center',
   },
   badgeInline: { position: 'relative', top: 0, right: 0 },
-  badgeText: { color: '#ffffff', fontSize: 10, fontFamily: Fonts.bodyBold },
+  badgeText: { fontSize: 10, fontFamily: Fonts.bodyBold },
   offlineWrap: { paddingHorizontal: 16, paddingTop: 8 },
-  sheetBackdrop: { flex: 1, backgroundColor: 'rgba(3,16,31,0.5)', justifyContent: 'flex-end' },
-  sheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, padding: 16, paddingBottom: 28 },
-  sheetTitle: { fontFamily: Fonts.heading, fontSize: FontSize.lg, marginBottom: 8, paddingHorizontal: 8 },
   sheetItem: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 12, borderRadius: Radius.control },
   sheetText: { fontFamily: Fonts.bodySemi, fontSize: FontSize.base },
   fab: {
@@ -334,14 +327,12 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: Colors.teal,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: Colors.navy,
     shadowOpacity: 0.3,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 4 },
     elevation: 6,
   },
-  fabText: { color: Colors.white, fontSize: 20, fontFamily: Fonts.bodyBold },
+  fabText: { fontSize: 20, fontFamily: Fonts.bodyBold },
 });

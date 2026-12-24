@@ -15,6 +15,7 @@ import { AuthProvider, useAuth } from '../lib/auth';
 import { ConfigProvider } from '../lib/ConfigProvider';
 import { getLocalPreferences } from '../lib/preferences';
 import { ThemeProvider, useTheme } from '../lib/theme';
+import { WebGlobalStyles } from '../ui/WebGlobalStyles';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -62,6 +63,7 @@ export default function RootLayout() {
         <ConfigProvider>
         <ThemeProvider>
           <LanguageSync />
+          <WebGlobalStyles />
           <ThemedStatusBar />
           <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: 'transparent' } }}>
             <Stack.Screen name="index" />

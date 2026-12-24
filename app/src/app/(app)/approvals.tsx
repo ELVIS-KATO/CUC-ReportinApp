@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { Colors, FontSize, Fonts, Radius } from '../../constants/theme';
+import { Colors, FontSize, Fonts, Radius, statusTone } from '../../constants/theme';
 import { api, ApiError } from '../../lib/api';
 import { useTheme } from '../../lib/theme';
 import { GlassCard } from '../../ui/GlassCard';
@@ -27,6 +27,7 @@ type PendingRegistration = {
 export default function Approvals() {
   const { t } = useTranslation();
   const { theme } = useTheme();
+  const warnTone = statusTone('due_soon', theme);
   const [rows, setRows] = useState<PendingRegistration[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -69,7 +70,7 @@ export default function Approvals() {
     <Screen>
       <View style={styles.page}>
         <PageHeader title={t('approvals.heading')} description={t('approvals.description')} />
-        {error ? <Text style={styles.errorBanner}>{error}</Text> : null}
+        {error ? <Text accessibilityRole="alert" style={[styles.errorBanner, { color: theme.danger, backgroundColor: theme.dangerBg }]}>{error}</Text> : null}
         {rows.length === 0 && !error ? (
           <GlassCard>
             <Text style={[styles.empty, { color: theme.textSoft }]}>{t('approvals.empty')}</Text>
@@ -79,8 +80,8 @@ export default function Approvals() {
           <GlassCard key={r.id} style={styles.card}>
             <View style={styles.rowTop}>
               <Text style={[styles.name, { color: theme.text }]}>{r.name}</Text>
-              {r.conflict ? <Text style={styles.conflictBadge}>{t('approvals.conflict')}</Text> : null}
-              {r.zone_leadership_conflict ? <Text style={styles.conflictBadge}>{t('approvals.leadership_conflict')}</Text> : null}
+              {r.conflict ? <Text style={[styles.conflictBadge, { color: warnTone.fg, backgroundColor: warnTone.bg }]}>{t('approvals.conflict')}</Text> : null}
+              {r.zone_leadership_conflict ? <Text style={[styles.conflictBadge, { color: warnTone.fg, backgroundColor: warnTone.bg }]}>{t('approvals.leadership_conflict')}</Text> : null}
             </View>
             <Text style={[styles.detail, { color: theme.text }]}>
               {r.position === 'district_pastor' ? t('auth.position_district_pastor') : t('auth.position_associate')} — {r.district} ({r.zone})
@@ -127,8 +128,6 @@ const styles = StyleSheet.create({
   conflictBadge: {
     fontSize: FontSize.xs,
     fontWeight: '700',
-    color: '#7a4800',
-    backgroundColor: '#fdebc8',
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 999,
@@ -150,8 +149,6 @@ const styles = StyleSheet.create({
   actionTextLight: { color: Colors.white, fontFamily: Fonts.bodySemi, fontSize: FontSize.sm },
   empty: { fontSize: FontSize.base, fontFamily: Fonts.body, textAlign: 'center' },
   errorBanner: {
-    color: Colors.danger,
-    backgroundColor: 'rgba(179, 38, 30, 0.08)',
     borderRadius: 12,
     padding: 10,
     marginBottom: 12,

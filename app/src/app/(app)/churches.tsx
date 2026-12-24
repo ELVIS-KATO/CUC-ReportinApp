@@ -106,7 +106,7 @@ export default function ChurchesScreen() {
           onChangeText={setQuery}
           placeholder={t('churches_page.search_placeholder')}
           placeholderTextColor={theme.textSoft}
-          style={[styles.input, { backgroundColor: theme.inputBg, color: theme.text }]}
+          style={[styles.input, { backgroundColor: theme.inputBg, color: theme.text, borderColor: theme.borderStrong }]}
         />
       ) : null}
 
@@ -138,7 +138,7 @@ export default function ChurchesScreen() {
           onChangeText={setName}
           placeholder={t('churches_page.church_name')}
           placeholderTextColor={theme.textSoft}
-          style={[styles.input, { backgroundColor: theme.inputBg, color: theme.text }]}
+          style={[styles.input, { backgroundColor: theme.inputBg, color: theme.text, borderColor: theme.borderStrong }]}
         />
         <NeuSelect
           label={t('churches_page.type_label')}
@@ -206,7 +206,7 @@ const styles = StyleSheet.create({
   pickRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   hint: { fontSize: FontSize.sm, fontFamily: Fonts.body, marginBottom: 12 },
   districtInput: {
-    minHeight: 44, borderRadius: Radius.control, borderWidth: 1, borderColor: '#7d8aa3',
+    minHeight: 44, borderRadius: Radius.control, borderWidth: 1,
     paddingHorizontal: 12, fontSize: FontSize.sm, fontFamily: Fonts.body, marginBottom: 12,
   },
   row: { flexDirection: 'row', alignItems: 'center', marginBottom: 10, padding: 14 },
@@ -214,7 +214,7 @@ const styles = StyleSheet.create({
   meta: { fontSize: FontSize.xs, fontFamily: Fonts.body, marginTop: 2 },
   state: { fontSize: FontSize.xs, fontFamily: Fonts.bodySemi },
   input: {
-    minHeight: 44, borderRadius: Radius.control, borderWidth: 1, borderColor: '#7d8aa3',
+    minHeight: 44, borderRadius: Radius.control, borderWidth: 1,
     paddingHorizontal: 12, fontSize: FontSize.sm, fontFamily: Fonts.body, marginBottom: 10,
   },
   formError: { color: Colors.danger, fontSize: FontSize.sm, marginTop: 8 },

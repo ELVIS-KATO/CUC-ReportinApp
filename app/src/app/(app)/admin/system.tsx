@@ -195,7 +195,7 @@ const styles = StyleSheet.create({
   name: { fontWeight: '700' },
   meta: { fontSize: FontSize.sm },
   btnRow: { flexDirection: 'row', gap: 12, marginTop: 10, alignItems: 'center' },
-  chip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 },
+  chip: { minHeight: 44, justifyContent: 'center', borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 },
   chipText: { fontSize: FontSize.xs, fontWeight: '600' },
   ok: { color: Colors.teal, fontWeight: '700', marginTop: 8 },
   error: { color: Colors.danger, marginTop: 8 },

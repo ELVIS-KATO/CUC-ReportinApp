@@ -163,7 +163,7 @@ export default function ReportDetailScreen() {
           placeholder={t('reports.note_placeholder')}
           placeholderTextColor={theme.textSoft}
           multiline
-          style={[styles.noteInput, { backgroundColor: theme.inputBg, color: theme.text }]}
+          style={[styles.noteInput, { backgroundColor: theme.inputBg, color: theme.text, borderColor: theme.borderStrong }]}
         />
         <NeuButton
           title={t('reports.send_back')}
@@ -189,7 +189,6 @@ const styles = StyleSheet.create({
     minHeight: 88,
     borderRadius: Radius.control,
     borderWidth: 1,
-    borderColor: 'rgba(0,51,101,0.18)',
     padding: 10,
     fontSize: FontSize.sm,
     fontFamily: Fonts.body,

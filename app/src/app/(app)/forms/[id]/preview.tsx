@@ -132,7 +132,7 @@ export default function PreviewScreen() {
       ) : (
         <>
           {missing.size === 0 && errors.length === 0 ? (
-            <GlassCard style={styles.okCard}>
+            <GlassCard style={[styles.okCard, { borderColor: theme.okBorder }]}>
               <Text style={styles.okTitle}>✓ {t('fill.all_sections_complete', { count: sectionCount })}</Text>
               <Text style={[styles.okSub, { color: theme.textSoft }]}>
                 {warnings.length > 0
@@ -141,7 +141,7 @@ export default function PreviewScreen() {
               </Text>
             </GlassCard>
           ) : (
-            <GlassCard style={styles.errorCard}>
+            <GlassCard style={[styles.errorCard, { borderColor: theme.dangerBorder }]}>
               <Text style={styles.errorTitle}>{t('fill.incomplete')}</Text>
               <Text style={[styles.errorText, { color: theme.text }]}>
                 {missing.size > 0 ? t('fill.missing_count', { count: missing.size }) : null}
@@ -190,7 +190,7 @@ export default function PreviewScreen() {
           ) : null}
 
           {errors.length > 0 ? (
-            <GlassCard style={styles.errorCard}>
+            <GlassCard style={[styles.errorCard, { borderColor: theme.dangerBorder }]}>
               <Text style={styles.errorTitle}>{t('fill.errors_title')}</Text>
               {errors.map((v, i) => <Text key={i} style={[styles.errorText, { color: theme.text }]}>• {v.message}</Text>)}
             </GlassCard>
@@ -199,7 +199,7 @@ export default function PreviewScreen() {
           {warnings.map((w, i) => {
             const key = warningKey(w);
             return (
-              <GlassCard key={i} style={styles.warnCard}>
+              <GlassCard key={i} style={[styles.warnCard, { borderColor: theme.warnBorder }]}>
                 <Text style={styles.warnTitle}>⚠ {w.message}</Text>
                 <Pressable
                   accessibilityRole="checkbox"
@@ -307,7 +307,7 @@ const styles = StyleSheet.create({
   backLink: { fontSize: FontSize.sm, marginBottom: 6 },
   title: { fontSize: FontSize.lg, fontWeight: '800' },
   sub: { fontSize: FontSize.xs, marginTop: 2 },
-  okCard: { marginTop: 14, borderColor: 'rgba(0,140,90,0.4)' },
+  okCard: { marginTop: 14 },
   okTitle: { fontWeight: '800', color: Colors.success, fontSize: FontSize.base },
   okSub: { fontSize: FontSize.xs, marginTop: 4 },
   figureRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1 },
@@ -320,10 +320,10 @@ const styles = StyleSheet.create({
   recvTag: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
   recvTagText: { fontSize: FontSize.xs, fontWeight: '600' },
   confirmSub: { fontSize: FontSize.xs, marginTop: 2 },
-  errorCard: { borderColor: 'rgba(178,59,59,0.5)', marginTop: 12 },
+  errorCard: { marginTop: 12 },
   errorTitle: { fontWeight: '800', color: Colors.danger, marginBottom: 6 },
   errorText: { fontSize: FontSize.sm, marginBottom: 4 },
-  warnCard: { borderColor: 'rgba(178,106,0,0.5)', marginTop: 12 },
+  warnCard: { marginTop: 12 },
   warnTitle: { fontWeight: '700', color: Colors.warning, marginBottom: 8, fontSize: FontSize.sm },
   attachTitle: { fontWeight: '800', marginBottom: 8, fontSize: FontSize.base },
   attachLine: { fontSize: FontSize.xs, marginBottom: 4 },

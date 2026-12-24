@@ -282,7 +282,7 @@ function RemindersPanel({ item, before, after }: { item: MyFormItem; before: num
 const styles = StyleSheet.create({
   startError: { fontFamily: Fonts.bodyMedium, fontSize: FontSize.sm, marginBottom: 10 },
   pastRow: { flexDirection: 'row', marginBottom: 12 },
-  pastToggle: { borderWidth: 1, borderRadius: Radius.pill, paddingHorizontal: 14, paddingVertical: 6 },
+  pastToggle: { minHeight: 44, justifyContent: 'center', borderWidth: 1, borderRadius: Radius.pill, paddingHorizontal: 14, paddingVertical: 6 },
   pastToggleText: { fontSize: FontSize.xs, fontFamily: Fonts.bodySemi },
   title: { fontSize: FontSize.xl, fontFamily: Fonts.headingExtra, marginBottom: 4 },
   scope: { fontSize: FontSize.xs, fontFamily: Fonts.body, marginBottom: 14 },
@@ -313,7 +313,7 @@ const styles = StyleSheet.create({
   leftPill: { borderWidth: 1, borderColor: Colors.teal, borderRadius: Radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
   leftPillText: { fontSize: FontSize.xs, fontFamily: Fonts.bodySemi },
   dueText: { flex: 1, fontSize: FontSize.xs, fontFamily: Fonts.body, textAlign: 'right' },
-  actionBtn: { backgroundColor: Colors.navy, borderRadius: Radius.control, paddingHorizontal: 16, paddingVertical: 8, minWidth: 88, alignItems: 'center' },
+  actionBtn: { minHeight: 44, justifyContent: 'center', backgroundColor: Colors.navy, borderRadius: Radius.control, paddingHorizontal: 16, paddingVertical: 8, minWidth: 88, alignItems: 'center' },
   actionBtnGhost: { backgroundColor: 'transparent', borderWidth: 1, borderColor: Colors.mist },
   actionText: { color: Colors.white, fontSize: FontSize.sm, fontFamily: Fonts.bodySemi },
   actionTextGhost: { color: Colors.navy },

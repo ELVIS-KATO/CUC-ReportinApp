@@ -60,7 +60,7 @@ export default function ResetPassword() {
         {linkOk ? (
           <>
             <Text style={[styles.body, { color: theme.textSoft }]}>{t('auth.reset_body', { email })}</Text>
-            {error ? <Text accessibilityRole="alert" style={styles.errorBanner}>{error}</Text> : null}
+            {error ? <Text accessibilityRole="alert" style={[styles.errorBanner, { color: theme.danger, backgroundColor: theme.dangerBg }]}>{error}</Text> : null}
             {linkExpired ? (
               <Link href={'/forgot-password' as never} style={[styles.link, { color: theme.link }]} accessibilityRole="link">
                 {t('auth.reset_request_new')}
@@ -95,7 +95,7 @@ export default function ResetPassword() {
           </>
         ) : (
           <>
-            <Text accessibilityRole="alert" style={styles.errorBanner}>{t('auth.reset_invalid_link')}</Text>
+            <Text accessibilityRole="alert" style={[styles.errorBanner, { color: theme.danger, backgroundColor: theme.dangerBg }]}>{t('auth.reset_invalid_link')}</Text>
             <Link href={'/forgot-password' as never} style={[styles.link, { color: theme.link }]} accessibilityRole="link">
               {t('auth.reset_request_new')}
             </Link>
@@ -115,8 +115,6 @@ const styles = StyleSheet.create({
   heading: { fontSize: FontSize.lg, fontFamily: Fonts.heading, marginBottom: 8 },
   body: { fontSize: FontSize.sm, fontFamily: Fonts.body, lineHeight: 20, marginBottom: 16 },
   errorBanner: {
-    color: Colors.danger,
-    backgroundColor: 'rgba(179, 38, 30, 0.08)',
     borderRadius: 12,
     padding: 10,
     marginBottom: 12,

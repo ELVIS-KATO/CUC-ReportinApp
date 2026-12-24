@@ -53,26 +53,26 @@ function zoneStatus(zone: ReportGroup): ZoneStatus | null {
   return submitted > 0 ? 'in_progress' : 'not_started';
 }
 
-/** Zone-card accents (Zone Cards Redesign mock): soft tinted pills per zone state. */
-const ZONE_PILL: Record<ZoneStatus, { bg: string; fg: string }> = {
-  complete: { bg: 'rgba(20,124,113,0.14)', fg: '#0e6f64' },
-  in_progress: { bg: 'rgba(224,151,14,0.16)', fg: '#9a5b00' },
-  not_started: { bg: 'rgba(193,51,63,0.12)', fg: '#c1333f' },
-};
+/** Zone-card accents (Zone Cards Redesign mock): soft tinted pills per zone state, tuned per theme. */
+function zonePill(status: ZoneStatus, p: ReportsPalette): { bg: string; fg: string } {
+  return status === 'complete' ? p.pillGood : status === 'in_progress' ? p.pillWarn : p.pillBad;
+}
 
-const DISTRICT_PILL: Record<string, { bg: string; fg: string }> = {
-  on_time: { bg: 'rgba(20,124,113,0.14)', fg: '#0e6f64' },
-  late: { bg: 'rgba(224,151,14,0.16)', fg: '#9a5b00' },
-  missing: { bg: 'rgba(193,51,63,0.12)', fg: '#c1333f' },
-  returned: { bg: 'rgba(224,151,14,0.16)', fg: '#9a5b00' },
-  draft: { bg: 'rgba(75,86,168,0.12)', fg: '#4b56a8' },
-};
+function districtPill(status: string, p: ReportsPalette): { bg: string; fg: string } {
+  switch (status) {
+    case 'on_time': return p.pillGood;
+    case 'late':
+    case 'returned': return p.pillWarn;
+    case 'missing': return p.pillBad;
+    default: return p.pillDraft;
+  }
+}
 
 function segmentColor(status: RosterStatus | undefined, p: ReportsPalette): string {
   switch (status) {
     case 'on_time': return p.submitted;
-    case 'late': return '#e0970e';
-    case 'returned': return '#e0970e';
+    case 'late': return p.lateSegment;
+    case 'returned': return p.lateSegment;
     case 'draft': return p.missing;
     default: return p.track;
   }
@@ -154,7 +154,7 @@ export function GroupedReports({ groups, periodId, onPathChange }: Props) {
         </View>
         <View style={styles.legend}>
           <LegendSwatch color={p.submitted} label={t('reports.status_submitted')} />
-          <LegendSwatch color="#e0970e" label={t('reports.legend_late')} />
+          <LegendSwatch color={p.lateSegment} label={t('reports.legend_late')} />
           <LegendSwatch color={p.track} label={t('reports.status_missing')} />
         </View>
       </View>
@@ -235,15 +235,15 @@ function ZoneCard({ zone, isOpen, open, periodId, p, onToggleZone, onToggleDistr
         onPress={onToggleZone}
         style={styles.zoneHead}
       >
-        <View style={[styles.badge, { backgroundColor: Colors.navy }]}>
+        <View style={[styles.badge, { backgroundColor: p.theme.rail.solid }]}>
           <Text style={styles.badgeText}>{monogram(zone)}</Text>
         </View>
         <View style={styles.zoneTitleWrap}>
           <View style={styles.zoneTitleRow}>
             <Text style={[styles.zoneName, { color: p.theme.text }]} numberOfLines={1}>{label}</Text>
             {status ? (
-              <View style={[styles.statePill, { backgroundColor: ZONE_PILL[status].bg }]}>
-                <Text style={[styles.statePillText, { color: ZONE_PILL[status].fg }]}>
+              <View style={[styles.statePill, { backgroundColor: zonePill(status, p).bg }]}>
+                <Text style={[styles.statePillText, { color: zonePill(status, p).fg }]}>
                   {t(`reports.zone_${status}`)}
                 </Text>
               </View>
@@ -301,11 +301,11 @@ function statusPill(status: RosterStatus, dueOn: string | undefined, p: ReportsP
     case 'on_time':
       return { label: t('reports.pill_on_time'), color: p.submitted };
     case 'late':
-      return { label: t('reports.pill_late'), color: '#9a5b00' };
+      return { label: t('reports.pill_late'), color: p.late };
     case 'missing':
-      return { label: t('reports.pill_missing', { date: formatDay(dueOn) }), color: '#c1333f' };
+      return { label: t('reports.pill_missing', { date: formatDay(dueOn) }), color: p.bad };
     case 'returned':
-      return { label: t('reports.pill_returned'), color: '#9a5b00' };
+      return { label: t('reports.pill_returned'), color: p.late };
     default:
       return { label: t('reports.pill_draft'), color: p.missing };
   }
@@ -323,7 +323,7 @@ function DistrictRow({ district, isOpen, p, onPress }: { district: ReportGroup; 
   const { t } = useTranslation();
   const missing = district.status === 'missing';
   const pill = district.status ? statusPill(district.status, district.due_on, p, t) : null;
-  const pillColors = district.status ? DISTRICT_PILL[district.status] : null;
+  const pillColors = district.status ? districtPill(district.status, p) : null;
   const contact = pastorLine(district, t);
   const label = district.label ?? '—';
   const churches = district.church_count;
@@ -393,7 +393,7 @@ function DistrictDetail({ district, periodId, p }: { district: ReportGroup; peri
           />
         </View>
       ) : null}
-      {printError ? <Text style={[styles.small, { color: '#c1333f' }]}>{printError}</Text> : null}
+      {printError ? <Text style={[styles.small, { color: p.bad }]}>{printError}</Text> : null}
       <ChurchTable districtId={districtId} periodId={periodId} p={p} />
     </View>
   );
@@ -415,7 +415,7 @@ function ChurchTable({ districtId, periodId, p }: { districtId: number; periodId
   const terms = useTerms();
   const figures = useChurchFigures(districtId, periodId);
   if (figures.isLoading) return <ActivityIndicator color={p.submitted} style={styles.loading} />;
-  if (figures.error) return <Text style={[styles.small, { color: '#c1333f' }]}>{t('reports.figures_failed')}</Text>;
+  if (figures.error) return <Text style={[styles.small, { color: p.bad }]}>{t('reports.figures_failed')}</Text>;
   const rows = figures.data?.data ?? [];
   if (!rows.length) return <Text style={[styles.small, { color: p.theme.textSoft }]}>{t('reports.no_churches')}</Text>;
   const totals = figures.data?.totals;
@@ -453,7 +453,7 @@ function ChurchTable({ districtId, periodId, p }: { districtId: number; periodId
               >
                 {c.key === 'name' ? (
                   <>
-                    <Text style={{ color: hasData(row) ? p.submitted : '#c3ccd4' }}>● </Text>
+                    <Text style={{ color: hasData(row) ? p.submitted : p.noData }}>● </Text>
                     {cellText(row, c.key)}
                   </>
                 ) : cellText(row, c.key)}
@@ -505,7 +505,7 @@ const styles = StyleSheet.create({
   zoneCard: { padding: 16, marginBottom: 14 },
   zoneHead: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   badge: { width: 52, height: 52, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  badgeText: { color: '#fff', fontSize: FontSize.base, fontFamily: Fonts.headingExtra, letterSpacing: 0.5 },
+  badgeText: { color: Colors.white, fontSize: FontSize.base, fontFamily: Fonts.headingExtra, letterSpacing: 0.5 },
   zoneTitleWrap: { flex: 1, gap: 2 },
   zoneTitleRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10 },
   zoneName: { fontSize: FontSize.lg, fontFamily: Fonts.headingSemi, flexShrink: 1 },

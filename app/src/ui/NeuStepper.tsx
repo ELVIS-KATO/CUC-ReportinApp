@@ -61,7 +61,6 @@ const styles = StyleSheet.create({
     height: 44,
     borderRadius: Radius.control,
     borderWidth: 1,
-    borderColor: 'rgba(0,51,101,0.18)',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 12,

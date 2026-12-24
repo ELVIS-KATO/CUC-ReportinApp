@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { Colors, FontSize, Fonts } from '../constants/theme';
+import { FontSize, Fonts } from '../constants/theme';
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useConfig } from '../lib/ConfigProvider';
@@ -91,7 +91,7 @@ export default function ChangePasswordScreen() {
         <Text style={[styles.body, { color: theme.textSoft }]}>{t('auth.change_password_body')}</Text>
         <Text style={[styles.account, { color: theme.text }]}>{t('auth.change_password_signed_in_as', { name: user.name })}</Text>
         {expires ? <Text style={[styles.body, { color: theme.textSoft }]}>{t('auth.change_password_expires', { date: expires })}</Text> : null}
-        {error ? <Text accessibilityRole="alert" style={styles.errorBanner}>{error}</Text> : null}
+        {error ? <Text accessibilityRole="alert" style={[styles.errorBanner, { color: theme.danger, backgroundColor: theme.dangerBg }]}>{error}</Text> : null}
 
         <NeuInput
           label={t('auth.change_password_current')}
@@ -146,8 +146,6 @@ const styles = StyleSheet.create({
   hint: { fontSize: FontSize.xs, fontFamily: Fonts.body, marginTop: -8, marginBottom: 12, lineHeight: 18 },
   gap: { height: 10 },
   errorBanner: {
-    color: Colors.danger,
-    backgroundColor: 'rgba(179, 38, 30, 0.08)',
     borderRadius: 12,
     padding: 10,
     marginBottom: 12,

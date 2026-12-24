@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View, type DimensionValue, type StyleProp, type ViewStyle } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { FontSize, Fonts, Radius } from '../constants/theme';
-import { useReducedMotion } from '../hooks/use-reduced-motion';
+import { FontSize, Fonts, Radius, statusTone } from '../constants/theme';
+import { useMotion } from '../hooks/use-motion';
 import { useTheme } from '../lib/theme';
 import { NeuButton } from './NeuButton';
 
@@ -12,7 +12,7 @@ export function Skeleton({ width = '100%', height = 14, radius = 6, style }: {
   width?: DimensionValue; height?: number; radius?: number; style?: StyleProp<ViewStyle>;
 }) {
   const { theme } = useTheme();
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = useMotion().reduced;
   const [pulse] = useState(() => new Animated.Value(0.55));
   useEffect(() => {
     if (reduceMotion) return undefined;
@@ -104,11 +104,11 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
 /** Offline banner (spec 7.9) — shown when a fetch failed with a network error. */
 export function OfflineBanner() {
   const { t } = useTranslation();
-  const { resolved } = useTheme();
-  const dark = resolved === 'dark';
+  const { theme } = useTheme();
+  const tone = statusTone('due_soon', theme);
   return (
-    <View style={[styles.banner, dark ? { backgroundColor: '#4a3205', borderColor: '#7f5a12' } : null]}>
-      <Text style={[styles.bannerText, dark ? { color: '#ffd27a' } : null]}>{t('states.offline_banner')}</Text>
+    <View accessibilityRole="alert" style={[styles.banner, { backgroundColor: tone.bg, borderColor: tone.border }]}>
+      <Text style={[styles.bannerText, { color: tone.fg }]}>{t('states.offline_banner')}</Text>
     </View>
   );
 }
@@ -125,12 +125,10 @@ const styles = StyleSheet.create({
   emptyTitle: { fontSize: FontSize.lg, fontFamily: Fonts.heading, marginBottom: 6, textAlign: 'center' },
   emptyHint: { fontSize: FontSize.sm, fontFamily: Fonts.body, textAlign: 'center', maxWidth: 360 },
   banner: {
-    backgroundColor: '#fff5e0',
     borderWidth: 1,
-    borderColor: '#f0d28f',
     borderRadius: Radius.control,
     padding: 10,
     marginBottom: 12,
   },
-  bannerText: { color: '#7a4800', fontSize: FontSize.sm, fontFamily: Fonts.bodySemi, textAlign: 'center' },
+  bannerText: { fontSize: FontSize.sm, fontFamily: Fonts.bodySemi, textAlign: 'center' },
 });

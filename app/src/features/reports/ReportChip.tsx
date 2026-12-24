@@ -28,13 +28,13 @@ export function ReportChip({ label, onPress, selected, primary, disabled, access
       style={({ pressed }) => [
         styles.chip,
         { backgroundColor: p.chipBg, borderColor: p.chipBorder },
-        selected && { backgroundColor: Colors.teal, borderColor: p.dark ? '#6cc3e6' : Colors.teal },
-        primary && { backgroundColor: p.dark ? p.theme.accent : Colors.navy, borderColor: p.dark ? p.theme.accent : Colors.navy },
+        selected && { backgroundColor: Colors.teal, borderColor: p.submitted },
+        primary && { backgroundColor: p.theme.accent, borderColor: p.theme.accent },
         pressed && styles.pressed,
         disabled && styles.disabled,
       ]}
     >
-      <Text style={[styles.text, { color: primary && p.dark ? '#061528' : filled ? Colors.white : p.theme.text }]} numberOfLines={1}>
+      <Text style={[styles.text, { color: primary ? p.theme.onAccent : filled ? Colors.white : p.theme.text }]} numberOfLines={1}>
         {label}
       </Text>
     </Pressable>

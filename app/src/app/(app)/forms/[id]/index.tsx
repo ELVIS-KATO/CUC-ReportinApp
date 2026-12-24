@@ -426,7 +426,7 @@ export default function FillScreen() {
       </View>
 
       {submission.status === 'returned' ? (
-        <GlassCard style={styles.returnBanner}>
+        <GlassCard style={[styles.returnBanner, { borderColor: theme.warnBorder }]}>
           <Text style={styles.returnTitle}>{t('fill.sent_back')}</Text>
           {sendBackNote ? <Text style={[styles.returnNote, { color: theme.text }]}>{sendBackNote}</Text> : null}
         </GlassCard>
@@ -457,7 +457,7 @@ export default function FillScreen() {
       </GlassCard>
 
       {fixItems.length > 0 ? (
-        <GlassCard style={styles.fixCard}>
+        <GlassCard style={[styles.fixCard, { borderColor: theme.dangerBorder }]}>
           <Text style={styles.fixTitle}>{t('fill.fix_count', { count: fixItems.length })}</Text>
           {fixItems.map((m, i) => <Text key={i} style={[styles.fixText, { color: theme.text }]}>{m}</Text>)}
         </GlassCard>
@@ -551,10 +551,10 @@ const styles = StyleSheet.create({
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
   infoChip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
   infoChipText: { fontSize: FontSize.xs, fontWeight: '600' },
-  fixCard: { marginTop: 10, borderColor: 'rgba(178,59,59,0.5)' },
+  fixCard: { marginTop: 10 },
   fixTitle: { fontWeight: '800', color: Colors.danger, marginBottom: 4, fontSize: FontSize.sm },
   fixText: { fontSize: FontSize.sm },
-  returnBanner: { borderColor: 'rgba(178,106,0,0.5)', marginBottom: 10 },
+  returnBanner: { marginBottom: 10 },
   returnTitle: { fontWeight: '800', color: Colors.warning, marginBottom: 4 },
   returnNote: { fontSize: FontSize.sm },
   sync: { minHeight: 22, alignItems: 'flex-end' },

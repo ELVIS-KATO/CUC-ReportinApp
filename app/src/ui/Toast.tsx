@@ -1,7 +1,9 @@
 import { useEffect } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
+import Animated from 'react-native-reanimated';
 
-import { Colors, FontSize, Fonts, Radius } from '../constants/theme';
+import { FontSize, Fonts, Radius, elevation } from '../constants/theme';
+import { useMotion } from '../hooks/use-motion';
 import { useTheme } from '../lib/theme';
 
 type Props = {
@@ -13,11 +15,11 @@ type Props = {
   duration?: number;
 };
 
-const KIND_COLOR = { info: Colors.navy, success: Colors.success, error: Colors.danger } as const;
-
 /** Glass toast (spec 7.3/7.7) — transient status line above content. */
 export function Toast({ visible, message, kind = 'info', onHide, duration = 3500 }: Props) {
   const { theme } = useTheme();
+  const motion = useMotion();
+  const dot = { info: theme.accent, success: theme.good, error: theme.danger }[kind];
 
   useEffect(() => {
     if (!visible || !duration || !onHide) return undefined;
@@ -27,23 +29,24 @@ export function Toast({ visible, message, kind = 'info', onHide, duration = 3500
 
   if (!visible) return null;
   return (
-    <Pressable
-      accessibilityRole="alert"
-      accessibilityLiveRegion="polite"
-      onPress={onHide}
-      style={[styles.toast, { backgroundColor: theme.surface, borderColor: theme.glassBorder }]}
-    >
-      <Text style={[styles.dot, { color: KIND_COLOR[kind] }]}>●</Text>
-      <Text style={[styles.text, { color: theme.text }]}>{message}</Text>
-    </Pressable>
+    <Animated.View entering={motion.toast.entering} exiting={motion.toast.exiting} style={styles.anchor}>
+      <Pressable
+        accessibilityRole="alert"
+        accessibilityLiveRegion="polite"
+        onPress={onHide}
+        style={[styles.toast, elevation(theme, 2), { backgroundColor: theme.surface3, borderColor: theme.border }]}
+      >
+        <Text style={[styles.dot, { color: dot }]}>●</Text>
+        <Text style={[styles.text, { color: theme.text }]}>{message}</Text>
+      </Pressable>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
+  anchor: { position: 'absolute', bottom: 24, left: 0, right: 0, alignItems: 'center', zIndex: 50, pointerEvents: 'box-none' },
   toast: {
-    position: 'absolute',
-    bottom: 24,
-    alignSelf: 'center',
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
@@ -51,12 +54,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     paddingHorizontal: 18,
     paddingVertical: 10,
-    shadowColor: Colors.navy,
-    shadowOpacity: 0.2,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 6,
-    zIndex: 50,
   },
   dot: { fontSize: 10 },
   text: { fontSize: FontSize.sm, fontFamily: Fonts.bodySemi },

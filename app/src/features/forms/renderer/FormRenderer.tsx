@@ -274,9 +274,9 @@ function GridTable({ section, data, set, prefix, ...props }: { section: SectionD
     <ScrollView horizontal>
       <View>
         <View style={styles.gridRow}>
-          <Text style={[styles.gridHead, styles.gridRowLabel, { color: headColor }]}>{label(section.row_label_column) || ' '}</Text>
+          <Text style={[styles.gridHead, styles.gridRowLabel, { color: headColor, borderBottomColor: theme.border }]}>{label(section.row_label_column) || ' '}</Text>
           {columns.map((c) => (
-            <Text key={c.key} style={[styles.gridHead, { color: headColor }]}>{label(c.label)}</Text>
+            <Text key={c.key} style={[styles.gridHead, { color: headColor, borderBottomColor: theme.border }]}>{label(c.label)}</Text>
           ))}
         </View>
         {rows.map((row) => (
@@ -289,10 +289,10 @@ function GridTable({ section, data, set, prefix, ...props }: { section: SectionD
         ))}
         {hasTotals && totalsRow ? (
           <View style={styles.gridRow}>
-            <Text style={[styles.gridRowLabel, styles.gridCell, styles.totalText, { color: headColor }]}>{label(section.totals_label) || t('forms.total')}</Text>
+            <Text style={[styles.gridRowLabel, styles.gridCell, styles.totalText, { color: headColor, borderBottomColor: theme.border }]}>{label(section.totals_label) || t('forms.total')}</Text>
             {columns.map((c) => (
               <View key={c.key} style={styles.gridCellWrap}>
-                <Text style={[styles.totalText, { color: headColor }]}>{totalsRow[c.key] ?? '—'}</Text>
+                <Text style={[styles.totalText, { color: headColor, borderBottomColor: theme.border }]}>{totalsRow[c.key] ?? '—'}</Text>
               </View>
             ))}
           </View>
@@ -328,7 +328,7 @@ function ChurchTable({ section, data, prefix, ...props }: { section: SectionDef;
           const row = data[rowKey];
           const name = row?._church_name ?? rowKey.replace(/^church_/, 'Church ');
           return (
-            <View key={rowKey} style={[styles.card, { borderColor: theme.glassBorder, backgroundColor: theme.glassFill }]}>
+            <View key={rowKey} style={[styles.card, { borderColor: theme.border, backgroundColor: theme.surface1 }]}>
               <Text style={[styles.cardTitle, { color: resolved === 'dark' ? theme.text : Colors.navy }]}>{name}</Text>
               <View style={styles.cardGrid}>
                 {inputs.map((c) => (
@@ -363,7 +363,7 @@ function ChurchTable({ section, data, prefix, ...props }: { section: SectionDef;
           );
         })}
         {totalsRow ? (
-          <View style={[styles.card, styles.totalCard, { borderColor: theme.glassBorder, backgroundColor: theme.glassFill }]}>
+          <View style={[styles.card, styles.totalCard, { borderColor: theme.border, backgroundColor: theme.surface1 }]}>
             <Text style={[styles.cardTitle, { color: resolved === 'dark' ? theme.text : Colors.navy }]}>
               {label(section.totals_label) || t('forms.total')}
             </Text>
@@ -396,7 +396,7 @@ function ChurchTable({ section, data, prefix, ...props }: { section: SectionDef;
           <View style={styles.gridRow}>
             <View style={styles.gridRowLabel} />
             {groups.map((g, i) => (
-              <Text key={i} style={[styles.gridHead, { width: g.columns.length * 110, textAlign: 'center', color: headColor }]}>
+              <Text key={i} style={[styles.gridHead, { width: g.columns.length * 110, textAlign: 'center', color: headColor, borderBottomColor: theme.border }]}>
                 {label(g.label)}
               </Text>
             ))}
@@ -406,9 +406,9 @@ function ChurchTable({ section, data, prefix, ...props }: { section: SectionDef;
           </View>
         ) : null}
         <View style={styles.gridRow}>
-          <Text style={[styles.gridHead, styles.gridRowLabel, { color: headColor }]}>{terms.level('church')}</Text>
+          <Text style={[styles.gridHead, styles.gridRowLabel, { color: headColor, borderBottomColor: theme.border }]}>{terms.level('church')}</Text>
           {columns.map((c) => (
-            <Text key={c.key} style={[styles.gridHead, { color: headColor }]}>{label(c.label)}</Text>
+            <Text key={c.key} style={[styles.gridHead, { color: headColor, borderBottomColor: theme.border }]}>{label(c.label)}</Text>
           ))}
         </View>
         {rowKeys.map((rowKey) => {
@@ -435,10 +435,10 @@ function ChurchTable({ section, data, prefix, ...props }: { section: SectionDef;
         })}
         {totalsRow ? (
           <View style={styles.gridRow}>
-            <Text style={[styles.gridRowLabel, styles.gridCell, styles.totalText, { color: headColor }]}>{label(section.totals_label) || t('forms.total')}</Text>
+            <Text style={[styles.gridRowLabel, styles.gridCell, styles.totalText, { color: headColor, borderBottomColor: theme.border }]}>{label(section.totals_label) || t('forms.total')}</Text>
             {columns.map((c) => (
               <View key={c.key} style={styles.gridCellWrap}>
-                <Text style={[styles.totalText, { color: headColor }]}>{totalsRow[c.key] ?? '—'}</Text>
+                <Text style={[styles.totalText, { color: headColor, borderBottomColor: theme.border }]}>{totalsRow[c.key] ?? '—'}</Text>
               </View>
             ))}
           </View>
@@ -529,9 +529,9 @@ function RepeatingTable({ section, data, prefix, ...props }: { section: SectionD
       <ScrollView horizontal>
         <View>
           <View style={styles.gridRow}>
-            <Text style={[styles.gridHead, { width: 40, color: headColor }]}>{t('forms.col_no')}</Text>
+            <Text style={[styles.gridHead, { width: 40, color: headColor, borderBottomColor: theme.border }]}>{t('forms.col_no')}</Text>
             {columns.map((c) => (
-              <Text key={c.key} style={[styles.gridHead, { color: headColor }]}>{label(c.label)}</Text>
+              <Text key={c.key} style={[styles.gridHead, { color: headColor, borderBottomColor: theme.border }]}>{label(c.label)}</Text>
             ))}
             {!props.readOnly ? <View style={{ width: 44 }} /> : null}
           </View>
@@ -575,6 +575,7 @@ function RepeatingTable({ section, data, prefix, ...props }: { section: SectionD
 /** blocks: per-church blocks vs one district block, with the scope-switch radio pair. */
 function BlocksSection({ section, blockAnswers, ...props }: { section: SectionDef; blockAnswers: Record<string, any> } & RendererProps) {
   const { t } = useTranslation();
+  const { theme } = useTheme();
   const scope: 'per_church' | 'district' = props.answers?._meta?.scope ?? 'district';
   const setScope = (v: string) => props.onChange?.('_meta.scope', v);
   const blockKeys = Object.keys(blockAnswers).filter((k) => k !== '_district' && !k.startsWith('_'));
@@ -601,7 +602,7 @@ function BlocksSection({ section, blockAnswers, ...props }: { section: SectionDe
           const block = blockAnswers[blockKey] ?? {};
           const name = block._church_name ?? blockKey.replace(/^church_/, 'Church ');
           return (
-            <View key={blockKey} style={styles.blockCard}>
+            <View key={blockKey} style={[styles.blockCard, { borderColor: theme.border, backgroundColor: theme.surface1 }]}>
               <Text style={styles.blockTitle}>{name}</Text>
               <BlockBody section={section} block={block} prefix={`${section.key}.${blockKey}`} {...props} />
             </View>
@@ -653,15 +654,15 @@ const styles = StyleSheet.create({
     color: Colors.navy,
     padding: 6,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(0,51,101,0.15)',
+    borderBottomColor: 'transparent',
   },
   gridRowLabel: { width: 180, paddingTop: 12 },
   gridCell: { fontSize: FontSize.sm, color: Colors.ink, padding: 6, paddingLeft: 0 },
   gridCellWrap: { width: 110, padding: 2 },
   totalText: { fontWeight: '800', color: Colors.navy, fontSize: FontSize.sm, padding: 6 },
   removeRow: {
-    width: 40,
-    minHeight: 40,
+    width: 44,
+    minHeight: 44,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -679,10 +680,8 @@ const styles = StyleSheet.create({
   blockCard: {
     marginTop: 14,
     borderWidth: 1,
-    borderColor: 'rgba(0,51,101,0.12)',
     borderRadius: Radius.card,
     padding: 14,
-    backgroundColor: 'rgba(255,255,255,0.5)',
   },
   blockTitle: { fontSize: FontSize.base, fontWeight: '800', color: Colors.teal },
   blockSectionTitle: { fontSize: FontSize.sm, fontWeight: '800', color: Colors.navy, textTransform: 'uppercase' },

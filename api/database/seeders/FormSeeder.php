@@ -22,7 +22,8 @@ use InvalidArgumentException;
  * monthly President's report before the quarterly one). They are published first, and only into a
  * form that has no version yet, so a fresh database gets the same version chain as production.
  * A definition may carry `applies_from` (Y-m-d, the first period it governs); without it a version
- * applies from the day after publishing. Cycle and subject level are stored on the version, and the
+ * applies from the day after publishing. database/forms/drafts/*.json are never read here (L117): a
+ * draft is published only by moving it to database/forms/ once its paper questions are answered. Cycle and subject level are stored on the version, and the
  * form row follows the version that governs today (Form::syncGoverningShape).
  */
 class FormSeeder extends Seeder

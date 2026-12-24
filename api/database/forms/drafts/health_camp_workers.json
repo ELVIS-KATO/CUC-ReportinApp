@@ -1,0 +1,116 @@
+{
+  "schema_version": 2,
+  "key": "health_camp_workers",
+  "display_name": "Attachment of Health Workers (Medical/Health Camp)",
+  "title": {
+    "en": "ATTACHMENT OF HEALTH WORKERS",
+    "lg": null
+  },
+  "cycle": "monthly",
+  "subject_level": "church",
+  "entry_mode": "per_church",
+  "owner_department": "health_ministries",
+  "_notes": {
+    "status": "DRAFT (L117). Never published by FormSeeder. It follows the Medical/Health Camp Report (health_medical_camp) and cannot be published before it (HC-N1).",
+    "source": "docs/paper-forms/health/Health_workers_att.jpg, INVENTORY #16. Health set document 2 (hand-written number, P70). One page, no letterhead; the SDA | Health Ministries footer logos.",
+    "cycle": "PLACEHOLDER: per event, like the camp report it is attached to. \"monthly\" is the same placeholder as health_medical_camp (HC-N1).",
+    "rules": "INVENTORY: the row count should equal the camp report's Total Number of Health Workers, and the rows whose Registration # is \"Student\" should equal its Students. Those are checks across two reports, which the formula language cannot express (HW-N1).",
+    "wording": "D9 correction #69 applied to the instruction."
+  },
+  "_questions": [
+    {
+      "id": "HW-N1",
+      "text": "The camp report says \"Please attach a list of all health workers on the report\", and INVENTORY reads documents 1 and 2 as one submission. As a separate form the two reports are not linked, and the counts (rows = Total Number of Health Workers; \"Student\" rows = Students) cannot be checked. Keep it a separate form (D22: numbered documents of a set), or make it page 3 of health_medical_camp so that one report holds both and the counts become form checks?"
+    },
+    {
+      "id": "HC-N1",
+      "text": "Per-event cycle, as for the camp report: the draft sets cycle \"monthly\" as a placeholder; it cannot be published until the cycle is decided (L117)."
+    },
+    {
+      "id": "P37",
+      "text": "Paper size of the Health sheets (A4 or Letter) cannot be measured from the photos. The draft prints A4 portrait (D44)."
+    },
+    {
+      "id": "P44",
+      "text": "The right edge of the photo is cut off at the Contact column. Is there another column to the right of Contact? The draft ends at Contact."
+    },
+    {
+      "id": "P70",
+      "text": "Who wrote the 1/2/3 set numbers, and are there more documents in the Health set? This form is document 2."
+    },
+    {
+      "id": "HW-N2",
+      "text": "The table has one unnumbered blank row directly under the header and one after row 25. Are they spare rows, or is the first one a second header line? The draft prints rows numbered 1 to 25 only."
+    },
+    {
+      "id": "HW-N3",
+      "text": "Registration #: should \"Student\" be a tick (\"still under training\") instead of a typed word, so that students can be counted reliably? The draft keeps a typed text, as on the paper."
+    },
+    {
+      "id": "HW-N4",
+      "text": "The list holds health workers' names and telephone numbers (personal data). Who may see it: the same people as the camp report, or fewer?"
+    }
+  ],
+  "sections": [
+    {
+      "key": "workers",
+      "layout": "repeating_table",
+      "instructions": {
+        "en": "Please indicate the health worker's professional registration number under Registration #, or *Student* under Registration # in case the health worker is still under training"
+      },
+      "min_rows": 0,
+      "printed_rows": 25,
+      "columns": [
+        {
+          "key": "name",
+          "label": {
+            "en": "Name of Health Worker"
+          },
+          "type": "text",
+          "required": true,
+          "width": 33
+        },
+        {
+          "key": "cadre",
+          "label": {
+            "en": "Cadre/Expertise"
+          },
+          "type": "text",
+          "width": 23
+        },
+        {
+          "key": "registration",
+          "label": {
+            "en": "Registration #"
+          },
+          "type": "text",
+          "width": 20,
+          "_notes": {
+            "question": "HW-N3"
+          }
+        },
+        {
+          "key": "contact",
+          "label": {
+            "en": "Contact"
+          },
+          "type": "text",
+          "width": 19,
+          "_notes": {
+            "question": "P44"
+          }
+        }
+      ],
+      "_notes": {
+        "label_source": "Please indicate the health workers Professional registration number under registration # / Or *Student* under registration # in case the health worker is still under training",
+        "paper": "Columns # | Name of Health Worker | Cadre/Expertise | Registration # | Contact; rows numbered 1-25 (the # column is the print's row number), plus one blank row above and one below (HW-N2). Widths measured from the photo.",
+        "question": "HW-N2"
+      }
+    }
+  ],
+  "print": {
+    "paper": "A4",
+    "orientation": "portrait",
+    "font_pt": 10
+  }
+}

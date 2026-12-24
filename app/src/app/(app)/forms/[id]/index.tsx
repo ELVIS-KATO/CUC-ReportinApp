@@ -423,13 +423,13 @@ export default function FillScreen() {
 
   const totalSections = sections.length;
   const overallPct = overallPercent(sections.map((s) => sectionProgress(s, draftAnswers[s.key], draftAnswers)));
-  const sectionLetter = (s: SectionDef | undefined, idx: number) => s?.letter ?? s?.id ?? String(idx + 1);
+  const sectionLetter = (s: SectionDef | undefined, idx: number) => (s?.letter ? s.letter : String(idx + 1));
   const dueOn = submission.period?.due_on;
   const left = dueOn ? Math.max(0, Math.ceil((new Date(`${dueOn}T00:00:00`).getTime() - now) / 86_400_000)) : null;
   const fixItems = section && editable ? missingFields(section, draftAnswers[section.key], 3, draftAnswers) : [];
   const nextSection = current < sections.length - 1 ? sections[current + 1] : null;
   const nextLabel = nextSection
-    ? nextSectionLabel(nextSection, current + 1)
+    ? nextSectionLabel(nextSection, current + 1) || t('fill.section_n', { n: current + 2 })
     : '';
 
   const conflictModal = (
@@ -567,7 +567,7 @@ export default function FillScreen() {
                   style={[styles.jumpItem, i === current && { backgroundColor: theme.hover }]}
                 >
                   <Text style={[styles.jumpItemText, { color: theme.text }]} numberOfLines={2}>{sectionHeadingText(s) || t('fill.section_n', { n: i + 1 })}</Text>
-                  <Text style={[styles.jumpItemMeta, { color: done ? theme.good : theme.textSoft }]}>{done ? '✓' : `${p.done}/${p.total}`}</Text>
+                  <Text style={[styles.jumpItemMeta, { color: done ? theme.good : theme.textSoft }]}>{done ? '✓' : p.total === 0 ? '—' : `${p.done}/${p.total}`}</Text>
                 </Pressable>
               );
             })}

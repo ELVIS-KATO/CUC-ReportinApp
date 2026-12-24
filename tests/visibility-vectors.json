@@ -165,6 +165,18 @@
       "visible": false
     },
     {
+      "name": "a repeating table's row list is not a value list",
+      "answers": {
+        "k": [
+          {
+            "n": 9
+          }
+        ]
+      },
+      "rule": "$k",
+      "visible": false
+    },
+    {
       "name": "top level scalar wins over nested",
       "answers": {
         "x": 1,

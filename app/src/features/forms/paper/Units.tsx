@@ -4,7 +4,7 @@ import { StyleSheet, Text, View, type TextStyle, type ViewStyle } from 'react-na
 import { SvgXml } from 'react-native-svg';
 
 import { Fonts, Paper } from '../../../constants/theme';
-import { LETTER_SPACING_EM, LINE_HEIGHT, fontSizes, headerColumns, mmToPx, narrativeRuledLines, placeRow, qrSize, printDateTime, sectionHeading, type PaperUnit } from './layout';
+import { LETTER_SPACING_EM, LINE_HEIGHT, fontSizes, headerColumns, mmToPx, narrativeRuledLines, placeRow, qrSize, fitColumnPercents, printDateTime, sectionHeading, type PaperUnit } from './layout';
 import { footerLine, metaLines, type PaperT } from './text';
 import type { PaperColumn, PaperModel, PaperTick } from './types';
 
@@ -20,6 +20,16 @@ export type PaperCtx = {
   fs: ReturnType<typeof fontSizes>;
   fontPt: number;
 };
+
+const sharesCache = new WeakMap<object, { width: number; font: number; shares: number[] }>();
+/** Column shares of a table with a floor per column (fitColumnPercents), kept per table. */
+function tableShares(table: Extract<PaperUnit, { kind: 'table_header' }>['table'], ctx: PaperCtx): number[] {
+  const hit = sharesCache.get(table);
+  if (hit && hit.width === ctx.width && hit.font === ctx.fs.base) return hit.shares;
+  const shares = fitColumnPercents(table, ctx.width, ctx.fs.base);
+  sharesCache.set(table, { width: ctx.width, font: ctx.fs.base, shares });
+  return shares;
+}
 
 const ink: TextStyle = { color: Paper.ink, fontFamily: Fonts.body };
 
@@ -163,7 +173,7 @@ export function UnitView({ unit, ctx, s, closing = false }: { unit: PaperUnit; c
     }
 
     case 'table_header': {
-      const cols = headerColumns(unit.table.columns, unit.table.header_rows);
+      const cols = headerColumns(unit.table.columns, unit.table.header_rows, tableShares(unit.table, ctx));
       return (
         <View style={[s.gridRow, { marginTop: 2 }]}>
           {cols.map((c, i) => (
@@ -198,7 +208,7 @@ export function UnitView({ unit, ctx, s, closing = false }: { unit: PaperUnit; c
     case 'table_row':
     case 'table_totals': {
       const cells = unit.kind === 'table_row' ? unit.row.cells : unit.cells;
-      const placed = placeRow(cells, unit.table.columns);
+      const placed = placeRow(cells, unit.table.columns, tableShares(unit.table, ctx));
       const totals = unit.kind === 'table_totals';
       // The PDF's table has 2px above it and 6px below it.
       const outer: ViewStyle = { marginTop: unit.first ? 2 : 0, marginBottom: unit.last ? 6 : 0 };
@@ -306,7 +316,7 @@ export function UnitView({ unit, ctx, s, closing = false }: { unit: PaperUnit; c
 
 /**
  * The footer of every page: the configured wording, reference, version, verify link and the Edited badge (D50),
- * and the verify QR code on the right (D86; drawn from the server's SVG, left out when the model has none). Never "late".
+ * and the verify QR code at the left like the PDF (D86; drawn from the server's SVG, left out when the model has none). Never "late".
  */
 export function PaperFooter({ ctx, s, bottom, left, right }: { ctx: PaperCtx; s: Styles; bottom: number; left: number; right: number }) {
   const edited = ctx.paper.footer.edited;
@@ -314,15 +324,15 @@ export function PaperFooter({ ctx, s, bottom, left, right }: { ctx: PaperCtx; s:
   const size = qr ? qrSize(ctx.paper) : 0;
   return (
     <View style={[s.footer, { bottom, left, right }]}>
-      <Text style={[s.small, { flex: 1 }]}>
-        {footerLine(ctx.paper, ctx.t, ctx.origin)}
-        {edited ? <Text style={{ fontFamily: Fonts.bodyBold }}>{'  '}[{ctx.t('paper.edited_badge')}]</Text> : null}
-      </Text>
       {qr && size > 0 ? (
         <View accessibilityRole="image" accessibilityLabel={ctx.t('paper.qr_label', { url: qr.url })} style={{ width: size, height: size }}>
           <SvgXml xml={qr.svg} width={size} height={size} />
         </View>
       ) : null}
+      <Text style={[s.small, { flex: 1 }]}>
+        {footerLine(ctx.paper, ctx.t, ctx.origin)}
+        {edited ? <Text style={{ fontFamily: Fonts.bodyBold }}>{'  '}[{ctx.t('paper.edited_badge')}]</Text> : null}
+      </Text>
     </View>
   );
 }

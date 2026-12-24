@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  buildUnits, clampOffset, clampZoom, columnPercents, contentHeight, countDotted, fitScale, fontSizes, headerColumns, marginsPx,
+  buildUnits, fitColumnPercents, minWidthPx, clampOffset, clampZoom, columnPercents, contentHeight, countDotted, fitScale, fontSizes, headerColumns, marginsPx,
   narrativeRuledLines, pagePx, paginate, placeRow, printDateTime, sectionHeading, stepZoom, zoomOffset, type PaperUnit,
 } from '../src/features/forms/paper/layout';
 import { footerLine, metaLines, type PaperT } from '../src/features/forms/paper/text';
@@ -176,6 +176,15 @@ describe('pagination', () => {
     }
   });
 
+  it('a header taller than a page is not repeated, so the page count stays bounded (R7)', () => {
+    const units = rowUnits(10);
+    const heights = units.map((u) => (u.kind === 'head' ? 10 : u.kind === 'section_title' ? 10 : u.kind === 'table_header' ? 390 : 50));
+    const pages = paginate(units, heights, 400);
+    for (const p of pages) expect(p.repeat).toEqual([]);
+    // the header leaves no room for a row: rows pack by themselves, not one per sheet
+    expect(pages.length).toBeLessThanOrEqual(6); // without the guard: one row per sheet, 10 or more pages
+  });
+
   it('keeps a title with the unit after it', () => {
     const units: PaperUnit[] = [
       { kind: 'head' },
@@ -242,5 +251,38 @@ describe('words around the paper (D53: never "late")', () => {
     expect(lines[0].map((p) => p.label)).toEqual(['Period', 'DISTRICT', 'Reference']);
     expect(lines[1][0]).toEqual({ label: 'Submitted', value: '30/11/2026 14:05 by Pastor Example' });
     expect(lines[1][1]).toEqual({ label: 'Date received', value: '—' });
+  });
+});
+
+describe('column floors keep figures and names whole (R10)', () => {
+  const col = (key: string, width: number) => ({ key, label: key, width, align: 'left' as const });
+  const cell = (text: string) => ({ kind: 'value' as const, text });
+  const table = (rows: string[][], totals: string[] | null, widths: number[]) => ({
+    columns: widths.map((w, i) => col(`c${i}`, w)),
+    rows: rows.map((r) => ({ kind: 'data' as const, cells: r.map(cell) })),
+    totals: totals ? { cells: totals.map(cell) } : null,
+  });
+
+  it('the floor grows with the longest word, and a bold total needs more than regular text', () => {
+    expect(minWidthPx(['83,760,000'], 13)).toBeGreaterThan(minWidthPx(['83,760'], 13));
+    expect(minWidthPx(['NABALANGA GRACE'], 13)).toBe(minWidthPx(['NABALANGA'], 13));
+    expect(minWidthPx(['1,234'], 13, true)).toBeGreaterThan(minWidthPx(['1,234'], 13));
+    expect(minWidthPx([null, ''], 13)).toBe(0);
+  });
+
+  it('a narrow figure column is widened to its longest value and the shares still add to 100', () => {
+    const t = table([['Church', '83,760,000']], ['Total', '83,760,000'], [4, 0.5]);
+    const base = columnPercents(t.columns);
+    const fit = fitColumnPercents(t, 500, 13);
+    expect(fit[1]).toBeGreaterThan(base[1]);
+    expect((fit[1] / 100) * 500).toBeGreaterThanOrEqual(minWidthPx(['83,760,000'], 13, true) - 1);
+    expect(fit.reduce((a, b) => a + b, 0)).toBeCloseTo(100, 5);
+  });
+
+  it('leaves the weights alone when every column already fits, and scales down when nothing can', () => {
+    const t = table([['A', '1']], null, [1, 1]);
+    expect(fitColumnPercents(t, 800, 13)).toEqual(columnPercents(t.columns));
+    const tight = fitColumnPercents(table([['NABALANGANABALANGA', '83,760,000,000']], null, [1, 1]), 100, 13);
+    expect(tight.reduce((a, b) => a + b, 0)).toBeCloseTo(100, 5);
   });
 });

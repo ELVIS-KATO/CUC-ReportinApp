@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "note": "Shared fixture for L122 (hidden items count as blank in every calculation; stored values are kept, D45): run by Vitest (app/tests/hidden-totals.test.ts) and meant for Pest (HiddenItemsInTotalsTest). `expect` lists dotted paths into the recalculated answers; \"absent\" means the key must not exist. Mirrors the definition in HiddenItemsInTotalsTest.",
+  "definition": {
+    "sections": [
+      {
+        "key": "main",
+        "layout": "fields",
+        "fields": [
+          { "key": "has_school", "type": "yes_no" },
+          { "key": "reasons", "type": "checkbox_group" },
+          { "key": "members", "type": "integer" },
+          { "key": "pupils", "type": "integer", "visible_if": "$has_school = true" },
+          { "key": "other_count", "type": "integer", "visible_if": "countif($reasons, 'other') > 0" },
+          { "key": "total", "type": "calculated", "calc": "$members + $pupils + $other_count", "blank_as_zero": true }
+        ]
+      },
+      {
+        "key": "grid",
+        "layout": "matrix",
+        "columns": [
+          { "key": "m1", "type": "integer", "total": "sum" },
+          { "key": "m2", "type": "integer", "total": "sum", "visible_if": "$has_school = true" },
+          { "key": "row_total", "type": "calculated", "calc": "$m1 + $m2", "blank_as_zero": true, "total": "sum" }
+        ],
+        "rows": [
+          { "key": "r1" },
+          { "key": "r2", "visible_if": "$members > 100" }
+        ]
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "everything hidden: nothing extra in the totals, stored values kept",
+      "answers": {
+        "main": { "has_school": false, "reasons": ["far"], "members": 50, "pupils": 40, "other_count": 5 },
+        "grid": { "r1": { "m1": 1, "m2": 10 }, "r2": { "m1": 2, "m2": 20 } }
+      },
+      "expect": {
+        "main.total": 50,
+        "main.pupils": 40,
+        "main.other_count": 5,
+        "grid.r1.row_total": 1,
+        "grid._totals.m1": 1,
+        "grid._totals.m2": "absent",
+        "grid._totals.row_total": 1,
+        "grid.r1.m2": 10,
+        "grid.r2.m1": 2,
+        "grid.r2.m2": 20
+      }
+    },
+    {
+      "name": "shown again: the kept values count again",
+      "answers": {
+        "main": { "has_school": true, "reasons": ["other", "far"], "members": 150, "pupils": 40, "other_count": 5 },
+        "grid": { "r1": { "m1": 1, "m2": 10 }, "r2": { "m1": 2, "m2": 20 } }
+      },
+      "expect": {
+        "main.total": 195,
+        "grid.r1.row_total": 11,
+        "grid.r2.row_total": 22,
+        "grid._totals.m1": 3,
+        "grid._totals.m2": 30,
+        "grid._totals.row_total": 33
+      }
+    },
+    {
+      "name": "an empty list hides what depends on it",
+      "answers": {
+        "main": { "has_school": true, "reasons": [], "members": 150, "pupils": 40, "other_count": 5 },
+        "grid": { "r1": { "m1": 1, "m2": 10 }, "r2": { "m1": 2, "m2": 20 } }
+      },
+      "expect": { "main.total": 190 }
+    }
+  ]
+}

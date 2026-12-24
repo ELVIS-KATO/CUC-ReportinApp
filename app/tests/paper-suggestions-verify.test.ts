@@ -92,6 +92,8 @@ describe('sign in, then back to the verify page', () => {
   it('only a verify or report path is remembered', () => {
     expect(isSafeReturnTo('/v/q8Zt3kLm0aB7xYc2Vd9eWf4gHi5jKl6M')).toBe(true);
     expect(isSafeReturnTo('/reports/812')).toBe(true);
+    expect(isSafeReturnTo('/verify/q8Zt3kLm0aB7xYc2Vd9eWf4gHi5jKl6M')).toBe(true);
+    expect(isSafeReturnTo('/verify/../x')).toBe(false);
     expect(isSafeReturnTo('https://evil.example/v/abc')).toBe(false);
     expect(isSafeReturnTo('//evil.example')).toBe(false);
     expect(isSafeReturnTo('/admin/users')).toBe(false);

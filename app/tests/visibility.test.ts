@@ -62,8 +62,10 @@ describe('section headings (L107)', () => {
     expect(nextSectionLabel(s, 1)).toBe('B PASTORAL MINISTRY AND');
     expect(nextSectionLabel({ letter: 'D', title: 'DECLARATION' }, 3)).toBe('D DECLARATION');
     expect(nextSectionLabel({ letter: 'B', title: 'B. PASTORAL MINISTRY' }, 1)).toBe('B PASTORAL MINISTRY');
-    expect(nextSectionLabel({ title: 'EXTRA', id: 'x' }, 4)).toBe('x EXTRA');
-    expect(nextSectionLabel({ title: 'EXTRA' }, 4)).toBe('5 EXTRA');
+    // never the internal id (R5)
+    expect(nextSectionLabel({ title: 'EXTRA', id: 'GRID' } as never, 4)).toBe('EXTRA');
+    expect(nextSectionLabel({ title: 'EXTRA' }, 4)).toBe('EXTRA');
+    expect(nextSectionLabel({ id: 'DECL' } as never, 4)).toBe('');
   });
 });
 

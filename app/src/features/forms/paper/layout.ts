@@ -34,6 +34,8 @@ export const PAGE_SLACK_PX = 2;
 /** A table header stays with its first rows: the first `LEAD_ROWS` rows of a table or a line list never split (PaperPrint::LEAD_ROWS). */
 export const LEAD_ROWS = 3;
 /** The PDF's line height (body `line-height: 1.25`). */
+/** The QR code's side in the PDF footer (PaperPrint::QR_MM). */
+export const QR_MM = 14;
 export const LINE_HEIGHT = 1.25;
 /**
  * The PDF sets its text in DejaVu Sans and the app in Inter. DejaVu is wider (measured over the glyph advances of a
@@ -98,6 +100,76 @@ export function columnPercents(columns: PaperColumn[]): number[] {
   return weights.map((w) => (w / total) * 100);
 }
 
+/** Average glyph width in em for Inter digits and capitals (regular, bold), plus the letter spacing that matches the PDF's font. */
+const GLYPH_EM = { regular: 0.64, bold: 0.72 } as const;
+/** Cell padding (3 px each side) and the 1 px rule. */
+const CELL_PAD_PX = 7;
+
+/** Width in px that the longest unbreakable word of these texts needs (a figure is one word; a name breaks only between words). */
+export function minWidthPx(texts: readonly (string | null)[], fontPx: number, bold = false): number {
+  let longest = 0;
+  for (const text of texts) {
+    if (!text) continue;
+    for (const word of text.split(/\s+/)) longest = Math.max(longest, word.length);
+  }
+  if (longest === 0) return 0;
+  const em = (bold ? GLYPH_EM.bold + LETTER_SPACING_EM.bold : GLYPH_EM.regular + LETTER_SPACING_EM.regular);
+  return Math.ceil(longest * em * fontPx) + CELL_PAD_PX;
+}
+
+/**
+ * The column shares of one table with a floor per column (R10): a figure or a name never breaks in the middle
+ * of a word. Columns under their floor get it; the rest share what is left by their weights. When the floors
+ * together do not fit the table, they are scaled down evenly.
+ */
+export function fitColumnPercents(
+  table: Pick<TableBlock, 'columns' | 'rows' | 'totals'>,
+  widthPx: number,
+  fontPx: number,
+): number[] {
+  const base = columnPercents(table.columns);
+  const n = base.length;
+  if (n === 0 || widthPx <= 0) return base;
+  const texts: string[][] = Array.from({ length: n }, () => []);
+  const collect = (cells: PaperCell[], bold: boolean) => {
+    let col = 0;
+    for (const cell of cells) {
+      const span = Math.max(1, cell.colspan ?? 1);
+      if (span === 1 && col < n && cell.kind !== 'dotted' && !cell.ticks && cell.text) texts[col].push(bold || cell.kind === 'heading' ? `\u0000${cell.text}` : cell.text);
+      col += span;
+    }
+  };
+  for (const row of table.rows) collect(row.cells, false);
+  if (table.totals) collect(table.totals.cells, true);
+  const mins = texts.map((list) => {
+    const bold = list.filter((x) => x.startsWith('\u0000')).map((x) => x.slice(1));
+    const reg = list.filter((x) => !x.startsWith('\u0000'));
+    return (Math.max(minWidthPx(reg, fontPx), minWidthPx(bold, fontPx, true)) / widthPx) * 100;
+  });
+  const sumMin = mins.reduce((a, b) => a + b, 0);
+  if (sumMin >= 100) return mins.map((m) => (m / sumMin) * 100);
+  const out = [...base];
+  const locked = new Array<boolean>(n).fill(false);
+  for (let pass = 0; pass <= n; pass++) {
+    const pool = 100 - mins.reduce((a, m, i) => a + (locked[i] ? m : 0), 0);
+    const weight = base.reduce((a, w, i) => a + (locked[i] ? 0 : w), 0) || 1;
+    let changed = false;
+    for (let i = 0; i < n; i++) {
+      if (locked[i]) {
+        out[i] = mins[i];
+        continue;
+      }
+      out[i] = (base[i] / weight) * pool;
+      if (out[i] < mins[i]) {
+        locked[i] = true;
+        changed = true;
+      }
+    }
+    if (!changed) break;
+  }
+  return out;
+}
+
 export type PlacedCell<T> = { cell: T; start: number; colspan: number; rowspan: number; percent: number };
 
 /** Places cells left to right on the column grid; `occupied` marks columns taken by a rowspan of an earlier row. */
@@ -125,8 +197,8 @@ function place<T extends { colspan?: number; rowspan?: number }>(
 }
 
 /** Cells of a data, heading, dotted or totals row on the column grid. */
-export function placeRow(cells: PaperCell[], columns: PaperColumn[]): PlacedCell<PaperCell>[] {
-  return place(cells, columnPercents(columns), 0, []);
+export function placeRow(cells: PaperCell[], columns: PaperColumn[], percents?: number[]): PlacedCell<PaperCell>[] {
+  return place(cells, percents ?? columnPercents(columns), 0, []);
 }
 
 export type HeaderCol = { text: string; percent: number; rowspan: number; children: { text: string; percent: number }[] };
@@ -135,9 +207,9 @@ export type HeaderCol = { text: string; percent: number; rowspan: number; childr
  * The header as top-level cells; a grouped header (colspan on the first row) holds the second row's cells under it.
  * A cell that spans both rows ("rowspan 2") has no children and is drawn as tall as the whole header.
  */
-export function headerColumns(columns: PaperColumn[], headerRows: PaperHeaderCell[][]): HeaderCol[] {
+export function headerColumns(columns: PaperColumn[], headerRows: PaperHeaderCell[][], shares?: number[]): HeaderCol[] {
   if (headerRows.length === 0) return [];
-  const percents = columnPercents(columns);
+  const percents = shares ?? columnPercents(columns);
   const occupied: boolean[][] = [];
   const placed = headerRows.map((cells, r) => place(cells, percents, r, occupied));
   const top: (HeaderCol & { start: number; colspan: number })[] = placed[0].map((p) => ({
@@ -258,7 +330,7 @@ export type PaperPageLayout = {
  * - a `page_break` unit starts a new page (and is not drawn);
  * - a title and a table header stay with the unit after them;
  * - a section that asks to keep together and fits one page does not start where it would be split;
- * - a table that continues on a new page starts with its header again;
+ * - a table that continues on a new page starts with its header again, unless the header and one row do not fit a page;
  * - a unit taller than a page sits alone and is clipped by the page.
  *
  * `heights[i]` is the measured height of `units[i]` in px; `pageHeight` is the room between the margins.
@@ -276,7 +348,8 @@ export function paginate(units: PaperUnit[], heights: number[], pageHeight: numb
   const start = (i: number) => {
     const u = units[i];
     const h = (u.kind === 'table_row' || u.kind === 'table_totals') && u.headerUnit !== null ? u.headerUnit : null;
-    if (h !== null && h !== i) {
+    // A header that leaves no room for the row after it is not repeated (R7): else every sheet holds the header and one row.
+    if (h !== null && h !== i && (heights[h] ?? 0) + (heights[i] ?? 0) <= limit) {
       page.repeat = [h];
       used = heights[h] ?? 0;
     }
@@ -325,10 +398,10 @@ export function contentHeight(page: PaperPageSpec): number {
   return px.height - m.top - m.bottom;
 }
 
-/** The QR code's side in the footer: the PDF's 18 mm, less what the bottom margin leaves (never under 8 mm, else it is left out). */
+/** The QR code's side in the footer: the PDF's 14 mm (PaperPrint::QR_MM), less what the bottom margin leaves (never under 8 mm, else it is left out). */
 export function qrSize(paper: { page: Pick<PaperPageSpec, 'margins_mm'> }): number {
   const room = paper.page.margins_mm.bottom - 4;
-  const mm = Math.min(18, room);
+  const mm = Math.min(QR_MM, room);
   return mm >= 8 ? mmToPx(mm) : 0;
 }
 

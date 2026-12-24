@@ -126,8 +126,8 @@ describe('text metrics follow the PDF font', () => {
 
 describe('QR in the footer (D86)', () => {
   const page = (bottom: number) => ({ page: { margins_mm: { top: 18, right: 14, bottom, left: 14 } } }) as unknown as Pick<PaperModel, 'page'>;
-  it('is the PDF\'s 18 mm when the margin allows it, smaller on a tight margin, left out under 8 mm', () => {
-    expect(qrSize(page(24))).toBe(Math.round((18 * 96) / 25.4));
+  it('is the PDF\'s 14 mm when the margin allows it, smaller on a tight margin, left out under 8 mm', () => {
+    expect(qrSize(page(24))).toBe(Math.round((14 * 96) / 25.4));
     expect(qrSize(page(14))).toBe(Math.round((10 * 96) / 25.4));
     expect(qrSize(page(10))).toBe(0);
   });

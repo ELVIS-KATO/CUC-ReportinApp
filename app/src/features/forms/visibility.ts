@@ -20,6 +20,11 @@ function truthy(v: unknown): boolean {
   return true;
 }
 
+/** A list of plain values (checkbox group, multiple choice); a repeating table's list of row maps is not one. */
+function isValueList(v: unknown): v is unknown[] {
+  return Array.isArray(v) && v.every((x) => x === null || typeof x !== 'object');
+}
+
 function isRecord(v: unknown): v is Record<string, unknown> {
   return v !== null && typeof v === 'object' && !Array.isArray(v);
 }
@@ -32,7 +37,7 @@ function findScalar(answers: Record<string, unknown>, key: string): unknown {
   if (Object.prototype.hasOwnProperty.call(answers, key)) {
     const v = answers[key];
     // A list-valued field (checkbox group, multiple choice) resolves to its list (L121).
-    if (v === null || typeof v !== 'object' || Array.isArray(v)) return v;
+    if (v === null || typeof v !== 'object' || isValueList(v)) return v;
   }
   for (const value of Object.values(answers)) {
     if (isRecord(value)) {
@@ -55,7 +60,7 @@ function visibilityContext(scope: Scope, all: Record<string, unknown>): FormulaC
     resolve(path: string[]): unknown {
       if (path.length === 1) {
         const key = path[0];
-        if (own && Object.prototype.hasOwnProperty.call(own, key) && !isRecord(own[key])) return own[key];
+        if (own && Object.prototype.hasOwnProperty.call(own, key) && (!isRecord(own[key]) && (!Array.isArray(own[key]) || isValueList(own[key])))) return own[key];
         return findScalar(all, key);
       }
       return base.resolve(path);
@@ -75,6 +80,36 @@ export function isVisible(expr: string | undefined | null, scope: Scope, answers
   } catch {
     return true;
   }
+}
+
+export type HiddenItems = { sections: Set<string>; fields: Set<string>; rows: Set<string>; columns: Set<string> };
+
+type RuleItem = { key?: string; visible_if?: string };
+type RuleSection = { key: string; layout?: string; visible_if?: string; fields?: RuleItem[]; items?: RuleItem[]; rows?: RuleItem[]; columns?: RuleItem[] };
+
+/**
+ * The hidden items of a list of sections for these answers (Visibility::hidden on the server): keys are
+ * the section key, and "section.field", "section.row" (matrix rows), "section.column". Rules read the
+ * whole answers, as the server does. Null when nothing is hidden (most reports).
+ */
+export function hiddenItems(sections: readonly RuleSection[], answers: Answers): HiddenItems | null {
+  const hidden: HiddenItems = { sections: new Set(), fields: new Set(), rows: new Set(), columns: new Set() };
+  const hide = (el: RuleItem) => !!el.visible_if && !isVisible(el.visible_if, undefined, answers);
+  for (const section of sections) {
+    if (hide(section)) {
+      hidden.sections.add(section.key);
+      continue;
+    }
+    for (const container of ['fields', 'items', 'rows'] as const) {
+      for (const el of section[container] ?? []) {
+        if (!el.key || !hide(el)) continue;
+        (section.layout === 'matrix' && container === 'rows' ? hidden.rows : hidden.fields).add(`${section.key}.${el.key}`);
+      }
+    }
+    for (const col of section.columns ?? []) if (col.key && hide(col)) hidden.columns.add(`${section.key}.${col.key}`);
+  }
+  const any = hidden.sections.size + hidden.fields.size + hidden.rows.size + hidden.columns.size > 0;
+  return any ? hidden : null;
 }
 
 /** Keep the items whose `visible_if` holds, evaluated against one container of answers. */

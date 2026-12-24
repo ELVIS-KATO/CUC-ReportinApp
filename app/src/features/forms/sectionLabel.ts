@@ -27,9 +27,12 @@ function bareTitle(section: Titled): string {
   return title;
 }
 
-/** The "Next: ..." text on the phone bar: the letter (or the section id or number) and the first words of the title. */
-export function nextSectionLabel(section: Pick<SectionDef, 'letter' | 'title' | 'id'>, index: number, words = 3): string {
-  const prefix = section.letter ?? section.id ?? String(index + 1);
+/**
+ * The "Next: ..." text on the phone bar: the letter (when there is one) and the first words of the
+ * title. Never the internal id. Empty when the section has neither; the caller then names it by number.
+ */
+export function nextSectionLabel(section: Pick<SectionDef, 'letter' | 'title'>, _index?: number, words = 3): string {
+  const prefix = section.letter ?? '';
   const short = bareTitle(section).split(/\s+/).filter(Boolean).slice(0, words).join(' ');
   return `${prefix} ${short}`.trim();
 }

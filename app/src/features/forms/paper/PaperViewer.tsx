@@ -39,11 +39,11 @@ export function PaperViewer({ paper, actions }: PaperViewerProps) {
   const tx = useSharedValue(0);
   const ty = useSharedValue(0);
   const [zoomLabel, setZoomLabel] = useState(1);
-  const start = useRef({ s: 1, x: 0, y: 0 });
-  const panStart = useRef({ x: 0, y: 0 });
+  const pinchStartScale = useRef(1);
+  const lastPan = useRef({ x: 0, y: 0 });
 
   const place = useCallback(
-    (s: number, x: number, y: number, animate: boolean) => {
+    (s: number, x: number, y: number, animate: boolean, updateLabel = true) => {
       const nx = clampOffset(x, width, size.width * s);
       const ny = clampOffset(y, viewH, totalHeight * s);
       if (animate && !reduceMotion) {
@@ -55,7 +55,7 @@ export function PaperViewer({ paper, actions }: PaperViewerProps) {
         tx.set(nx);
         ty.set(ny);
       }
-      setZoomLabel(s / fit);
+      if (updateLabel) setZoomLabel(s / fit);
     },
     [width, viewH, size.width, totalHeight, fit, reduceMotion, scale, tx, ty],
   );
@@ -72,19 +72,28 @@ export function PaperViewer({ paper, actions }: PaperViewerProps) {
     setZoomLabel(1);
   };
 
+  // Pinch and pan both change the current offset by a delta (one source of truth), so the two can run at once
+  // without overwriting each other. The % label is set when the gesture ends, not on every frame.
   const pinch = usePinchGesture({
     runOnJS: true,
-    onBegin: () => { start.current = { s: scale.get(), x: tx.get(), y: ty.get() }; },
+    onBegin: () => { pinchStartScale.current = scale.get(); },
     onUpdate: (e) => {
-      const next = clampZoom(start.current.s * e.scale, fit);
-      place(next, zoomOffset(start.current.x, e.focalX, start.current.s, next), zoomOffset(start.current.y, e.focalY, start.current.s, next), false);
+      const from = scale.get();
+      const next = clampZoom(pinchStartScale.current * e.scale, fit);
+      place(next, zoomOffset(tx.get(), e.focalX, from, next), zoomOffset(ty.get(), e.focalY, from, next), false, false);
     },
+    onFinalize: () => setZoomLabel(scale.get() / fit),
   });
   const pan = usePanGesture({
     runOnJS: true,
     minDistance: 4,
-    onBegin: () => { panStart.current = { x: tx.get(), y: ty.get() }; },
-    onUpdate: (e) => place(scale.get(), panStart.current.x + e.translationX, panStart.current.y + e.translationY, false),
+    onBegin: () => { lastPan.current = { x: 0, y: 0 }; },
+    onUpdate: (e) => {
+      const dx = e.translationX - lastPan.current.x;
+      const dy = e.translationY - lastPan.current.y;
+      lastPan.current = { x: e.translationX, y: e.translationY };
+      place(scale.get(), tx.get() + dx, ty.get() + dy, false, false);
+    },
   });
   const gesture = useSimultaneousGestures(pinch, pan);
 

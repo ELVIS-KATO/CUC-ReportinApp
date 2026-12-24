@@ -53,6 +53,11 @@ export function ratingScale(field: Pick<FieldDef, 'min' | 'max' | 'step'>): numb
   return out;
 }
 
+/** A joined bar fits up to five points on a 390 px phone; more points wrap as pills so each stays tappable. */
+export function ratingMode(points: number): 'joined' | 'pills' {
+  return points <= 5 ? 'joined' : 'pills';
+}
+
 // ---- choices ----
 
 /** Segmented bar for up to four short options, the searchable list otherwise. */

@@ -8,7 +8,7 @@ import { Combobox } from '../../../ui/Combobox';
 import { fieldBox } from '../../../ui/field';
 import { NeuCheckbox } from '../../../ui/NeuCheckbox';
 import { SegmentedControl } from '../../../ui/SegmentedControl';
-import { choiceMode, fieldIssue, maskMonth, normType, orderedSelection, ratingScale, toggleOption } from '../fieldValue';
+import { choiceMode, fieldIssue, maskMonth, normType, orderedSelection, ratingMode, ratingScale, toggleOption } from '../fieldValue';
 import { fillLayout } from '../fillLayout';
 import { label, type FieldDef } from '../types';
 
@@ -37,8 +37,8 @@ export function FieldControl({ field, value, onChange, onToggleNa, na, locked, r
   const inputHeight = compact && !layout.fixedChrome ? 40 : layout.inputMinHeight;
   const issue = !error ? fieldIssue(field, value) : null;
   const shownError = error ?? (issue ? t(issue.key, issue.params ?? {}) : undefined);
-  const disabled = readOnly || locked || na === true;
   const isCalculated = Boolean(field.calc) || type === 'auto' || field.read_only === true;
+  const disabled = readOnly || locked || na === true || isCalculated;
   const showValue = value === null || value === undefined || value === '' ? '' : String(value);
 
   if (type === 'yes_no' || type === 'declaration') {
@@ -52,6 +52,7 @@ export function FieldControl({ field, value, onChange, onToggleNa, na, locked, r
           ]}
           value={strVal}
           disabled={disabled}
+          minHeight={layout.inputMinHeight}
           onChange={(v) => onChange(v === 'yes')}
         />
         {naPill(field, na, onToggleNa, theme)}
@@ -81,7 +82,7 @@ export function FieldControl({ field, value, onChange, onToggleNa, na, locked, r
     const options = (field.options ?? []).map((o) => ({ value: o.value, label: label(o.label) }));
     const name = label(field.label) || field.key;
     const errorText = shownError ? <Text accessibilityRole="alert" style={[styles.error, { color: theme.danger }]}>{shownError}</Text> : null;
-    if (readOnly || (isCalculated && type !== 'single_choice')) {
+    if (readOnly || isCalculated) {
       const picked = Array.isArray(value) ? value.map(String) : showValue ? [showValue] : [];
       const text = picked.map((v) => options.find((o) => o.value === v)?.label ?? v).join(', ');
       return (
@@ -106,6 +107,7 @@ export function FieldControl({ field, value, onChange, onToggleNa, na, locked, r
               }}
             />
           ))}
+          {naPill(field, na, onToggleNa, theme)}
           {errorText}
         </View>
       );
@@ -124,13 +126,14 @@ export function FieldControl({ field, value, onChange, onToggleNa, na, locked, r
             error={shownError}
             onChange={(next) => onChange(next.length > 0 ? orderedSelection(field.options, next) : null)}
           />
+          {naPill(field, na, onToggleNa, theme)}
         </View>
       );
     }
     if (choiceMode(field.options) === 'segmented') {
       return (
         <View style={styles.wrap}>
-          <SegmentedControl options={options} value={showValue || null} disabled={disabled} accessibilityLabel={name} appearance="joined" onChange={(v) => onChange(v)} />
+          <SegmentedControl options={options} value={showValue || null} disabled={disabled} accessibilityLabel={name} appearance="joined" minHeight={layout.inputMinHeight} onChange={(v) => onChange(v)} />
           {naPill(field, na, onToggleNa, theme)}
           {errorText}
         </View>
@@ -148,7 +151,7 @@ export function FieldControl({ field, value, onChange, onToggleNa, na, locked, r
     const scale = ratingScale(field).map((n) => ({ value: String(n), label: String(n) }));
     return (
       <View style={styles.wrap}>
-        <SegmentedControl options={scale} value={showValue || null} disabled={disabled} accessibilityLabel={label(field.label) || field.key} appearance="joined" onChange={(v) => onChange(Number(v))} />
+        <SegmentedControl options={scale} value={showValue || null} disabled={disabled} accessibilityLabel={label(field.label) || field.key} appearance={ratingMode(scale.length)} minHeight={layout.inputMinHeight} onChange={(v) => onChange(Number(v))} />
         {field.labels?.min || field.labels?.max ? (
           <View style={styles.endLabels}>
             <Text style={[styles.endLabel, { color: theme.textSoft }]}>{label(field.labels?.min)}</Text>

@@ -26,7 +26,7 @@ function keyFigures(definition: FormDefinition | undefined, answers: Answers | u
 
   for (const s of definition.sections) {
     if (out.length >= 4) break;
-    const letter = s.id ?? '';
+    const letter = s.letter ?? s.id ?? '';
     const data = answers[s.key];
     if (data && typeof data === 'object' && !Array.isArray(data)) {
       const totals = (data as Record<string, unknown>)._totals;

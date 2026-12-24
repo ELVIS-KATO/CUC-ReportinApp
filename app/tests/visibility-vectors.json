@@ -1,0 +1,155 @@
+{
+  "version": 1,
+  "note": "Shared visibility vectors: run by Vitest (app/tests/visibility.test.ts); the Pest suite can load the same file. A rule is evaluated against the whole answers (spec 7.2: any scalar field of the form, row lists skipped); false, 0, '', null and [] hide.",
+  "cases": [
+    {
+      "name": "flat scalar true",
+      "answers": {
+        "a": {
+          "has_school": true
+        }
+      },
+      "rule": "$has_school = true",
+      "visible": true
+    },
+    {
+      "name": "field in another section",
+      "answers": {
+        "a": {
+          "has_school": true
+        },
+        "b": {
+          "n": 1
+        }
+      },
+      "rule": "$has_school = true",
+      "visible": true
+    },
+    {
+      "name": "field in another section false",
+      "answers": {
+        "a": {
+          "has_school": false
+        }
+      },
+      "rule": "$has_school = true",
+      "visible": false
+    },
+    {
+      "name": "number compare across sections",
+      "answers": {
+        "a": {
+          "n": 5
+        },
+        "b": {}
+      },
+      "rule": "$n > 3",
+      "visible": true
+    },
+    {
+      "name": "number compare fails",
+      "answers": {
+        "a": {
+          "n": 1
+        }
+      },
+      "rule": "$n > 3",
+      "visible": false
+    },
+    {
+      "name": "missing field is blank so hidden",
+      "answers": {
+        "a": {}
+      },
+      "rule": "$n > 3",
+      "visible": false
+    },
+    {
+      "name": "empty list is falsy",
+      "answers": {
+        "a": {
+          "tags": []
+        }
+      },
+      "rule": "$tags",
+      "visible": false
+    },
+    {
+      "name": "a list-valued field is not a scalar leaf, so it reads blank (as the server findScalar does)",
+      "answers": {
+        "a": {
+          "tags": [
+            "x"
+          ]
+        }
+      },
+      "rule": "$tags",
+      "visible": false
+    },
+    {
+      "name": "zero is falsy",
+      "answers": {
+        "a": {
+          "n": 0
+        }
+      },
+      "rule": "$n",
+      "visible": false
+    },
+    {
+      "name": "empty string is falsy",
+      "answers": {
+        "a": {
+          "t": ""
+        }
+      },
+      "rule": "$t",
+      "visible": false
+    },
+    {
+      "name": "string equality",
+      "answers": {
+        "a": {
+          "has_land": "yes"
+        }
+      },
+      "rule": "$has_land == 'yes'",
+      "visible": true
+    },
+    {
+      "name": "row lists are not scalar fields",
+      "answers": {
+        "rows": [
+          {
+            "n": 9
+          }
+        ]
+      },
+      "rule": "$n > 3",
+      "visible": false
+    },
+    {
+      "name": "top level scalar wins over nested",
+      "answers": {
+        "x": 1,
+        "a": {
+          "x": 9
+        }
+      },
+      "rule": "$x == 1",
+      "visible": true
+    },
+    {
+      "name": "broken rule stays visible",
+      "answers": {},
+      "rule": "$a +* (",
+      "visible": true
+    },
+    {
+      "name": "no rule is visible",
+      "answers": {},
+      "rule": "",
+      "visible": true
+    }
+  ]
+}

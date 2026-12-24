@@ -22,16 +22,21 @@ export function PaperPanel({ submissionId, locale, details, actions }: {
   const [view, setView] = useState<'paper' | 'details'>('paper');
   const paper = usePaper(view === 'paper' ? submissionId : null, { locale });
 
+  // Offline the paper model is not cached, but the submission is: fall back to the details view.
+  const paperOffline = view === 'paper' && paper.error instanceof ApiError && paper.error.status === 0;
+  const shown = paperOffline ? 'details' : view;
+
   return (
     <View style={{ gap: 12 }}>
       <View accessibilityLabel={t('paper.view_switch')}>
         <SegmentedControl
           options={[{ value: 'paper', label: t('paper.view_paper') }, { value: 'details', label: t('paper.view_details') }]}
-          value={view}
+          value={shown}
           onChange={(v) => setView(v as 'paper' | 'details')}
         />
       </View>
-      {view === 'details' ? details : paper.isLoading ? (
+      {paperOffline ? <OfflineBanner /> : null}
+      {shown === 'details' ? details : paper.isLoading ? (
         <SkeletonBlock height={320} />
       ) : paper.error ? (
         paper.error instanceof ApiError && paper.error.status === 0

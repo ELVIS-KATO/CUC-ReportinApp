@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
@@ -9,6 +9,7 @@ import { formOrientation } from '../../../../lib/responsive';
 import { RotateHint } from '../../../../ui/RotateHint';
 import { useTheme } from '../../../../lib/theme';
 import { useFetchSuggestions } from '../../../../features/forms/paper/api';
+import type { Suggestion } from '../../../../features/forms/paper/types';
 import { hasSuggestions, planSuggestions, reportsSummary, sourceReports } from '../../../../features/forms/paper/suggestions';
 import { pollSubmission, useDraft, useRevisions, useSave, useSubmission } from '../../../../features/forms/api';
 import { ConflictModal, type ConflictChoice, type DraftConflict } from '../../../../features/forms/ConflictModal';
@@ -19,6 +20,8 @@ import { label, type Answers, type SectionDef, type Submission } from '../../../
 import { missingFields } from '../../../../features/forms/missing';
 import { sectionProgress } from '../../../../features/forms/progress';
 import { bottomBarPadding, clampSection, fillLayout, overallPercent } from '../../../../features/forms/fillLayout';
+import { signOffConfirmations } from '../../../../features/forms/signOff';
+import { nextSectionLabel } from '../../../../features/forms/sectionLabel';
 import { isVisible } from '../../../../features/forms/visibility';
 import { useTerms } from '../../../../i18n/useTerms';
 import { ApiError } from '../../../../lib/api';
@@ -288,6 +291,25 @@ export default function FillScreen() {
     [definition, scheduleSave],
   );
 
+  // D72: write a whole plan in one update: one clone, one recalculation, one diff (an 80-church district has ~240 cells).
+  const onApplyMany = useCallback(
+    (cells: Suggestion[]) => {
+      setDraftAnswers((current) => {
+        const next: Answers = JSON.parse(JSON.stringify(current ?? {}));
+        // Re-check at apply time: a cell the filler typed meanwhile is left alone.
+        for (const cell of planSuggestions(next, cells).apply) writePath(next, cell.path, cell.value);
+        if (definition) recalculate(definition.sections, next);
+        if (baselineRef.current) {
+          changedRef.current = [...new Set([...changedRef.current, ...diffPaths(baselineRef.current, next)])];
+        }
+        answersRef.current = next;
+        return next;
+      });
+      scheduleSave();
+    },
+    [definition, scheduleSave],
+  );
+
   const onAddRow = useCallback(
     (sectionKey: string) => {
       setDraftAnswers((current) => {
@@ -348,17 +370,17 @@ export default function FillScreen() {
           toast.info(t('fill.suggest_none'));
           return;
         }
-        for (const cell of plan.apply) onChange(cell.path, cell.value);
+        onApplyMany(plan.apply);
         const names = reportsSummary(sourceReports(plan.apply), 3, (count) => t('fill.suggest_more', { count }));
         toast.success(t('fill.suggest_done', { count: plan.apply.length, reports: names }), { duration: 10_000 });
       },
       onError: (e) => toast.error(e instanceof ApiError && e.status === 0 ? t('fill.suggest_offline') : e.message),
     });
-  }, [id, suggestions, onChange, toast, t]);
+  }, [id, suggestions, onApplyMany, toast, t]);
 
   // A section hidden by visible_if drops out of the stepper and the progress (L107).
   const sections = useMemo(
-    () => (definition?.sections ?? []).filter((s) => !s.review_panel && isVisible(s.visible_if, draftAnswers, draftAnswers ?? undefined)),
+    () => (definition?.sections ?? []).filter((s) => !s.review_panel && isVisible(s.visible_if, undefined, draftAnswers ?? undefined)),
     [definition, draftAnswers],
   );
 
@@ -399,13 +421,13 @@ export default function FillScreen() {
 
   const totalSections = sections.length;
   const overallPct = overallPercent(sections.map((s) => sectionProgress(s, draftAnswers[s.key], draftAnswers)));
-  const sectionLetter = (s: SectionDef | undefined, idx: number) => s?.id ?? String(idx + 1);
+  const sectionLetter = (s: SectionDef | undefined, idx: number) => s?.letter ?? s?.id ?? String(idx + 1);
   const dueOn = submission.period?.due_on;
   const left = dueOn ? Math.max(0, Math.ceil((new Date(`${dueOn}T00:00:00`).getTime() - now) / 86_400_000)) : null;
   const fixItems = section && editable ? missingFields(section, draftAnswers[section.key], 3, draftAnswers) : [];
   const nextSection = current < sections.length - 1 ? sections[current + 1] : null;
   const nextLabel = nextSection
-    ? `${sectionLetter(nextSection, current + 1)} ${label(nextSection.title).replace(/^[A-Z]\.?\s*/, '').split(/\s+/).slice(0, 3).join(' ')}`
+    ? nextSectionLabel(nextSection, current + 1)
     : '';
 
   const conflictModal = (
@@ -476,6 +498,7 @@ export default function FillScreen() {
           onToggleNa={editable ? onToggleNa : undefined}
           readOnly={!editable}
           onlySectionKey={section?.key}
+          confirmations={signOffConfirmations(submission)}
         />
       </GlassCard>
       {fixItems.length > 0 ? (
@@ -498,7 +521,8 @@ export default function FillScreen() {
   if (phone) {
     // L115: sticky header (stepper + progress), scrolling body, Back / Next fixed at the bottom.
     return (
-      <View style={[styles.phoneRoot, { backgroundColor: theme.page }]}>
+      // iOS: the keyboard pushes the scroll area and the fixed Back/Next bar up instead of covering the input.
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[styles.phoneRoot, { backgroundColor: theme.page }]}>
         {conflictModal}
         <View style={[styles.phoneHeader, { backgroundColor: theme.page, borderBottomColor: theme.border }]}>
           <View style={styles.topRow}>
@@ -526,7 +550,7 @@ export default function FillScreen() {
           <View style={styles.barCell}>{backButton}</View>
           <View style={styles.barCell}>{nextButton}</View>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     );
   }
 
@@ -574,7 +598,7 @@ function Stepper({
   return (
     <View style={styles.stepper}>
       {sections.map((s, i) => {
-        const p = sectionProgress(s, answers[s.key]);
+        const p = sectionProgress(s, answers[s.key], answers);
         return (
           <Pressable
             key={s.key}

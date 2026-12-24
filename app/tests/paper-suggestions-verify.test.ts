@@ -43,8 +43,8 @@ describe('fill from other reports: only blank cells (D72)', () => {
     expect(reportsSummary(['R1', 'R2', 'R3', 'R4', 'R5'], 3, (n) => `and ${n} more`)).toBe('R1, R2, R3 and 2 more');
   });
 
-  it('shows the button for the President report and for any form that maps a figure', () => {
-    expect(hasSuggestions({ key: 'church_monthly', sections: [] })).toBe(true);
+  it('shows the button only for a form whose definition maps a figure (no form key in code)', () => {
+    expect(hasSuggestions({ key: 'church_monthly', sections: [] })).toBe(false);
     expect(hasSuggestions({ key: 'x', sections: [] })).toBe(false);
     expect(hasSuggestions({ key: 'x', sections: [{ key: 's', layout: 'fields', fields: [{ key: 'f', suggest_from: { form: 'y' } }] } as never] })).toBe(true);
     expect(hasSuggestions(undefined)).toBe(false);

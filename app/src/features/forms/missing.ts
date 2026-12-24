@@ -8,7 +8,7 @@ function isFilled(v: unknown): boolean {
 
 /** Hidden items (visible_if) are never required (L107). */
 export function missingFields(section: SectionDef, data: unknown, max = 3, all?: Answers): string[] {
-  if (!isVisible(section.visible_if, all)) return [];
+  if (!isVisible(section.visible_if, undefined, all)) return [];
   const out: string[] = [];
   const push = (text: string) => { if (out.length < max) out.push(text); };
 
@@ -36,10 +36,10 @@ export function missingFields(section: SectionDef, data: unknown, max = 3, all?:
       break;
     case 'matrix':
     case 'church_table': {
-      const cols = (section.columns ?? []).filter((c) => !c.calc && !c.read_only && !c.carry_forward && c.required);
+      const cols = visibleItems((section.columns ?? []).filter((c) => !c.calc && !c.read_only && !c.carry_forward && c.required), undefined, all);
       for (const [rowKey, row] of Object.entries((d ?? {}) as Record<string, Record<string, unknown>>)) {
         if (rowKey === '_totals' || !row || typeof row !== 'object') continue;
-        for (const col of visibleItems(cols, row, all)) {
+        for (const col of cols) {
           if (!isFilled(row[col.key])) push(`${rowKey}: ${label(col.label)} is empty.`);
         }
       }

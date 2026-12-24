@@ -9,6 +9,8 @@ import { NeuButton } from '../../../ui/NeuButton';
 import { NeuSelect } from '../../../ui/NeuSelect';
 import { SegmentedControl } from '../../../ui/SegmentedControl';
 import { isVisible, visibleItems } from '../visibility';
+import { confirmationText, type Confirmations } from '../signOff';
+import { sectionHeadingText } from '../sectionLabel';
 import { label, type Answers, type FieldDef, type FormDefinition, type RowDef, type SectionDef } from '../types';
 import { FieldControl } from './FieldControl';
 
@@ -26,6 +28,7 @@ export type RendererProps = {
   onToggleNa?: (path: string, fieldKey: string) => void;
   onlySectionKey?: string; // phone stepper renders one section at a time
   churches?: { id: number; name: string }[]; // for blocks/church_table labelling fallback
+  confirmations?: Confirmations; // sign_off sections: who confirmed, from the submission (the server stores no answers for them)
 };
 
 /**
@@ -34,7 +37,7 @@ export type RendererProps = {
  */
 export function FormRenderer(props: RendererProps) {
   const sections = (props.definition.sections ?? []).filter(
-    (s) => !s.review_panel && (!props.onlySectionKey || s.key === props.onlySectionKey) && isVisible(s.visible_if, props.answers, props.answers),
+    (s) => !s.review_panel && (!props.onlySectionKey || s.key === props.onlySectionKey) && isVisible(s.visible_if, undefined, props.answers),
   );
   return (
     <View>
@@ -52,7 +55,7 @@ function SectionRenderer({ section, ...props }: RendererProps & { section: Secti
 
   return (
     <View style={styles.section}>
-      <Text style={[styles.sectionTitle, { color: theme.accent }]}>{label(section.title)}</Text>
+      <Text style={[styles.sectionTitle, { color: theme.accent }]}>{sectionHeadingText(section)}</Text>
       {section.instructions ? <Text style={[styles.instructions, { color: theme.textSoft }]}>{label(section.instructions)}</Text> : null}
       {section.layout === 'blocks' ? (
         <BlocksSection section={section} blockAnswers={answers ?? {}} {...props} />
@@ -194,7 +197,7 @@ function SectionBody({
       );
 
     case 'sign_off':
-      return <SignOff section={section} data={data} />;
+      return <SignOff section={section} confirmations={props.confirmations} />;
 
     case 'matrix':
       return <GridTable section={section} data={data} set={set} prefix={prefix} {...props} />;
@@ -211,25 +214,22 @@ function SectionBody({
 }
 
 /**
- * sign_off: the digital confirmations that replace the paper's signature lines (D3). The server
- * stores who confirmed under the section as `{ <role>: { name, at } }`; an entry not yet confirmed shows a dash.
+ * sign_off: the digital confirmations that replace the paper's signature lines (D3). The server keeps
+ * no answers for this section; who confirmed comes from the submission (`confirmations`).
  */
-function SignOff({ section, data }: { section: SectionDef; data: any }) {
+function SignOff({ section, confirmations }: { section: SectionDef; confirmations?: Confirmations }) {
   const { t } = useTranslation();
   const { theme } = useTheme();
   return (
     <View>
-      {(section.entries ?? []).map((e) => {
-        const c = data?.[e.role] as { name?: string; at?: string } | undefined;
-        return (
-          <View key={e.role} style={[styles.signRow, { borderColor: theme.border }]}>
-            <Text style={[styles.fieldLabel, { color: theme.textSoft }]}>{label(e.label) || e.role}</Text>
-            <Text style={[styles.signValue, { color: theme.text }]}>
-              {c?.name ? `${c.name}${c.at ? ` · ${c.at.slice(0, 10)}` : ''}` : t('forms.not_confirmed')}
-            </Text>
-          </View>
-        );
-      })}
+      {(section.entries ?? []).map((e) => (
+        <View key={e.role} style={[styles.signRow, { borderColor: theme.border }]}>
+          <Text style={[styles.fieldLabel, { color: theme.textSoft }]}>{label(e.label) || e.role}</Text>
+          <Text style={[styles.signValue, { color: theme.text }]}>
+            {confirmationText(confirmations?.[e.role]) ?? t('forms.not_confirmed')}
+          </Text>
+        </View>
+      ))}
     </View>
   );
 }
@@ -282,12 +282,13 @@ function GridTable({ section, data, set, prefix, ...props }: { section: SectionD
   const { t } = useTranslation();
   const { theme } = useTheme();
   const headColor = theme.accent;
-  const columns = section.columns ?? [];
+  // A column rule is decided once per table, not per row (contract; matches the server).
+  const columns = visibleItems(section.columns ?? [], undefined, props.answers);
   const rows = section.rows ?? [];
   const totalsRow = data?._totals;
   const hasTotals = columns.some((c) => c.total === 'sum' || c.calc);
 
-  const cell = (rowKey: string, column: FieldDef) => !isVisible(column.visible_if, data?.[rowKey], props.answers) ? null : (
+  const cell = (rowKey: string, column: FieldDef) => (
     <FieldControl
       field={column}
       value={data?.[rowKey]?.[column.key]}
@@ -340,7 +341,7 @@ function ChurchTable({ section, data, prefix, ...props }: { section: SectionDef;
   const terms = useTerms();
   const { theme } = useTheme();
   const headColor = theme.accent;
-  const columns = section.columns ?? [];
+  const columns = visibleItems(section.columns ?? [], undefined, props.answers);
   const groups = section.column_groups ?? [];
   const grouped = new Set(groups.flatMap((g) => g.columns));
   const rowKeys = Object.keys(data ?? {}).filter((k) => k !== '_totals' && k !== '_meta');
@@ -360,7 +361,7 @@ function ChurchTable({ section, data, prefix, ...props }: { section: SectionDef;
             <View key={rowKey} style={[styles.card, { borderColor: theme.border, backgroundColor: theme.surface1 }]}>
               <Text style={[styles.cardTitle, { color: theme.accent }]}>{name}</Text>
               <View style={styles.cardGrid}>
-                {visibleItems(inputs, row, props.answers).map((c) => (
+                {inputs.map((c) => (
                   <View key={c.key} style={styles.cardCell}>
                     <Text style={[styles.cardLabel, { color: theme.textSoft }]}>{label(c.label)}</Text>
                     <FieldControl
@@ -375,7 +376,7 @@ function ChurchTable({ section, data, prefix, ...props }: { section: SectionDef;
                   </View>
                 ))}
               </View>
-              {visibleItems(calcs, row, props.answers).map((c) => (
+              {calcs.map((c) => (
                 <View key={c.key} style={styles.cardCalc}>
                   <Text style={[styles.cardLabel, { color: theme.textSoft }]}>{label(c.label)}</Text>
                   <FieldControl
@@ -425,7 +426,7 @@ function ChurchTable({ section, data, prefix, ...props }: { section: SectionDef;
           <View style={styles.gridRow}>
             <View style={styles.gridRowLabel} />
             {groups.map((g, i) => (
-              <Text key={i} style={[styles.gridHead, { width: g.columns.length * 110, textAlign: 'center', color: headColor, borderBottomColor: theme.border }]}>
+              <Text key={i} style={[styles.gridHead, { width: g.columns.filter((k) => columns.some((c) => c.key === k)).length * 110, textAlign: 'center', color: headColor, borderBottomColor: theme.border }]}>
                 {label(g.label)}
               </Text>
             ))}
@@ -448,17 +449,15 @@ function ChurchTable({ section, data, prefix, ...props }: { section: SectionDef;
               <Text style={[styles.gridRowLabel, styles.gridCell, { color: theme.text }]} numberOfLines={1}>{name}</Text>
               {columns.map((c) => (
                 <View key={c.key} style={styles.gridCellWrap}>
-                  {isVisible(c.visible_if, row, props.answers) ? (
-                    <FieldControl
-                      field={c}
-                      value={row?.[c.key]}
-                      onChange={(v) => props.onChange?.(`${prefix}.${rowKey}.${c.key}`, v)}
-                      readOnly={props.readOnly}
-                      locked={cellLocked(props, section.key, rowKey, c.key, c.read_only || c.carry_forward)}
-                      error={props.errors?.[`${prefix}.${rowKey}.${c.key}`]}
-                      compact
-                    />
-                  ) : null}
+                  <FieldControl
+                    field={c}
+                    value={row?.[c.key]}
+                    onChange={(v) => props.onChange?.(`${prefix}.${rowKey}.${c.key}`, v)}
+                    readOnly={props.readOnly}
+                    locked={cellLocked(props, section.key, rowKey, c.key, c.read_only || c.carry_forward)}
+                    error={props.errors?.[`${prefix}.${rowKey}.${c.key}`]}
+                    compact
+                  />
                 </View>
               ))}
             </View>
@@ -489,7 +488,7 @@ function ChurchTable({ section, data, prefix, ...props }: { section: SectionDef;
       <Text style={[styles.churchCount, { color: theme.textSoft }]}>
         {t('forms.church_n_of_m', { index: activeIdx + 1, total: rowKeys.length })}
       </Text>
-      {visibleItems(columns, data?.[activeRow], props.answers).map((c) => {
+      {columns.map((c) => {
         const cellPath = `${prefix}.${activeRow}.${c.key}`;
         return (
           <View key={c.key} style={styles.field}>
@@ -549,7 +548,7 @@ function RepeatingTable({ section, data, prefix, ...props }: { section: SectionD
   const { t } = useTranslation();
   const { theme } = useTheme();
   const headColor = theme.accent;
-  const columns = section.columns ?? [];
+  const columns = visibleItems(section.columns ?? [], undefined, props.answers);
   const rows: any[] = Array.isArray(data) ? data : [];
   const printed = section.printed_rows ?? 0;
   const shown = Math.max(rows.length, Math.min(printed, 1)); // at least one editable row
@@ -571,17 +570,15 @@ function RepeatingTable({ section, data, prefix, ...props }: { section: SectionD
               <Text style={[styles.gridCell, { width: 40, color: theme.text }]}>{i + 1}</Text>
               {columns.map((c) => (
                 <View key={c.key} style={styles.gridCellWrap}>
-                  {isVisible(c.visible_if, row, props.answers) ? (
-                    <FieldControl
-                      field={c}
-                      value={row?.[c.key]}
-                      onChange={(v) => props.onChange?.(`${prefix}.${i}.${c.key}`, v)}
-                      readOnly={props.readOnly}
-                      locked={c.read_only || cellLocked(props, section.key, String(i), c.key)}
-                      error={props.errors?.[`${prefix}.${i}.${c.key}`]}
-                      compact
-                    />
-                  ) : null}
+                  <FieldControl
+                    field={c}
+                    value={row?.[c.key]}
+                    onChange={(v) => props.onChange?.(`${prefix}.${i}.${c.key}`, v)}
+                    readOnly={props.readOnly}
+                    locked={c.read_only || cellLocked(props, section.key, String(i), c.key)}
+                    error={props.errors?.[`${prefix}.${i}.${c.key}`]}
+                    compact
+                  />
                 </View>
               ))}
               {!props.readOnly ? (
@@ -650,15 +647,16 @@ function BlockBody({ section, block, prefix, ...props }: { section: SectionDef; 
   const { theme } = useTheme();
   return (
     <View>
-      {visibleItems(section.block_sections ?? [], block, props.answers).map((inner) => (
+      {visibleItems(section.block_sections ?? [], undefined, block).map((inner) => (
         <View key={inner.key} style={{ marginTop: 10 }}>
-          <Text style={[styles.blockSectionTitle, { color: theme.accent }]}>{label(inner.title)}</Text>
+          <Text style={[styles.blockSectionTitle, { color: theme.accent }]}>{sectionHeadingText(inner)}</Text>
           <SectionBody
             section={inner}
             data={block[inner.key]}
             set={(k, v) => props.onChange?.(`${prefix}.${inner.key}.${k}`, v)}
             prefix={`${prefix}.${inner.key}`}
             {...props}
+            answers={block}
           />
         </View>
       ))}

@@ -152,7 +152,7 @@ describe('progress and missing with hidden items', () => {
     expect(missingFields(hidden, {}, 3, { gate: false })).toEqual([]);
   });
 
-  it('grid cells hidden by a row rule are skipped', () => {
+  it('a column rule is decided once per table, not per row', () => {
     const grid: SectionDef = {
       key: 'g', layout: 'church_table',
       columns: [
@@ -160,7 +160,9 @@ describe('progress and missing with hidden items', () => {
         { key: 'why', type: 'text', visible_if: '$open == false' },
       ],
     };
-    expect(sectionProgress(grid, { r1: { open: true }, r2: { open: false } })).toEqual({ done: 2, total: 3 });
+    // `open` is found as a scalar of the form (spec 7.2): the table's own rows are not scalar fields.
+    expect(sectionProgress(grid, { r1: { open: true }, r2: { open: false } }, { other: { open: false } })).toEqual({ done: 2, total: 4 });
+    expect(sectionProgress(grid, { r1: { open: true }, r2: { open: false } }, { other: { open: true } })).toEqual({ done: 2, total: 2 });
   });
 
   it('overall percent ignores sections that contribute nothing', () => {

@@ -54,6 +54,5 @@ export function reportsSummary(names: string[], max: number, more: (count: numbe
 /** True when the definition names another form for any cell (`suggest_from`), so the button is worth showing. */
 export function hasSuggestions(definition: FormDefinition | undefined): boolean {
   if (!definition) return false;
-  if (definition.key === 'church_monthly') return true;
   return JSON.stringify(definition).includes('"suggest_from"');
 }

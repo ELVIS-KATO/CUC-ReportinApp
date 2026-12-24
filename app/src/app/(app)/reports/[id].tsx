@@ -7,6 +7,7 @@ import { Colors, FontSize, Fonts, Radius } from '../../../constants/theme';
 import { useRevisions, useSubmission, useWorkflowAction } from '../../../features/forms/api';
 import { PaperPanel } from '../../../features/forms/paper/PaperPanel';
 import { FormRenderer } from '../../../features/forms/renderer/FormRenderer';
+import { signOffConfirmations } from '../../../features/forms/signOff';
 import { formatDateTime } from '../../../lib/format';
 import { label } from '../../../features/forms/types';
 import { downloadExport } from '../../../features/reports/download';
@@ -144,7 +145,7 @@ export default function ReportDetailScreen() {
         locale={exportLocale}
         details={(
           <GlassCard>
-            <FormRenderer definition={submission.definition!} answers={submission.answers ?? {}} readOnly />
+            <FormRenderer definition={submission.definition!} answers={submission.answers ?? {}} readOnly confirmations={signOffConfirmations(submission)} />
           </GlassCard>
         )}
       />

@@ -1,0 +1,32 @@
+/**
+ * The digital confirmations of a report's sign_off section (D3). The server keeps no answers for a
+ * sign_off section: who confirmed comes from the submission payload (the same facts the paper view prints).
+ */
+import type { Submission } from './types';
+
+export type Confirmation = { name?: string | null; at?: string | null };
+export type Confirmations = Record<string, Confirmation>;
+
+export function signOffConfirmations(
+  submission: Pick<Submission, 'sent' | 'submitted_at' | 'received_at' | 'sign_off'> | null | undefined,
+): Confirmations {
+  if (!submission) return {};
+  const out: Confirmations = {};
+  const sent = submission.sent;
+  if (sent?.by || sent?.at || submission.submitted_at) {
+    out.submitter = { name: sent?.by ?? null, at: sent?.at ?? submission.submitted_at };
+  }
+  const so = submission.sign_off;
+  if (so?.treasurer) out.treasurer = { name: so.treasurer.by, at: so.treasurer.at };
+  if (so?.pastor) out.pastor = { name: so.pastor.by, at: so.pastor.at };
+  if (submission.received_at) out.receiver = { name: null, at: submission.received_at };
+  return out;
+}
+
+/** "Name · 2026-12-01", the date alone, or null when nobody has confirmed. */
+export function confirmationText(c: Confirmation | undefined): string | null {
+  if (!c || (!c.name && !c.at)) return null;
+  const date = c.at ? c.at.slice(0, 10) : '';
+  if (c.name) return date ? `${c.name} · ${date}` : c.name;
+  return date || null;
+}

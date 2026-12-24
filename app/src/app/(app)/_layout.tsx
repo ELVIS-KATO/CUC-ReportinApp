@@ -7,6 +7,7 @@ import { useAuth } from '../../lib/auth';
 import { useConfig } from '../../lib/ConfigProvider';
 import { navFor, splitTabs, type NavItem } from '../../lib/nav';
 import { shellLayout } from '../../lib/responsive';
+import { tabLabelBreaks, tabLabelFit } from '../../lib/tab-label';
 import { homeFor } from '../../lib/session';
 import { useTheme } from '../../lib/theme';
 import { listenForPushTaps } from '../../lib/push';
@@ -67,6 +68,7 @@ export default function AppLayout() {
   const visible = navFor({ roles: user.roles, can });
   // Phone tab bar: the entries when five fit, else the first four plus "More" (Notifications and Profile are in the top bar).
   const { tabs, more } = splitTabs(visible);
+  const slot = width / Math.max(1, tabs.length + (more.length > 0 ? 1 : 0));
 
   const urgent = (myForms ?? []).find((i) => ['returned', 'overdue', 'due_soon', 'draft'].includes(i.display_status));
 
@@ -164,9 +166,7 @@ export default function AppLayout() {
                     <View style={[styles.tabPill, active && { backgroundColor: theme.hover }]}>
                       <Icon name={i.icon} size={22} color={active ? theme.accent : theme.textSoft} />
                     </View>
-                    <Text style={[styles.tabText, { color: theme.textSoft }, active && { color: theme.accent, fontFamily: Fonts.bodyBold }]} numberOfLines={1}>
-                      {t(i.labelKey)}
-                    </Text>
+                    <TabLabel label={t(i.labelKey)} slot={slot} color={active ? theme.accent : theme.textSoft} bold={active} />
                   </Pressable>
                 </Link>
               );
@@ -174,7 +174,7 @@ export default function AppLayout() {
             {more.length > 0 ? (
               <Pressable style={styles.tabItem} accessibilityRole="button" onPress={() => setMoreOpen(true)}>
                 <View style={styles.tabPill}><Icon name="more" size={22} color={theme.textSoft} /></View>
-                <Text style={[styles.tabText, { color: theme.textSoft }]}>{t('nav.more')}</Text>
+                <TabLabel label={t('nav.more')} slot={slot} color={theme.textSoft} />
               </Pressable>
             ) : null}
           </GlassSurface>
@@ -262,6 +262,19 @@ function AvatarMenu({ name }: { name: string }) {
   );
 }
 
+/** Phone tab label: shrinks to fit (10 px floor), then wraps to two lines; never truncated. */
+function TabLabel({ label, slot, color, bold }: { label: string; slot: number; color: string; bold?: boolean }) {
+  const fit = tabLabelFit(label, slot);
+  return (
+    <Text
+      style={[styles.tabText, { color, fontSize: fit.fontSize, lineHeight: Math.round(fit.fontSize * 1.2) }, bold && { fontFamily: Fonts.bodyBold }]}
+      numberOfLines={fit.lines}
+    >
+      {fit.lines === 2 ? tabLabelBreaks(label, slot, fit.fontSize) : label}
+    </Text>
+  );
+}
+
 const styles = StyleSheet.create({
   root: { flex: 1, flexDirection: 'row' },
   sidebar: { paddingTop: 12, paddingHorizontal: 10, paddingBottom: 12, borderWidth: 0, borderRightWidth: StyleSheet.hairlineWidth },
@@ -296,9 +309,9 @@ const styles = StyleSheet.create({
   avatarWrap: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginLeft: 4 },
   body: { flex: 1 },
   tabBar: { flexDirection: 'row', borderWidth: 0, borderTopWidth: 1, paddingTop: 6, paddingBottom: 6 },
-  tabItem: { flex: 1, minHeight: 56, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  tabItem: { flex: 1, minHeight: 56, paddingHorizontal: 2, alignItems: 'center', justifyContent: 'center', gap: 2 },
   tabPill: { width: 56, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
-  tabText: { fontSize: 11, fontFamily: Fonts.bodySemi },
+  tabText: { fontSize: 11, fontFamily: Fonts.bodySemi, textAlign: 'center' },
   offlineWrap: { paddingHorizontal: 16, paddingTop: 8 },
   sheetItem: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 12, borderRadius: Radius.control },
   sheetText: { fontFamily: Fonts.bodySemi, fontSize: FontSize.base },

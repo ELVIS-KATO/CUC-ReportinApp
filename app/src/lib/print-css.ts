@@ -26,6 +26,9 @@ export function printCss(): string {
 export function focusCss(colors: { focus: string; railFocus: string }): string {
   return [
     `:focus-visible { outline: 2px solid ${colors.focus} !important; outline-offset: 2px !important; }`,
+    // A text field shows focus once, on its container (underline field), not on the inner input too.
+    '[data-field-input]:focus-visible { outline: none !important; }',
+    `[data-field]:has([data-field-input]:focus-visible) { outline: 2px solid ${colors.focus} !important; outline-offset: 2px !important; }`,
     `[data-rail] :focus-visible, [data-rail]:focus-visible { outline-color: ${colors.railFocus} !important; }`,
     '@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }',
   ].join('\n');

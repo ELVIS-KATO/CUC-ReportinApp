@@ -7,7 +7,7 @@ import { isDateDisabled, isIsoDate, longDate, shortDate, todayIn, weekStartIndex
 import { useConfig } from '../lib/ConfigProvider';
 import { useTheme } from '../lib/theme';
 import { Calendar } from './Calendar';
-import { fieldBox, labelStyle } from './field';
+import { FIELD_INPUT_PROPS, FIELD_PROPS, fieldBox, labelStyle } from './field';
 import { FieldMessage } from './FieldMessage';
 import { Icon } from './Icon';
 import { NeuButton } from './NeuButton';
@@ -57,8 +57,9 @@ export function DatePicker({ label, value, onChange, min, max, error, helper, di
   return (
     <View style={styles.wrap}>
       <Text style={labelStyle(theme)}>{label}</Text>
-      <View ref={anchor} style={[fieldBox(theme, { focused, error: !!shownError, disabled }), styles.row]}>
+      <View ref={anchor} {...FIELD_PROPS} style={[fieldBox(theme, { focused, error: !!shownError, disabled }), styles.row]}>
         <TextInput
+          {...FIELD_INPUT_PROPS}
           testID={testID}
           accessibilityLabel={label}
           accessibilityHint={t('ui.date_hint')}

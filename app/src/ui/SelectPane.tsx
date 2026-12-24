@@ -6,7 +6,7 @@ import { FontSize, Fonts } from '../constants/theme';
 import { filterOptions, type ComboOption } from '../lib/combobox';
 import { allState, selectAll, selectNone, toggleValue } from '../lib/select-pane';
 import { useTheme } from '../lib/theme';
-import { fieldBox } from './field';
+import { FIELD_INPUT_PROPS, FIELD_PROPS, fieldBox } from './field';
 import { Icon } from './Icon';
 import { NeuButton } from './NeuButton';
 import { OptionRow } from './OptionRow';
@@ -41,9 +41,10 @@ export function SelectPane({ options, selected, onChange, multiple = true, searc
   return (
     <View accessibilityLabel={label}>
       {searchable ? (
-        <View style={[fieldBox(theme, { focused }), styles.search]}>
+        <View {...FIELD_PROPS} style={[fieldBox(theme, { focused }), styles.search]}>
           <Icon name="search" size={18} color={theme.textSoft} />
           <TextInput
+            {...FIELD_INPUT_PROPS}
             value={query}
             onChangeText={setQuery}
             onFocus={() => setFocused(true)}

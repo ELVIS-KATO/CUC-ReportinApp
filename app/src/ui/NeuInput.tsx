@@ -3,7 +3,7 @@ import { StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-na
 
 import { FontSize, Fonts, Spacing } from '../constants/theme';
 import { useTheme } from '../lib/theme';
-import { fieldBox, labelStyle } from './field';
+import { FIELD_INPUT_PROPS, FIELD_PROPS, fieldBox, labelStyle } from './field';
 import { FieldMessage } from './FieldMessage';
 
 export type InputVariant = 'text' | 'number' | 'money' | 'multiline';
@@ -44,9 +44,10 @@ export function NeuInput({ label, hideLabel, error, helper: helperProp, hint, va
   return (
     <View style={styles.wrap}>
       {hideLabel ? null : <Text style={labelStyle(theme)}>{label}</Text>}
-      <View style={[box, styles.row, multiline && styles.rowMulti]}>
+      <View {...FIELD_PROPS} style={[box, styles.row, multiline && styles.rowMulti]}>
         {variant === 'money' && currency ? <Text style={[styles.prefix, { color: theme.textSoft }]}>{currency}</Text> : null}
         <TextInput
+          {...FIELD_INPUT_PROPS}
           placeholderTextColor={theme.textSoft}
           accessibilityLabel={label}
           accessibilityState={{ disabled: editable === false }}

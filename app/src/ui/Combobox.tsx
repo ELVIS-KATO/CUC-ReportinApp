@@ -6,7 +6,7 @@ import { Breakpoint, FontSize, Fonts, Radius } from '../constants/theme';
 import { COMBO_INITIAL, comboReduce, filterOptions, type ComboOption } from '../lib/combobox';
 import { toggleValue } from '../lib/select-pane';
 import { useTheme } from '../lib/theme';
-import { fieldBox, labelStyle } from './field';
+import { FIELD_INPUT_PROPS, FIELD_PROPS, fieldBox, labelStyle } from './field';
 import { FieldMessage } from './FieldMessage';
 import { Icon } from './Icon';
 import { NeuButton } from './NeuButton';
@@ -116,7 +116,7 @@ function WebCombobox(props: Props) {
   return (
     <View style={styles.wrap}>
       <Text style={labelStyle(theme)}>{label}</Text>
-      <View ref={anchor} style={[fieldBox(theme, { focused, error: !!error, disabled }), styles.field]}>
+      <View ref={anchor} {...FIELD_PROPS} style={[fieldBox(theme, { focused, error: !!error, disabled }), styles.field]}>
         {props.multiple ? props.value.map((v) => {
           const o = options.find((x) => x.value === v);
           return (
@@ -149,6 +149,7 @@ function WebCombobox(props: Props) {
           onKeyPress={onKeyPress}
           style={[styles.input, { color: theme.text }]}
           {...web}
+          {...FIELD_INPUT_PROPS}
         />
         {clearable && selected.length > 0 && !disabled ? (
           <Pressable

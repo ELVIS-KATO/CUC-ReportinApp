@@ -277,7 +277,7 @@ export function ExecutiveView() {
       </View>
 
       <View style={styles.cols}>
-        <View style={{ flexGrow: 1, flexBasis: 320, maxWidth: 440 }}>
+        <View style={{ flexGrow: 1, flexBasis: 320, maxWidth: 440, flexDirection: 'row' }}>
           <ChartCard
             title={t('treasury.executive.trust_vs_local')}
             kind="donut"
@@ -317,7 +317,7 @@ const styles = StyleSheet.create({
   wrap: { gap: 16 },
   statusCard: { padding: 16, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   kpis: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  kpi: { flexGrow: 1, flexBasis: 220 },
+  kpi: { flexGrow: 1, flexBasis: 220, flexDirection: 'row' },
   cols: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, alignItems: 'flex-start' },
   reminders: { flexGrow: 1, flexBasis: 280, padding: 16, gap: 6 },
   reminder: { flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: 1, paddingVertical: 10, minHeight: 44 },

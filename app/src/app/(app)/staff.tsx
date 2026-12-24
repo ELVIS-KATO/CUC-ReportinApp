@@ -8,6 +8,7 @@ import { telHref, useStaff, type StaffMember } from '../../features/staff/api';
 import { useTerms } from '../../i18n/useTerms';
 import { useAuth } from '../../lib/auth';
 import { useTheme } from '../../lib/theme';
+import { FIELD_INPUT_PROPS, FIELD_PROPS } from '../../ui/field';
 import { DataTable, type DataColumn } from '../../ui/DataTable';
 import { ErrorState } from '../../ui/states';
 import { PageHeader } from '../../ui/PageHeader';
@@ -54,8 +55,9 @@ export default function StaffScreen() {
   return (
     <Screen>
       <PageHeader title={t('staff.title')} description={t('staff.description')} />
-      <View style={[styles.search, { backgroundColor: theme.field, borderBottomColor: theme.border }]}>
+      <View {...FIELD_PROPS} style={[styles.search, { backgroundColor: theme.field, borderBottomColor: theme.border }]}>
         <TextInput
+          {...FIELD_INPUT_PROPS}
           value={text}
           onChangeText={setText}
           accessibilityLabel={t('staff.search_label')}

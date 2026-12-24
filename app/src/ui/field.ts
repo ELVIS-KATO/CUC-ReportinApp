@@ -25,6 +25,13 @@ export function fieldBox(theme: Theme, state: { focused?: boolean; error?: boole
   };
 }
 
+/**
+ * Web markers (data-field / data-field-input): the field container shows the keyboard focus ring
+ * once (lib/print-css) and the inner input drops its own outline. Ignored on native.
+ */
+export const FIELD_PROPS = { dataSet: { field: '1' } } as object;
+export const FIELD_INPUT_PROPS = { dataSet: { fieldInput: '1' } } as object;
+
 export function labelStyle(theme: Theme): TextStyle {
   return { fontSize: FontSize.sm, fontFamily: Fonts.bodySemi, color: theme.text, marginBottom: 6 };
 }

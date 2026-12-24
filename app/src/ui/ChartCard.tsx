@@ -243,7 +243,7 @@ export function ChartCard({ title, kind, data = [], series = [], labels = [], pr
               {data.map((d, i) => (
                 <View key={`${d.label}-${i}`} style={styles.legendRow}>
                   <View style={[styles.swatch, { backgroundColor: palette(i, d) }]} />
-                  <Text style={[styles.legendText, { color: theme.text }]} numberOfLines={1}>
+                  <Text style={[styles.legendText, { color: theme.text }]}>
                     {d.label} · {d.value.toLocaleString()} ({Math.round((d.value / total) * 100)}%)
                   </Text>
                 </View>
@@ -435,11 +435,11 @@ const styles = StyleSheet.create({
   subtitle: { fontSize: FontSize.sm, fontFamily: Fonts.body, marginTop: -2, marginBottom: 10 },
   tableBtnText: { fontSize: FontSize.xs, fontFamily: Fonts.bodySemi },
   donutWrap: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  legend: { flex: 1, minWidth: 130, marginLeft: 8, gap: 6 },
+  legend: { flex: 1, minWidth: 150, marginLeft: 8, gap: 6 },
   legendBottom: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 6 },
-  legendRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  swatch: { width: 10, height: 10, borderRadius: 3 },
-  legendText: { fontSize: FontSize.sm, fontFamily: Fonts.body },
+  legendRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
+  swatch: { width: 10, height: 10, borderRadius: 3, marginTop: 5 },
+  legendText: { fontSize: FontSize.sm, fontFamily: Fonts.body, flexShrink: 1 },
   tableWrap: { marginTop: 10, borderTopWidth: 1, paddingTop: 8, gap: 4 },
   tHead: { flexDirection: 'row', gap: 12 },
   tRow: { flexDirection: 'row', gap: 12 },

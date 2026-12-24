@@ -232,5 +232,7 @@ describe('web stylesheets', () => {
     expect(css).toContain(':focus-visible');
     expect(css).toContain('#112233');
     expect(css).toMatch(/\[data-rail\]/);
+    expect(css).toContain('[data-field-input]:focus-visible { outline: none');
+    expect(css).toMatch(/\[data-field\]:has\(\[data-field-input\]:focus-visible\)/);
   });
 });

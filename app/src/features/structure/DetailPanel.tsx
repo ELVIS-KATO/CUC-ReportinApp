@@ -19,12 +19,12 @@ import {
 import { CreateDialog } from './CreateDialog';
 import { HistoryDialog } from './HistoryDialog';
 import { MoveDialog } from './MoveDialog';
-import { findNode, isRetired, isZoneCode, retiresOn, structureWarnings, todayIn, typeChoices, type NodeRef } from './model';
+import { canCancelRetirement, contactVisible, findNode, isRetired, isZoneCode, retiresOn, structureWarnings, todayIn, typeChoices, type NodeRef } from './model';
 import { dialogStyles, ErrorLine, errorText, WarningsDialog } from './parts';
-import { RestoreDialog, RetireDialog } from './RetireDialog';
+import { CancelRetirementDialog, RestoreDialog, RetireDialog } from './RetireDialog';
 
 type Item = Zone | District | StructureChurch;
-type Dialogs = 'move' | 'retire' | 'restore' | 'history' | 'add' | null;
+type Dialogs = 'move' | 'retire' | 'restore' | 'cancel_retire' | 'history' | 'add' | null;
 
 /** The right-hand panel (or the phone's detail page): edit, move, retire or restore, history, and add a child. */
 export function DetailPanel({ refNode, tree, onNotice }: { refNode: NodeRef; tree: StructureTree | undefined; onNotice: (message: string) => void }) {
@@ -79,7 +79,12 @@ export function DetailPanel({ refNode, tree, onNotice }: { refNode: NodeRef; tre
         {!isZone ? <NeuButton title={t('structure.move')} variant="secondary" onPress={() => setDialog('move')} disabled={retired} /> : null}
         {retired
           ? <NeuButton title={t('structure.restore')} onPress={() => setDialog('restore')} />
-          : <NeuButton title={t('structure.retire')} variant="danger" onPress={() => setDialog('retire')} />}
+          : (
+            <>
+              {canCancelRetirement(node, today) ? <NeuButton title={t('structure.cancel_retirement')} variant="secondary" onPress={() => setDialog('cancel_retire')} /> : null}
+              <NeuButton title={t('structure.retire')} variant="danger" onPress={() => setDialog('retire')} />
+            </>
+          )}
         <NeuButton title={t('structure.history')} variant="ghost" onPress={() => setDialog('history')} />
       </View>
 
@@ -93,6 +98,7 @@ export function DetailPanel({ refNode, tree, onNotice }: { refNode: NodeRef; tre
         />
       ) : null}
       {dialog === 'retire' ? <RetireDialog kind={refNode.kind} item={node} onClose={() => setDialog(null)} onDone={done} /> : null}
+      {dialog === 'cancel_retire' ? <CancelRetirementDialog kind={refNode.kind} item={node} onClose={() => setDialog(null)} onDone={done} /> : null}
       {dialog === 'restore' ? <RestoreDialog kind={refNode.kind} item={node} onClose={() => setDialog(null)} onDone={done} /> : null}
       {dialog === 'history' ? <HistoryDialog kind={refNode.kind} item={node} onClose={() => setDialog(null)} /> : null}
       {dialog === 'add' && addKind ? <CreateDialog kind={addKind} parent={node} onClose={() => setDialog(null)} onDone={done} /> : null}
@@ -196,10 +202,10 @@ function ItemForm({ refNode, node, disabled, onSaved }: { refNode: NodeRef; node
       ) : null}
       {kind === 'church' ? (
         <>
-          <NeuInput label={t('structure.location')} value={values.location} onChangeText={(v) => set('location', v)} editable={!disabled} maxLength={200} />
-          <NeuInput label={t('structure.contact_name')} value={values.contact_name} onChangeText={(v) => set('contact_name', v)} editable={!disabled} maxLength={120} />
-          <NeuInput label={t('structure.contact_phone')} value={values.contact_phone} onChangeText={(v) => set('contact_phone', v)} editable={!disabled} keyboardType="phone-pad" error={fields.contact_phone?.[0]} />
-          <NeuInput label={t('structure.contact_email')} value={values.contact_email} onChangeText={(v) => set('contact_email', v)} editable={!disabled} keyboardType="email-address" autoCapitalize="none" maxLength={191} error={fields.contact_email?.[0]} />
+          {contactVisible(values.location, !disabled) ? <NeuInput label={t('structure.location')} value={values.location} onChangeText={(v) => set('location', v)} editable={!disabled} maxLength={200} /> : null}
+          {contactVisible(values.contact_name, !disabled) ? <NeuInput label={t('structure.contact_name')} value={values.contact_name} onChangeText={(v) => set('contact_name', v)} editable={!disabled} maxLength={120} /> : null}
+          {contactVisible(values.contact_phone, !disabled) ? <NeuInput label={t('structure.contact_phone')} value={values.contact_phone} onChangeText={(v) => set('contact_phone', v)} editable={!disabled} keyboardType="phone-pad" error={fields.contact_phone?.[0]} /> : null}
+          {contactVisible(values.contact_email, !disabled) ? <NeuInput label={t('structure.contact_email')} value={values.contact_email} onChangeText={(v) => set('contact_email', v)} editable={!disabled} keyboardType="email-address" autoCapitalize="none" maxLength={191} error={fields.contact_email?.[0]} /> : null}
         </>
       ) : null}
       <ErrorLine>{error}</ErrorLine>

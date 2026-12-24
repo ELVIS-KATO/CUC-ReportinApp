@@ -49,7 +49,8 @@ export function HistoryDialog({ kind, item, onClose }: { kind: HistoryKind; item
       ) : null}
       {q.data && entries.length === 0 ? <Text style={[dialogStyles.line, { color: theme.textSoft }]}>{t('structure.history_empty')}</Text> : null}
       {entries.map((e) => {
-        const changes = describeChanges(e, (key, name) => terms.typeName(typeLevel, key, name ?? undefined));
+        // A cancelled retirement is a sentence on its own: the date it set and cleared adds nothing.
+        const changes = e.action.endsWith('.retire_cancelled') ? [] : describeChanges(e, (key, name) => terms.typeName(typeLevel, key, name ?? undefined));
         return (
           <View key={e.id} style={[styles.block, { borderColor: theme.border }]}>
             <Text style={[styles.head, { color: theme.text }]}>{t(`structure.action.${actionKey(e.action)}`, { defaultValue: e.action })}</Text>

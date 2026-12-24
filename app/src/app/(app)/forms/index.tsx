@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { Colors, FontSize, Fonts, Radius } from '../../../constants/theme';
 import { useDraft, useMyForms, useMyFormsMeta } from '../../../features/forms/api';
 import type { MyFormItem } from '../../../features/forms/types';
+import { startFailText } from '../../../features/structure/model';
 import { CYCLES } from '../../../features/reports/periods';
 import { ApiError } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth';
@@ -130,6 +131,7 @@ export default function MyFormsScreen() {
       {error && !(error instanceof ApiError && error.status === 0) ? (
         <ErrorState message={error.message} onRetry={() => void refetch()} />
       ) : null}
+      {draft.error ? <Text accessibilityRole="alert" style={[styles.startError, { color: theme.danger }]}>{startFailText(draft.error, (k) => t(k), t('fill.start_failed'))}</Text> : null}
       {!isLoading && !error && items.length === 0 ? (
         <EmptyState title={t('forms.empty_title')} hint={t('forms.empty_hint')} />
       ) : null}
@@ -278,6 +280,7 @@ function RemindersPanel({ item, before, after }: { item: MyFormItem; before: num
 }
 
 const styles = StyleSheet.create({
+  startError: { fontFamily: Fonts.bodyMedium, fontSize: FontSize.sm, marginBottom: 10 },
   pastRow: { flexDirection: 'row', marginBottom: 12 },
   pastToggle: { borderWidth: 1, borderRadius: Radius.pill, paddingHorizontal: 14, paddingVertical: 6 },
   pastToggleText: { fontSize: FontSize.xs, fontFamily: Fonts.bodySemi },

@@ -209,6 +209,6 @@ export function useAnnouncements() {
 }
 
 export type CsvPreviewRow = {
-  line: number; ok: boolean; errors: string[]; district: string | null;
+  line: number; ok: boolean; errors: string[]; error_codes?: string[]; district: string | null;
   church_name: string; type: string; active: boolean; action: 'create' | 'update';
 };

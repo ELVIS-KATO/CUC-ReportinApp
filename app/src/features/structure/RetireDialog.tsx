@@ -173,6 +173,39 @@ export function RestoreDialog({ kind, item, onClose, onDone }: Props) {
   );
 }
 
+/** Cancel a retirement that has not started yet (L86): the restore route with no date; the parent may refuse (`parent_retired`). */
+export function CancelRetirementDialog({ kind, item, onClose, onDone }: Props & { item: { id: number; name: string; retired_on?: string | null } }) {
+  const { t } = useTranslation();
+  const { theme } = useTheme();
+  const write = useStructureWrite();
+  const [error, setError] = useState<string | null>(null);
+
+  const confirm = () => {
+    setError(null);
+    write.restore.mutate(
+      { kind, id: item.id },
+      {
+        onSuccess: () => onDone(t('structure.retirement_cancelled_done', { name: item.name })),
+        onError: (e) => setError(errorText(t, e)),
+      },
+    );
+  };
+
+  return (
+    <Dialog visible title={t('structure.cancel_retirement_title', { name: item.name })} onClose={onClose}
+      footer={(
+        <>
+        <NeuButton title={t('common.close')} variant="secondary" onPress={onClose} />
+        <NeuButton title={t('structure.confirm_cancel_retirement')} onPress={confirm} disabled={write.restore.isPending} loading={write.restore.isPending} />
+        </>
+      )}
+    >
+      <Text style={[dialogStyles.line, { color: theme.text }]}>{t('structure.cancel_retirement_intro', { date: item.retired_on ?? '' })}</Text>
+      <ErrorLine>{error}</ErrorLine>
+    </Dialog>
+  );
+}
+
 const styles = StyleSheet.create({
   kids: { marginBottom: 8 },
 });

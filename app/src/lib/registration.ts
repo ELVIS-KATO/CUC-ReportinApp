@@ -42,3 +42,8 @@ export const REGISTER_CHURCH_ERRORS = ['church_required', 'church_not_in_distric
 export function registerErrorKey(code: string): string | null {
   return (REGISTER_CHURCH_ERRORS as readonly string[]).includes(code) ? `auth.err.${code}` : null;
 }
+
+/** Who approves the account: pastors are reviewed by a conference officer, treasurers by their district pastor (L79, D37). */
+export function registerReviewKey(position: RegisterPosition): 'auth.register_sub_pastor' | 'auth.register_sub_treasurer' {
+  return churchStep(position) === 'required' ? 'auth.register_sub_treasurer' : 'auth.register_sub_pastor';
+}

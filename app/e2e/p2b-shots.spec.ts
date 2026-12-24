@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import path from 'node:path';
 
-import { ADMIN, CHURCH_META, CHURCHES, CONFIG, HISTORY, MOVE_CANCEL, MOVE_PREVIEW, MOVE_REFUSED, ORG, REGISTRATION, RETIRE_BLOCKED, TERM_EN, TREE, TYPES } from './p2b-mocks';
+import { ADMIN, CHURCH_META, CHURCHES, CONFIG, HISTORY, HISTORY_CANCELLED, MOVE_CANCEL, MOVE_PREVIEW, MOVE_REFUSED, ORG, REGISTRATION, RETIRE_BLOCKED, TERM_EN, TREE, TYPES } from './p2b-mocks';
 
 /**
  * Phase 2B screenshots with a mocked API (no backend needed). Skipped in the default e2e run.
@@ -41,7 +41,7 @@ async function mockApi(page: Page, signedIn = true) {
       return json(TREE);
     }
     if (p === 'admin/structure/types') return json({ data: TYPES.filter((t) => t.level === (url.searchParams.get('level') ?? t.level)) });
-    if (p.endsWith('/history')) return json(HISTORY);
+    if (p.endsWith('/history')) return json(p.includes('/churches/103/') ? HISTORY_CANCELLED : HISTORY);
     if (p.endsWith('/move/preview')) {
       const body = (req.postDataJSON() ?? {}) as { district_id?: number };
       return json(body.district_id === 12 ? MOVE_REFUSED : p.includes('/churches/101/') ? MOVE_CANCEL : MOVE_PREVIEW);
@@ -181,14 +181,15 @@ test.describe('p2b screenshots', () => {
       await p.getByRole('button', { name: /Choose district/i }).click();
       await p.getByRole('button', { name: /keep here/ }).click();
       await p.getByRole('button', { name: 'Preview', exact: true }).click();
-      await expect(p.getByText(/The move waits for/)).toBeVisible();
+      await expect(p.getByText(/Cancels the pending move to Mengo on 2027-01-05/).first()).toBeVisible();
+      await expect(p.getByRole('button', { name: 'Cancel the move' })).toBeVisible();
     });
     await shoot(page, '/admin/structure', 'structure-restore', /Zones and the station/, async (p) => {
       await selectChurch(/^Old Mulago Branch, Church/)(p);
       await p.getByRole('button', { name: 'Restore', exact: true }).click();
       await expect(p.getByText(/appears in lists again/)).toBeVisible();
     });
-    await shoot(page, '/admin/structure', 'structure-retires-later', /Zones and the station/, async (p) => {
+    const openMengoCentral = async (p: Page) => {
       const wide = (p.viewportSize()?.width ?? 0) >= 900;
       if (wide) { await p.getByRole('button', { name: 'Open Mengo' }).click(); await p.getByRole('button', { name: /^Mengo Central, Church/ }).first().click(); }
       else {
@@ -196,7 +197,22 @@ test.describe('p2b screenshots', () => {
         await p.getByRole('button', { name: /^Mengo, District/ }).first().click();
         await p.getByRole('button', { name: /^Mengo Central, Church/ }).first().click();
       }
+    };
+    await shoot(page, '/admin/structure', 'structure-retires-later', /Zones and the station/, async (p) => {
+      await openMengoCentral(p);
       await expect(p.getByText('Retires on 2027-03-31').first()).toBeVisible();
+      await expect(p.getByRole('button', { name: 'Cancel retirement', exact: true })).toBeVisible();
+      await p.getByRole('button', { name: 'Cancel retirement', exact: true }).scrollIntoViewIfNeeded();
+    });
+    await shoot(page, '/admin/structure', 'structure-cancel-retirement', /Zones and the station/, async (p) => {
+      await openMengoCentral(p);
+      await p.getByRole('button', { name: 'Cancel retirement', exact: true }).click();
+      await expect(p.getByText(/It is due to retire on 2027-03-31/)).toBeVisible();
+    });
+    await shoot(page, '/admin/structure', 'structure-history-retire-cancelled', /Zones and the station/, async (p) => {
+      await openMengoCentral(p);
+      await p.getByRole('button', { name: 'History', exact: true }).click();
+      await expect(p.getByText('Retirement cancelled')).toBeVisible();
     });
     await shoot(page, '/admin/structure?tab=types', 'structure-types-retire-confirm', /Church types/, async (p) => {
       await p.getByRole('button', { name: 'Retire', exact: true }).first().click();

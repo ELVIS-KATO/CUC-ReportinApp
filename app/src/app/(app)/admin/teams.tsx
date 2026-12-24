@@ -18,7 +18,7 @@ import { NeuButton } from '../../../ui/NeuButton';
 import { Screen } from '../../../ui/Screen';
 import { SegmentedControl } from '../../../ui/SegmentedControl';
 import { SkeletonBlock } from '../../../ui/states';
-import { retiredErrorKey } from '../../../features/structure/model';
+import { errorField, retiredErrorKey } from '../../../features/structure/model';
 
 type DelegationInput = { user_id: number; requested_by: number; scope_type: 'district'; scope_id: number; form_key?: string; expires_on: string };
 
@@ -124,11 +124,14 @@ function ZoneLeadersTab() {
   const assign = useAdminMutation((b: { zone_id: number; user_id: number; district_id?: number; acknowledge_warnings?: boolean }) => api('admin/zone-leaders', { method: 'POST', body: b }), ['admin-zone-leaders']);
   const end = useAdminMutation((id: number) => api(`admin/zone-leaders/${id}/end`, { method: 'POST' }), ['admin-zone-leaders']);
   const [err, setErr] = useState<string | null>(null);
+  const [errAt, setErrAt] = useState<string | null>(null);
+  const hot = (...fields: string[]) => (errAt !== null && fields.includes(errAt) ? { color: theme.danger } : null);
   // 409 posting_warnings: show the warnings, assign only after the admin confirms.
   const [warn, setWarn] = useState<{ codes: string[]; body: { zone_id: number; user_id: number; district_id?: number } } | null>(null);
 
   const doAssign = (body: { zone_id: number; user_id: number; district_id?: number }, acknowledge: boolean) => {
     setErr(null);
+    setErrAt(null);
     assign.mutateAsync(acknowledge ? { ...body, acknowledge_warnings: true } : body)
       .then(() => { setUserId(''); setDistrictId(0); setWarn(null); })
       .catch((e) => {
@@ -138,6 +141,7 @@ function ZoneLeadersTab() {
           setWarn(null);
           const retired = retiredErrorKey(e);
           setErr(retired ? t(retired) : e.message);
+          setErrAt(retired ? errorField(e) : null);
         }
       });
   };
@@ -152,7 +156,7 @@ function ZoneLeadersTab() {
         ))}
         <NeuButton title={t('admin.posting_confirm_anyway')} onPress={() => warn && doAssign(warn.body, true)} />
       </Modal>
-      <Text style={[styles.section, { color: theme.text }]}>{t('admin.assign_zone_leader')}</Text>
+      <Text style={[styles.section, { color: theme.text }, hot('zone_id')]}>{t('admin.assign_zone_leader')}</Text>
       <View style={styles.chips}>
         {zones.map((z) => (
           <Pressable key={z.id} onPress={() => setZoneId(z.id)} style={[styles.chip, { borderColor: theme.glassBorder }, zoneId === z.id && styles.chipOn]} accessibilityRole="button" accessibilityState={{ selected: zoneId === z.id }}>
@@ -162,7 +166,7 @@ function ZoneLeadersTab() {
       </View>
       {zoneId ? (
         <>
-          <Text style={[styles.meta, { color: theme.textSoft, marginTop: 8 }]}>{t('admin.zone_leader_district_optional')}</Text>
+          <Text style={[styles.meta, { color: theme.textSoft, marginTop: 8 }, hot('district_id')]}>{t('admin.zone_leader_district_optional')}</Text>
           <View style={styles.chips}>
             {(zones.find((z) => z.id === zoneId)?.districts ?? []).map((d) => (
               <Pressable key={d.id} onPress={() => setDistrictId(districtId === d.id ? 0 : d.id)} style={[styles.chip, { borderColor: theme.glassBorder }, districtId === d.id && styles.chipOn]} accessibilityRole="button" accessibilityState={{ selected: districtId === d.id }}>

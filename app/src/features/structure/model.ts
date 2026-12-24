@@ -324,6 +324,20 @@ export const KNOWN_ERRORS = [
   'type_key_taken', 'zone_code_taken', 'district_name_taken', 'church_name_taken', 'date_too_early', 'invalid_phone',
 ] as const;
 
+/** The field a refusal points at (`details.field`, for example `district_id`), else null. */
+export function errorField(error: unknown): string | null {
+  if (!isApiError(error)) return null;
+  const f = (error.details as { field?: unknown } | null | undefined)?.field;
+  return typeof f === 'string' && f !== '' ? f : null;
+}
+
+/** The sentence for a failed "start a report": ours for a retired subject, else the API's message, else the fallback. */
+export function startFailText(error: unknown, say: (key: string) => string, fallback: string): string {
+  const key = retiredErrorKey(error);
+  if (key) return say(key);
+  return error instanceof Error && error.message ? error.message : fallback;
+}
+
 /** Refusals for a retired district, church or zone: a new draft (`subject_retired`), a posting (`item_retired`, `post_retired`). */
 export const RETIRED_ERRORS = ['item_retired', 'subject_retired', 'post_retired'] as const;
 
@@ -331,6 +345,38 @@ export const RETIRED_ERRORS = ['item_retired', 'subject_retired', 'post_retired'
 export function retiredErrorKey(error: unknown): string | null {
   const code = errorCode(error);
   return code && (RETIRED_ERRORS as readonly string[]).includes(code) ? `structure.err.${code}` : null;
+}
+
+/** An item whose retirement date is still ahead can have it cancelled (L86): the restore route is called with no date. */
+export function canCancelRetirement(item: { retired_on?: string | null }, today: string): boolean {
+  return retiresOn(item, today) !== null;
+}
+
+/**
+ * Whether the chosen target and date only undo a pending move (L67): the target is where the item is now and the date is the
+ * pending move's own date. The preview then reads "Cancels the pending move" and Confirm says "Cancel the move".
+ */
+export function cancelsPendingMove(
+  pending: { from_date: string } | null | undefined,
+  currentParentId: number | null | undefined,
+  target: number | null,
+  date: string,
+): boolean {
+  return !!pending && target !== null && currentParentId === target && date === pending.from_date;
+}
+
+/** The sentence for a known refusal, with the field it points at (when the API gave one) so the screen can highlight it. */
+export function refusalSentence(error: unknown): { key: string; field: string | null } | null {
+  const key = retiredErrorKey(error);
+  return key ? { key, field: errorField(error) } : null;
+}
+
+/**
+ * Whether a church contact box is shown (L81). Contacts are null for readers who neither maintain nor oversee the church, and
+ * empty when none is recorded: a box that cannot be edited and holds nothing shows no label, no dash and no placeholder.
+ */
+export function contactVisible(value: string | null | undefined, editable: boolean): boolean {
+  return editable || (typeof value === 'string' && value.trim() !== '');
 }
 
 /** Everything a structure change can make stale: the console's own lists, the other screens' pickers and the terms (`config`). */
@@ -350,6 +396,28 @@ export function knownError(error: unknown): (typeof KNOWN_ERRORS)[number] | null
 // ---- history ----
 
 export type Change = { field: string; from: string; to: string };
+
+/** The translation key of a known error code (`structure.err.<code>`), else null. Used for the import's `error_codes`. */
+export function errorCodeKey(code: string): string | null {
+  return (KNOWN_ERRORS as readonly string[]).includes(code) ? `structure.err.${code}` : null;
+}
+
+/**
+ * The sentences of one import row: a known code in `error_codes` becomes our sentence, an unknown or missing one keeps the
+ * API's own message at the same position (`errors[i]`).
+ */
+export function importRowMessages(row: { errors: string[]; error_codes?: string[] }, say: (key: string) => string): string[] {
+  const codes = row.error_codes ?? [];
+  const n = Math.max(codes.length, row.errors.length);
+  const out: string[] = [];
+  for (let i = 0; i < n; i++) {
+    // These two sentences need figures from the answer a row does not carry: the API's own message says them.
+    const key = codes[i] && codes[i] !== 'date_too_early' && codes[i] !== 'has_active_children' ? errorCodeKey(codes[i]) : null;
+    const text = key ? say(key) : row.errors[i] ?? codes[i];
+    if (text) out.push(text);
+  }
+  return out;
+}
 
 const show = (v: unknown): string => (v === null || v === undefined || v === '' ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v));
 

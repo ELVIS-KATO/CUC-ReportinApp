@@ -11,7 +11,7 @@ import { NeuSelect } from '../../ui/NeuSelect';
 import { Banner } from '../settings/parts';
 import { previewMove, useStructureTree, useStructureWrite, type MovePreview } from './api';
 import {
-  activePreview, canConfirmMoveFor, dateTooEarly, isIsoDate, moveDistricts, moveTreeParams, moveZones, movePreviewGroups, previewKey, todayIn,
+  activePreview, cancelsPendingMove, canConfirmMoveFor, dateTooEarly, isIsoDate, moveDistricts, moveTreeParams, moveZones, movePreviewGroups, previewKey, todayIn,
   withoutCurrent, type ShownPreview,
 } from './model';
 import { Dialog, DateField, dialogStyles, ErrorLine, errorText, GroupBlock, refusalText } from './parts';
@@ -56,6 +56,8 @@ export function MoveDialog({ kind, item, pending = null, onClose, onDone }: Prop
   const zoneOptions = useMemo(() => withoutCurrent(zones, item.zone_id, keep), [zones, item.zone_id, keep]);
   const target = kind === 'district' ? zoneId : districtId;
   const preview = activePreview(shown, target, date);
+  const currentParent = kind === 'district' ? item.zone_id : item.district_id;
+  const cancelling = cancelsPendingMove(pending, currentParent, target, date);
   const keepLabel = (name: string) => (pending ? t('structure.keep_here', { name }) : name);
   const keepHelp = pending ? t('structure.keep_here_help', { date: pending.from_date }) : undefined;
 
@@ -88,7 +90,7 @@ export function MoveDialog({ kind, item, pending = null, onClose, onDone }: Prop
     try {
       const body = kind === 'district' ? { zone_id: target, from_date: date } : { district_id: target, from_date: date };
       const res = await write.move.mutateAsync({ kind, id: item.id, body });
-      onDone(t(res.applied ? 'structure.moved_now' : 'structure.moved_later', { name: item.name, date }));
+      onDone(cancelling ? t('structure.move_cancelled_done', { name: item.name }) : t(res.applied ? 'structure.moved_now' : 'structure.moved_later', { name: item.name, date }));
     } catch (e) {
       setShown(null); // a failed confirm needs a fresh preview before it can be tried again
       const early = dateTooEarly(e);
@@ -110,7 +112,7 @@ export function MoveDialog({ kind, item, pending = null, onClose, onDone }: Prop
         {!preview ? (
           <NeuButton title={t('structure.preview')} onPress={() => void runPreview()} disabled={target === null || !dateOk || busy} loading={busy} />
         ) : (
-          <NeuButton title={t('structure.confirm_move')} onPress={() => void confirm()} disabled={!canConfirmMoveFor(shown, target, date, busy)} loading={busy} />
+          <NeuButton title={t(cancelling ? 'structure.confirm_cancel_move' : 'structure.confirm_move')} onPress={() => void confirm()} disabled={!canConfirmMoveFor(shown, target, date, busy)} loading={busy} />
         )}
         </>
       )}
@@ -166,25 +168,27 @@ export function MoveDialog({ kind, item, pending = null, onClose, onDone }: Prop
         </View>
       ) : null}
 
-      {preview ? <PreviewBody preview={preview} kind={kind} groups={groups} onUseDate={applyDate} /> : null}
+      {preview ? <PreviewBody preview={preview} kind={kind} groups={groups} onUseDate={applyDate} cancelling={cancelling ? pending : null} /> : null}
     </Dialog>
   );
 }
 
-function PreviewBody({ preview, kind, groups, onUseDate }: { preview: MovePreview; kind: 'district' | 'church'; groups: ReturnType<typeof movePreviewGroups>; onUseDate: (d: string) => void }) {
+function PreviewBody({ preview, kind, groups, onUseDate, cancelling }: { preview: MovePreview; kind: 'district' | 'church'; groups: ReturnType<typeof movePreviewGroups>; onUseDate: (d: string) => void; cancelling: { to: string; from_date: string } | null }) {
   const { t } = useTranslation();
   const { theme } = useTheme();
   const terms = useTerms();
   return (
     <View style={styles.preview}>
       <Text style={[styles.headline, { color: theme.text }]}>
-        {t('structure.preview_headline', { name: preview.item.name, from: preview.from?.name ?? '—', to: preview.to?.name ?? '—', date: preview.from_date })}
+        {cancelling
+          ? t('structure.preview_cancel_pending', { to: cancelling.to, date: cancelling.from_date })
+          : t('structure.preview_headline', { name: preview.item.name, from: preview.from?.name ?? '—', to: preview.to?.name ?? '—', date: preview.from_date })}
       </Text>
       <Banner tone={preview.allowed && !preview.refusal ? 'info' : 'error'}>
         {preview.refusal
           ? refusalText(t, preview.refusal, { min: preview.min_date })
           : preview.allowed
-          ? t(preview.applies === 'now' ? 'structure.applies_now' : 'structure.applies_later', { date: preview.from_date })
+          ? cancelling ? t('structure.cancel_pending_ok') : t(preview.applies === 'now' ? 'structure.applies_now' : 'structure.applies_later', { date: preview.from_date })
           : t('structure.not_allowed', { date: preview.min_date })}
       </Banner>
       {(!preview.allowed || preview.refusal === 'date_too_early') && preview.suggested_date !== preview.from_date ? (

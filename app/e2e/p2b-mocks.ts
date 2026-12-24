@@ -71,6 +71,17 @@ export const HISTORY = {
   ],
 };
 
+/** History of a church whose scheduled retirement was cancelled (L86). */
+export const HISTORY_CANCELLED = {
+  item: { id: 103, name: 'Mengo Central' },
+  placements: [{ parent: { id: 11, name: 'Mengo' }, from_date: '2025-01-05', to_date: null }],
+  data: [
+    { id: 12, action: 'church.retire_cancelled', at: '2026-12-22T10:30:00Z', by: { id: 1, name: 'Ivy Admin' }, before: { retired_on: '2027-03-31' }, after: { retired_on: null }, from_date: null, retired_on: null },
+    { id: 11, action: 'church.retire', at: '2026-12-01T09:00:00Z', by: { id: 1, name: 'Ivy Admin' }, before: { retired_on: null }, after: { retired_on: '2027-03-31' }, from_date: null, retired_on: '2027-03-31' },
+    { id: 1, action: 'church.create', at: '2025-01-05T07:00:00Z', by: { id: 1, name: 'Ivy Admin' }, before: null, after: { name: 'Mengo Central', type: 'organised', type_name: 'Organized church', district_id: 11, district: 'Mengo' }, from_date: null, retired_on: null },
+  ],
+};
+
 export const RETIRE_BLOCKED = {
   item: { kind: 'district', id: 10, name: 'Makerere' }, retired_on: '2026-12-24', min_date: '2026-10-02', suggested_date: '2026-12-24', allowed: true, refusal: null,
   blocked_by: [], active_children: { count: 2, items: [{ kind: 'church', id: 100, name: 'Kasubi Church' }, { kind: 'church', id: 101, name: 'Wandegeya Company' }] },

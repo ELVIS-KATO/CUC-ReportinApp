@@ -8,7 +8,7 @@ import { api, ApiError } from '../lib/api';
 import { useTerms } from '../i18n/useTerms';
 import { isValidPassword, passwordErrorText, passwordRuleText } from '../lib/passwordRule';
 import {
-  churchesOf, churchIdForRequest, churchStep, placeComplete, registerErrorKey, type RegisterPosition,
+  churchesOf, churchIdForRequest, churchStep, placeComplete, registerErrorKey, registerReviewKey, type RegisterPosition,
 } from '../lib/registration';
 import { useTheme } from '../lib/theme';
 import { GlassCard } from '../ui/GlassCard';
@@ -107,7 +107,7 @@ export default function Register() {
       <View style={styles.page}>
         <Text style={[styles.heading, { color: theme.text }]}>{t('auth.register_title')}</Text>
         <Text style={[styles.sub, { color: theme.textSoft }]}>
-          {t('auth.register_sub')}
+          {t(registerReviewKey(position), { approver: terms.role('district_pastor').toLowerCase() })}
         </Text>
 
         <GlassCard>

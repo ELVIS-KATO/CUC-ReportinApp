@@ -226,6 +226,24 @@ These answer what the build and review agents asked.
 - `chillerlan/php-qrcode` draws an SVG that encodes `FRONTEND_URL/verify/{token}`. It is printed in the PDF footer and the Excel footer note, and sent in the paper model as `qr: {url, svg}`. The app draws that SVG in the paper view.
 - `FRONTEND_URL` is required in production (`docs/deployment.md`).
 
+**L133. Stewardship sign-off until phase 11.**
+- The pastor's line prints the sender of the shown version and the send time when the sender held a district pastor or associate posting of that district on that day (D3, D24). A recorded confirmation wins.
+- The church treasurer's confirmation for each church block comes with the treasurer flow of phase 11 (D13). Until then the treasurer line prints dotted.
+
+**L134. QR footer.**
+- The QR is 14 mm square, error correction M, quiet zone 2, with a bottom margin of at least 18 mm. That is the smallest size that scanned reliably from a printed page.
+- Forms that set a smaller bottom margin get 18 mm.
+
+**L135. The fill screen shows the values the system fills in.**
+- `GET /submissions/{id}` adds `auto_values: {"<section>.<field>": string}` for the read-only `auto` fields that have a `source` (leader, district, zone, date). These are the same values the print shows.
+- The fill screen draws them read-only.
+
+**L136. church_monthly v1 prints at the automatic smaller size (D44).**
+- The v1 grid prints at 8 pt, chosen by `ColumnFit`. The history file is not changed, and stored versions are never rewritten.
+
+**L137. Shared fixture for hidden items in totals.**
+- `tests/hidden-totals-vectors.json` is read by both Pest (`HiddenItemsInTotalsTest`) and Vitest.
+
 ## 3. Work order
 
 1. API:

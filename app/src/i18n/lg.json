@@ -1369,7 +1369,6 @@
     "description": "How the church treasurer and the Executive Treasurer screens will look. Sample data only.",
     "sample_banner": "Sample — not live",
     "sample_banner_text": "Every name, church and amount here is invented. Nothing is saved, sent or fetched. The fund columns are the paper cash book's, shown as a sample until the fund list is set up.",
-    "sample_label": "Sample",
     "views_label": "Treasurer screens",
     "view": {
       "home": "Home",
@@ -1438,7 +1437,17 @@
       "no_rows_hint": "Find a giver above and add the first receipt.",
       "remove_row": "Remove receipt {{name}}",
       "amounts_unit": "Amounts in {{currency}}",
-      "amounts_unit_plain": "Amounts"
+      "amounts_unit_plain": "Amounts",
+      "sda_church": "SDA Church",
+      "b_no": "B No.",
+      "lcb_note": "Column 19 is calculated here as half of the combined offering. Whether the paper column is calculated is an open question.",
+      "sign_treasurer": "Church Treasurer",
+      "sign_pastor": "Church Pastor",
+      "sign_district_treasurer": "District Treasurer",
+      "sign_auditor": "Conference Auditor",
+      "official_use": "For Official Use Only",
+      "received_by": "Received by",
+      "receipt_no_line": "Receipt No."
     },
     "entry": {
       "find_label": "Find a giver",
@@ -1483,7 +1492,6 @@
     "declaration": {
       "title": "Local Church Treasury Cash Declaration Form",
       "source": "Denominations come from the money setting.",
-      "source_sample": "The setting has no denominations for this currency, so the paper's list is shown.",
       "denomination": "Denomination",
       "quantity": "Qty",
       "amount": "Amount",
@@ -1502,7 +1510,22 @@
       "difference_ok": "The count equals the bankings.",
       "difference_short": "The count is {{amount}} less than the bankings.",
       "difference_over": "The count is {{amount}} more than the bankings.",
-      "row_label": "Row {{n}}"
+      "row_label": "Row {{n}}",
+      "no": "No.",
+      "receipt_from": "Receipt No. From",
+      "receipt_to": "To",
+      "no_denominations": "No notes and coins are set for this currency. Add them in Settings, under Money.",
+      "team_title": "Declaration of Treasury Team",
+      "team_treasurer": "Treasurer's name",
+      "team_stewardship": "Stewardship leader's name",
+      "team_elder": "First elder's name",
+      "team_pastor": "Pastor's name",
+      "team_participants": "Treasury team that have participated",
+      "team_member": "Name",
+      "signature": "Signature",
+      "note_title": "Note",
+      "note1": "1- Declaration should be stamped",
+      "note2": "2- Pastor, elder & stewardship leader should sign after the deposit slip is attached"
     },
     "slip": {
       "title": "Deposit slip",
@@ -1530,7 +1553,6 @@
       "confirmed_toast": "Confirmed as {{role}} (sample)."
     },
     "givers": {
-      "title": "Givers",
       "text": "The church's list. Giving by name is visible only to the roles allowed to see it, and every view is recorded.",
       "private_note": "Personal data. Every view is recorded.",
       "search_label": "Search the givers",
@@ -1542,18 +1564,16 @@
       "count": "{{count}} givers"
     },
     "history": {
-      "title": "History",
       "text": "Past Sabbaths in paper view.",
       "sabbath": "Sabbath",
       "trust": "Trust funds",
       "local": "Local funds",
       "total": "Total",
       "status": "Status",
-      "open": "Open the week",
-      "period": "Period"
+      "back": "Back to the list",
+      "read_only": "Paper view of this week. Read-only."
     },
     "executive": {
-      "title": "Executive Treasurer",
       "text": "Read-only copy of every church's weekly report.",
       "by_fund": "Totals by fund",
       "by_church": "Totals by church",
@@ -1563,7 +1583,6 @@
       "total": "Total",
       "trust_vs_local": "Trust funds and local funds",
       "share_trust": "Trust {{pct}}%",
-      "share_local": "Local {{pct}}%",
       "exceptions": "Exceptions",
       "exceptions_none": "No exceptions this week",
       "exceptions_count": "{{count}} to look at",
@@ -1585,7 +1604,6 @@
     "treasurer_link_hint": "Sample data. Not in anyone's menu.",
     "toc": "Sections",
     "toggle_glass": "Glass",
-    "toggle_reduce": "Reduce motion shown",
     "theme": "Theme",
     "state": {
       "default": "Default",
@@ -1648,7 +1666,6 @@
     "kpi_label": "Reports in",
     "reduce_motion_note": "Reduce motion and reduce transparency follow the device settings.",
     "empty_title": "Nothing here yet",
-    "empty_hint": "This is the empty state.",
-    "only_admin": "The gallery is for development builds and the IT admin."
+    "empty_hint": "This is the empty state."
   }
 }

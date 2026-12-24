@@ -13,13 +13,17 @@ import { KpiCard } from '../../ui/KpiCard';
 import { NeuButton } from '../../ui/NeuButton';
 import { ProgressBar } from '../../ui/ProgressBar';
 import { StatusPill } from '../../ui/StatusBadge';
-import { exceptionsOf, findGivers, normaliseName, percentOf, type Giver } from './logic';
+import { exceptionsOf, findGivers, fundTotals, normaliseName, percentOf, trustRemittance, type CashRow, type Giver, type WeekStatus } from './logic';
+import { ReadOnlyWeek } from './PaperWeek';
 import { PaperBlock, statusLabelKey, statusTone2, useMoney, type BlockLine } from './parts';
 import {
+  SAMPLE_CHURCH,
   SAMPLE_CHURCH_WEEKS,
   SAMPLE_FUND_TOTALS,
   SAMPLE_FUNDS,
   SAMPLE_HISTORY,
+  SAMPLE_ROWS,
+  scaleRows,
   SAMPLE_SABBATH,
 } from './sample';
 import type { SampleWeek } from './state';
@@ -139,16 +143,28 @@ export function GiversView({ week }: { week: SampleWeek }) {
 
 // ------------------------------------------------------------------ History
 
-/** History: past weeks in paper view (the sample shows the totals; the cash book of each week opens as on the This Sabbath screen). */
+/** History: past weeks; each row opens that week's cash book in paper view, read-only. */
 export function HistoryView({ week }: { week: SampleWeek }) {
   const { t, i18n } = useTranslation();
   const { theme } = useTheme();
   const { cell, currency } = useMoney();
-  type Row = { sabbath: string; trust: number; local: number; status: 'confirmed' | 'awaiting_pastor'; current?: boolean };
-  const rows: Row[] = [
-    { sabbath: SAMPLE_SABBATH, trust: week.derived.trust.total, local: week.derived.localFunds, status: week.status === 'confirmed' ? 'confirmed' : 'awaiting_pastor', current: true },
-    ...SAMPLE_HISTORY,
-  ];
+  const [open, setOpen] = useState<string | null>(null);
+  type Row = { sabbath: string; trust: number; local: number; status: WeekStatus; current?: boolean; rows: CashRow[]; totals: Record<string, number>; grand: number };
+  const rows: Row[] = useMemo(() => {
+    const figures = (cashRows: CashRow[]) => {
+      const totals = fundTotals(cashRows, SAMPLE_FUNDS);
+      const grand = Object.values(totals).reduce((a, b) => a + b, 0);
+      const trust = trustRemittance(totals, SAMPLE_FUNDS, '').total;
+      return { totals, grand, trust, local: grand - trust };
+    };
+    return [
+      { sabbath: SAMPLE_SABBATH, status: week.status, current: true, rows: week.rows, ...figures(week.rows) },
+      ...SAMPLE_HISTORY.map((h) => {
+        const cashRows = scaleRows(SAMPLE_ROWS, h.factor);
+        return { sabbath: h.sabbath, status: h.status, rows: cashRows, ...figures(cashRows) };
+      }),
+    ];
+  }, [week.rows, week.status]);
   const unit = currency.code ? ` (${currency.code})` : '';
   const columns: DataColumn<Row>[] = [
     { key: 'sabbath', label: t('treasury.history.sabbath'), value: (r) => shortDate(r.sabbath, i18n.language), sortValue: (r) => r.sabbath, flex: 1.2 },
@@ -162,10 +178,38 @@ export function HistoryView({ week }: { week: SampleWeek }) {
       render: (r) => <StatusPill tone={statusTone2(r.status)} label={t(statusLabelKey(r.status))} />,
     },
   ];
+  const shown = rows.find((r) => r.sabbath === open);
+  if (shown) {
+    return (
+      <View style={styles.wrap}>
+        <View style={styles.backRow}>
+          <NeuButton title={t('treasury.history.back')} variant="ghost" size="sm" onPress={() => setOpen(null)} />
+        </View>
+        <Text accessibilityRole="header" style={[styles.heading, { color: theme.text }]}>{t('treasury.sabbath_of', { date: shortDate(shown.sabbath, i18n.language) })}</Text>
+        <Text style={[styles.small, { color: theme.textSoft }]}>{t('treasury.history.read_only')}</Text>
+        <ReadOnlyWeek
+          rows={shown.rows}
+          grand={shown.grand}
+          totals={shown.totals}
+          cell={cell}
+          church={SAMPLE_CHURCH}
+          month={new Intl.DateTimeFormat(i18n.language === 'lg' ? 'en' : i18n.language, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${shown.sabbath}T00:00:00Z`))}
+          date={shortDate(shown.sabbath, i18n.language)}
+        />
+      </View>
+    );
+  }
   return (
     <View style={styles.wrap}>
       <Text style={[styles.small, { color: theme.textSoft }]}>{t('treasury.history.text')}</Text>
-      <DataTable columns={columns} rows={rows} rowKey={(r) => r.sabbath} defaultSortKey="sabbath" defaultSortDesc />
+      <DataTable
+        columns={columns}
+        rows={rows}
+        rowKey={(r) => r.sabbath}
+        defaultSortKey="sabbath"
+        defaultSortDesc
+        onRowPress={(r) => setOpen(r.sabbath)}
+      />
     </View>
   );
 }
@@ -269,6 +313,7 @@ export function ExecutiveView() {
 }
 
 const styles = StyleSheet.create({
+  backRow: { alignItems: 'flex-start' },
   wrap: { gap: 16 },
   statusCard: { padding: 16, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   kpis: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },

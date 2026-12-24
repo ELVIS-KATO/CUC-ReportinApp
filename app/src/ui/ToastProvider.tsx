@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useReducer,
 import { AccessibilityInfo, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { Breakpoint } from '../constants/theme';
-import { TOAST_INITIAL, toastReduce, type ToastInput } from '../lib/toast-queue';
+import { TOAST_INITIAL, announceMode, toastReduce, type ToastInput } from '../lib/toast-queue';
 import { Toast } from './Toast';
 
 type ToastApi = {
@@ -18,7 +18,7 @@ const ToastContext = createContext<ToastApi | null>(null);
 
 /**
  * The toast queue (L30): at most three on screen, the rest wait; each leaves after its duration (errors
- * stay longer) or when dismissed. Screen readers hear every toast through a polite live region (web and
+ * stay longer) or when dismissed. Screen readers hear errors through an assertive live region and the rest through a polite one (web and
  * Android) or `announceForAccessibility` (iOS). Mounted once in app/_layout.tsx.
  */
 export function ToastProvider({ children }: { children: ReactNode }) {
@@ -46,6 +46,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         timers.current.delete(id);
       }
     }
+    for (const id of announced.current) if (!live.has(id)) announced.current.delete(id);
   }, [state.visible]);
 
   useEffect(() => {
@@ -71,16 +72,20 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={api}>
       {children}
-      <View pointerEvents="box-none" style={[styles.anchor, { bottom }]} accessibilityLiveRegion="polite" role="status">
-        {state.visible.map((item) => (
-          <Toast
-            key={item.id}
-            message={item.message}
-            kind={item.kind}
-            actionLabel={item.actionLabel}
-            onAction={item.actionLabel && item.onAction ? () => { item.onAction?.(); dismiss(item.id); } : undefined}
-            onDismiss={() => dismiss(item.id)}
-          />
+      <View pointerEvents="box-none" style={[styles.anchor, { bottom }]}>
+        {(['assertive', 'polite'] as const).map((mode) => (
+          <View key={mode} pointerEvents="box-none" style={styles.region} accessibilityLiveRegion={mode} role={mode === 'assertive' ? 'alert' : 'status'}>
+            {state.visible.filter((item) => announceMode(item.kind) === mode).map((item) => (
+              <Toast
+                key={item.id}
+                message={item.message}
+                kind={item.kind}
+                actionLabel={item.actionLabel}
+                onAction={item.actionLabel && item.onAction ? () => { item.onAction?.(); dismiss(item.id); } : undefined}
+                onDismiss={() => dismiss(item.id)}
+              />
+            ))}
+          </View>
         ))}
       </View>
     </ToastContext.Provider>
@@ -94,5 +99,6 @@ export function useToast(): ToastApi {
 }
 
 const styles = StyleSheet.create({
+  region: { alignItems: 'center', gap: 8, alignSelf: 'stretch' },
   anchor: { position: 'absolute', left: 12, right: 12, alignItems: 'center', gap: 8, zIndex: 1000 },
 });

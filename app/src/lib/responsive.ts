@@ -45,3 +45,8 @@ export function shellLayout(width: number): ShellLayout {
 export function shouldSuggestRotate(width: number, height: number, formOrientation: 'portrait' | 'landscape'): boolean {
   return formOrientation === 'landscape' && sizeClass(width) === 'phone' && height > width;
 }
+
+/** The orientation a form definition prints in; anything but "landscape" is portrait. */
+export function formOrientation(definition: { print?: { orientation?: string } } | null | undefined): 'portrait' | 'landscape' {
+  return definition?.print?.orientation === 'landscape' ? 'landscape' : 'portrait';
+}

@@ -169,6 +169,8 @@ export type Theme = {
   /** Semantic chart colours (good / watch / bad) legible on the card. */
   good: string;
   warn: string;
+  /** Amber as TEXT (AA on every surface). `warn` stays the chart/fill amber; the light one is below 4.5:1 as text. */
+  warnText: string;
   bad: string;
   /** Colours of the Reports inbox and zone cards. */
   report: {
@@ -200,7 +202,7 @@ export const LightTheme: Theme = {
   surface1: '#ffffff',
   surface2: '#ffffff',
   surface3: '#ffffff',
-  glass: { fill: 'rgba(255,255,255,0.82)', fillRaised: 'rgba(255,255,255,0.9)', border: '#d9deee' },
+  glass: { fill: 'rgba(255,255,255,0.9)', fillRaised: 'rgba(255,255,255,0.94)', border: '#d9deee' },
   rail: {
     fill: 'rgba(0,51,101,0.92)',
     solid: Colors.navy,
@@ -242,6 +244,7 @@ export const LightTheme: Theme = {
   chart: ['#003365', '#2c6e8a', '#7a86c9', '#e0a43a', '#c0504d', '#4aa37b', '#8d6bb0'],
   good: '#1e7f5c',
   warn: '#b26a00',
+  warnText: '#8a5200',
   bad: '#b3261e',
   report: {
     submitted: Colors.teal,
@@ -272,7 +275,7 @@ export const DarkTheme: Theme = {
   surface1: '#0e2a4a',
   surface2: '#163d68',
   surface3: '#1f4d82',
-  glass: { fill: 'rgba(14,42,74,0.86)', fillRaised: 'rgba(22,61,104,0.9)', border: '#4672a8' },
+  glass: { fill: 'rgba(14,42,74,0.86)', fillRaised: 'rgba(22,61,104,0.95)', border: '#4672a8' },
   rail: {
     fill: 'rgba(3,16,31,0.92)',
     solid: '#03101f',
@@ -314,6 +317,7 @@ export const DarkTheme: Theme = {
   chart: ['#6cb4ff', '#4fc3c9', '#a9b4f2', '#f2b84b', '#ff8f8a', '#6fd0a0', '#c6a3ea'],
   good: '#5fd6aa',
   warn: '#f2b84b',
+  warnText: '#f2b84b',
   bad: '#ffaaa5',
   report: {
     submitted: '#6cc3e6',

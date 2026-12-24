@@ -15,7 +15,7 @@ export const MAX_VISIBLE = 3;
 /** Never more waiting than this: the oldest waiting toast is dropped. */
 export const MAX_WAITING = 10;
 
-/** Errors stay longer: people need time to read them. 0 = until dismissed. */
+/** Errors stay longer: people need time to read them. A toast with an action never times out (0 = until dismissed). */
 export function defaultDuration(kind: ToastKind): number {
   return kind === 'error' ? 8000 : kind === 'success' ? 4000 : 5000;
 }
@@ -34,7 +34,7 @@ export function toastReduce(state: ToastState, action: ToastAction): ToastState 
         id: state.nextId,
         message: input.message,
         kind,
-        duration: input.duration ?? defaultDuration(kind),
+        duration: input.duration ?? (input.actionLabel ? 0 : defaultDuration(kind)),
         actionLabel: input.actionLabel,
         onAction: input.onAction,
         key: input.key,

@@ -18,12 +18,14 @@ export type GlassInput = {
   backdropFilterSupported?: boolean;
   /** iOS: isLiquidGlassAvailable(). */
   nativeGlassAvailable?: boolean;
+  /** iOS: isGlassEffectAPIAvailable(); some iOS 26 builds lack the API and crash without this check. */
+  glassApiAvailable?: boolean;
 };
 
 export function glassMode(i: GlassInput): GlassMode {
   if (i.liteLook || i.reduceTransparency) return 'solid';
   if (i.platform === 'web') return i.backdropFilterSupported ? 'blur' : 'solid';
-  if (i.platform === 'ios') return i.nativeGlassAvailable ? 'native' : 'solid';
+  if (i.platform === 'ios') return i.nativeGlassAvailable && i.glassApiAvailable !== false ? 'native' : 'solid';
   return 'solid';
 }
 

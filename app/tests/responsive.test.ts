@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { shellLayout, shouldSuggestRotate, sizeClass } from '../src/lib/responsive';
+import { formOrientation, shellLayout, shouldSuggestRotate, sizeClass } from '../src/lib/responsive';
 
 describe('responsive rules', () => {
   it('classes by width: phone < 768 <= tablet < 1200 <= desktop', () => {
@@ -21,5 +21,18 @@ describe('responsive rules', () => {
     expect(shouldSuggestRotate(844, 390, 'landscape')).toBe(false);
     expect(shouldSuggestRotate(390, 844, 'portrait')).toBe(false);
     expect(shouldSuggestRotate(820, 1180, 'landscape')).toBe(false);
+  });
+});
+
+describe('formOrientation (D30)', () => {
+  it('reads the definition print orientation and defaults to portrait', () => {
+    expect(formOrientation({ print: { orientation: 'landscape' } })).toBe('landscape');
+    expect(formOrientation({ print: { orientation: 'portrait' } })).toBe('portrait');
+    expect(formOrientation({})).toBe('portrait');
+    expect(formOrientation(undefined)).toBe('portrait');
+  });
+  it('drives the rotate suggestion on a phone held upright', () => {
+    expect(shouldSuggestRotate(390, 844, formOrientation({ print: { orientation: 'landscape' } }))).toBe(true);
+    expect(shouldSuggestRotate(390, 844, formOrientation({}))).toBe(false);
   });
 });

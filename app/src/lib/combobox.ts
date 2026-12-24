@@ -33,7 +33,11 @@ export type ComboState = {
 export const COMBO_INITIAL: ComboState = { open: false, query: '', active: -1 };
 
 export type ComboAction =
-  | { type: 'type'; query: string; count: number }
+  /**
+   * `options` is the visible list after the query: the cursor goes to the first enabled one. `keepValue` (multi
+   * select, after a pick clears the query) keeps the cursor on that option instead of jumping to the top.
+   */
+  | { type: 'type'; query: string; count: number; options?: readonly ComboOption[]; keepValue?: string }
   | { type: 'key'; key: string; options: readonly ComboOption[] }
   | { type: 'open'; count: number; selectedIndex?: number }
   | { type: 'close' }
@@ -59,12 +63,21 @@ export function nextEnabled(options: readonly ComboOption[], from: number, dir: 
   return -1;
 }
 
+function typeActive(a: { count: number; options?: readonly ComboOption[]; keepValue?: string }): number {
+  if (!a.options) return a.count > 0 ? 0 : -1;
+  if (a.keepValue !== undefined) {
+    const at = a.options.findIndex((o) => o.value === a.keepValue);
+    if (at >= 0) return at;
+  }
+  return nextEnabled(a.options, -1, 1);
+}
+
 /** Reduce one event. `options` for key events is the visible (already filtered) list. */
 export function comboReduce(state: ComboState, action: ComboAction): ComboResult {
   switch (action.type) {
     case 'type':
       // typing opens the list and puts the first match under the cursor (type-ahead)
-      return { handled: true, state: { open: true, query: action.query, active: action.count > 0 ? 0 : -1 } };
+      return { handled: true, state: { open: true, query: action.query, active: typeActive(action) } };
     case 'open':
       return { handled: true, state: { ...state, open: true, active: action.selectedIndex ?? (action.count > 0 ? 0 : -1) } };
     case 'close':
@@ -88,6 +101,10 @@ export function comboReduce(state: ComboState, action: ComboAction): ComboResult
         const option = state.open ? options[state.active] : undefined;
         if (option && !option.disabled) return { handled: true, chosen: option, state };
         return { handled: state.open, state };
+      }
+      if (key === 'Tab') {
+        // Focus leaves the field: close the list, let the browser move focus.
+        return { handled: false, state: state.open ? { ...state, open: false, active: -1 } : state };
       }
       if (key === 'Escape') {
         if (state.open) return { handled: true, state: { ...state, open: false, active: -1 } };

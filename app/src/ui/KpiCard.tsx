@@ -56,7 +56,12 @@ export function KpiCard({ label, value, unit, previous, spark, delta, footer, to
     const anim = new Animated.Value(0);
     const id = anim.addListener(({ value: v }) => setDisplay(Math.round(v)));
     Animated.timing(anim, { toValue: numeric, duration: countUpMs, useNativeDriver: false }).start();
-    return () => anim.removeListener(id);
+    return () => {
+      // Never leave a half-counted figure behind: stop and show the real value.
+      anim.stopAnimation();
+      anim.removeListener(id);
+      setDisplay(numeric);
+    };
   }, [numeric, reduceMotion, countUpMs]);
 
   const up = numeric != null && previous != null && numeric >= Number(previous);

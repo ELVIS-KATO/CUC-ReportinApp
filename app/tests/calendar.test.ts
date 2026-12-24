@@ -41,6 +41,7 @@ describe('calendar arithmetic', () => {
     expect(todayIn('UTC', instant)).toBe('2026-03-07');
     expect(todayIn('Africa/Kampala', instant)).toBe('2026-03-08'); // UTC+3
     expect(todayIn('America/New_York', instant)).toBe('2026-03-07');
+    expect(todayIn('Africa/Kampala', new Date('2026-03-06T22:30:00Z'))).toBe('2026-03-07'); // 01:30 EAT is already Saturday
     expect(todayIn('Not/AZone', instant)).toBe('2026-03-07'); // unknown zone falls back to UTC
   });
 });

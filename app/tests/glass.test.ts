@@ -16,6 +16,11 @@ describe('glassMode (L26)', () => {
     expect(glassMode({ ...base, platform: 'ios', nativeGlassAvailable: false })).toBe('solid');
   });
 
+  it('iOS needs the glass API too: some iOS 26 builds report Liquid Glass but lack it and crash', () => {
+    expect(glassMode({ ...base, platform: 'ios', glassApiAvailable: true })).toBe('native');
+    expect(glassMode({ ...base, platform: 'ios', glassApiAvailable: false })).toBe('solid');
+  });
+
   it('Android is always solid', () => {
     expect(glassMode({ ...base, platform: 'android' })).toBe('solid');
     expect(glassMode({ ...base, platform: 'android', backdropFilterSupported: true, nativeGlassAvailable: true })).toBe('solid');

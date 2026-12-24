@@ -30,17 +30,24 @@ const BACKUPS: NavItem = { href: '/(app)/backups', labelKey: 'nav.backups', icon
 /** Permissions that open at least one console page (the IT admin's Admin entry). */
 const ADMIN_PERMISSIONS = ['users.manage', 'departments.manage', 'delegations.manage', 'currencies.manage', 'settings.manage', 'audit.view', 'data.purge', 'structure.manage'];
 
+/** Any permission that lets the account see or fill a report; Reports stays out of the menu without one. */
+const REPORT_PERMISSIONS = [
+  'reports.view.all', 'reports.view.district', 'reports.view.zone', 'reports.view.church', 'reports.view.seen_by', 'reports.view.owned_forms',
+  'reports.fill.district', 'reports.fill.zone', 'reports.fill.church',
+];
+
 export function navFor({ roles, can }: Who): NavItem[] {
   const has = (r: string) => roles.includes(r);
   const isAdmin = ADMINS.some(has);
   const isOfficer = OFFICERS.some(has);
   const canFill = can('reports.fill.district') || can('reports.fill.zone') || has('delegated_user');
   const canAnnounce = can('announcements.send') || can('reminders.send');
+  const canReports = REPORT_PERMISSIONS.some(can);
   const out: NavItem[] = [HOME];
 
   if (isAdmin) {
     // The console keeps its entries (unchanged by L23).
-    out.push(REPORTS);
+    if (canReports) out.push(REPORTS);
     if (can('structure.rename')) out.push(CHURCHES);
     if (can('users.approve')) out.push(APPROVALS);
     if (can('staff.view')) out.push(STAFF);
@@ -52,7 +59,7 @@ export function navFor({ roles, can }: Who): NavItem[] {
 
   if (isOfficer) {
     // L23: no Approvals, no Admin, whatever else the account holds.
-    out.push(MY_REPORTS);
+    if (canReports) out.push(MY_REPORTS);
     if (can('structure.rename')) out.push(CHURCHES);
     if (can('staff.view')) out.push(STAFF);
     if (canAnnounce) out.push(ANNOUNCEMENTS);
@@ -60,7 +67,7 @@ export function navFor({ roles, can }: Who): NavItem[] {
   }
 
   if (has('departmental_director')) {
-    out.push(MY_REPORTS);
+    if (canReports) out.push(MY_REPORTS);
     if (canAnnounce) out.push(ANNOUNCEMENTS);
     return out;
   }
@@ -68,7 +75,7 @@ export function navFor({ roles, can }: Who): NavItem[] {
   // Pastors, associates, zone leaders, delegated users: fill forms, see reports, their churches.
   // Church treasurers have no menu of their own until D39's sample screens are approved: Home and Reports.
   if (canFill) out.push(MY_FORMS);
-  out.push(REPORTS);
+  if (canReports) out.push(REPORTS);
   if (can('reports.fill.district') || can('structure.rename')) out.push(CHURCHES);
   if (can('staff.view')) out.push(STAFF);
   if (canAnnounce) out.push(ANNOUNCEMENTS);

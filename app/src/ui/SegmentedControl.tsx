@@ -22,6 +22,7 @@ export function SegmentedControl({ options, value, onChange, disabled, accessibi
   const joined = appearance === 'joined';
   return (
     <View
+      accessibilityRole="radiogroup"
       accessibilityLabel={accessibilityLabel}
       style={joined ? [styles.bar, { borderColor: theme.borderStrong }] : styles.row}
     >
@@ -30,8 +31,8 @@ export function SegmentedControl({ options, value, onChange, disabled, accessibi
         return (
           <Pressable
             key={option.value}
-            accessibilityRole="button"
-            accessibilityState={{ selected: active, disabled: !!disabled }}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: active, selected: active, disabled: !!disabled }}
             disabled={disabled}
             onPress={() => onChange(option.value)}
             style={[

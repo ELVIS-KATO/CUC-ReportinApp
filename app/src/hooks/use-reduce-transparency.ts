@@ -1,18 +1,14 @@
-import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Platform } from 'react-native';
+
+import { createNativeFlag } from './a11y-flag-store';
+
+const store = createNativeFlag(
+  () => AccessibilityInfo.isReduceTransparencyEnabled(),
+  'reduceTransparencyChanged',
+  () => Platform.OS === 'ios',
+);
 
 /** System "reduce transparency" (iOS only; Android has no equivalent so it is false there). */
 export function useReduceTransparency(): boolean {
-  const [on, setOn] = useState(false);
-  useEffect(() => {
-    if (Platform.OS !== 'ios') return undefined;
-    let mounted = true;
-    void AccessibilityInfo.isReduceTransparencyEnabled().then((v) => mounted && setOn(v));
-    const sub = AccessibilityInfo.addEventListener('reduceTransparencyChanged', setOn);
-    return () => {
-      mounted = false;
-      sub.remove();
-    };
-  }, []);
-  return on;
+  return store.use();
 }

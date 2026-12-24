@@ -33,7 +33,7 @@ export function NeuSelect({ label, value, options, onChange, placeholder = '—'
       <Text style={labelStyle(theme)}>{label}</Text>
       <Pressable
         accessibilityRole="button"
-        accessibilityHint={label}
+        accessibilityLabel={`${label}: ${selected?.label ?? placeholder}`}
         accessibilityState={{ disabled: !!disabled, expanded: open }}
         disabled={disabled}
         onPress={() => setOpen(true)}

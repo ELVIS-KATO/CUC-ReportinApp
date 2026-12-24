@@ -68,7 +68,7 @@ function WebCombobox(props: Props) {
   const choose = (o: ComboOption) => {
     if (props.multiple) {
       props.onChange(toggleValue(props.value, o.value));
-      dispatch({ type: 'type', query: '', count: options.length });
+      dispatch({ type: 'type', query: '', count: options.length, options, keepValue: o.value });
     } else {
       props.onChange(o.value);
       dispatch({ type: 'reset' });
@@ -96,6 +96,12 @@ function WebCombobox(props: Props) {
     }
   };
 
+  const openList = () => {
+    if (state.open || disabled) return;
+    const at = visible.findIndex((o) => o.value === selected[0]);
+    dispatch({ type: 'open', count: visible.length, selectedIndex: at >= 0 ? at : undefined });
+  };
+
   const display = state.open || focused ? state.query : selectedLabel;
   const web = {
     role: 'combobox',
@@ -103,6 +109,8 @@ function WebCombobox(props: Props) {
     'aria-controls': listId,
     'aria-autocomplete': 'list',
     'aria-activedescendant': activeId,
+    // clicking the focused field again reopens a list closed with Escape (RN-web forwards onClick, not onPress)
+    onClick: openList,
   } as Record<string, unknown>;
 
   return (
@@ -135,10 +143,9 @@ function WebCombobox(props: Props) {
           placeholderTextColor={theme.textSoft}
           autoCapitalize="none"
           autoCorrect={false}
-          onChangeText={(q) => dispatch({ type: 'type', query: q, count: filterOptions(options, q).length })}
-          onFocus={() => setFocused(true)}
+          onChangeText={(q) => { const next = filterOptions(options, q); dispatch({ type: 'type', query: q, count: next.length, options: next }); }}
+          onFocus={() => { setFocused(true); openList(); }}
           onBlur={() => setFocused(false)}
-          onPress={() => (state.open ? undefined : dispatch({ type: 'open', count: visible.length, selectedIndex: visible.findIndex((o) => o.value === selected[0]) >= 0 ? visible.findIndex((o) => o.value === selected[0]) : undefined }))}
           onKeyPress={onKeyPress}
           style={[styles.input, { color: theme.text }]}
           {...web}
@@ -165,9 +172,10 @@ function WebCombobox(props: Props) {
         </Pressable>
       </View>
       <FieldMessage error={error} helper={helper} />
-      <Popover visible={state.open} onClose={() => dispatch({ type: 'close' })} anchorRef={anchor} matchWidth maxHeight={LIST_MAX + 8} nativeID={listId} title={label}>
+      <Popover visible={state.open} onClose={() => dispatch({ type: 'close' })} anchorRef={anchor} matchWidth maxHeight={LIST_MAX + 8} manageFocus={false} wrapperRole="presentation" title={label}>
         <ScrollView
           ref={scroller}
+          nativeID={listId}
           style={{ maxHeight: LIST_MAX }}
           onScroll={(e) => { scrollY.current = e.nativeEvent.contentOffset.y; }}
           scrollEventThrottle={32}

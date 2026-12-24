@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useTranslation } from 'react-i18next';
 
-import { Colors, FontSize, Fonts, Radius, Spacing } from '../constants/theme';
+import { FontSize, Fonts, Radius, Spacing } from '../constants/theme';
 import { useMotion } from '../hooks/use-motion';
 import { useTheme } from '../lib/theme';
 import { GlassCard } from './GlassCard';
@@ -37,8 +37,8 @@ export function FormSection({ title, children, done, total, defaultOpen = true }
       >
         <Text style={[styles.title, { color: theme.text }]}>{title}</Text>
         {showBadge ? (
-          <View style={[styles.badge, complete ? styles.badgeDone : { backgroundColor: theme.sectionBadge.bg, borderWidth: 1, borderColor: theme.sectionBadge.border }]}>
-            <Text style={[styles.badgeText, { color: complete ? Colors.white : theme.sectionBadge.fg }]}>
+          <View style={[styles.badge, complete ? { backgroundColor: theme.good } : { backgroundColor: theme.sectionBadge.bg, borderWidth: 1, borderColor: theme.sectionBadge.border }]}>
+            <Text style={[styles.badgeText, { color: complete ? theme.onAccent : theme.sectionBadge.fg }]}>
               {t('forms.section_complete', { done, total })}
             </Text>
           </View>
@@ -56,7 +56,6 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: 10 },
   title: { fontSize: FontSize.lg, fontFamily: Fonts.heading, flex: 1 },
   badge: { borderRadius: Radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
-  badgeDone: { backgroundColor: Colors.success },
   badgeText: { fontSize: FontSize.xs, fontFamily: Fonts.bodySemi },
   chevron: { fontSize: FontSize.base },
   body: { marginTop: 8 },

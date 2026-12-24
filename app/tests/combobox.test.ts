@@ -73,3 +73,25 @@ describe('keyboard', () => {
     expect(nextEnabled([{ value: 'x', label: 'x', disabled: true }], -1, 1)).toBe(-1);
   });
 });
+
+describe('type-ahead cursor and Tab', () => {
+  it('the cursor skips a disabled first match', () => {
+    const visible = filterOptions(OPTIONS, 'n');
+    expect(visible[0]?.value).toBe('d');
+    const s = run(COMBO_INITIAL, { type: 'type', query: 'n', count: visible.length, options: visible });
+    expect(visible[s.active]?.disabled).toBeFalsy();
+  });
+
+  it('after a pick in multi mode the cursor stays on the picked option', () => {
+    const s = run(COMBO_INITIAL, { type: 'type', query: '', count: OPTIONS.length, options: OPTIONS, keepValue: 'c' });
+    expect(s.active).toBe(2);
+    expect(s.query).toBe('');
+  });
+
+  it('Tab closes an open list and is left to the browser', () => {
+    const open = run(COMBO_INITIAL, { type: 'open', count: 3 });
+    const r = comboReduce(open, { type: 'key', key: 'Tab', options: OPTIONS });
+    expect(r.state.open).toBe(false);
+    expect(r.handled).toBe(false);
+  });
+});

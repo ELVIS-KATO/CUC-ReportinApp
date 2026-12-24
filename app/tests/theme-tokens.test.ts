@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { Colors, DarkTheme, LightTheme, statusTone, kpiTone, type KpiTone, type StatusKey, type Theme } from '../src/constants/theme';
 import { compositeOver, contrast, luminance, parseColor } from '../src/lib/contrast';
-import { focusCss, printCss } from '../src/lib/print-css';
+import { focusCss, printCss, subscribePrint } from '../src/lib/print-css';
 import { glassColors } from '../src/ui/glass-style';
 
 const THEMES: [string, Theme][] = [['light', LightTheme], ['dark', DarkTheme]];
@@ -90,17 +90,12 @@ describe('contrast, WCAG AA', () => {
     }
   });
 
-  // The light palette is fixed by the owner (L29). Its amber warn text (#b26a00, 4.2:1) and
-  // amber chart series (#e0a43a, 2.2:1) are below AA; they are listed here so they stay visible
-  // and the dark theme, which was retuned, is held to the full rule. Proposal to the Lead.
-  const LIGHT_KNOWN_BELOW_AA = ['#b26a00', '#e0a43a'];
+  // The light palette is fixed by the owner (L29): its amber series (#e0a43a, 2.2:1) and amber
+  // `warn` (#b26a00, 4.2:1) are chart and fill colours only. Amber as TEXT is `warnText` (AA).
+  const LIGHT_CHART_BELOW_3 = ['#e0a43a'];
 
-  it.each(THEMES)('%s: semantic colours read as text on the card and page', (_n, t) => {
-    for (const fg of [t.good, t.warn, t.bad]) {
-      if (t === LightTheme && LIGHT_KNOWN_BELOW_AA.includes(fg)) {
-        expect(contrast(fg, t.surface1)).toBeGreaterThanOrEqual(4);
-        continue;
-      }
+  it.each(THEMES)('%s: semantic text colours read on the card and page', (_n, t) => {
+    for (const fg of [t.good, t.warnText, t.bad]) {
       expect(contrast(fg, t.surface1), fg).toBeGreaterThanOrEqual(4.5);
       expect(contrast(fg, t.surface0), fg).toBeGreaterThanOrEqual(4.5);
     }
@@ -108,20 +103,19 @@ describe('contrast, WCAG AA', () => {
 
   it.each(THEMES)('%s: chart series reach 3:1 against the card', (_n, t) => {
     for (const c of t.chart) {
-      if (t === LightTheme && LIGHT_KNOWN_BELOW_AA.includes(c)) continue;
+      if (t === LightTheme && LIGHT_CHART_BELOW_3.includes(c)) continue;
       expect(contrast(c, t.surface1), c).toBeGreaterThanOrEqual(3);
     }
   });
 
   it.each(THEMES)('%s: status and chart colours on every surface layer', (_n, t) => {
     for (const s of SURFACES) {
-      for (const fg of [t.good, t.warn, t.bad]) {
-        if (t === LightTheme && LIGHT_KNOWN_BELOW_AA.includes(fg)) continue;
+      for (const fg of [t.good, t.warnText, t.bad]) {
         expect(contrast(fg, t[s]), `${fg} on ${s}`).toBeGreaterThanOrEqual(4.5);
       }
       for (const c of t.chart) {
         // Charts sit on cards. The fixed light palette's green is 2.8:1 on the page tint (surface0), so light is checked on cards only.
-        if (t === LightTheme && (LIGHT_KNOWN_BELOW_AA.includes(c) || s !== 'surface1')) continue;
+        if (t === LightTheme && (LIGHT_CHART_BELOW_3.includes(c) || s !== 'surface1')) continue;
         expect(contrast(c, t[s]), `chart ${c} on ${s}`).toBeGreaterThanOrEqual(3);
       }
     }
@@ -164,12 +158,20 @@ describe('contrast, WCAG AA', () => {
 });
 
 describe('text on glass, worst case (blur off, any backdrop)', () => {
-  const BACKDROPS = ['#000000', '#ffffff'];
-  it.each(THEMES)('%s: text, soft text, accent and link on glass fill', (_n, t) => {
+  // What can sit behind glass: dark theme, anything from black to white; light theme, white content or
+  // the page dimmed by a dialog scrim (a light page never has pure black behind a bar or a sheet).
+  const backdropsOf = (t: Theme) => (t === LightTheme ? ['#ffffff', ((c) => `rgb(${c.r},${c.g},${c.b})`)(compositeOver(t.scrim, t.surface0))] : ['#000000', '#ffffff']);
+  const BACKDROPS = ['#000000', '#ffffff']; // rail: navy glass over anything
+  // Blur is not modelled: it only helps. iOS native Liquid Glass is a system material that tintColor merely
+  // hints at, so its real contrast is checked on a device screenshot, not by this arithmetic.
+  it.each(THEMES)('%s: text, status text and controls on glass fill', (_n, t) => {
     for (const fill of [t.glass.fill, t.glass.fillRaised]) {
-      for (const backdrop of BACKDROPS) {
-        for (const fg of [t.text, t.textSoft, t.accent, t.link]) {
+      for (const backdrop of backdropsOf(t)) {
+        for (const fg of [t.text, t.textSoft, t.accent, t.link, t.danger, t.good, t.warnText]) {
           expect(contrast(fg, fill, backdrop), `${fg} on ${fill} over ${backdrop}`).toBeGreaterThanOrEqual(4.5);
+        }
+        for (const ui of [t.focus, t.borderStrong]) {
+          expect(contrast(ui, fill, backdrop), `${ui} on ${fill} over ${backdrop}`).toBeGreaterThanOrEqual(3);
         }
       }
     }
@@ -202,6 +204,27 @@ describe('web stylesheets', () => {
     expect(css).toMatch(/\[data-chrome\]\s*\{\s*display:\s*none/);
     expect(css).toMatch(/\[data-glass\][^}]*backdrop-filter:\s*none/);
     expect(css).toContain(LightTheme.surface1);
+  });
+
+  it('print releases the page from the screen height so a long page prints in full', () => {
+    const css = printCss();
+    expect(css).toMatch(/html, body, #root \{[^}]*height:\s*auto/);
+    expect(css).toMatch(/\[data-print-flow\] \{[^}]*overflow:\s*visible/);
+  });
+
+  it('beforeprint and afterprint switch the printing flag, and unsubscribing removes both', () => {
+    const handlers = new Map<string, () => void>();
+    const target = {
+      addEventListener: (t: 'beforeprint' | 'afterprint', l: () => void) => void handlers.set(t, l),
+      removeEventListener: (t: 'beforeprint' | 'afterprint') => void handlers.delete(t),
+    };
+    const seen: boolean[] = [];
+    const off = subscribePrint(target, (on) => seen.push(on));
+    handlers.get('beforeprint')?.();
+    handlers.get('afterprint')?.();
+    expect(seen).toEqual([true, false]);
+    off();
+    expect(handlers.size).toBe(0);
   });
 
   it('the focus ring is one rule with a separate colour on the rail', () => {

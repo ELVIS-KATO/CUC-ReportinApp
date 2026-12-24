@@ -47,6 +47,10 @@ describe('toast queue', () => {
     expect(s.waiting).toHaveLength(0);
     expect(s.visible).toHaveLength(3);
   });
+  it('a toast with an action stays until dismissed', () => {
+    expect(push(TOAST_INITIAL, 'Saved', { actionLabel: 'Open' }).visible[0]?.duration).toBe(0);
+    expect(push(TOAST_INITIAL, 'Saved', { actionLabel: 'Open', duration: 3000 }).visible[0]?.duration).toBe(3000);
+  });
   it('clears everything but keeps counting ids', () => {
     const s = toastReduce(push(push(TOAST_INITIAL, 'a'), 'b'), { type: 'clear' });
     expect(s.visible).toEqual([]);

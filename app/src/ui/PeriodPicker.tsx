@@ -38,12 +38,28 @@ export function PeriodPicker({ label, value, onChange, kinds = PERIOD_KINDS, yea
   const [kind, setKind] = useState<PeriodKind>(value?.kind ?? kinds[0] ?? 'month');
   const [year, setYear] = useState<number>(value?.year ?? currentYear);
 
+  // A value that arrives later (a loaded draft) moves the kind and year to match (render-phase adjustment).
+  const [seenId, setSeenId] = useState<string | null>(value?.id ?? null);
+  if ((value?.id ?? null) !== seenId) {
+    setSeenId(value?.id ?? null);
+    if (value) {
+      setKind(value.kind);
+      setYear(value.year);
+    }
+  }
+
   const translate = (key: string, vars: Record<string, string | number> = {}) => t(key, vars) as string;
   const options = useMemo(
     () => (kind === 'year'
       ? yearChoices(currentYear, yearsBack, 1).flatMap((y) => periodOptions('year', y, setting))
       : periodOptions(kind, year, setting)),
     [kind, year, setting, currentYear, yearsBack],
+  );
+  const optionChoices = useMemo(
+    () => options.map((o) => ({ value: o.id, label: periodLabel(o, i18n.language, translate, setting) })),
+    // translate is rebuilt each render but only reads `t`, which changes with the language
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [options, i18n.language, setting],
   );
   const fy = (y: number) => (setting.fiscalYearStartMonth === 1 ? String(y) : t('ui.fiscal_year', { year: y }));
 
@@ -52,6 +68,7 @@ export function PeriodPicker({ label, value, onChange, kinds = PERIOD_KINDS, yea
       {kinds.length > 1 ? (
         <View style={styles.kinds}>
           <SegmentedControl
+            accessibilityLabel={label}
             options={kinds.map((k) => ({ value: k, label: t(`ui.period_kind.${k}`) }))}
             value={kind}
             disabled={disabled}
@@ -77,7 +94,7 @@ export function PeriodPicker({ label, value, onChange, kinds = PERIOD_KINDS, yea
           error={error}
           style={styles.cell}
           placeholder={t('ui.choose')}
-          options={options.map((o) => ({ value: o.id, label: periodLabel(o, i18n.language, translate, setting) }))}
+          options={optionChoices}
           onChange={(id) => {
             const picked = options.find((o) => o.id === id);
             if (picked) onChange(picked);

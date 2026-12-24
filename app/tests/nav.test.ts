@@ -33,13 +33,20 @@ describe('navFor', () => {
     expect(labels(['church_treasurer'], TREASURER)).toEqual(['home', 'reports']);
   });
   it('IT admin keeps the console entries', () => {
-    expect(labels(['it_admin'], IT)).toEqual(['home', 'reports', 'churches', 'approvals', 'staff', 'announcements', 'admin', 'backups']);
+    expect(labels(['it_admin'], IT)).toEqual(['home', 'churches', 'approvals', 'staff', 'announcements', 'admin', 'backups']);
   });
-  it('system owner without console permissions sees Home and Reports', () => {
-    expect(labels(['system_owner'], ['audit.view'])).toEqual(['home', 'reports', 'admin']);
+  it('system owner holds no reports.view permission: Home and Admin until the owner portal (phase 10)', () => {
+    expect(labels(['system_owner'], ['audit.view'])).toEqual(['home', 'admin']);
   });
-  it('a delegated user can fill forms', () => {
-    expect(labels(['delegated_user'], [])).toEqual(['home', 'my_forms', 'reports']);
+  it('Reports needs a reports permission, in every branch', () => {
+    expect(labels(['it_admin'], IT)).not.toContain('reports');
+    expect(labels(['district_pastor'], ['structure.rename'])).not.toContain('reports');
+    expect(labels(['president'], ['staff.view'])).not.toContain('my_reports');
+    expect(labels(['departmental_director'], ['announcements.send'])).not.toContain('my_reports');
+  });
+  it('a delegated user can fill forms and sees Reports only with a view permission', () => {
+    expect(labels(['delegated_user'], [])).toEqual(['home', 'my_forms']);
+    expect(labels(['delegated_user'], ['reports.view.church'])).toEqual(['home', 'my_forms', 'reports']);
   });
   it('Notifications and Profile are never menu entries', () => {
     for (const [roles, perms] of [[['district_pastor'], PASTOR], [['president'], OFFICER], [['it_admin'], IT]] as const) {

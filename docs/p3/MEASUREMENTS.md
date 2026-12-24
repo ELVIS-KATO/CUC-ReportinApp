@@ -5,8 +5,10 @@ mode (minified). No Android phone was available: section 4 is the procedure for 
 
 ## 1. Web production bundle
 
-Command (in `app/`): `EXPO_PUBLIC_GALLERY=1 npx expo export --platform web --clear`. The flag includes the gallery routes; a
-normal build is slightly smaller. Sizes are bytes of the files in `dist/`; gzip is `zlib.gzipSync` default level (a server
+Command (in `app/`): `EXPO_PUBLIC_GALLERY=1 npx expo export --platform web --clear`. The flag is only read at run time
+(`galleryAllowed()`); nothing in the bundler leaves out `app/(app)/gallery`, so `features/gallery` and `features/treasury`
+(about 2,000 lines) ship in every production web and native bundle, with or without the flag. They are route chunks, loaded
+only when opened. Excluding them from production builds is a proposal to the Lead (L31 says the gallery is for the IT admin). Sizes are bytes of the files in `dist/`; gzip is `zlib.gzipSync` default level (a server
 may do slightly better or worse).
 
 | Item | Raw | Gzip |
@@ -30,29 +32,45 @@ Notes
 
 ## 2. Web start-up (time until the Home screen shows)
 
-Method: `scratchpad/startup.cjs`-style Playwright (Chromium) script, mocked API (route interception, instant answers), the
-production export served by a local static server with gzip on JS, 390x844 viewport, signed in (token in local storage),
-user is a district pastor. The clock starts at navigation commit and stops when the text "Welcome, <name>" is visible
-(that is the Home screen with the shell). Six runs per profile, median reported. Browser cache is empty each run.
+Method: `app/scripts/measure-startup.cjs` (Playwright, Chromium), mocked API (route interception, instant answers), the
+production export served by a local static server (`npx serve -s dist`, no cache headers set), 390x844 viewport, signed in,
+user is a district pastor. Commands (in `app/`): `EXPO_PUBLIC_GALLERY=1 npx expo export --platform web --clear`, then
+`npx serve -s dist -l <free port>`, then `node scripts/measure-startup.cjs http://127.0.0.1:<port>`. The clock starts at navigation
+commit and stops when "Welcome, <name>" is visible. Six runs per profile, median reported. Cold = empty cache; warm = second
+visit in the same browser context.
 
-| Profile | First contentful paint | DOMContentLoaded | Home visible (median) | Runs (ms) |
+Target (L24): screen change under 300 ms and a usable start on a cheap phone; the AGENT_PROMPT start-up target is about 3 s.
+
+Re-measured 2026-12-24 after the review fixes:
+
+| Profile | First contentful paint | DOMContentLoaded | Home visible (median) | Against about 3 s |
 |---|---|---|---|---|
-| No throttling (local) | 1,016 ms | 392 ms | 1,171 ms | 1663, 1134, 1081, 1117, 1617, 1171 |
-| CPU 4x slower, 1.6 Mbps (200 KB/s), 150 ms latency | 14,612 ms | 4,451 ms | 15,309 ms | 15309, 15457, 14418, 14688, 14822, 15392 |
+| No throttling (local) | 916 ms | 299 ms | 974 ms | pass |
+| CPU 4x slower, 1.6 Mbps, 150 ms latency, cold | 10,760 ms | 4,483 ms | 11,352 ms | FAIL (about 3.8x over) |
+| Same, warm (second visit) | 8,560 ms | 3,677 ms | 8,902 ms | FAIL (about 3x over) |
 
-Reading: on a good connection a first visit is about 1.2 s. On a slow phone and a slow link the first visit is dominated by the
-download of about 2.3 MB (fonts and JS). Repeat visits are not measured here (HTTP cache and font cache would
-help a lot; the shared host must send long cache headers for the hashed files under `_expo/static`). The API round trips
-(me, config, translations) are instant in this test, so real start-up adds three requests to a real server. The performance
-target in `docs/AGENT_PROMPT.md` is to be confirmed on the real phone (section 4); this number is only an upper-level web figure.
+Reading: the throttled profile misses the target, cold and warm. Warm is only about 2.5 s better because this test server sends no
+long cache headers and the 4x CPU slowdown dominates parsing 2.4 MB of JS. This is a web figure under a harsh profile, not the
+phone result (section 4 is that). Proposals to the Lead: long cache headers for `_expo/static` on the host, trimming unused
+font files, and a leaner first-paint bundle. The API round trips (me, config, translations) are instant in this test, so real
+start-up adds three requests.
 
 ## 3. Size of a sent report
 
-What the app sends: the autosave `PUT submissions/{id}` carries `{ answers, changed_paths, base_version }`
-(`SaveInput` in `app/src/features/forms/api.ts`); the final `POST submissions/{id}/submit` carries only
-`{ acknowledged_warnings, warning_notes }` (47 bytes when empty). A sent report therefore means the largest body, a save
-that carries the whole answers document (the first save of a pasted or restored draft, or a resend after a conflict). Normal
-autosaves send only changed paths and are a few hundred bytes.
+What the app sends: the autosave `PUT submissions/{id}` carries `{ answers, na_flags, changed_paths, base_version }`
+(`SaveInput` in `app/src/features/forms/api.ts`). **`answers` is the whole document on every autosave**, not only the changed
+values (the screen calls `save.mutate({ id, answers: current, ... })` after a 1.5 s debounce); `changed_paths` is extra. The final
+`POST submissions/{id}/submit` carries only `{ acknowledged_warnings, warning_notes }` (47 bytes when empty). Each response also
+returns the saved submission, which was not measured.
+
+So the figures below are the size of **every** autosave, not just the largest one. Data used while filling is autosaves times that
+size: for example 60 autosaves of a 40-church `church_monthly` (the document grows as it is filled, so about half of the full
+size on average) is roughly 60 x 9 KB = 0.5 MB sent, before the responses; at the full size it would be about 1 MB. The 50 KB
+per-report figure in L24 is the size of one body, not what a pastor uses on mobile data over a filling session. This session total
+is an estimate; it was not measured on a real fill. Proposal (needs the backend engineer and `API_CONTRACT.md`): let the save
+send only the changed values, or measure real fill sessions first.
+
+Reproduce the body sizes: `node scripts/measure-report-size.cjs` (in `app/`).
 
 Method: a filled answers document was generated from the real form definitions in `api/database/forms/` (every input of every
 section filled: integers 0 to 120, money up to 4,000,000 as `DECIMAL` strings, 600-character narratives, 4 challenge rows,
@@ -81,12 +99,13 @@ build (not the development client, which is much slower).
 ### 4.1 Build and size
 1. In `app/`, one-time: `npx eas-cli login`, then `npx eas-cli build:configure`.
 2. Android App Bundle for the store: `npx eas-cli build --platform android --profile production` (needs an `eas.json`
-   production profile). Download the `.aab`. Its size is the file size. The download the user sees is smaller: run
-   `bundletool build-apks --bundle=app.aab --output=app.apks --mode=universal` then check `app.apks` (zip) size, or upload to
-   Play Console internal testing and read "Download size" under the bundle explorer.
+   production profile; `eas.json` does not exist yet and step 1 creates it). Download the `.aab`. Its size is the file size. The
+   download the user sees is per device: `bundletool build-apks --bundle=app.aab --output=app.apks` (no universal mode), then
+   `bundletool get-size total --apks=app.apks --device-spec=<spec of the test phone>` (`bundletool get-device-spec` makes the
+   spec), or read "Download size" for that device in Play Console. Target (L24): 30 MB or less.
 3. For a quick installable test build: `npx eas-cli build --platform android --profile preview` (set `"buildType": "apk"` in
    the profile), then `adb install app.apk`. APK size: `ls -l app.apk` (or `dir app.apk`).
-4. Target: record the AAB size, the universal APK size and the installed size (Settings > Apps > CUC Reporting > Storage).
+4. Record the AAB size, the per-device download size from step 2, the APK size and the installed size (Settings > Apps > CUC Reporting > Storage).
 
 ### 4.2 Cold start
 1. Close the app, then clear it from recents. For a true cold start also run `adb shell am force-stop <package>`
@@ -108,7 +127,8 @@ Android always uses the solid fallback (no glass) per L26, so the check is that 
    - scroll the Reports list and the Staff list (50+ rows)
    - scroll the treasurer cash book sideways (gallery build)
    - turn Lite look on and off in Profile and repeat
-3. Pass mark: under 10% janky frames and no frame over 700 ms. Note the phone model, Android version and RAM.
+3. Pass mark (L24: 60 fps scrolling, screen changes under 300 ms): janky frames close to 0 % while scrolling, and no
+   transition frame, nor a whole screen change, over 300 ms. Note the phone model, Android version and RAM.
 4. For a deeper look use Android Studio Profiler (CPU and GPU) or `adb shell dumpsys gfxinfo`; for the JS thread use the
    React Native "Perf Monitor" from the dev menu (shake the phone, Show Perf Monitor) in a profiling build (UI FPS and JS FPS).
 5. Also toggle Settings > Accessibility > Remove animations on, and confirm screens change without motion.

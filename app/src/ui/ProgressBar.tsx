@@ -1,6 +1,5 @@
 import { StyleSheet, View } from 'react-native';
 
-import { Colors } from '../constants/theme';
 import { useTheme } from '../lib/theme';
 
 /** Completeness bar (spec 7.7 ProgressBar). */
@@ -13,7 +12,7 @@ export function ProgressBar({ pct, height = 8, color, trackColor }: { pct: numbe
       <View
         style={[
           styles.fill,
-          { height, borderRadius: height / 2, width: `${clamped}%`, backgroundColor: color ?? (clamped >= 100 ? Colors.success : theme.link) },
+          { height, borderRadius: height / 2, width: `${clamped}%`, backgroundColor: color ?? (clamped >= 100 ? theme.good : theme.link) },
         ]}
       />
     </View>
@@ -22,5 +21,5 @@ export function ProgressBar({ pct, height = 8, color, trackColor }: { pct: numbe
 
 const styles = StyleSheet.create({
   track: { overflow: 'hidden', width: '100%' },
-  fill: { backgroundColor: Colors.teal },
+  fill: {},
 });

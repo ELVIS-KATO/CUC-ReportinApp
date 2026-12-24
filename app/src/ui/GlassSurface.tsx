@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
+import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect';
 
 import { useReduceTransparency } from '../hooks/use-reduce-transparency';
 import { glassMode, type GlassMode, type GlassPlatform } from '../lib/glass';
@@ -26,8 +26,8 @@ export function useGlassMode(): GlassMode {
   const { liteLook } = useTheme();
   const reduceTransparency = useReduceTransparency();
   // isLiquidGlassAvailable reads a native constant; compute once per mount.
-  const [nativeAvailable] = useState(() => Platform.OS === 'ios' && isLiquidGlassAvailable());
-  return glassMode({ platform: platform(), liteLook, reduceTransparency, nativeGlassAvailable: nativeAvailable });
+  const [nativeAvailable] = useState(() => Platform.OS === 'ios' && isGlassEffectAPIAvailable() && isLiquidGlassAvailable());
+  return glassMode({ platform: platform(), liteLook, reduceTransparency, nativeGlassAvailable: nativeAvailable, glassApiAvailable: nativeAvailable });
 }
 
 /**

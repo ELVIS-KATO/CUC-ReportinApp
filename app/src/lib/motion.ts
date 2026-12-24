@@ -29,10 +29,3 @@ export const MOTION_MS: Record<MotionKind, number> = {
 export function motionDuration(kind: MotionKind, reduced: boolean): number {
   return reduced ? 0 : MOTION_MS[kind];
 }
-
-/** Value after `elapsed` ms of a count-up from 0 to `target` (linear, clamped). */
-export function countUpValue(target: number, elapsed: number, duration: number): number {
-  if (duration <= 0 || elapsed >= duration) return target;
-  if (elapsed <= 0) return 0;
-  return Math.round((target * elapsed) / duration);
-}

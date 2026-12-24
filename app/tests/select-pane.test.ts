@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ComboOption } from '../src/lib/combobox';
-import { allState, pruneSelection, selectAll, selectNone, selectableValues, toggleValue } from '../src/lib/select-pane';
+import { allState, selectAll, selectNone, selectableValues, toggleValue } from '../src/lib/select-pane';
 
 const OPTIONS: ComboOption[] = [
   { value: '1', label: 'Makerere' },
@@ -32,8 +32,5 @@ describe('select pane', () => {
     expect(allState(['1', '2', '3'], OPTIONS, '')).toBe('all');
     expect(allState(['2'], OPTIONS, 'me')).toBe('all');
     expect(allState(['1'], OPTIONS, 'nothing')).toBe('none');
-  });
-  it('drops values that are no longer options', () => {
-    expect(pruneSelection(['1', '9'], OPTIONS)).toEqual(['1']);
   });
 });

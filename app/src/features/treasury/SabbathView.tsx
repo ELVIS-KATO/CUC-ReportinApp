@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { FontSize, Fonts, Radius } from '../../constants/theme';
+import { shortDate } from '../../lib/calendar';
 import { useTheme } from '../../lib/theme';
 import { GlassCard } from '../../ui/GlassCard';
 import { NeuButton } from '../../ui/NeuButton';
@@ -12,14 +13,15 @@ import { Overlay } from '../../ui/Overlay';
 import { SegmentedControl } from '../../ui/SegmentedControl';
 import { EmptyState } from '../../ui/states';
 import { useToast } from '../../ui/ToastProvider';
-import { findGivers, rowTotal, similarNames, type CashRow, type Giver, type SimilarReason } from './logic';
-import { PaperBlock, PaperGrid, useMoney, type BlockLine, type GridColumn, type GridRow } from './parts';
-import { SAMPLE_FUNDS } from './sample';
+import { findGivers, similarNames, type CashRow, type Giver, type SimilarReason } from './logic';
+import { PaperBlock, PaperGrid, useMoney, type BlockLine, type GridRow } from './parts';
+import { PaperHeader, SignatureBlock, paperGridRows, usePaperColumns } from './PaperWeek';
+import { SAMPLE_CHURCH, SAMPLE_FUNDS, SAMPLE_SABBATH } from './sample';
 import type { SampleWeek } from './state';
 
 /** This Sabbath: the paper cash book with the type-to-find givers list and the new-giver step (D32). */
 export function SabbathView({ week }: { week: SampleWeek }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { theme } = useTheme();
   const toast = useToast();
   const { cell, money } = useMoney();
@@ -30,61 +32,27 @@ export function SabbathView({ week }: { week: SampleWeek }) {
   const typed = query.trim();
   const showList = typed !== '' && picked === null;
 
-  const columns: GridColumn[] = [
-    { key: 'name', label: t('treasury.book.name'), width: 190 },
-    { key: 'gender', label: t('treasury.book.gender'), width: 80, align: 'center' },
-    { key: 'receipt', label: t('treasury.book.receipt_no'), width: 110 },
-    { key: 'total', label: t('treasury.book.receipt_total'), width: 120, align: 'right' },
-    ...SAMPLE_FUNDS.map<GridColumn>((f) => ({
-      key: f.key,
-      label: f.label,
-      width: 124,
-      align: 'right',
-      group: f.combined ? t('treasury.book.combined_group') : undefined,
-    })),
-  ];
+  const columns = usePaperColumns();
 
   const remove = (row: CashRow) => {
     week.setRows(week.rows.filter((r) => r.id !== row.id));
     toast.info(t('treasury.entry.removed'));
   };
 
-  const gridRows: GridRow[] = [
-    ...week.rows.map((r) => ({
-      key: r.id,
-      cells: {
-        name: (
-          <View style={styles.nameCell}>
-            <Text style={[styles.nameText, { color: theme.text }]} numberOfLines={2}>{r.name}</Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('treasury.book.remove_row', { name: r.name })}
-              onPress={() => remove(r)}
-              style={styles.removeBtn}
-              hitSlop={4}
-            >
-              <Text style={[styles.removeGlyph, { color: theme.danger }]}>×</Text>
-            </Pressable>
-          </View>
-        ),
-        gender: r.gender,
-        receipt: r.receipt === '' ? '—' : r.receipt,
-        total: cell(rowTotal(r, SAMPLE_FUNDS)),
-        ...Object.fromEntries(SAMPLE_FUNDS.map((f) => [f.key, r.amounts[f.key] ? cell(r.amounts[f.key]) : ''])),
-      },
-    })),
-    {
-      key: 'total',
-      total: true,
-      cells: {
-        name: t('treasury.book.total'),
-        gender: '',
-        receipt: '',
-        total: cell(week.derived.grand),
-        ...Object.fromEntries(SAMPLE_FUNDS.map((f) => [f.key, cell(week.derived.totals[f.key] ?? 0)])),
-      },
-    },
-  ];
+  const gridRows: GridRow[] = paperGridRows(week.rows, week.derived.grand, week.derived.totals, cell, t('treasury.book.total'), (r) => (
+    <View style={styles.nameCell}>
+      <Text style={[styles.nameText, { color: theme.text }]} numberOfLines={2}>{r.name}</Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('treasury.book.remove_row', { name: r.name })}
+        onPress={() => remove(r)}
+        style={styles.removeBtn}
+        hitSlop={4}
+      >
+        <Text style={[styles.removeGlyph, { color: theme.danger }]}>×</Text>
+      </Pressable>
+    </View>
+  ));
 
   const d = week.derived;
   const trustLines: BlockLine[] = [
@@ -102,9 +70,12 @@ export function SabbathView({ week }: { week: SampleWeek }) {
   const statementLines: BlockLine[] = [
     { key: 'bf', label: t('treasury.book.brought_forward'), value: money(s.broughtForward) },
     { key: 'rw', label: t('treasury.book.received_week'), value: money(s.receivedForWeek) },
+    { key: 'blank0', label: ' ', value: ' ' },
     { key: 'tot', label: t('treasury.book.statement_total'), value: money(s.total), strong: true },
     { key: 'pay', label: t('treasury.book.less_payment'), value: money(s.payments) },
     { key: 'bal', label: t('treasury.book.balance_end'), value: money(s.balance), strong: true },
+    { key: 'blank', label: ' ', value: ' ' },
+    { key: 'bd', label: t('treasury.book.break_down'), value: ' ', strong: true },
     { key: 'ch', label: t('treasury.book.cash_in_hand'), value: money(s.cashInHand) },
     { key: 'cb', label: t('treasury.book.cash_at_bank'), value: money(s.cashAtBank) },
   ];
@@ -179,6 +150,13 @@ export function SabbathView({ week }: { week: SampleWeek }) {
         }}
       />
 
+      <PaperHeader
+        church={SAMPLE_CHURCH}
+        month={new Intl.DateTimeFormat(i18n.language === 'lg' ? 'en' : i18n.language, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${SAMPLE_SABBATH}T00:00:00Z`))}
+        date={shortDate(SAMPLE_SABBATH, i18n.language)}
+      />
+      <Text style={[styles.helper, { color: theme.textSoft }]}>{t('treasury.book.lcb_note')}</Text>
+
       <View style={styles.bookHead}>
         <Text accessibilityRole="header" style={[styles.bookTitle, { color: theme.text }]}>{t('treasury.book.title')}</Text>
         <Text style={[styles.helper, { color: theme.textSoft }]}>
@@ -198,6 +176,7 @@ export function SabbathView({ week }: { week: SampleWeek }) {
         />
         <PaperBlock title={t('treasury.book.trust_remitted')} lines={trustLines} />
         <PaperBlock title={t('treasury.book.funds_remitted')} lines={remittedLines} />
+        <SignatureBlock />
         <PaperBlock title={t('treasury.book.local_statement')} lines={statementLines} />
       </View>
     </View>

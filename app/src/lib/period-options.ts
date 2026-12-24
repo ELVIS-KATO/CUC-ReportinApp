@@ -14,7 +14,7 @@ export type PeriodOption = {
   kind: PeriodKind;
   /** The fiscal year (named by the calendar year it starts in) the period belongs to. */
   year: number;
-  /** Month 1..12, quarter 1..4, half 1..2, week ordinal in the calendar year; 1 for a year. */
+  /** Month 1..12, quarter 1..4, half 1..2, week ordinal in the fiscal year; 1 for a year. */
   number: number;
   /** First and last day, inclusive, as `YYYY-MM-DD`. */
   start: string;

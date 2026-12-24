@@ -107,7 +107,7 @@ export function Calendar({ value, onSelect, today, min, max, weekStart = 0 }: Pr
                 focusable={!disabled && (!web || cell.iso === roving)}
                 onPress={() => onSelect(cell.iso)}
                 onFocus={() => setFocusIso(cell.iso)}
-                {...(web ? { onKeyDown: (e: unknown) => { const k = e as { key: string; preventDefault: () => void }; if (onKey(k.key)) k.preventDefault(); } } : null)}
+                {...(web ? { dataSet: cell.iso === roving ? { popoverFocus: '1' } : undefined, onKeyDown: (e: unknown) => { const k = e as { key: string; preventDefault: () => void }; if (onKey(k.key)) k.preventDefault(); } } : null)}
                 style={[
                   styles.day,
                   isToday && !selected && { borderColor: theme.accent, borderWidth: 2 },

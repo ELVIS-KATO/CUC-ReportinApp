@@ -28,9 +28,6 @@ import {
   SAMPLE_SIGN_OFF,
 } from './sample';
 
-/** The paper's note and coin list, used only when the money setting has no list for the currency. */
-export const PAPER_DENOMINATIONS = [50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50];
-
 /**
  * All state of the treasurer sample week, in memory only (nothing is saved or sent). Derived figures
  * are computed from the rows with the pure functions in logic.ts, so Home, This Sabbath and the
@@ -39,8 +36,8 @@ export const PAPER_DENOMINATIONS = [50000, 20000, 10000, 5000, 2000, 1000, 500, 
 export function useSampleWeek() {
   const { config, currency } = useConfig();
   const fromSetting = config.signed_in?.denominations?.[currency.code];
-  const denominations = fromSetting && fromSetting.length > 0 ? fromSetting : PAPER_DENOMINATIONS;
-  const fromPaper = !(fromSetting && fromSetting.length > 0);
+  // No list for this currency in the money setting: an empty table that points to the setting (D80, no currency in code).
+  const denominations = useMemo(() => (fromSetting && fromSetting.length > 0 ? fromSetting : []), [fromSetting]);
 
   const [rows, setRows] = useState<CashRow[]>(SAMPLE_ROWS);
   const [givers, setGivers] = useState<Giver[]>(SAMPLE_GIVERS);
@@ -113,7 +110,6 @@ export function useSampleWeek() {
     quantities: effectiveQuantities,
     setQuantities,
     denominations,
-    denominationsFromPaper: fromPaper,
     other,
     setOther,
     cheques,

@@ -25,7 +25,7 @@ export default function StaffScreen() {
     const id = setTimeout(() => setSearch(text), 300);
     return () => clearTimeout(id);
   }, [text]);
-  const { data, isLoading, error, refetch } = useStaff(search);
+  const { data, isLoading, error, refetch } = useStaff(search, can('staff.view'));
 
   if (!can('staff.view')) return <Redirect href="/(app)/dashboard" />;
 

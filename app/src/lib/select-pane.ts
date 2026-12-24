@@ -33,9 +33,3 @@ export function allState(selected: readonly string[], options: readonly ComboOpt
   const count = shown.filter((v) => selected.includes(v)).length;
   return count === 0 ? 'none' : count === shown.length ? 'all' : 'some';
 }
-
-/** Drop values that are no longer options (an option removed by the server). */
-export function pruneSelection(selected: readonly string[], options: readonly ComboOption[]): string[] {
-  const known = new Set(options.map((o) => o.value));
-  return selected.filter((v) => known.has(v));
-}

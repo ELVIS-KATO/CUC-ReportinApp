@@ -2,7 +2,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 
 import { DarkTheme, LightTheme, type Theme } from '../constants/theme';
 import { useColorScheme } from '../hooks/use-color-scheme';
+import { usePrinting } from '../hooks/use-printing';
 import { useAuth } from './auth';
+import { detectLiteLook } from './lite-look';
 import { getLocalPreferences, pushPreferences, setLocalPreferences, type ThemeMode } from './preferences';
 
 type ThemeState = {
@@ -24,7 +26,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const systemScheme = useColorScheme();
   const [mode, setModeState] = useState<ThemeMode>('system');
-  const [liteLook, setLiteLookState] = useState(false);
+  // Default: auto-detected (low-memory phone); a saved device or account choice wins.
+  const [liteLook, setLiteLookState] = useState<boolean>(() => detectLiteLook());
 
   // Pre-login: whatever this device last chose.
   useEffect(() => {
@@ -65,7 +68,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     [user],
   );
 
-  const resolved: 'light' | 'dark' = mode === 'system' ? (systemScheme === 'dark' ? 'dark' : 'light') : mode;
+  const printing = usePrinting();
+  const resolved: 'light' | 'dark' = printing ? 'light' : mode === 'system' ? (systemScheme === 'dark' ? 'dark' : 'light') : mode;
 
   const value = useMemo<ThemeState>(
     () => ({

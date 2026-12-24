@@ -14,12 +14,13 @@ export type StaffMember = {
 };
 
 /** `GET /staff?search=` (staff.view): approved staff of the caller's conference, by name. Read-only. */
-export function useStaff(search: string) {
+export function useStaff(search: string, enabled = true) {
   const term = search.trim();
   return useQuery({
     queryKey: ['staff', term],
     queryFn: () => api<{ data: StaffMember[] }>(`staff${term ? `?search=${encodeURIComponent(term)}` : ''}`),
     select: (d) => d.data,
+    enabled,
   });
 }
 

@@ -59,7 +59,7 @@ export function RefListView({ list, tone = 'info' }: { list: RefList; tone?: 'in
   const { t } = useTranslation();
   const { theme } = useTheme();
   const more = hiddenCount(list);
-  const colour = tone === 'warn' ? theme.warn : theme.textSoft;
+  const colour = tone === 'warn' ? theme.warnText : theme.textSoft;
   return (
     <View style={styles.refs}>
       {list.items.map((r) => (

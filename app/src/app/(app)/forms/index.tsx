@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { Colors, FontSize, Fonts, Radius } from '../../../constants/theme';
+import { FontSize, Fonts, Radius } from '../../../constants/theme';
 import { useDraft, useMyForms, useMyFormsMeta } from '../../../features/forms/api';
 import type { MyFormItem } from '../../../features/forms/types';
 import { startFailText } from '../../../features/structure/model';
@@ -139,9 +139,9 @@ export default function MyFormsScreen() {
       {hero ? (
         <GlassCard style={styles.hero}>
           <View style={styles.heroRow}>
-            <MiniRing pct={hero.completeness_pct} size={72} color={Colors.teal} track={theme.inputBg} />
+            <MiniRing pct={hero.completeness_pct} size={72} color={theme.accent} track={theme.inputBg} />
             <View style={styles.heroMid}>
-              <Text style={styles.heroLabel}>{t('forms.next_to_finish')}</Text>
+              <Text style={[styles.heroLabel, { color: theme.accent }]}>{t('forms.next_to_finish')}</Text>
               <Text style={[styles.heroTitle, { color: theme.text }]} numberOfLines={2}>
                 {hero.form.title} · {hero.period.label}
               </Text>
@@ -218,7 +218,7 @@ function FormCard({ item, action, onOpen, pending, wide }: {
       </Text>
       <ProgressBar pct={item.completeness_pct} />
       <View style={styles.cardFoot}>
-        <View style={styles.leftPill}>
+        <View style={[styles.leftPill, { borderColor: theme.accent }]}>
           <Text style={[styles.leftPillText, { color: theme.accent }]}>
             {sent
               ? t('forms.sent_on', { date: item.submitted_at ? shortDate(item.submitted_at.slice(0, 10)) : '—' })
@@ -230,9 +230,9 @@ function FormCard({ item, action, onOpen, pending, wide }: {
           accessibilityRole="button"
           onPress={() => onOpen(item)}
           disabled={pending}
-          style={[styles.actionBtn, action === 'view' && styles.actionBtnGhost]}
+          style={[styles.actionBtn, action === 'view' ? { backgroundColor: 'transparent', borderWidth: 1, borderColor: theme.borderStrong } : { backgroundColor: theme.accent }]}
         >
-          <Text style={[styles.actionText, action === 'view' && styles.actionTextGhost]}>
+          <Text style={[styles.actionText, { color: action === 'view' ? theme.accent : theme.onAccent }]}>
             {action === 'continue' ? t('common.continue') : action === 'start' ? t('forms.start_report') : t('common.view')}
           </Text>
         </Pressable>
@@ -289,7 +289,7 @@ const styles = StyleSheet.create({
   hero: { padding: 16, marginBottom: 16 },
   heroRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   heroMid: { flex: 1 },
-  heroLabel: { fontSize: FontSize.xs, fontFamily: Fonts.bodySemi, color: Colors.teal, letterSpacing: 1, textTransform: 'uppercase' },
+  heroLabel: { fontSize: FontSize.xs, fontFamily: Fonts.bodySemi, letterSpacing: 1, textTransform: 'uppercase' },
   heroTitle: { fontSize: FontSize.base, fontFamily: Fonts.headingSemi, marginTop: 4 },
   heroGoes: { fontSize: FontSize.xs, fontFamily: Fonts.body, marginTop: 4 },
   heroRight: { alignItems: 'flex-end', gap: 4 },
@@ -310,13 +310,11 @@ const styles = StyleSheet.create({
   badgePct: { fontSize: FontSize.xs, fontFamily: Fonts.bodySemi },
   goes: { fontSize: FontSize.xs, fontFamily: Fonts.body, marginBottom: 8 },
   cardFoot: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10 },
-  leftPill: { borderWidth: 1, borderColor: Colors.teal, borderRadius: Radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
+  leftPill: { borderWidth: 1, borderRadius: Radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
   leftPillText: { fontSize: FontSize.xs, fontFamily: Fonts.bodySemi },
   dueText: { flex: 1, fontSize: FontSize.xs, fontFamily: Fonts.body, textAlign: 'right' },
-  actionBtn: { minHeight: 44, justifyContent: 'center', backgroundColor: Colors.navy, borderRadius: Radius.control, paddingHorizontal: 16, paddingVertical: 8, minWidth: 88, alignItems: 'center' },
-  actionBtnGhost: { backgroundColor: 'transparent', borderWidth: 1, borderColor: Colors.mist },
-  actionText: { color: Colors.white, fontSize: FontSize.sm, fontFamily: Fonts.bodySemi },
-  actionTextGhost: { color: Colors.navy },
+  actionBtn: { minHeight: 44, justifyContent: 'center', borderRadius: Radius.control, paddingHorizontal: 16, paddingVertical: 8, minWidth: 88, alignItems: 'center' },
+  actionText: { fontSize: FontSize.sm, fontFamily: Fonts.bodySemi },
   reminders: { padding: 16 },
   remindersTitle: { fontSize: FontSize.base, fontFamily: Fonts.headingSemi },
   remindersHint: { fontSize: FontSize.xs, fontFamily: Fonts.body, marginTop: 4, marginBottom: 8 },

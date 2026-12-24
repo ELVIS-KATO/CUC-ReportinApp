@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { Colors, FontSize, Fonts, Radius, type Theme } from '../../../constants/theme';
+import { FontSize, Fonts, Radius, type Theme } from '../../../constants/theme';
 import { useTheme } from '../../../lib/theme';
 import { fieldBox } from '../../../ui/field';
 import { SegmentedControl } from '../../../ui/SegmentedControl';
@@ -124,9 +124,9 @@ function naPill(field: FieldDef, na: boolean | undefined, onToggleNa: (() => voi
     <Pressable
       accessibilityRole="button"
       onPress={onToggleNa}
-      style={[styles.naPill, { borderColor: theme.borderStrong }, na && styles.naPillActive]}
+      style={[styles.naPill, { borderColor: theme.borderStrong }, na && { backgroundColor: theme.accent, borderColor: theme.accent }]}
     >
-      <Text style={[styles.naText, { color: theme.textSoft }, na && styles.naTextActive]}>N/A</Text>
+      <Text style={[styles.naText, { color: theme.textSoft }, na && { color: theme.onAccent }]}>N/A</Text>
     </Pressable>
   );
 }
@@ -175,7 +175,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  naPillActive: { backgroundColor: Colors.teal, borderColor: Colors.teal },
   naText: { fontSize: FontSize.xs, fontFamily: Fonts.bodySemi },
-  naTextActive: { color: Colors.white },
 });

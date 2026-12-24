@@ -79,9 +79,12 @@ export default function AppLayout() {
   const context = posting ? `${posting.district.name} · ${posting.zone.name}` : user.conference?.name ?? '';
   const topBarPages = [{ href: '/(app)/notifications', labelKey: 'nav.notifications' }, { href: '/(app)/profile', labelKey: 'nav.profile' }];
   const current = [...visible, ...topBarPages].find((i) => isActive(i.href));
+  // The context chip is dropped when the top bar is too narrow to keep the breadcrumb readable (main width under 760).
+  const mainWidth = width - (wide ? (expanded ? SIDEBAR_OPEN : SIDEBAR_SLIM) : 0);
+  const showContextChip = wide && !!context && mainWidth >= 760;
 
   return (
-    <View style={[styles.root, { backgroundColor: theme.page }]}>
+    <View style={[styles.root, { backgroundColor: theme.page }]} {...({ dataSet: { printFlow: '1' } } as object)}>
       {wide ? (
         <GlassSurface tone="rail" chrome style={[styles.sidebar, { width: expanded ? SIDEBAR_OPEN : SIDEBAR_SLIM }]}>
           <View style={[styles.brandRow, !expanded && styles.brandRowSlim]}>
@@ -112,7 +115,7 @@ export default function AppLayout() {
         </GlassSurface>
       ) : null}
 
-      <View style={styles.main}>
+      <View style={styles.main} {...({ dataSet: { printFlow: '1' } } as object)}>
         <GlassSurface level="bar" chrome style={[styles.topBar, elevation(theme, 1)]}>
           {wide ? (
             <View style={styles.crumbs} accessibilityRole="header">
@@ -135,7 +138,7 @@ export default function AppLayout() {
           )}
           <View style={{ flex: 1 }} />
           {layout.searchInTopBar ? <SearchBox /> : null}
-          {wide && context ? (
+          {showContextChip ? (
             <View style={[styles.contextChip, { borderColor: theme.border, backgroundColor: theme.hover }]}>
               <Text style={[styles.contextText, { color: theme.text }]} numberOfLines={1}>{context}</Text>
             </View>
@@ -145,7 +148,7 @@ export default function AppLayout() {
           <NotificationBell />
           <AvatarMenu name={user.name} />
         </GlassSurface>
-        <View style={styles.body}>
+        <View style={styles.body} {...({ dataSet: { printFlow: '1' } } as object)}>
           {!online ? <View style={styles.offlineWrap}><OfflineBanner /></View> : null}
           <ScreenTransition routeKey={pathname}>
             <Slot />

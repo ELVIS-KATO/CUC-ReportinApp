@@ -89,6 +89,8 @@ export type FormDefinition = {
   owner_department?: string | null;
   sections: SectionDef[];
   checks?: unknown[];
+  /** The paper layout (D9, D30): a landscape form suggests turning the phone. */
+  print?: { orientation?: 'portrait' | 'landscape' };
 };
 
 export type Answers = Record<string, any>;

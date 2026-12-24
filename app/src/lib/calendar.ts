@@ -18,8 +18,12 @@ export function isIsoDate(value: string): boolean {
 /** Today as `Y-m-d` in a given time zone (the conference's), by the device clock. */
 export function todayIn(timeZone: string, now: Date = new Date()): string {
   try {
-    const parts = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
-    if (ISO_DATE.test(parts)) return parts;
+    const parts = new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(now);
+    const get = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+    const y = get('year');
+    const m = get('month');
+    const d = get('day');
+    if (Number.isInteger(y) && Number.isInteger(m) && Number.isInteger(d) && y > 0) return toIso({ year: y, month: m, day: d });
   } catch {
     // unknown zone: fall through to UTC
   }
@@ -153,38 +157,58 @@ export function moveFocusDate(iso: string, key: string, limits: DateLimits, week
   return isDateDisabled(next, limits) ? iso : next;
 }
 
+const localeCache = new Map<string, string>();
+
 /** A locale Intl knows; Luganda and other unsupported codes fall back to English (never machine-translated). */
 export function safeLocale(language: string): string {
   if (language === 'en') return 'en-GB'; // day before month, like the rest of the app
+  const hit = localeCache.get(language);
+  if (hit) return hit;
+  let found = 'en';
   try {
-    return Intl.DateTimeFormat.supportedLocalesOf([language]).length > 0 ? language : 'en';
+    if (Intl.DateTimeFormat.supportedLocalesOf([language]).length > 0) found = language;
   } catch {
-    return 'en';
+    found = 'en';
   }
+  localeCache.set(language, found);
+  return found;
+}
+
+const formatCache = new Map<string, Intl.DateTimeFormat>();
+
+/** One Intl.DateTimeFormat per language and option set: building them is slow on Hermes. */
+function fmt(language: string, key: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const id = `${language}|${key}`;
+  let f = formatCache.get(id);
+  if (!f) {
+    f = new Intl.DateTimeFormat(safeLocale(language), { ...options, timeZone: 'UTC' });
+    formatCache.set(id, f);
+  }
+  return f;
 }
 
 /** "March 2026" for the calendar header. */
 export function monthTitle(year: number, month: number, language = 'en'): string {
-  return new Intl.DateTimeFormat(safeLocale(language), { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(utc(year, month, 1));
+  return fmt(language, 'month', { month: 'long', year: 'numeric' }).format(utc(year, month, 1));
 }
 
 /** Short weekday names in display order, e.g. Sun Mon ... for a Sunday week start. */
 export function weekdayLabels(weekStart: WeekDay, language = 'en', width: 'short' | 'narrow' = 'short'): string[] {
-  const fmt = new Intl.DateTimeFormat(safeLocale(language), { weekday: width, timeZone: 'UTC' });
+  const f = fmt(language, `weekday-${width}`, { weekday: width });
   // 2023-01-01 was a Sunday
-  return weekdayOrder(weekStart).map((d) => fmt.format(utc(2023, 1, 1 + d)));
+  return weekdayOrder(weekStart).map((d) => f.format(utc(2023, 1, 1 + d)));
 }
 
 /** "Saturday 7 March 2026" for a screen reader or a selected-date line. */
 export function longDate(iso: string, language = 'en'): string {
   const p = parseIso(iso);
   if (!p) return iso;
-  return new Intl.DateTimeFormat(safeLocale(language), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(utc(p.year, p.month, p.day));
+  return fmt(language, 'long', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(utc(p.year, p.month, p.day));
 }
 
 /** "7 Mar 2026". */
 export function shortDate(iso: string, language = 'en'): string {
   const p = parseIso(iso);
   if (!p) return iso;
-  return new Intl.DateTimeFormat(safeLocale(language), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(utc(p.year, p.month, p.day));
+  return fmt(language, 'short', { day: 'numeric', month: 'short', year: 'numeric' }).format(utc(p.year, p.month, p.day));
 }

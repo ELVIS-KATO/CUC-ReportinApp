@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useLayoutEffect, type ReactNode } from 'react';
 import { StyleSheet } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
@@ -13,7 +13,7 @@ export function ScreenTransition({ routeKey, children }: { routeKey: string; chi
   const duration = motion.ms('screen');
   const progress = useSharedValue(1);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (duration === 0) {
       progress.set(1);
       return;

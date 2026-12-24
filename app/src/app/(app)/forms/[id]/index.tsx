@@ -3,7 +3,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { Colors, FontSize } from '../../../../constants/theme';
+import { FontSize } from '../../../../constants/theme';
+import { formOrientation } from '../../../../lib/responsive';
+import { RotateHint } from '../../../../ui/RotateHint';
 import { useTheme } from '../../../../lib/theme';
 import { pollSubmission, useDraft, useRevisions, useSave, useSubmission } from '../../../../features/forms/api';
 import { ConflictModal, type ConflictChoice, type DraftConflict } from '../../../../features/forms/ConflictModal';
@@ -427,7 +429,7 @@ export default function FillScreen() {
 
       {submission.status === 'returned' ? (
         <GlassCard style={[styles.returnBanner, { borderColor: theme.warnBorder }]}>
-          <Text style={styles.returnTitle}>{t('fill.sent_back')}</Text>
+          <Text style={[styles.returnTitle, { color: theme.warnText }]}>{t('fill.sent_back')}</Text>
           {sendBackNote ? <Text style={[styles.returnNote, { color: theme.text }]}>{sendBackNote}</Text> : null}
         </GlassCard>
       ) : null}
@@ -441,6 +443,7 @@ export default function FillScreen() {
         />
       ) : null}
 
+      <RotateHint formOrientation={formOrientation(definition)} />
       <GlassCard style={{ marginTop: 12 }}>
         <FormRenderer
           definition={definition}
@@ -458,7 +461,7 @@ export default function FillScreen() {
 
       {fixItems.length > 0 ? (
         <GlassCard style={[styles.fixCard, { borderColor: theme.dangerBorder }]}>
-          <Text style={styles.fixTitle}>{t('fill.fix_count', { count: fixItems.length })}</Text>
+          <Text style={[styles.fixTitle, { color: theme.danger }]}>{t('fill.fix_count', { count: fixItems.length })}</Text>
           {fixItems.map((m, i) => <Text key={i} style={[styles.fixText, { color: theme.text }]}>{m}</Text>)}
         </GlassCard>
       ) : null}
@@ -498,12 +501,12 @@ function Stepper({
             accessibilityLabel={t('fill.section_n', { n: i + 1 })}
             accessibilityState={{ selected: i === current }}
             onPress={() => onSelect(i)}
-            style={[styles.step, { backgroundColor: theme.inputBg, borderColor: theme.glassBorder }, i === current && styles.stepActive]}
+            style={[styles.step, { backgroundColor: theme.inputBg, borderColor: theme.glassBorder }, i === current && { backgroundColor: theme.accent, borderColor: theme.accent }]}
           >
-            <Text style={[styles.stepText, { color: theme.textSoft }, i === current && styles.stepTextActive]} numberOfLines={1}>
+            <Text style={[styles.stepText, { color: theme.textSoft }, i === current && { color: theme.onAccent }]} numberOfLines={1}>
               {i + 1}
             </Text>
-            {p.done === p.total && p.total > 0 ? <Text style={styles.stepDone}>✓</Text> : null}
+            {p.done === p.total && p.total > 0 ? <Text style={[styles.stepDone, { color: theme.good }]}>✓</Text> : null}
           </Pressable>
         );
       })}
@@ -523,14 +526,14 @@ function SyncIndicator({ state, savedAt, pending, updatedBy, onRetry }: {
       {state === 'saving' ? <Text style={text}>{t('fill.saving')}</Text> : null}
       {state === 'saved' ? (
         <View style={[styles.syncPill, { borderColor: theme.glassBorder }]}>
-          <Text style={styles.syncDot}>●</Text>
-          <Text style={[styles.syncText, { color: Colors.success }]}>{t('fill.saved_synced')}</Text>
+          <Text style={[styles.syncDot, { color: theme.good }]}>●</Text>
+          <Text style={[styles.syncText, { color: theme.good }]}>{t('fill.saved_synced')}</Text>
         </View>
       ) : null}
-      {state === 'offline' ? <Text style={[styles.syncText, { color: Colors.warning }]}>{t('fill.offline_pending', { count: pending })}</Text> : null}
+      {state === 'offline' ? <Text style={[styles.syncText, { color: theme.warnText }]}>{t('fill.offline_pending', { count: pending })}</Text> : null}
       {state === 'failed' ? (
         <Pressable onPress={onRetry} accessibilityRole="button">
-          <Text style={[styles.syncText, { color: Colors.danger }]}>{t('fill.not_saved_retry')}</Text>
+          <Text style={[styles.syncText, { color: theme.danger }]}>{t('fill.not_saved_retry')}</Text>
         </Pressable>
       ) : null}
       {updatedBy ? <Text style={text}>{t('fill.updated_by', { name: updatedBy })}</Text> : null}
@@ -552,14 +555,14 @@ const styles = StyleSheet.create({
   infoChip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
   infoChipText: { fontSize: FontSize.xs, fontWeight: '600' },
   fixCard: { marginTop: 10 },
-  fixTitle: { fontWeight: '800', color: Colors.danger, marginBottom: 4, fontSize: FontSize.sm },
+  fixTitle: { fontWeight: '800', marginBottom: 4, fontSize: FontSize.sm },
   fixText: { fontSize: FontSize.sm },
   returnBanner: { marginBottom: 10 },
-  returnTitle: { fontWeight: '800', color: Colors.warning, marginBottom: 4 },
+  returnTitle: { fontWeight: '800', marginBottom: 4 },
   returnNote: { fontSize: FontSize.sm },
   sync: { minHeight: 22, alignItems: 'flex-end' },
   syncPill: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
-  syncDot: { color: Colors.success, fontSize: 8 },
+  syncDot: { fontSize: 8 },
   syncText: { fontSize: FontSize.xs, fontStyle: 'italic' },
   stepper: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
   step: {
@@ -570,9 +573,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  stepActive: { backgroundColor: Colors.navy, borderColor: Colors.navy },
   stepText: { fontWeight: '700', fontSize: FontSize.sm },
-  stepTextActive: { color: Colors.white },
-  stepDone: { position: 'absolute', top: -4, right: -2, fontSize: 10, color: Colors.success, fontWeight: '800' },
+  stepDone: { position: 'absolute', top: -4, right: -2, fontSize: 10, fontWeight: '800' },
   stepNav: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 14, marginBottom: 30 },
 });

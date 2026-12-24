@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { Colors, FontSize, Radius } from '../../../../constants/theme';
+import { FontSize, Radius } from '../../../../constants/theme';
 import { usePreview, useSubmission, useSubmit } from '../../../../features/forms/api';
 import { FormRenderer } from '../../../../features/forms/renderer/FormRenderer';
 import { pickAndUploadAttachment } from '../../../../features/forms/upload';
@@ -120,7 +120,7 @@ export default function PreviewScreen() {
 
       {submitted ? (
         <GlassCard style={{ marginTop: 16 }}>
-          <Text style={styles.successTitle}>{t('fill.submitted_title')}</Text>
+          <Text style={[styles.successTitle, { color: theme.good }]}>{t('fill.submitted_title')}</Text>
           <Text style={[styles.sub, { color: theme.textSoft }]}>{t('fill.reference_number')}</Text>
           <Text style={[styles.refNo, { color: theme.text }]}>{submitted}</Text>
           <NeuButton title={t('fill.back_to_my_forms')} onPress={() => router.replace('/(app)/forms' as never)} />
@@ -133,7 +133,7 @@ export default function PreviewScreen() {
         <>
           {missing.size === 0 && errors.length === 0 ? (
             <GlassCard style={[styles.okCard, { borderColor: theme.okBorder }]}>
-              <Text style={styles.okTitle}>✓ {t('fill.all_sections_complete', { count: sectionCount })}</Text>
+              <Text style={[styles.okTitle, { color: theme.good }]}>✓ {t('fill.all_sections_complete', { count: sectionCount })}</Text>
               <Text style={[styles.okSub, { color: theme.textSoft }]}>
                 {warnings.length > 0
                   ? t('fill.warnings_pending', { count: warnings.length })
@@ -142,7 +142,7 @@ export default function PreviewScreen() {
             </GlassCard>
           ) : (
             <GlassCard style={[styles.errorCard, { borderColor: theme.dangerBorder }]}>
-              <Text style={styles.errorTitle}>{t('fill.incomplete')}</Text>
+              <Text style={[styles.errorTitle, { color: theme.danger }]}>{t('fill.incomplete')}</Text>
               <Text style={[styles.errorText, { color: theme.text }]}>
                 {missing.size > 0 ? t('fill.missing_count', { count: missing.size }) : null}
                 {errors.length > 0 ? ` ${t('fill.errors_title')}` : null}
@@ -191,7 +191,7 @@ export default function PreviewScreen() {
 
           {errors.length > 0 ? (
             <GlassCard style={[styles.errorCard, { borderColor: theme.dangerBorder }]}>
-              <Text style={styles.errorTitle}>{t('fill.errors_title')}</Text>
+              <Text style={[styles.errorTitle, { color: theme.danger }]}>{t('fill.errors_title')}</Text>
               {errors.map((v, i) => <Text key={i} style={[styles.errorText, { color: theme.text }]}>• {v.message}</Text>)}
             </GlassCard>
           ) : null}
@@ -200,7 +200,7 @@ export default function PreviewScreen() {
             const key = warningKey(w);
             return (
               <GlassCard key={i} style={[styles.warnCard, { borderColor: theme.warnBorder }]}>
-                <Text style={styles.warnTitle}>⚠ {w.message}</Text>
+                <Text style={[styles.warnTitle, { color: theme.warnText }]}>⚠ {w.message}</Text>
                 <Pressable
                   accessibilityRole="checkbox"
                   accessibilityState={{ checked: !!ack[key] }}
@@ -208,8 +208,8 @@ export default function PreviewScreen() {
                   onPress={() => setAck((a) => ({ ...a, [key]: !a[key] }))}
                   style={styles.checkRow}
                 >
-                  <View style={[styles.checkbox, { backgroundColor: theme.inputBg, borderColor: theme.glassBorder }, ack[key] && styles.checkboxOn]}>
-                    {ack[key] ? <Text style={styles.checkmark}>✓</Text> : null}
+                  <View style={[styles.checkbox, { backgroundColor: theme.inputBg, borderColor: theme.glassBorder }, ack[key] && { backgroundColor: theme.accent, borderColor: theme.accent }]}>
+                    {ack[key] ? <Text style={[styles.checkmark, { color: theme.onAccent }]}>✓</Text> : null}
                   </View>
                   <Text style={[styles.checkLabel, { color: theme.text }]}>{t('fill.checked_this')}</Text>
                 </Pressable>
@@ -269,8 +269,8 @@ export default function PreviewScreen() {
                 onPress={() => setConfirm((v) => !v)}
                 style={styles.checkRow}
               >
-                <View style={[styles.checkbox, { backgroundColor: theme.inputBg, borderColor: theme.glassBorder }, confirm && styles.checkboxOn]}>
-                  {confirm ? <Text style={styles.checkmark}>✓</Text> : null}
+                <View style={[styles.checkbox, { backgroundColor: theme.inputBg, borderColor: theme.glassBorder }, confirm && { backgroundColor: theme.accent, borderColor: theme.accent }]}>
+                  {confirm ? <Text style={[styles.checkmark, { color: theme.onAccent }]}>✓</Text> : null}
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.checkLabel, { color: theme.text }]}>{t('fill.confirm_correct')}</Text>
@@ -308,7 +308,7 @@ const styles = StyleSheet.create({
   title: { fontSize: FontSize.lg, fontWeight: '800' },
   sub: { fontSize: FontSize.xs, marginTop: 2 },
   okCard: { marginTop: 14 },
-  okTitle: { fontWeight: '800', color: Colors.success, fontSize: FontSize.base },
+  okTitle: { fontWeight: '800', fontSize: FontSize.base },
   okSub: { fontSize: FontSize.xs, marginTop: 4 },
   figureRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1 },
   figureLabel: { flex: 1, fontSize: FontSize.sm, marginRight: 10 },
@@ -321,10 +321,10 @@ const styles = StyleSheet.create({
   recvTagText: { fontSize: FontSize.xs, fontWeight: '600' },
   confirmSub: { fontSize: FontSize.xs, marginTop: 2 },
   errorCard: { marginTop: 12 },
-  errorTitle: { fontWeight: '800', color: Colors.danger, marginBottom: 6 },
+  errorTitle: { fontWeight: '800', marginBottom: 6 },
   errorText: { fontSize: FontSize.sm, marginBottom: 4 },
   warnCard: { marginTop: 12 },
-  warnTitle: { fontWeight: '700', color: Colors.warning, marginBottom: 8, fontSize: FontSize.sm },
+  warnTitle: { fontWeight: '700', marginBottom: 8, fontSize: FontSize.sm },
   attachTitle: { fontWeight: '800', marginBottom: 8, fontSize: FontSize.base },
   attachLine: { fontSize: FontSize.xs, marginBottom: 4 },
   checkRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
@@ -336,8 +336,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  checkboxOn: { backgroundColor: Colors.teal, borderColor: Colors.teal },
-  checkmark: { color: Colors.white, fontWeight: '800' },
+  checkmark: { fontWeight: '800' },
   checkLabel: { fontSize: FontSize.sm, fontWeight: '600' },
   note: {
     marginTop: 6,
@@ -348,6 +347,6 @@ const styles = StyleSheet.create({
     fontSize: FontSize.sm,
   },
   actions: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 18, marginBottom: 30 },
-  successTitle: { fontSize: FontSize.lg, fontWeight: '800', color: Colors.success, marginBottom: 8 },
+  successTitle: { fontSize: FontSize.lg, fontWeight: '800', marginBottom: 8 },
   refNo: { fontSize: FontSize.xl, fontWeight: '800', marginVertical: 10 },
 });

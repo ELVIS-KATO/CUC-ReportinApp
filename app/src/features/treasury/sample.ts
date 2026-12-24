@@ -69,15 +69,24 @@ export const SAMPLE_CHEQUES: ChequeLine[] = [{ reference: 'MoMo sample 0001', am
 /** The book's opening local balance for the week and the payments made (sample). */
 export const SAMPLE_LOCAL = { broughtForward: 180000, payments: 45000, cashInHand: 100000, cashAtBank: 0 };
 
-/** Past weeks for History (paper view). Totals are sample figures, trust then local. */
-export const SAMPLE_HISTORY: { sabbath: string; trust: number; local: number; status: 'confirmed' | 'awaiting_pastor' }[] = [
-  { sabbath: '2026-12-12', trust: 640000, local: 96000, status: 'confirmed' },
-  { sabbath: '2026-12-05', trust: 585000, local: 71000, status: 'confirmed' },
-  { sabbath: '2026-11-28', trust: 710000, local: 88000, status: 'confirmed' },
-  { sabbath: '2026-11-21', trust: 602000, local: 64000, status: 'confirmed' },
-  { sabbath: '2026-11-14', trust: 555000, local: 59000, status: 'confirmed' },
-  { sabbath: '2026-11-07', trust: 690000, local: 83000, status: 'confirmed' },
+/** A past week for History: the sample rows scaled by `factor`, so every figure of the week is computed from its rows. */
+export const SAMPLE_HISTORY: { sabbath: string; factor: number; status: 'confirmed' | 'awaiting_pastor' }[] = [
+  { sabbath: '2026-12-12', factor: 1.1, status: 'confirmed' },
+  { sabbath: '2026-12-05', factor: 0.95, status: 'confirmed' },
+  { sabbath: '2026-11-28', factor: 1.2, status: 'confirmed' },
+  { sabbath: '2026-11-21', factor: 1.0, status: 'confirmed' },
+  { sabbath: '2026-11-14', factor: 0.9, status: 'confirmed' },
+  { sabbath: '2026-11-07', factor: 1.15, status: 'confirmed' },
 ];
+
+/** Rows with every amount multiplied by `factor` and rounded to the nearest 500. */
+export function scaleRows(rows: readonly CashRow[], factor: number): CashRow[] {
+  return rows.map((r) => ({
+    ...r,
+    id: `${r.id}-h${factor}`,
+    amounts: Object.fromEntries(Object.entries(r.amounts).map(([k, v]) => [k, Math.round((v * factor) / 500) * 500])),
+  }));
+}
 
 /** The Executive Treasurer's view: invented churches for one Sabbath. */
 export const SAMPLE_CHURCH_WEEKS: ChurchWeek[] = [

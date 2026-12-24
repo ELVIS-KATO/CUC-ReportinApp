@@ -1,4 +1,4 @@
-import { Colors } from '../constants/theme';
+import { useTheme } from '../lib/theme';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
 export type IconName =
@@ -7,8 +7,10 @@ export type IconName =
   | 'chevron-down' | 'arrow-up-right' | 'search' | 'more' | 'close' | 'alert' | 'calendar' | 'check' | 'chevron-up';
 
 /** Small 24px outline icon set (stroke 1.75), drawn with react-native-svg so no icon font is bundled. */
-export function Icon({ name, size = 22, color = Colors.ink }: { name: IconName; size?: number; color?: string }) {
-  const p = { stroke: color, strokeWidth: 1.75, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, fill: 'none' };
+export function Icon({ name, size = 22, color }: { name: IconName; size?: number; color?: string }) {
+  const { theme } = useTheme();
+  const stroke = color ?? theme.text;
+  const p = { stroke, strokeWidth: 1.75, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, fill: 'none' };
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" pointerEvents="none">
       {name === 'home' && <Path d="M3 11.5 12 4l9 7.5M5.5 10v9.5h13V10M10 19.5v-5h4v5" {...p} />}

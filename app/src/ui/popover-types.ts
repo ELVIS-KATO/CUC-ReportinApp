@@ -15,5 +15,9 @@ export type PopoverProps = {
   maxHeight?: number;
   /** Id for aria-controls on the anchor. */
   nativeID?: string;
+  /** Web: move focus into the panel on open and back to the trigger on close (default true). The combobox keeps focus in its input and sets false. */
+  manageFocus?: boolean;
+  /** Web: 'presentation' when the panel only wraps a listbox that carries its own role. */
+  wrapperRole?: 'dialog' | 'presentation';
   children: ReactNode;
 };

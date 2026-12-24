@@ -133,6 +133,8 @@ Facts (main at `4d2c847`): `submissions` and `metrics` already store `district_i
 - **L59. Preview before confirm.** A move or retirement can be confirmed only after its preview has been run for the chosen target and date; changing either clears the preview.
 - **L60. Retired items leave new choices.** Pickers hide retired zones, districts, churches and types; only filters over past periods still show them.
 - **L61. One place per name.** English type names are edited on the Types tab; Luganda names on the Terminology screen (`term` namespace).
+- **L79. Treasurers can register themselves.** The registration screen offers `church_treasurer` and `assistant_treasurer` beside the two pastor positions, with the church step required; their accounts wait for the district pastor's approval (D37), as `POST /auth/register` already allowed since phase 1. Associate pastors may pick a church (D24); district pastors do not.
+- **L80. Two type lists.** The structure console reads `/admin/structure/types` (it needs retired types and `in_use`); every other picker reads `meta.types` of `GET /churches`.
 
 ## 11. Lead decisions taken while building 2A (D84)
 
@@ -166,4 +168,4 @@ Facts (main at `4d2c847`): `submissions` and `metrics` already store `district_i
 - **L77. One-line settings refuse control characters** (`string`, `email`, `url`, `timezone`); the letterhead address may contain line breaks. The backup writer strips them as well.
 - **L78. Backup file names keep a UTC timestamp**, so files sort the same on any server.
 
-L58–L61 (structure screens) and L62–L73 (structure API, in `API_CONTRACT.md` "Phase 2B") are recorded on the structure branch.
+L58–L61 and L79–L80 (structure screens) are in section 10; L62–L73 (structure API) in `API_CONTRACT.md` "Phase 2B".

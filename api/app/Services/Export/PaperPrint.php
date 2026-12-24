@@ -116,6 +116,26 @@ final class PaperPrint
         return ['header' => $header, 'rows' => $rows, 'totals' => $totals, 'widths' => $widths];
     }
 
+    /**
+     * The inline style of a block that prints at its own size (`font_pt`, and `line_pt` the line
+     * pitch, from ColumnFit or SheetFit), `$plus` points larger for a heading; '' at the form's size.
+     */
+    public static function blockStyle(array $block, float $plus = 0): string
+    {
+        if (! isset($block['font_pt'])) {
+            return '';
+        }
+        $size = (float) $block['font_pt'];
+        $css = 'font-size: '.($size + $plus).'pt';
+        if (isset($block['line_pt'])) {
+            // The CSS line-height that spaces lines line_pt apart: dompdf multiplies it by the
+            // font's own height (ColumnFit::lineHeight is that height times SheetFit::LINE).
+            $css .= '; line-height: '.round((float) $block['line_pt'] / (ColumnFit::lineHeight($size, false) / SheetFit::LINE), 3);
+        }
+
+        return $css;
+    }
+
     /** A line item's label with its colon, unless the paper's wording already ends in ':' or '.'. */
     public static function lineLabel(string $label): string
     {
@@ -220,8 +240,10 @@ final class PaperPrint
     /**
      * The blocks in print groups: a group starts at each section title and holds that section's
      * blocks; `keep_together` asks the PDF not to split it when it is short enough to fit a page.
+     * A group that is only a sign-off (with its title) stays with the group before it (`with_prev`):
+     * a sign-off never starts a page alone.
      *
-     * @return list<array{keep: bool, blocks: list<array<string, mixed>>}>
+     * @return list<array{keep: bool, with_prev: bool, blocks: list<array<string, mixed>>}>
      */
     private static function groups(array $blocks): array
     {
@@ -234,7 +256,7 @@ final class PaperPrint
                     $groups[] = $current;
                     $current = null;
                 }
-                $groups[] = ['keep' => false, 'blocks' => [$block]];
+                $groups[] = ['keep' => false, 'with_prev' => false, 'blocks' => [$block]];
 
                 continue;
             }
@@ -242,7 +264,7 @@ final class PaperPrint
                 if ($current !== null) {
                     $groups[] = $current;
                 }
-                $current = ['keep' => $kind === 'section_title' && ! empty($block['keep_together']), 'blocks' => []];
+                $current = ['keep' => $kind === 'section_title' && ! empty($block['keep_together']), 'with_prev' => false, 'blocks' => []];
             }
             $current['blocks'][] = $block;
         }
@@ -256,6 +278,8 @@ final class PaperPrint
                 $rows += count($block['rows'] ?? $block['items'] ?? []) + (int) ($block['lines'] ?? 0);
             }
             $group['keep'] = $group['keep'] && $rows <= self::KEEP_TOGETHER_ROWS;
+            $kinds = array_values(array_diff(array_column($group['blocks'], 'kind'), ['section_title']));
+            $group['with_prev'] = $kinds === ['sign_off'];
         }
 
         return $groups;

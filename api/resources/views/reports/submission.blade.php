@@ -2,6 +2,8 @@
     The PDF of one report: the paper model (L109, App\Services\Export\PaperData) drawn as the paper
     original (D9). $print comes from App\Services\Export\PaperPrint (view composer). Table headers
     repeat on every page; no generic signature or stamp block (D3); never a late mark (D53).
+    A block may carry its own size (`font_pt`, `line_pt`): a table that does not fit at the form's
+    size (ColumnFit) and every block of a church sheet that fits its page only smaller (SheetFit).
 --}}
 @use('App\Services\Export\PaperPrint')
 @php
@@ -75,6 +77,11 @@
     .note.instructions-note { font-style: italic; }
     table.sign { width: 100%; border-collapse: collapse; margin: 6px 0 8px; }
     table.sign td { padding: 4px 6px 2px 0; vertical-align: bottom; }
+    /* A sign-off never starts a page alone: it moves to the next page with at least the last row or
+       item before it (and, by the rules above, that block's heading). It never splits. */
+    table.sign { page-break-before: avoid; page-break-inside: avoid; }
+    table.sign tr { page-break-inside: avoid; }
+    .with-prev { page-break-before: avoid; }
     .confirmed { font-size: {{ $small }}pt; color: #555; }
     .keep { page-break-inside: avoid; }
     .pb { page-break-before: always; height: 0; }
@@ -112,8 +119,13 @@
 </div>
 
 @foreach($print['groups'] as $group)
-<div class="{{ $group['keep'] ? 'keep' : '' }}">
+<div class="{{ trim(($group['keep'] ? 'keep' : '').' '.(! empty($group['with_prev']) ? 'with-prev' : '')) }}">
 @foreach($group['blocks'] as $block)
+    @php
+        // The block's own size (SheetFit, ColumnFit), else the form's.
+        $bfont = (float) ($block['font_pt'] ?? $font);
+        $bstyle = PaperPrint::blockStyle($block);
+    @endphp
     @switch($block['kind'])
         @case('page_break')
             <div class="pb"></div>
@@ -121,13 +133,13 @@
 
         @case('section_title')
             @if(!empty($block['caption']))
-                <h2 class="caption">{{ PaperPrint::sectionHeading($block) }}</h2>
+                <h2 class="caption"@if($bstyle !== '') style="{{ PaperPrint::blockStyle($block, 1) }}"@endif>{{ PaperPrint::sectionHeading($block) }}</h2>
             @elseif(!empty($block['block']))
-                <h3>{{ PaperPrint::sectionHeading($block) }}@if($block['review_panel'] && $letterhead['office_use_label'] !== '') <span class="office">{{ $letterhead['office_use_label'] }}</span>@endif</h3>
+                <h3 @if($bstyle !== '') style="{{ $bstyle }}"@endif>{{ PaperPrint::sectionHeading($block) }}@if($block['review_panel'] && $letterhead['office_use_label'] !== '') <span class="office">{{ $letterhead['office_use_label'] }}</span>@endif</h3>
             @elseif(PaperPrint::sectionHeading($block) !== '')
-                <h2>{{ PaperPrint::sectionHeading($block) }}@if($block['review_panel'] && $letterhead['office_use_label'] !== '') <span class="office">{{ $letterhead['office_use_label'] }}</span>@endif</h2>
+                <h2 @if($bstyle !== '') style="{{ PaperPrint::blockStyle($block, 1) }}"@endif>{{ PaperPrint::sectionHeading($block) }}@if($block['review_panel'] && $letterhead['office_use_label'] !== '') <span class="office">{{ $letterhead['office_use_label'] }}</span>@endif</h2>
             @endif
-            @if($block['instructions'])<div class="instructions">{{ $block['instructions'] }}</div>@endif
+            @if($block['instructions'])<div class="instructions"@if($bstyle !== '') style="{{ $bstyle }}"@endif>{{ $block['instructions'] }}</div>@endif
             @break
 
         @case('table')
@@ -143,7 +155,7 @@
                 };
             @endphp
             {{-- A table whose figures do not fit across the page prints smaller (ColumnFit, D44, R1). --}}
-            <table class="grid"@isset($block['font_pt']) style="font-size: {{ (float) $block['font_pt'] }}pt"@endisset>
+            <table class="grid"@if($bstyle !== '') style="{{ $bstyle }}"@endif>
                 <thead class="{{ ($block['repeat_header'] ?? true) ? '' : 'once' }}">
                     <tr class="sizer">@foreach($t['widths'] as $w)<th style="width: {{ $w }}%"></th>@endforeach</tr>
                     @foreach($t['header'] as $hr)
@@ -162,7 +174,7 @@
             @break
 
         @case('lines')
-            <table class="lines">
+            <table class="lines"@if($bstyle !== '') style="{{ $bstyle }}"@endif>
                 @foreach($block['items'] as $item)
                     @if(!empty($item['heading']))
                         <tr class="h"><td colspan="2">{{ $item['no'] ? $item['no'].'. ' : '' }}{{ $item['label'] }}</td></tr>
@@ -176,27 +188,27 @@
 
         @case('narrative')
             @php
-                $chars = max(30, (int) (($page['width_mm'] - $m['left'] - $m['right']) / ($font * 0.19)));
+                $chars = max(30, (int) (($page['width_mm'] - $m['left'] - $m['right']) / ($bfont * 0.19)));
                 $used = $block['text'] === null ? 0 : max(1, (int) ceil(mb_strlen($block['text']) / $chars) + substr_count($block['text'], "\n"));
                 $left = max(0, $block['lines'] - $used);
             @endphp
-            <div class="narr">
+            <div class="narr"@if($bstyle !== '') style="{{ $bstyle }}"@endif>
                 <div class="lab">{{ $block['label'] }}</div>
                 @if($block['text'] !== null)<div class="text val">{{ $block['text'] }}</div>@endif
-                @for($i = 0; $i < $left; $i++)<div class="ruled"></div>@endfor
+                @for($i = 0; $i < $left; $i++)<div class="ruled"@if($bstyle !== '') style="height: {{ round($bfont * 0.6, 1) }}mm"@endif></div>@endfor
             </div>
             @break
 
         @case('note')
-            <div class="note{{ ($block['role'] ?? null) === 'instructions' ? ' instructions-note' : '' }}">{{ $block['text'] }}</div>
+            <div class="note{{ ($block['role'] ?? null) === 'instructions' ? ' instructions-note' : '' }}"@if($bstyle !== '') style="{{ $bstyle }}"@endif>{{ $block['text'] }}</div>
             @break
 
         @case('sign_off')
-            <table class="sign">
+            <table class="sign"@if($bstyle !== '') style="{{ $bstyle }}"@endif>
                 @foreach($block['entries'] as $e)
                 <tr>
                     <td style="width: 34%"><b>{{ $e['label'] }}</b></td>
-                    <td style="width: 38%">{{ __('cuc.print.name', [], $locale ?? 'en') }}: @if($e['name'])<span class="val">{{ $e['name'] }}</span> <span class="confirmed">({{ __('cuc.print.confirmed', [], $locale ?? 'en') }})</span>@else<span class="dots">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span>@endif</td>
+                    <td style="width: 38%">{{ __('cuc.print.name', [], $locale ?? 'en') }}: @if($e['name'])<span class="val">{{ $e['name'] }}</span> <span class="confirmed"@if($bstyle !== '') style="font-size: {{ max(6, $bfont - 2) }}pt"@endif>({{ __('cuc.print.confirmed', [], $locale ?? 'en') }})</span>@else<span class="dots">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span>@endif</td>
                     <td style="width: 28%">{{ __('cuc.print.date', [], $locale ?? 'en') }}: @if($e['at'])<span class="val">{{ PaperPrint::dateTime($e['at']) }}</span>@else<span class="dots">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span>@endif</td>
                 </tr>
                 @endforeach

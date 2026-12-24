@@ -175,17 +175,11 @@ final class PaperData
 
         $sent = self::sentRevisions($submission);
         $latest = $sent->last();
-        if ($revision !== null) {
-            $shown = $revision;
-            $answers = is_array($revision->snapshot['answers'] ?? null) ? $revision->snapshot['answers'] : [];
-        } else {
-            $shown = $submission->status === 'submitted' ? $latest : null;
-            $answers = $submission->answers ?? [];
-        }
-        // The send (submit or resubmit) the shown version belongs to: its sender and warnings.
-        $send = $shown === null ? null : $sent->filter(
-            fn (SubmissionRevision $r) => $r->action !== 'edit' && $r->version <= $shown->version,
-        )->last();
+        $answers = $revision !== null
+            ? (is_array($revision->snapshot['answers'] ?? null) ? $revision->snapshot['answers'] : [])
+            : ($submission->answers ?? []);
+        ['shown' => $shown, 'send' => $send, 'by' => $submittedBy, 'at' => $submittedAt, 'id' => $submitterId]
+            = self::sender($submission, $revision, $sent);
 
         // visible_if (L107): hidden items never print; their values stay stored. Decided on the
         // full answers, before the viewer's section cut.
@@ -206,15 +200,6 @@ final class PaperData
         $letterhead = Letterhead::for($conferenceId, $locale);
         $time = fn (?DateTimeInterface $at) => self::time($at, $conferenceId);
         $page = self::page($definition);
-
-        $submittedBy = $send?->actor?->name ?? ($shown === null ? $submission->submitter?->name : null);
-        $submittedAt = $send?->created_at ?? ($shown === null ? $submission->submitted_at : null);
-        $submitterId = $send?->actor_id ?? ($shown === null ? $submission->submitted_by : null);
-        if ($submission->status === 'draft') {
-            $submittedBy = null;
-            $submittedAt = null;
-            $submitterId = null;
-        }
 
         $receiver = $submission->received_by ? User::query()->find($submission->received_by, ['id', 'name']) : null;
         $ctx = [
@@ -238,6 +223,22 @@ final class PaperData
         } finally {
             self::$page = $previousPage;
         }
+        $title = self::label($definition['title'] ?? null) ?: $submission->form->key;
+        $subtitle = self::nullable(self::label($definition['subtitle'] ?? null));
+        $titleBlock = array_values(array_map(
+            fn (array $item) => ['label' => self::label($item['label'] ?? null), 'value' => self::headerValue($item, $answers, $ctx)],
+            array_filter($definition['header'] ?? [], fn ($item) => is_array($item) && ! in_array($item['type'] ?? null, ['heading', 'blank'], true)),
+        ));
+        // One sheet per church, as on the paper (D9, D44): a church block prints smaller when that
+        // keeps it on one page.
+        $blocks = SheetFit::fit($blocks, $page, [
+            'logo' => Letterhead::logo($conferenceId) !== null,
+            'lines' => count($letterhead['letterhead']),
+            'title' => $title,
+            'subtitle' => $subtitle,
+            'title_block' => count($titleBlock),
+            'meta_lines' => 2,
+        ]);
 
         return [
             'model' => self::MODEL,
@@ -260,12 +261,9 @@ final class PaperData
                 'logo_url' => SettingsService::logoUrl(Settings::instance()->conference($conferenceId)?->logo_path),
                 'office_use_label' => $letterhead['office_use_label'],
             ],
-            'title' => self::label($definition['title'] ?? null) ?: $submission->form->key,
-            'subtitle' => self::nullable(self::label($definition['subtitle'] ?? null)),
-            'title_block' => array_values(array_map(
-                fn (array $item) => ['label' => self::label($item['label'] ?? null), 'value' => self::headerValue($item, $answers, $ctx)],
-                array_filter($definition['header'] ?? [], fn ($item) => is_array($item) && ! in_array($item['type'] ?? null, ['heading', 'blank'], true)),
-            )),
+            'title' => $title,
+            'subtitle' => $subtitle,
+            'title_block' => $titleBlock,
             'meta' => [
                 'period' => $submission->period?->label ?? '',
                 'subject' => self::subject($submission),
@@ -285,6 +283,83 @@ final class PaperData
             'qr' => self::qr($shown?->verify_token),
             'warnings' => self::warnings($send),
         ];
+    }
+
+    /**
+     * The version a print shows, the send it belongs to and who sent it when (the `pastor.name`,
+     * `submitter.name` and `submission.date` sources). A draft has no sender.
+     *
+     * @param  Collection<int, SubmissionRevision>  $sent  sentRevisions()
+     * @return array{shown: ?SubmissionRevision, send: ?SubmissionRevision, by: ?string, at: mixed, id: mixed}
+     */
+    private static function sender(Submission $submission, ?SubmissionRevision $revision, Collection $sent): array
+    {
+        $shown = $revision ?? ($submission->status === 'submitted' ? $sent->last() : null);
+        // The send (submit or resubmit) the shown version belongs to: its sender and warnings.
+        $send = $shown === null ? null : $sent->filter(
+            fn (SubmissionRevision $r) => $r->action !== 'edit' && $r->version <= $shown->version,
+        )->last();
+        if ($submission->status === 'draft') {
+            return ['shown' => $shown, 'send' => $send, 'by' => null, 'at' => null, 'id' => null];
+        }
+
+        return [
+            'shown' => $shown,
+            'send' => $send,
+            'by' => $send?->actor?->name ?? ($shown === null ? $submission->submitter?->name : null),
+            'at' => $send?->created_at ?? ($shown === null ? $submission->submitted_at : null),
+            'id' => $send?->actor_id ?? ($shown === null ? $submission->submitted_by : null),
+        ];
+    }
+
+    /**
+     * The server values of the `auto` fields (read-only by type) that have a `source` (L135), keyed
+     * "<section>.<field>": the same text the print of the current answers shows for them (leader,
+     * district, zone, dates, the Women's entity). A value the print leaves dotted is left out.
+     * Only the sections of `$definition` are read, so pass the viewer's cut (SectionVisibility).
+     *
+     * @param  array<string, mixed>  $definition  the definition as the viewer sees it
+     * @return array<string, string>
+     */
+    public static function autoValues(Submission $submission, array $definition): array
+    {
+        $fields = [];
+        foreach ($definition['sections'] ?? [] as $section) {
+            if (! is_array($section) || ! is_string($section['key'] ?? null)) {
+                continue;
+            }
+            $rows = ($section['layout'] ?? null) === 'repeating_table' ? [] : ($section['rows'] ?? []);
+            foreach ([...($section['fields'] ?? []), ...($section['items'] ?? []), ...$rows] as $field) {
+                // An `auto` field is the server's: the print shows its source whatever `read_only` says.
+                if (is_array($field) && ($field['type'] ?? null) === 'auto'
+                    && is_string($field['key'] ?? null) && is_string($field['source'] ?? null)) {
+                    $fields[$section['key'].'.'.$field['key']] = $field['source'];
+                }
+            }
+        }
+        if ($fields === []) {
+            return [];
+        }
+
+        $submission->loadMissing(['period', 'district.zone', 'zone', 'church', 'submitter']);
+        $needsSender = array_intersect($fields, ['pastor.name', 'submitter.name', 'submission.date']) !== [];
+        $who = $needsSender ? self::sender($submission, null, self::sentRevisions($submission)) : ['by' => null, 'at' => null];
+        $context = [
+            'submission' => $submission,
+            'submitted_by' => $who['by'],
+            'submitted_at' => $who['at'],
+            'received_at' => $submission->received_at,
+            'conference_id' => (int) $submission->conference_id,
+        ];
+
+        $out = [];
+        foreach ($fields as $path => $source) {
+            if (($value = self::source($source, $context)) !== null) {
+                $out[$path] = $value;
+            }
+        }
+
+        return $out;
     }
 
     /**
@@ -724,6 +799,10 @@ final class PaperData
             : (($section['row_numbers'] ?? null) !== false && collect($defRows)->contains(fn ($r) => ($r['no'] ?? '') !== ''));
 
         $columns = self::leadColumns($numbered, self::label($rowLabel['label'] ?? null), $rowLabel['width'] ?? null, $typed);
+        if (! is_numeric($rowLabel['width'] ?? null)) {
+            // The row label's width is the system's, not the paper's: ColumnFit may widen it.
+            $columns[count($columns) - 1]['grow'] = true;
+        }
         foreach ($typed as $c) {
             $columns[] = self::typedColumn($c);
         }
@@ -936,7 +1015,17 @@ final class PaperData
         $table = ['kind' => 'table', ...$meta, 'repeat_header' => true, 'columns' => $columns,
             'header_rows' => $headerRows, 'rows' => $rows, 'totals' => $totals];
 
-        return self::$page === null ? $table : ColumnFit::fit($table, self::$page);
+        if (self::$page === null) {
+            $table['columns'] = array_map(function (array $c) {
+                unset($c['grow']);
+
+                return $c;
+            }, $columns);
+
+            return $table;
+        }
+
+        return ColumnFit::fit($table, self::$page);
     }
 
     /** The leading columns of a grid: an optional "No." and the row label. */

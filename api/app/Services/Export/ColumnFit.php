@@ -117,6 +117,16 @@ final class ColumnFit
             $size = max($least, $size - 1);
         } while (true);
 
+        // A row label the system sized (no width in the definition) takes the room the other
+        // columns' text does not use, so it prints on one line when the table has the room.
+        if (($grown = self::growLabels($columns, $placed, $points, $size)) !== null) {
+            [$widths, $points] = [$grown, $grown];
+            $headerHeight = self::headerHeight($placed['header'], $points, $size);
+        }
+        foreach ($columns as $i => $column) {
+            unset($columns[$i]['grow']);
+        }
+        $table['columns'] = $columns;
         if ($widths !== null) {
             foreach ($columns as $i => $column) {
                 $columns[$i]['width'] = round($widths[$i] / $content * $total, 3);
@@ -137,19 +147,90 @@ final class ColumnFit
     }
 
     /**
+     * The widths in points after the `grow` columns (a grid's row label with no width in the
+     * definition) take the room no other cell needs: each other column keeps the width its widest
+     * cell text and its header need on as many lines as now; null when nothing changes.
+     *
+     * @param  list<array<string, mixed>>  $columns
+     * @param  list<float>  $points
+     * @return list<float>|null
+     */
+    private static function growLabels(array $columns, array $placed, array $points, float $size): ?array
+    {
+        $n = count($columns);
+        $grow = array_keys(array_filter($columns, fn ($c) => ! empty($c['grow'])));
+        if ($grow === [] || $n < 2) {
+            return null;
+        }
+        $full = array_fill(0, $n, 0.0);
+        $rows = array_column($placed['rows'], 'cells');
+        if ($placed['totals'] !== null) {
+            $rows[] = $placed['totals'];
+        }
+        $last = count($rows) - 1;
+        foreach ($rows as $r => $cells) {
+            foreach ($cells as $cell) {
+                $text = trim((string) ($cell['text'] ?? ''));
+                $start = (int) ($cell['start'] ?? 0);
+                if ($text === '' || (int) ($cell['colspan'] ?? 1) !== 1 || ($cell['kind'] ?? null) === 'heading' || $start >= $n) {
+                    continue;
+                }
+                $bold = $placed['totals'] !== null && $r === $last;
+                $full[$start] = max($full[$start], self::width(preg_replace('/\s+/u', ' ', $text), $size, $bold) + self::PAD_PT);
+            }
+        }
+        // Each other column's floor: no cell or header of it may take more lines than it does now.
+        $floor = [];
+        foreach ($points as $i => $w) {
+            $floor[$i] = $full[$i] > $w ? $w : max(self::PAD_PT, $full[$i]);
+        }
+        foreach ($placed['header'] as $cells) {
+            foreach ($cells as $cell) {
+                $start = (int) ($cell['start'] ?? 0);
+                $span = (int) ($cell['colspan'] ?? 1);
+                $phrase = self::width(preg_replace('/\s+/u', ' ', trim((string) ($cell['text'] ?? ''))), $size, true) + self::PAD_PT;
+                for ($i = $start; $i < min($n, $start + $span); $i++) {
+                    $floor[$i] = $span > 1 || $phrase > $points[$i] ? $points[$i] : max($floor[$i], $phrase);
+                }
+            }
+        }
+        $want = 0.0;
+        $spare = 0.0;
+        foreach ($points as $i => $w) {
+            if (in_array($i, $grow, true)) {
+                $want += max(0.0, $full[$i] - $w);
+            } else {
+                $spare += max(0.0, $w - $floor[$i]);
+            }
+        }
+        $take = min($want, $spare);
+        if ($take < 0.5) {
+            return null;
+        }
+        $out = $points;
+        foreach ($points as $i => $w) {
+            $out[$i] = in_array($i, $grow, true)
+                ? $w + max(0.0, $full[$i] - $w) / $want * $take
+                : $w - max(0.0, $w - $floor[$i]) / $spare * $take;
+        }
+
+        return $out;
+    }
+
+    /**
      * The estimated height in points of a placed header: each row as tall as its tallest cell, a
      * cell spanning rows spread over them.
      *
      * @param  list<list<array<string, mixed>>>  $header
      * @param  list<float>  $points  the column widths in points
      */
-    public static function headerHeight(array $header, array $points, float $size): float
+    public static function headerHeight(array $header, array $points, float $size, float $leading = 1.0): float
     {
         $rows = array_fill(0, count($header), 0.0);
         $spanning = [];
         foreach ($header as $r => $cells) {
             foreach ($cells as $cell) {
-                $h = self::cellHeight($cell, $points, $size, true);
+                $h = self::cellHeight($cell, $points, $size, true, $leading);
                 if ((int) ($cell['rowspan'] ?? 1) > 1) {
                     $spanning[] = [$r, min(count($header), $r + (int) $cell['rowspan']) - 1, $h];
                 } else {
@@ -171,24 +252,61 @@ final class ColumnFit
      * @param  list<array<string, mixed>>  $cells  placed cells of one row
      * @param  list<float>  $points
      */
-    private static function rowHeight(array $cells, array $points, float $size, bool $bold): float
+    private static function rowHeight(array $cells, array $points, float $size, bool $bold, float $leading = 1.0): float
     {
         $tallest = 0.0;
         foreach ($cells as $cell) {
-            $tallest = max($tallest, self::cellHeight($cell, $points, $size, $bold || ($cell['kind'] ?? null) === 'heading'));
+            $tallest = max($tallest, self::cellHeight($cell, $points, $size, $bold || ($cell['kind'] ?? null) === 'heading', $leading));
         }
 
         return $tallest;
     }
 
+    /**
+     * The estimated height in points of a whole table block as the PDF prints it (header, rows and
+     * totals, without its margins), at its own size (`font_pt`, else the page's), each line pitch
+     * times `$leading` (SheetFit's tighter lines). A dotted row is at least its fixed height.
+     *
+     * @param  array<string, mixed>  $table  a table block of the paper model
+     * @param  array<string, mixed>  $page  the model's `page`
+     */
+    public static function tableHeight(array $table, array $page, float $leading = 1.0): float
+    {
+        $columns = $table['columns'] ?? [];
+        if ($columns === []) {
+            return 0.0;
+        }
+        $mm = 72 / 25.4;
+        $margins = $page['margins_mm'] ?? [];
+        $content = ((float) ($page['width_mm'] ?? 210) - (float) ($margins['left'] ?? 14) - (float) ($margins['right'] ?? 14)) * $mm;
+        $size = (float) ($table['font_pt'] ?? $page['font_pt'] ?? 10);
+        $weights = array_map(fn ($c) => max(0.01, (float) ($c['width'] ?? 1)), $columns);
+        $total = array_sum($weights);
+        $points = array_map(fn ($w) => $w / $total * $content, $weights);
+        $placed = PaperPrint::placeTable($table);
+        // The Blade sizes a dotted cell from the page's font (td.dotted).
+        $dotted = round((float) ($page['font_pt'] ?? 10) * 0.55, 1) * $mm + self::CELL_V_PT;
+
+        $height = self::headerHeight($placed['header'], $points, $size, $leading);
+        foreach ($placed['rows'] as $row) {
+            $h = self::rowHeight($row['cells'], $points, $size, false, $leading);
+            $height += ($row['kind'] ?? null) === 'dotted' ? max($h, $dotted) : $h;
+        }
+        if ($placed['totals'] !== null) {
+            $height += self::rowHeight($placed['totals'], $points, $size, true, $leading);
+        }
+
+        return $height;
+    }
+
     /** @param list<float> $points */
-    private static function cellHeight(array $cell, array $points, float $size, bool $bold): float
+    private static function cellHeight(array $cell, array $points, float $size, bool $bold, float $leading = 1.0): float
     {
         $start = (int) ($cell['start'] ?? 0);
         $width = array_sum(array_slice($points, $start, max(1, (int) ($cell['colspan'] ?? 1))));
         $lines = self::lines(trim((string) ($cell['text'] ?? '')), $width - self::WRAP_PAD_PT, $size, $bold);
 
-        return max(1, $lines) * self::lineHeight($size, $bold) + self::CELL_V_PT;
+        return max(1, $lines) * self::lineHeight($size, $bold) * $leading + self::CELL_V_PT;
     }
 
     /**

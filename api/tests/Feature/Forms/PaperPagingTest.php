@@ -4,10 +4,14 @@ use App\Http\Controllers\Api\V1\ExportController;
 use App\Models\Form;
 use App\Models\Period;
 use App\Models\Submission;
+use App\Models\SubmissionRevision;
+use App\Models\User;
 use App\Services\Export\ColumnFit;
 use App\Services\Export\PaperData;
 use App\Services\Export\PaperPrint;
+use App\Services\Export\SheetFit;
 use App\Support\CurrentConference;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Dompdf\Canvas;
 use Dompdf\Frame;
 use Spatie\Permission\PermissionRegistrar;
@@ -19,6 +23,9 @@ use Spatie\Permission\PermissionRegistrar;
  * across the page, or whose header is taller than a third of it, prints smaller, down to the least
  * size (D44); a header that still cannot share a page with its first rows prints once and the rows
  * flow.
+ *
+ * One sheet per church, as on the paper (D9, D44): each church of the stewardship report prints on
+ * one page, smaller when that keeps it there (SheetFit), and a sign-off never starts a page alone.
  */
 
 function ppIn(callable $fn): mixed
@@ -39,10 +46,12 @@ function ppIn(callable $fn): mixed
  *
  * @return array{height: float, pages: int, frames: list<array{text: string, page: int, top: float, bottom: float}>}
  */
-function ppPdf(array $model): array
+function ppPdf(array $model, ?Closure $html = null): array
 {
     $frames = [];
-    $pdf = ppIn(fn () => ExportController::pdfOf($model));
+    // $html may change the rendered page first (a test that shows a rule is needed).
+    $pdf = ppIn(fn () => $html === null ? ExportController::pdfOf($model)
+        : Pdf::loadHTML($html(view('reports.submission', $model)->render()))->setPaper('a4', $model['page']['orientation']));
     $dompdf = $pdf->getDomPDF();
     $dompdf->setCallbacks([['event' => 'end_frame', 'f' => function (Frame $frame, Canvas $canvas) use (&$frames) {
         if ($frame->get_node()->nodeName !== '#text' || trim((string) $frame->get_node()->nodeValue) === '') {
@@ -161,4 +170,143 @@ test('a table whose header is taller than a third of the page prints smaller; a 
     $table['header_rows'][0] = array_map(fn ($c) => [...$c, 'text' => 'Tithe'], $headerCells);
     $short = ColumnFit::fit($table, $page);
     expect($short)->not->toHaveKey('font_pt')->and($short['repeat_header'])->toBeTrue();
+});
+
+/**
+ * A sent stewardship report of Q3 2026 for Makerere with one filled block per church, as the demo
+ * data fills it (DemoDataSeeder's long answers), sent by $sender.
+ */
+function ppStewardship(array $churches, User $sender, ?string $challenges = null): Submission
+{
+    return ppIn(function () use ($churches, $sender, $challenges) {
+        $district = test()->district('Makerere');
+        $period = Period::query()->where('cycle', 'quarterly')->where('year', 2026)->where('number', 3)->firstOrFail();
+        $form = Form::query()->where('key', 'stewardship_q')->firstOrFail();
+        $long = 'The department carried out its planned activities for the period. Visits were made to the churches, members were encouraged, and the work is progressing well despite limited resources.';
+        $months = fn (int $a, int $b, int $c) => ['m1' => $a, 'm2' => $b, 'm3' => $c];
+        $answers = ['church' => []];
+        foreach (array_values($churches) as $i => $name) {
+            $answers['church']['c'.($i + 1)] = [
+                '_church_id' => 940001 + $i, '_church_name' => $name,
+                'head' => ['total_membership' => 240 + $i, 'tithe_participants' => 120, 'tithe_pct' => 50, 'offering_participants' => 180, 'offering_pct' => 75],
+                'tithes' => ['tithe_returned' => $months(12_500_000, 13_200_000, 11_900_000), 'offering_given' => $months(2_500_000, 2_600_000, 2_400_000),
+                    '_totals' => $months(15_000_000, 15_800_000, 14_300_000)],
+                'activities' => collect(['wop', 'wop_attendance', 'seminars', 'seminars_attendance', 'visits', 'commitments', 'standing_orders', 'app_letters', 'sabbath'])
+                    ->mapWithKeys(fn ($k) => [$k => $months(3, 14, 125)])->all(),
+                'questions' => ['strategic_plan' => true, 'challenges' => $i === 0 && $challenges !== null ? $challenges : $long, 'remedies' => $long],
+                'sign' => ['declaration' => true],
+            ];
+        }
+        $submission = Submission::query()->create([
+            'form_id' => $form->id, 'form_version_id' => ($form->versionForPeriod($period) ?? $form->currentVersion)->id,
+            'period_id' => $period->id, 'subject_type' => 'district', 'district_id' => $district->id, 'zone_id' => $district->zone_id,
+            'status' => 'submitted', 'answers' => $answers, 'reference_no' => 'PP-ST-'.count($churches),
+            'submitted_at' => now(), 'submitted_by' => $sender->id,
+        ]);
+        SubmissionRevision::create([
+            'conference_id' => $submission->conference_id, 'submission_id' => $submission->id, 'version' => 1,
+            'snapshot' => ['answers' => $answers, 'status' => 'submitted', 'warnings' => [], 'warning_notes' => []],
+            'action' => 'submit', 'actor_id' => $sender->id,
+        ]);
+
+        return $submission->fresh();
+    });
+}
+
+test('the stewardship report prints one sheet per church, each with its declaration and sign-off (D9, D44)', function () {
+    $pastor = $this->makeUser('district_pastor', $this->district('Makerere'));
+    $churches = ['Kasubi', 'Nateete', 'Mengo Hill Central Seventh-day Adventist Church', 'Kawempe'];
+    $model = ppIn(fn () => PaperData::build(ppStewardship($churches, $pastor), $this->makeUser('president')));
+
+    // Every block of a church sheet prints at a readable size (D44).
+    $sheets = collect($model['blocks'])->filter(fn ($b) => ($b['block'] ?? null) !== null)->groupBy('block');
+    expect($sheets)->toHaveCount(4);
+    foreach ($sheets as $blocks) {
+        foreach ($blocks as $block) {
+            expect((float) ($block['font_pt'] ?? $model['page']['font_pt']))->toBeGreaterThanOrEqual((float) ColumnFit::MIN_PT);
+        }
+    }
+
+    $pdf = ppPdf($model);
+    $frames = collect($pdf['frames']);
+    $footerTop = $pdf['height'] - $model['page']['margins_mm']['bottom'] * 72 / 25.4;
+    $pages = fn (string $text) => $frames->filter(fn ($f) => mb_strtolower($f['text']) === mb_strtolower($text))->pluck('page')->values()->all();
+
+    // Before: each church took two pages, its sign-off alone on the second (L119 images, defect 4).
+    expect($pdf['pages'])->toBe(count($churches))
+        ->and($pages('Kasubi'))->toBe([1])
+        ->and($pages('Nateete'))->toBe([2])
+        ->and($pages('Kawempe'))->toBe([4])
+        ->and($pages('Total Membership:'))->toBe([1, 2, 3, 4])
+        ->and($pages('I certify this report is accurate:'))->toBe([1, 2, 3, 4])
+        ->and($pages('District Leader'))->toBe([1, 2, 3, 4])
+        ->and($pages('Local church Treasurer'))->toBe([1, 2, 3, 4])
+        // The pastor who sent it signs every sheet (L133).
+        ->and($frames->filter(fn ($f) => $f['text'] === $pastor->name)->pluck('page')->values()->all())->toBe([1, 2, 3, 4])
+        ->and($frames->filter(fn ($f) => ! str_starts_with($f['text'], 'Generated') && ! str_starts_with($f['text'], 'http') && $f['bottom'] > $footerTop + 0.5)->pluck('text')->all())->toBe([]);
+});
+
+test('a church sheet that cannot fit one page prints at the form\'s size; the others still fit theirs (D44)', function () {
+    $pastor = $this->makeUser('district_pastor', $this->district('Makerere'));
+    $essay = trim(str_repeat('The members are scattered over a wide area and many of them walk long distances to church. ', 60));
+    $model = ppIn(fn () => PaperData::build(ppStewardship(['Kasubi', 'Nateete'], $pastor, $essay), $this->makeUser('president')));
+    $sheets = collect($model['blocks'])->filter(fn ($b) => ($b['block'] ?? null) !== null)->groupBy('block');
+
+    expect($sheets['c1']->filter(fn ($b) => $b['kind'] !== 'table')->pluck('font_pt')->filter()->all())->toBe([])
+        ->and($sheets['c2']->pluck('font_pt')->unique()->count())->toBe(1)
+        ->and($sheets['c2']->first()['font_pt'])->toBeLessThan((float) $model['page']['font_pt'])
+        ->and($sheets['c2']->first()['line_pt'])->toBe(round(SheetFit::pitch($sheets['c2']->first()['font_pt'], false), 2));
+});
+
+test('a sign-off never starts a page alone: it moves with the line before it (D9)', function () {
+    $model = ppIn(fn () => PaperData::build(ppMonthlyV1(1)->fresh(), $this->makeUser('president')));
+    $signOff = ['kind' => 'sign_off', 'section' => 'sign', 'block' => null, 'entries' => [
+        ['role' => 'pastor', 'label' => 'District Leader', 'name' => null, 'at' => null],
+        ['role' => 'treasurer', 'label' => 'Local church Treasurer', 'name' => null, 'at' => null],
+    ]];
+    $title = ['kind' => 'section_title', 'section' => 'items', 'block' => null, 'caption' => false, 'letter' => null, 'title' => 'Items',
+        'instructions' => null, 'page_break_before' => false, 'keep_together' => false, 'review_panel' => false];
+    // The sign-off's first line is on another page than the last item before it.
+    $orphans = fn (array $pdf, int $last) => collect($pdf['frames'])->firstWhere('text', 'District Leader')['page']
+        !== collect($pdf['frames'])->firstWhere('text', "Item line {$last}:")['page'];
+
+    $withoutRule = 0;
+    // A landscape page: a range of counts puts the end of page 1 before, inside and after the sign-off.
+    foreach (range(10, 26) as $count) {
+        $items = array_map(fn ($i) => ['no' => null, 'label' => "Item line {$i}", 'value' => (string) $i, 'heading' => false], range(1, $count));
+        $model['blocks'] = [$title, ['kind' => 'lines', 'section' => 'items', 'block' => null, 'items' => $items], $signOff];
+        $with = ppPdf($model);
+        expect($orphans($with, $count))->toBeFalse("{$count} items: the sign-off starts a page alone");
+        $without = ppPdf($model, fn (string $html) => str_replace('table.sign { page-break-before: avoid; page-break-inside: avoid; }', '', $html));
+        $withoutRule += $orphans($without, $count) ? 1 : 0;
+    }
+    // Without the rule some count leaves the sign-off alone at the top of a page.
+    expect($withoutRule)->toBeGreaterThan(0);
+});
+
+test('a grid row label the definition gives no width takes the room the figures leave, so it prints on one line', function () {
+    $page = PaperData::page(['print' => ['orientation' => 'portrait']]);
+    $columns = [['key' => '_label', 'label' => '', 'width' => 16.4, 'grow' => true]];
+    foreach (['1st Month', '2nd Month', '3rd Month'] as $i => $label) {
+        $columns[] = ['key' => 'm'.($i + 1), 'label' => $label, 'width' => [21.5, 22.7, 21.3][$i]];
+    }
+    $row = fn (string $label) => ['kind' => 'data', 'cells' => [['text' => $label, 'colspan' => 1, 'kind' => 'label'],
+        ['text' => '12,500,000', 'colspan' => 1, 'kind' => 'value'], ['text' => '3', 'colspan' => 1, 'kind' => 'value'], ['text' => '125', 'colspan' => 1, 'kind' => 'value']]];
+    $table = ['kind' => 'table', 'repeat_header' => true, 'columns' => $columns,
+        'header_rows' => [array_map(fn ($c) => ['text' => $c['label'], 'colspan' => 1, 'rowspan' => 1], $columns)],
+        'rows' => [$row('Stewardship Sabbath conducted'), $row('App. Letters Issued (KAH)')], 'totals' => null];
+
+    $points = function (array $fitted) use ($page) {
+        $w = array_map(fn ($c) => (float) $c['width'], $fitted['columns']);
+
+        return array_map(fn ($x) => $x / array_sum($w) * ($page['width_mm'] - 28) * 72 / 25.4, $w);
+    };
+    $grown = ColumnFit::fit($table, $page);
+    $kept = ColumnFit::fit([...$table, 'columns' => array_map(fn ($c) => array_diff_key($c, ['grow' => 1]), $columns)], $page);
+
+    expect(collect($grown['columns'])->contains(fn ($c) => array_key_exists('grow', $c)))->toBeFalse()
+        ->and(ColumnFit::lines('Stewardship Sabbath conducted', $points($grown)[0] - 5.1, 10, false))->toBe(1)
+        ->and(ColumnFit::lines('Stewardship Sabbath conducted', $points($kept)[0] - 5.1, 10, false))->toBe(2)
+        // The month columns keep room for their figures and headers.
+        ->and(min(array_slice($points($grown), 1)))->toBeGreaterThan(60.0);
 });

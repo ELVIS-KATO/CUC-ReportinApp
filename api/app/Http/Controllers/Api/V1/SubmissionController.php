@@ -15,6 +15,7 @@ use App\Models\SubmissionRevision;
 use App\Models\User;
 use App\Models\Zone;
 use App\Services\AuditLogger;
+use App\Services\Export\PaperData;
 use App\Services\GivingAccess;
 use App\Services\NotificationService;
 use App\Services\ReceiptService;
@@ -727,6 +728,8 @@ class SubmissionController extends Controller
             $out['answers'] = $answers;
             // Saved form-label translations are an overlay on read (L11); the version never changes.
             $out['definition'] = LabelTokens::apply(FormLabels::overlay($definition, $s->form->key, (int) $s->conference_id), $s->period);
+            // L135: what the print fills into the auto fields, so the fill screen shows the same.
+            $out['auto_values'] = (object) PaperData::autoValues($s, $definition);
             $visibleKeys = array_column($definition['sections'] ?? [], 'key');
             $out['attachments'] = $s->attachments
                 ->filter(fn ($a) => SectionVisibility::canSeeAttachment(request()->user(), $s, (string) $a->field_key, $visibleKeys))

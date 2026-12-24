@@ -12,8 +12,9 @@ Schema v2 is today's format plus a version marker and the additions below. A doc
   - The `Definition` constructor upgrades too.
   - So the engine, the checks, completeness, section visibility, the prints, the form builder and every API response that sends a definition to the app see only v2.
 - **Stored rows are never rewritten (D45).** A submission stays on its `form_version_id` and renders with the version it was filled on. New versions (the builder, `FormSeeder`) are stored as v2.
-- **One validator.** `App\Forms\DefinitionValidator::issues()` is shared by the engine (`Definition`) and the form builder (`PUT /design/forms/{key}/draft`).
-  - `FormSeeder` refuses a file that is not valid once upgraded.
+- **One validator, two modes.** `App\Forms\DefinitionValidator` holds every rule of section 10.
+  - `issues()`: the full v2 rules, run where a definition is **published**: the form builder (`PUT /design/forms/{key}/draft`, publish) and `FormSeeder`, which refuses a file that is not valid once upgraded.
+  - `structural()`: what the engine (`Definition`) needs to **run a stored version**: required document keys, a known cycle, section keys and layouts (no nested blocks), field keys present and unique, known types, checks, and `calc`/`expr` that parse. A version published before schema v2 was only held to these rules (a choice without `options`, a `min` written as text, a `default_expr` that does not parse), and it must keep saving, sending and printing (D45). At run time such a version is read leniently: a choice without options is not checked against options, a `default_expr` that does not parse leaves the field blank, a `visible_if` that does not parse shows the item.
   - Issues carry a stable `code` (section 10), a JSON path and an English message.
 - **Shared vectors.** `tests/definition-vectors.json` holds validation and upgrade cases (section 12). Pest and Vitest both run it, the same way as `tests/formula-vectors.json`.
 
@@ -68,6 +69,7 @@ Common keys:
 | `letter` | string `^[A-Z0-9]{1,3}$` | **v2.** The paper's section letter, kept apart from the title. Prints as "A. TITLE". |
 | `title` | label | The section title, without the letter. |
 | `instructions` | label | Shown and printed under the title. |
+| `print_as` | `"row"` | **v2 (review).** Only on a `fields` section (`invalid_print_as`): the print draws the section as the paper's grid of one row, each answer a column headed by its label (the Women's report per district, D30). The fill screen is unchanged. |
 | `visible_if` | formula | **v2.** Section 7.2. |
 | `page_break_before` | bool | **v2.** The print starts this section on a new page. |
 | `keep_together` | bool | **v2.** The print keeps the section on one page when it fits. |
@@ -111,7 +113,8 @@ Layouts and their answers (`answers[section]`):
 | `default_expr` | inputs | Formula for a starting value; stays editable, filled only while blank. |
 | `prefill` | inputs | Host prefill source (`church_count.<type>`, `last_membership`, `districts_in_zone`, `user.name`, `period.label`, `target`). |
 | `read_only` | inputs | Not editable by the filler. |
-| `source` | `auto` | Server value (`district.name`, `period.label`, `pastor.name`, `submission.date`, …). |
+| `source` | `auto` | Server value (`period.label`, `period.year`, `district.name`, `zone.name`, `church.name`, `pastor.name`, `submission.date`, `submission.received_date`, `submission.reference`). Printed in the title block (header items) and in sections (an `auto` field prints its source, else the stored answer). |
+| `decimals` | `decimal`, `percent`, calculated | **v2 (review).** Places the print rounds to (0 to 6). Default 1 for `percent`, 2 for other non-whole numbers; trailing zeros are dropped. The stored value is never rounded. |
 | `carry_forward`, `carry_from`, `running_total` | columns | Carried and running-total columns. |
 | `total` | columns | `"sum"` adds a totals row cell. |
 | `column` | items | `left` or `right` in `two_column_items`. |
@@ -139,7 +142,7 @@ Layouts and their answers (`answers[section]`):
 | `declaration` | boolean | The declaration tick; it stays an answer (D3). |
 | `single_choice` | string | One option `value`. |
 | `multi_choice` | list of strings | Several option values. |
-| `checkbox_group` | list of strings | **v2.** Several options drawn as tick boxes. Stored like `multi_choice`: distinct values in the order given, blank when none. |
+| `checkbox_group` | list of strings | **v2.** Several options drawn as tick boxes. Stored like `multi_choice`: distinct values in the order given, blank when none. Prints every option with its box, ticked (☑) or not (☐), in the options' order, even when none is ticked. |
 | `rating` | number | **v2.** On the scale and on a step, else `invalid_rating` on submit. Prints as "4 / 5". |
 | `static_text` | none | **v2.** Printed text with no answer. It cannot be `required` (`invalid_static_text`) or a column type (`invalid_column_type`). Anything sent for it is dropped on save. |
 | `attachment` | file reference | Prints as "Attached: <file name>". |
@@ -240,13 +243,19 @@ Each violation is `{id: "<code>.<path>", code, path, severity, message, row}`.
 
 ### 8.4 Columns
 
-`width` is a relative weight. The print divides the table width in proportion to the weights. `align` sets the cell alignment.
+`width` is a relative weight. The print divides the table width in proportion to the weights, but never makes a column narrower than its longest word (a header word or a figure); that width is taken from the other columns, and the paper model carries the fitted weights. On a table too wide for both, figures come first: they stay whole and the header words wrap. `align` sets the cell alignment.
 
 ### 8.5 Empty rows and answers
 
 - `printed_rows` on a repeating table: the print adds dotted empty rows after the filled ones, up to that count. In a numbered table the empty rows keep their numbers, as on the paper.
 - An empty single answer prints as a dotted line.
 - A `long_text` answer prints as a narrative with ruled lines: 6 in a `narrative` section, 3 in a `fields` section.
+- An item with no `no` in a numbered table prints an empty "No." cell, not a dotted one.
+- A `percent` prints rounded to `decimals` (default 1) with "%" ("85.7%"); other non-whole numbers to `decimals` (default 2). Excel keeps the number, a percent with the format `0.0"%"`.
+
+### 8.5a The form's own text
+
+The document's `instructions` (or `instruction`) print under the title block, and its `notes` (a footnote such as the Digital Media AWR note) after the last section, as `note` blocks with no section.
 
 ### 8.6 `pages` (D22)
 
@@ -293,6 +302,7 @@ The validator reports every issue it finds, not only the first. Codes:
 | `missing_layout`, `unknown_layout`, `blocks_nesting` | `sections[i].layout` | |
 | `invalid_letter` | `sections[i].letter` | Not 1 to 3 capital letters or digits. |
 | `invalid_boolean` | `sections[i].page_break_before` and others | `page_break_before`, `keep_together` or `review_panel` is not a boolean. |
+| `invalid_print_as` | `sections[i].print_as` | Not `"row"`, or not on a `fields` section. |
 | `invalid_field`, `missing_field_key`, `duplicate_field_key` | `…fields[j]` and the like | |
 | `unknown_type` | `….type` | Not a v2 type (v1 `choice` included). |
 | `invalid_column`, `missing_column_key`, `duplicate_column_key`, `invalid_column_type`, `invalid_width`, `invalid_align` | `…columns[j]…` | |
@@ -307,6 +317,8 @@ The validator reports every issue it finds, not only the first. Codes:
 | `missing_sign_off_entries`, `invalid_sign_off_entry`, `invalid_sign_off_role` | `sections[i].entries…` | |
 
 Unknown keys are allowed: the format is open for notes and future additions. Only the removed v1 keys are refused.
+
+`structural()` (section 1) reports only `missing_key`, `missing_cycle`, `missing_sections`, `unknown_cycle`, `invalid_sections`, `invalid_section`, `missing_section_key`, `duplicate_section_key`, `missing_layout`, `unknown_layout`, `blocks_nesting`, `invalid_field`, `missing_field_key`, `duplicate_field_key`, `invalid_column`, `missing_column_key`, `unknown_type`, `invalid_formula` (on `calc` and `expr`) and the check codes.
 
 ## 11. Upgrade, v1 to v2
 
@@ -357,6 +369,7 @@ Runners: `api/tests/Unit/DefinitionVectorsTest.php` (Pest) and the app's Vitest 
 
 ### Added
 - Stage B3 (print and fill aids only): section `row_numbers`; element `suggest_from` (section 6.3).
+- Phase 4 review (print only): section `print_as: "row"`; element `decimals`; `auto` fields in sections print their `source`; the document's `instructions` and `notes` print; `checkbox_group` prints all its boxes.
 - Document: `schema_version` (2), `entry_mode` (`district` | `per_church` | `both`), `pages` [{`no`, `title`?, `sections`}].
 - `print`: `font_pt` (default 10, minimum 8) and `margins_mm` (a number or {top, right, bottom, left}). `paper` (only `A4`) and `orientation` are now read and validated.
 - Section: `letter`, `visible_if`, `page_break_before`, `keep_together`. New layout `sign_off` with `entries` [{`role`: submitter|treasurer|pastor|receiver, `label`}].
@@ -377,7 +390,7 @@ Runners: `api/tests/Unit/DefinitionVectorsTest.php` (Pest) and the app's Vitest 
 - `label_source` and `system_count` move to `_notes.label_source` and `_notes.system_count`.
 - `single_choice` values are stored as text (at most 200 characters). `multi_choice` values are stored as a list of distinct texts.
 - `min`/`max` on a `rating` are its scale, not a range check.
-- The validator is one implementation, shared by the engine and the builder. The engine now also rejects what only the builder rejected before (`applies_from`, section `checks`, element `expr`).
+- The validator is one implementation, shared by the engine and the builder. Publishing (the builder, `FormSeeder`) runs every rule; the engine runs a stored version on its structure only (section 1), so versions published before v2 keep working.
 
 ### Removed
 - `visible_to` (sections): routing is `form_audiences` (D27).

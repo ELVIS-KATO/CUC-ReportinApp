@@ -85,15 +85,18 @@
           "no": "2",
           "key": "a2",
           "label": {
-            "en": "Number of Master guides and Senior Youth Leaders"
+            "en": "Number of Master Guides and Senior Youth Leaders"
           },
           "type": "integer",
           "required": true,
           "zero": "allowed",
-          "min": 0
+          "min": 0,
+          "_notes": {
+            "label_source": "Number of Master guides and Senior Youth Leaders"
+          }
         },
         {
-          "no": "4",
+          "no": "3",
           "key": "a4_held",
           "label": {
             "en": "Investitures and Inductions held"
@@ -104,7 +107,6 @@
           "min": 0
         },
         {
-          "no": "4",
           "key": "a4_persons",
           "label": {
             "en": "including the number"
@@ -231,12 +233,15 @@
           "no": "2",
           "key": "b2",
           "label": {
-            "en": "Number of students in association"
+            "en": "Number of students in associations"
           },
           "type": "integer",
           "required": true,
           "zero": "allowed",
-          "min": 0
+          "min": 0,
+          "_notes": {
+            "label_source": "Number of students in association"
+          }
         },
         {
           "no": "3",

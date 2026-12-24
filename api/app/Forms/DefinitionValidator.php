@@ -16,6 +16,12 @@ use App\Services\ReportingRules;
  *
  * Each issue: {path: JSON-ish path ("sections[2].fields[0].type") or null, code, message}.
  * Codes are the contract; messages are English text for the builder.
+ *
+ * Two modes (D45). `issues()` is the full v2 rule set, run where a definition is published (the
+ * form builder and FormSeeder). `structural()` is what the engine needs to run a stored version:
+ * keys, layouts, types, cycles, checks and parseable calculations. Versions published before
+ * schema v2 were only held to those rules (a choice with no options, a min written as text), and
+ * they must keep loading so their reports can still be saved, sent and printed.
  */
 final class DefinitionValidator
 {
@@ -61,6 +67,9 @@ final class DefinitionValidator
     /** @var array<string, string> field key => first path */
     private array $fieldKeys = [];
 
+    /** False for the engine's structural check of a stored version (see the class comment). */
+    private bool $strict = true;
+
     /**
      * @param  bool  $complete  a whole publishable form (title and subject level required); false
      *                          for the engine's fragments (block definitions, test fixtures)
@@ -74,6 +83,21 @@ final class DefinitionValidator
         return $validator->issues;
     }
 
+    /**
+     * The structural rules the engine needs to run a stored version (keys, layouts, types, cycle,
+     * checks, parseable calc and expr): the rules a version published before schema v2 met.
+     *
+     * @return list<array{path: string|null, code: string, message: string}>
+     */
+    public static function structural(array $definition): array
+    {
+        $validator = new self;
+        $validator->strict = false;
+        $validator->document($definition, false);
+
+        return $validator->issues;
+    }
+
     private function document(array $def, bool $complete): void
     {
         $required = $complete ? ['key', 'title', 'cycle', 'subject_level', 'sections'] : ['key', 'cycle', 'sections'];
@@ -81,6 +105,11 @@ final class DefinitionValidator
             if (empty($def[$name])) {
                 $this->add($name, "missing_{$name}", "missing '{$name}'");
             }
+        }
+        if (! $this->strict) {
+            $this->structure($def);
+
+            return;
         }
         if (array_key_exists('schema_version', $def) && $def['schema_version'] !== DefinitionUpgrader::VERSION) {
             $this->add('schema_version', 'invalid_schema_version', 'schema_version must be 2');
@@ -134,6 +163,111 @@ final class DefinitionValidator
             $this->check($check, "checks[{$j}]");
         }
         $this->pages($def, array_keys($sectionKeys));
+    }
+
+    /** The structural walk of `structural()`: the rules the engine needs to run a stored version. */
+    private function structure(array $def): void
+    {
+        if (isset($def['cycle']) && ! in_array($def['cycle'], ReportingRules::CYCLES, true)) {
+            $cycle = is_scalar($def['cycle']) ? (string) $def['cycle'] : '?';
+            $this->add('cycle', 'unknown_cycle', "unknown cycle '{$cycle}'");
+        }
+        $sections = $def['sections'] ?? [];
+        if (! is_array($sections) || ! array_is_list($sections)) {
+            $this->add('sections', 'invalid_sections', 'sections must be a list');
+            $sections = [];
+        }
+        $sectionKeys = [];
+        foreach ($sections as $i => $section) {
+            if (! is_array($section)) {
+                $this->add("sections[{$i}]", 'invalid_section', 'a section must be an object');
+
+                continue;
+            }
+            $this->sectionStructure($section, "sections[{$i}]", false);
+            $key = $section['key'] ?? null;
+            if (is_string($key) && $key !== '') {
+                if (isset($sectionKeys[$key])) {
+                    $this->add("sections[{$i}].key", 'duplicate_section_key', "duplicate section key '{$key}'");
+                }
+                $sectionKeys[$key] = true;
+            }
+        }
+        foreach ((array) ($def['checks'] ?? []) as $j => $check) {
+            $this->check($check, "checks[{$j}]");
+        }
+    }
+
+    private function sectionStructure(array $section, string $base, bool $inBlock): void
+    {
+        if (empty($section['key']) || ! is_string($section['key'])) {
+            $this->add("{$base}.key", 'missing_section_key', 'section is missing a key');
+        }
+        $layout = $section['layout'] ?? null;
+        if (empty($layout)) {
+            $this->add("{$base}.layout", 'missing_layout', 'section is missing a layout');
+        } elseif (! in_array($layout, self::LAYOUTS, true)) {
+            $name = is_scalar($layout) ? (string) $layout : '?';
+            $this->add("{$base}.layout", 'unknown_layout', "unknown layout '{$name}'");
+        } elseif ($inBlock && in_array($layout, ['blocks', 'church_table'], true)) {
+            $this->add("{$base}.layout", 'blocks_nesting', 'blocks cannot nest blocks or church tables');
+        }
+        foreach (['fields', 'rows', 'items'] as $container) {
+            foreach ((array) ($section[$container] ?? []) as $j => $element) {
+                $path = "{$base}.{$container}[{$j}]";
+                if (! is_array($element)) {
+                    $this->add($path, 'invalid_field', 'an element must be an object');
+
+                    continue;
+                }
+                if (in_array($element['type'] ?? null, self::MARKER_TYPES, true)) {
+                    continue;
+                }
+                $key = $element['key'] ?? null;
+                if (empty($key) || ! is_scalar($key)) {
+                    $this->add("{$path}.key", 'missing_field_key', 'element is missing a key');
+                } elseif (isset($this->fieldKeys[(string) $key])) {
+                    $this->add("{$path}.key", 'duplicate_field_key', "duplicate field key '{$key}' (first at {$this->fieldKeys[(string) $key]})");
+                } else {
+                    $this->fieldKeys[(string) $key] = $path;
+                }
+                $this->typeAndCalc($element, $path);
+            }
+        }
+        foreach ((array) ($section['columns'] ?? []) as $j => $column) {
+            $path = "{$base}.columns[{$j}]";
+            if (! is_array($column)) {
+                $this->add($path, 'invalid_column', 'a column must be an object');
+
+                continue;
+            }
+            if (empty($column['key'])) {
+                $this->add("{$path}.key", 'missing_column_key', 'column is missing a key');
+            }
+            $this->typeAndCalc($column, $path);
+        }
+        foreach (['row_checks', 'block_checks', 'checks'] as $container) {
+            foreach ((array) ($section[$container] ?? []) as $j => $check) {
+                $this->check($check, "{$base}.{$container}[{$j}]");
+            }
+        }
+        foreach ((array) ($section['block_sections'] ?? []) as $j => $inner) {
+            if (is_array($inner)) {
+                $this->sectionStructure($inner, "{$base}.block_sections[{$j}]", true);
+            }
+        }
+    }
+
+    private function typeAndCalc(array $element, string $path): void
+    {
+        $type = $element['type'] ?? 'integer';
+        if (! in_array($type, self::FIELD_TYPES, true)) {
+            $name = is_scalar($type) ? (string) $type : '?';
+            $this->add("{$path}.type", 'unknown_type', "unknown type '{$name}'");
+        }
+        foreach (['calc', 'expr'] as $name) {
+            $this->formula($element[$name] ?? null, "{$path}.{$name}");
+        }
     }
 
     private function print(array $def): void
@@ -202,6 +336,9 @@ final class DefinitionValidator
             if (array_key_exists($flag, $section) && ! is_bool($section[$flag])) {
                 $this->add("{$base}.{$flag}", 'invalid_boolean', "{$flag} must be true or false");
             }
+        }
+        if (array_key_exists('print_as', $section) && ! ($section['print_as'] === 'row' && $layout === 'fields')) {
+            $this->add("{$base}.print_as", 'invalid_print_as', "print_as must be 'row', on a fields section");
         }
         $this->visibleIf($section, $base);
 

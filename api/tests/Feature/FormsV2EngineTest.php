@@ -201,7 +201,7 @@ test('the print leaves hidden items out, shows the section letter and prints opt
     $rows = collect($paper['blocks'])->where('kind', 'lines')->flatMap(fn ($b) => $b['items'])->mapWithKeys(fn ($i) => [$i['label'] => $i['value']]);
     expect($rows)->not->toHaveKey('Pupils')
         ->and($rows['Pick'])->toBe('Option A')
-        ->and($rows['Ticks'])->toBe('Ex, Why')
+        ->and($rows['Ticks'])->toBe('☑ Ex   ☑ Why') // the paper's tick boxes (paper-F14)
         ->and($rows['Month visited'])->toBe('October 2026')
         ->and($rows['Score'])->toBe('4 / 5')
         ->and(collect($paper['blocks'])->firstWhere('kind', 'note')['text'])->toBe('Fill in ink.');

@@ -499,13 +499,6 @@
             "en": "Remarks"
           },
           "type": "long_text"
-        },
-        {
-          "key": "signature",
-          "label": {
-            "en": "Signature"
-          },
-          "type": "text"
         }
       ]
     },

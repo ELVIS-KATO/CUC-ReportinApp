@@ -37,13 +37,49 @@ final class FormLabels
             return $definition;
         }
 
-        return self::walk($definition, '', function (string $path, array $label) use ($overrides) {
+        $overlaid = self::walk($definition, '', function (string $path, array $label) use ($overrides) {
             foreach ($overrides[$path] ?? [] as $locale => $value) {
                 $label[$locale] = $value;
             }
 
             return $label;
         });
+
+        return self::withoutLetters($overlaid);
+    }
+
+    /**
+     * A title saved before schema v2 split the section letter off (L107) may still start with it
+     * ("A. EBIKWATA …"): the letter is printed apart, so it is dropped from the title text.
+     */
+    private static function withoutLetters(array $definition): array
+    {
+        $strip = function (array $sections) use (&$strip): array {
+            foreach ($sections as $i => $section) {
+                if (! is_array($section)) {
+                    continue;
+                }
+                $letter = $section['letter'] ?? null;
+                if (is_string($letter) && $letter !== '' && is_array($section['title'] ?? null)) {
+                    $pattern = '/^'.preg_quote($letter, '/').'[.)]\s+/u';
+                    foreach ($section['title'] as $locale => $text) {
+                        if (is_string($text) && preg_match($pattern, $text)) {
+                            $sections[$i]['title'][$locale] = (string) preg_replace($pattern, '', $text, 1);
+                        }
+                    }
+                }
+                if (is_array($section['block_sections'] ?? null)) {
+                    $sections[$i]['block_sections'] = $strip($section['block_sections']);
+                }
+            }
+
+            return $sections;
+        };
+        if (is_array($definition['sections'] ?? null)) {
+            $definition['sections'] = $strip($definition['sections']);
+        }
+
+        return $definition;
     }
 
     /** @return array<string, array<string, string>> path => locale => value */

@@ -7,7 +7,7 @@
     "lg": null
   },
   "notes": {
-    "en": "Note: 1 If AWR publishes your podcast, contact them for the latest statistics"
+    "en": "Note 1: If AWR publishes your podcast, contact them for the latest statistics"
   },
   "cycle": "quarterly",
   "subject_level": "district",
@@ -56,12 +56,15 @@
       "column_groups": [
         {
           "label": {
-            "en": "YOUTUBE — Please list individual Youtube Channels owned by the Church"
+            "en": "YOUTUBE — Please list individual YouTube Channels owned by the Church"
           },
           "columns": [
             "yt_followers",
             "yt_reach"
-          ]
+          ],
+          "_notes": {
+            "label_source": "YOUTUBE — Please list individual Youtube Channels owned by the Church"
+          }
         },
         {
           "label": {
@@ -74,21 +77,27 @@
         },
         {
           "label": {
-            "en": "TIKTOK — Please list individual Facebook pages owned by the Church"
+            "en": "TIKTOK — Please list individual TikTok accounts owned by the Church"
           },
           "columns": [
             "tt_followers",
             "tt_engagements"
-          ]
+          ],
+          "_notes": {
+            "label_source": "TIKTOK — Please list individual Facebook pages owned by the Church"
+          }
         },
         {
           "label": {
-            "en": "INSTAGRAM — Please list individual Facebook pages owned by the Church"
+            "en": "INSTAGRAM — Please list individual Instagram accounts owned by the Church"
           },
           "columns": [
             "ig_followers",
             "ig_interactions"
-          ]
+          ],
+          "_notes": {
+            "label_source": "INSTAGRAM — Please list individual Facebook pages owned by the Church"
+          }
         }
       ],
       "columns": [
@@ -220,5 +229,8 @@
     "orientation": "landscape",
     "font_pt": 8,
     "margins_mm": 10
+  },
+  "_notes": {
+    "notes_source": "Note: 1 If AWR publishes your podcast, contact them for the latest statistics"
   }
 }

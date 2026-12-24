@@ -271,7 +271,7 @@ test('field sections number their items in a table, repeating tables keep the pa
     $items = pmBlocks($pm, 'table', 'items')[0];
     expect($items['columns'])->toHaveCount(6)
         ->and($items['header_rows'])->toBe([])
-        ->and(pmTexts($items['rows'][0]))->toBe(['1', 'Public Evangelism (Efforts) Conducted', '2', '16', 'Churches Participated This Quarter', '5']);
+        ->and(pmTexts($items['rows'][0]))->toBe(['1', 'Public Evangelism (Efforts) Conducted', '2', '16', 'Churches that participated this quarter', '5']);
 
     // Stewardship: one block per church, each on its own sheet as the paper is per church.
     $steward = pmModel(pmStored('stewardship_q', $quarter, $district->id, ['church' => [

@@ -220,8 +220,8 @@ class PaperSheetExport implements FromArray, WithEvents, WithStrictNullCompariso
             $this->mergeRange($row, $from, $row, $to);
             $align = ($cell['kind'] ?? null) === 'heading' ? 'left' : ($cell['align'] ?? 'left');
             $this->styles[] = [$this->range($row, $from, $row, $to), ['alignment' => ['horizontal' => $align]]];
-            if (isset($cell['num']) && ! empty($cell['money'])) {
-                $this->formats[$this->cellRef($row, $from)] = self::MONEY_FORMAT;
+            if (isset($cell['num']) && ($format = self::numberFormat($cell)) !== null) {
+                $this->formats[$this->cellRef($row, $from)] = $format;
             }
         }
         $this->rows[] = $values;
@@ -253,8 +253,8 @@ class PaperSheetExport implements FromArray, WithEvents, WithStrictNullCompariso
                 'borders' => ['bottom' => ['borderStyle' => Border::BORDER_DOTTED]],
                 'alignment' => ['horizontal' => isset($item['num']) ? 'right' : 'left', 'wrapText' => true, 'vertical' => Alignment::VERTICAL_TOP],
             ]];
-            if (isset($item['num']) && ! empty($item['money'])) {
-                $this->formats[$this->cellRef($row, $split)] = self::MONEY_FORMAT;
+            if (isset($item['num']) && ($format = self::numberFormat($item)) !== null) {
+                $this->formats[$this->cellRef($row, $split)] = $format;
             }
         }
     }
@@ -289,6 +289,24 @@ class PaperSheetExport implements FromArray, WithEvents, WithStrictNullCompariso
     }
 
     // ----------------------------------------------------------------- helpers
+
+    /**
+     * The number format of a numeric cell: money `#,##0`; a percent holds the percentage itself
+     * (85.5 for 85.5%), so its format prints the number with its places and a literal "%".
+     */
+    private static function numberFormat(array $cell): ?string
+    {
+        if (! empty($cell['money'])) {
+            return self::MONEY_FORMAT;
+        }
+        if (! empty($cell['percent'])) {
+            $decimals = max(0, min(6, (int) ($cell['decimals'] ?? 1)));
+
+            return '0'.($decimals > 0 ? '.'.str_repeat('0', $decimals) : '').'"%"';
+        }
+
+        return null;
+    }
 
     /** A text line merged across the sheet. */
     private function line(string $text, array $style = [], string $align = 'left', bool $wrap = false): void

@@ -301,7 +301,8 @@ final class Checks
         $label = is_array($element['label'] ?? null) ? ($element['label']['en'] ?? $element['key']) : ($element['label'] ?? $element['key']);
         $out = [];
 
-        if (in_array($type, DefinitionValidator::CHOICE_TYPES, true) && empty($element['calc'])) {
+        // A choice with no options (a version published before schema v2, D45) has nothing to check against.
+        if (in_array($type, DefinitionValidator::CHOICE_TYPES, true) && empty($element['calc']) && ! empty($element['options'])) {
             $allowed = array_map(fn ($o) => is_array($o) ? ($o['value'] ?? null) : $o, (array) ($element['options'] ?? []));
             $values = is_array($value) ? $value : [$value];
             foreach ($values as $v) {

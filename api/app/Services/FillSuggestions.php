@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Forms\Visibility;
 use App\Models\Form;
 use App\Models\Submission;
 use App\Models\User;
@@ -17,8 +18,12 @@ use Illuminate\Support\Collection;
  *  - A church-table column reads `path` = "section.column" from the source's row of the same church
  *    (`_church_id`) in the district's report.
  *  - A scalar field reads `path` = "section.field" (or deeper) from the district's report.
- * The viewer must be allowed to see the source report (ReportScope); a source it may not see, a
- * form of another cycle or a missing figure suggests nothing.
+ * The viewer must be allowed to see the source report (ReportScope), and only reads what that
+ * report shows them: the source's hidden items (visible_if) read as blank, and the viewer's section
+ * cut (routing, D27, and the D2 giving cut) applies, exactly as the paper view of the source. A
+ * mapping into a section the viewer may not see suggests nothing. A suggestion read from a giving
+ * section is a giving read and is audited (`giving.view`, context `suggestions`). A source it may
+ * not see, a form of another cycle or a missing figure suggests nothing.
  */
 final class FillSuggestions
 {
@@ -30,13 +35,21 @@ final class FillSuggestions
         $answers = $submission->answers ?? [];
         $sources = [];
         $cells = [];
+        /** @var array<int, Submission> source reports a suggestion was read from a giving section of */
+        $givingReads = [];
 
-        $source = function (string $formKey) use (&$sources, $submission, $viewer): ?Submission {
+        // The source's answers as the viewer may read them, or null when the mapping's section is cut.
+        $source = function (string $formKey, string $path) use (&$sources, $submission, $viewer): ?array {
             if (! array_key_exists($formKey, $sources)) {
-                $sources[$formKey] = self::sourceReport($submission, $formKey, $viewer);
+                $sources[$formKey] = self::readable(self::sourceReport($submission, $formKey, $viewer), $viewer);
+            }
+            $readable = $sources[$formKey];
+            $sectionKey = explode('.', $path, 2)[0];
+            if ($readable === null || ! in_array($sectionKey, $readable['sections'], true)) {
+                return null;
             }
 
-            return $sources[$formKey];
+            return [...$readable, 'is_giving' => in_array($sectionKey, $readable['giving'], true)];
         };
 
         foreach ($definition['sections'] ?? [] as $section) {
@@ -48,14 +61,15 @@ final class FillSuggestions
             if ($layout === 'church_table') {
                 foreach ($section['columns'] ?? [] as $column) {
                     $from = self::mapping($column);
-                    if ($from === null || ! empty($column['calc']) || ! ($report = $source($from['form']))) {
+                    if ($from === null || ! empty($column['calc'])) {
                         continue;
                     }
                     [$sourceSection, $sourceColumn] = array_pad(explode('.', $from['path'], 2), 2, null);
-                    if ($sourceColumn === null) {
+                    if ($sourceColumn === null || ! ($readable = $source($from['form'], $from['path']))) {
                         continue;
                     }
-                    $byChurch = self::rowsByChurch($report->answers[$sourceSection] ?? null);
+                    $report = $readable['report'];
+                    $byChurch = self::rowsByChurch($readable['answers'][$sourceSection] ?? null);
                     foreach ($answers[$key] ?? [] as $rowKey => $row) {
                         if ($rowKey === '_totals' || ! is_array($row) || ! isset($row['_church_id'])) {
                             continue;
@@ -63,6 +77,9 @@ final class FillSuggestions
                         $value = $byChurch[(int) $row['_church_id']][$sourceColumn] ?? null;
                         if (self::blank($row[$column['key']] ?? null) && self::usable($value)) {
                             $cells[] = self::cell("{$key}.{$rowKey}.{$column['key']}", $value, $report);
+                            if ($readable['is_giving']) {
+                                $givingReads[$report->id] = $report;
+                            }
                         }
                     }
                 }
@@ -71,17 +88,50 @@ final class FillSuggestions
             }
             foreach ([...($section['fields'] ?? []), ...($section['items'] ?? []), ...($layout === 'table' ? ($section['rows'] ?? []) : [])] as $field) {
                 $from = is_array($field) ? self::mapping($field) : null;
-                if ($from === null || ! isset($field['key']) || ! empty($field['calc']) || ! ($report = $source($from['form']))) {
+                if ($from === null || ! isset($field['key']) || ! empty($field['calc']) || ! ($readable = $source($from['form'], $from['path']))) {
                     continue;
                 }
-                $value = data_get($report->answers ?? [], $from['path']);
+                $report = $readable['report'];
+                $value = data_get($readable['answers'], $from['path']);
                 if (self::blank($answers[$key][$field['key']] ?? null) && self::usable($value)) {
                     $cells[] = self::cell("{$key}.{$field['key']}", $value, $report);
+                    if ($readable['is_giving']) {
+                        $givingReads[$report->id] = $report;
+                    }
                 }
             }
         }
 
+        // D2: a figure read from members' giving is a giving read, audited once per source report.
+        foreach ($givingReads as $report) {
+            GivingAccess::record($viewer, $report, 'suggestions');
+        }
+
         return $cells;
+    }
+
+    /**
+     * What the viewer may read of a source report: its answers with hidden items blanked
+     * (visible_if) and the viewer's section cut applied (D27, D2), as its paper view shows it.
+     *
+     * @return array{report: Submission, answers: array<string, mixed>, sections: list<string>, giving: list<string>}|null
+     */
+    private static function readable(?Submission $report, User $viewer): ?array
+    {
+        if ($report === null) {
+            return null;
+        }
+        $report->loadMissing(['form', 'formVersion']);
+        $definition = $report->formVersion->definition;
+        $answers = Visibility::mask($definition['sections'] ?? [], $report->answers ?? []);
+        [$definition, $answers] = SectionVisibility::filter($definition, $answers, $viewer, $report);
+
+        return [
+            'report' => $report,
+            'answers' => $answers,
+            'sections' => array_values(array_filter(array_column($definition['sections'] ?? [], 'key'), 'is_string')),
+            'giving' => GivingAccess::givingSections($definition),
+        ];
     }
 
     /** @return array{form: string, path: string}|null */

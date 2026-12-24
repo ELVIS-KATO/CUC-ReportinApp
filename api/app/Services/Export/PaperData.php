@@ -48,8 +48,17 @@ final class PaperData
 
     private const NUMERIC_TYPES = ['integer', 'decimal', 'percent', 'currency', 'calculated', 'rating'];
 
+    /** Places a percent prints with unless the definition sets `decimals` (95.3%). */
+    private const PERCENT_DECIMALS = 1;
+
+    /** Places any other non-whole number prints with unless the definition sets `decimals`. */
+    private const DECIMALS = 2;
+
     /** The language labels print in while a print is built (L11; English fallback per label). */
     private static string $locale = 'en';
+
+    /** The page of the model being built: table columns are fitted to it (ColumnFit). */
+    private static ?array $page = null;
 
     /**
      * @param  SubmissionRevision|null  $revision  a sent revision to show (its snapshot); null = the current answers
@@ -162,6 +171,7 @@ final class PaperData
 
         $letterhead = Letterhead::for($conferenceId, $locale);
         $time = fn (?DateTimeInterface $at) => self::time($at, $conferenceId);
+        $page = self::page($definition);
 
         $submittedBy = $send?->actor?->name ?? ($shown === null ? $submission->submitter?->name : null);
         $submittedAt = $send?->created_at ?? ($shown === null ? $submission->submitted_at : null);
@@ -181,6 +191,15 @@ final class PaperData
             'office_use_label' => $letterhead['office_use_label'],
         ];
 
+        $previousPage = self::$page;
+        self::$page = $page;
+        try {
+            $blocks = [...self::formNote($definition, ['instructions', 'instruction'], 'instructions'), ...self::blocks($definition, $answers, $ctx),
+                ...self::formNote($definition, ['notes'], 'footnote')];
+        } finally {
+            self::$page = $previousPage;
+        }
+
         return [
             'model' => self::MODEL,
             'locale' => $locale,
@@ -195,7 +214,7 @@ final class PaperData
                 'revision' => $shown?->version,
                 'latest_revision' => $latest?->version,
             ],
-            'page' => self::page($definition),
+            'page' => $page,
             'letterhead' => [
                 'conference' => $letterhead['conference'],
                 'lines' => $letterhead['letterhead'],
@@ -216,7 +235,7 @@ final class PaperData
                 'submitted_at' => $time($submittedAt),
                 'received_at' => $time($submission->received_at),
             ],
-            'blocks' => self::blocks($definition, $answers, $ctx),
+            'blocks' => $blocks,
             'footer' => [
                 'reference_no' => $submission->reference_no,
                 'version' => $shown?->version,
@@ -226,6 +245,25 @@ final class PaperData
             ],
             'warnings' => self::warnings($send),
         ];
+    }
+
+    /**
+     * The form's own printed text as a `note` block with no section: its instructions under the
+     * title block, its footnote (`notes`) after the last section, as the paper prints them.
+     *
+     * @param  list<string>  $keys  the definition keys that hold it, first found wins
+     * @return list<array<string, mixed>>
+     */
+    private static function formNote(array $definition, array $keys, string $role): array
+    {
+        foreach ($keys as $key) {
+            $text = self::nullable(self::label($definition[$key] ?? null));
+            if ($text !== null) {
+                return [['kind' => 'note', 'section' => null, 'block' => null, 'role' => $role, 'text' => $text]];
+            }
+        }
+
+        return [];
     }
 
     /** The subject line: the church and its district, the district, or the zone. */
@@ -383,11 +421,15 @@ final class PaperData
         }
         $meta = ['section' => $section['key'], 'block' => $block];
 
+        if ($layout === 'fields' && ($section['print_as'] ?? null) === 'row') {
+            $layout = 'row';
+        }
         $content = match ($layout) {
-            'fields', 'declaration' => self::fields($section['fields'] ?? [], $data, $meta, false),
-            'narrative' => self::fields($section['fields'] ?? [], $data, $meta, true),
-            'two_column_items' => self::twoColumns($section, $data, $meta),
-            'table' => [self::tableLayout($section, $data, $meta)],
+            'row' => [self::rowTable($section, $data, $meta, $context)],
+            'fields', 'declaration' => self::fields($section['fields'] ?? [], $data, $meta, false, $context),
+            'narrative' => self::fields($section['fields'] ?? [], $data, $meta, true, $context),
+            'two_column_items' => self::twoColumns($section, $data, $meta, $context),
+            'table' => [self::tableLayout($section, $data, $meta, $context)],
             'matrix', 'church_table' => [self::grid($section, $data, $meta)],
             'repeating_table' => [self::repeating($section, $data, $meta)],
             'blocks' => self::blockSections($section, $data, $context),
@@ -427,7 +469,7 @@ final class PaperData
      *
      * @return list<array<string, mixed>>
      */
-    private static function fields(array $fields, array $data, array $meta, bool $narrative): array
+    private static function fields(array $fields, array $data, array $meta, bool $narrative, array $context): array
     {
         $numbered = collect($fields)->contains(fn ($f) => is_array($f) && ($f['no'] ?? '') !== '');
         $blocks = [];
@@ -461,7 +503,7 @@ final class PaperData
 
                 continue;
             }
-            $value = self::fieldValue($field, $data, $meta);
+            $value = self::fieldValue($field, $data, $context);
             if ($type === 'long_text' && ($narrative || ! $numbered)) {
                 $flush();
                 $blocks[] = ['kind' => 'narrative', ...$meta, 'label' => self::label($field['label'] ?? null),
@@ -474,11 +516,36 @@ final class PaperData
                 'label' => self::label($field['label'] ?? null),
                 'value' => $value['text'],
                 ...self::numberKeys($value),
+                ...self::tickKeys($value),
             ];
         }
         $flush();
 
         return $blocks;
+    }
+
+    /**
+     * A fields section with `print_as: "row"`: the paper's grid of one row, each answer a column
+     * headed by its label (the Women's report per district, D30). The fill screen is unchanged.
+     */
+    private static function rowTable(array $section, array $data, array $meta, array $context): array
+    {
+        $columns = [];
+        $cells = [];
+        foreach ($section['fields'] ?? [] as $field) {
+            if (! is_array($field) || ! isset($field['key']) || in_array($field['type'] ?? null, ['heading', 'blank', 'static_text'], true)) {
+                continue;
+            }
+            $column = self::typedColumn(['type' => $field['type'] ?? 'integer', ...$field]);
+            if (($field['type'] ?? null) === 'auto') {
+                $column['align'] = $field['align'] ?? 'left';
+            }
+            $columns[] = $column;
+            $value = self::fieldValue($field, $data, $context);
+            $cells[] = self::cell($value['text'], ! empty($field['calc']) ? 'calc' : 'value', $value);
+        }
+
+        return self::table($meta, $columns, [self::headerRow($columns)], [['kind' => 'data', 'cells' => $cells]], null);
     }
 
     /** Numbered field items as a "No. | Item | Value" table (L109). */
@@ -498,7 +565,7 @@ final class PaperData
                 continue;
             }
             $rows[] = ['kind' => 'data', 'cells' => [
-                self::cell($item['no']),
+                self::noCell($item['no']),
                 self::cell($item['label']),
                 self::cell($item['value'], 'value', $item),
             ]];
@@ -508,7 +575,7 @@ final class PaperData
     }
 
     /** two_column_items: the left and right lists side by side, as the paper prints them. */
-    private static function twoColumns(array $section, array $data, array $meta): array
+    private static function twoColumns(array $section, array $data, array $meta, array $context): array
     {
         $left = [];
         $right = [];
@@ -522,16 +589,16 @@ final class PaperData
                 $left[] = $item;
             }
         }
-        $side = function (?array $item) use ($data, $meta): array {
+        $side = function (?array $item) use ($data, $context): array {
             if ($item === null) {
                 return [self::cell(null, 'value'), self::cell(null, 'value'), self::cell(null, 'value')];
             }
             if (in_array($item['type'] ?? null, ['heading', 'static_text'], true)) {
                 return [['kind' => 'heading', 'text' => self::label($item['text'] ?? $item['label'] ?? null), 'colspan' => 3]];
             }
-            $value = self::fieldValue($item, $data, $meta);
+            $value = self::fieldValue($item, $data, $context);
 
-            return [self::cell(self::nullable((string) ($item['no'] ?? ''))), self::cell(self::label($item['label'] ?? null)), self::cell($value['text'], 'value', $value)];
+            return [self::noCell($item['no'] ?? null), self::cell(self::label($item['label'] ?? null)), self::cell($value['text'], 'value', $value)];
         };
 
         $columns = [
@@ -551,7 +618,7 @@ final class PaperData
     }
 
     /** table layout: fixed rows, the definition's own columns ("No. | Activity | Number/Details"). */
-    private static function tableLayout(array $section, array $data, array $meta): array
+    private static function tableLayout(array $section, array $data, array $meta, array $context): array
     {
         $rows = array_values(array_filter($section['rows'] ?? [], 'is_array'));
         $declared = array_values(array_filter($section['columns'] ?? [], 'is_array'));
@@ -590,12 +657,12 @@ final class PaperData
 
                 continue;
             }
-            $value = self::fieldValue($row, $data, $meta);
+            $value = self::fieldValue($row, $data, $context);
             $label = self::label($row['label'] ?? null);
             if (! in_array('_no', $keys, true) && ($row['no'] ?? '') !== '') {
                 $label = $row['no'].'. '.$label;
             }
-            $cells = in_array('_no', $keys, true) ? [self::cell(self::nullable((string) ($row['no'] ?? '')))] : [];
+            $cells = in_array('_no', $keys, true) ? [self::noCell($row['no'] ?? null)] : [];
             $cells[] = self::cell($label);
             $cells[] = self::cell($value['text'], ! empty($row['calc']) ? 'calc' : 'value', $value);
             $out[] = ['kind' => 'data', 'cells' => $cells];
@@ -650,7 +717,7 @@ final class PaperData
                     continue;
                 }
                 $row = is_array($data[$def['key']] ?? null) ? $data[$def['key']] : [];
-                $cells = $numbered ? [self::cell(self::nullable((string) ($def['no'] ?? '')))] : [];
+                $cells = $numbered ? [self::noCell($def['no'] ?? null)] : [];
                 $cells[] = self::cell(self::label($def['label'] ?? $def['key']));
                 foreach ($typed as $c) {
                     $cells[] = self::typedCell($c, $row[$c['key']] ?? null);
@@ -688,8 +755,9 @@ final class PaperData
         $rows = [];
         $sums = [];
         $n = 0;
-        foreach ($data as $row) {
-            if (! is_array($row) || self::blankRow($row, $typed)) {
+        foreach ($data as $rowKey => $row) {
+            // The stored `_totals` (and any other `_` key) is not a row: the TOTAL row sums the rows.
+            if (str_starts_with((string) $rowKey, '_') || ! is_array($row) || self::blankRow($row, $typed)) {
                 continue;
             }
             $n++;
@@ -791,8 +859,10 @@ final class PaperData
 
     private static function table(array $meta, array $columns, array $headerRows, array $rows, ?array $totals): array
     {
-        return ['kind' => 'table', ...$meta, 'repeat_header' => true, 'columns' => $columns,
+        $table = ['kind' => 'table', ...$meta, 'repeat_header' => true, 'columns' => $columns,
             'header_rows' => $headerRows, 'rows' => $rows, 'totals' => $totals];
+
+        return self::$page === null ? $table : ColumnFit::fit($table, self::$page);
     }
 
     /** The leading columns of a grid: an optional "No." and the row label. */
@@ -887,7 +957,7 @@ final class PaperData
             return ['kind' => 'dotted', 'text' => null];
         }
 
-        return ['kind' => $kind, 'text' => $text, ...self::numberKeys($value)];
+        return ['kind' => $kind, 'text' => $text, ...self::numberKeys($value), ...self::tickKeys($value)];
     }
 
     private static function typedCell(array $column, mixed $value, ?string $kind = null): array
@@ -897,10 +967,35 @@ final class PaperData
         return self::cell($formatted['text'], $kind ?? (! empty($column['calc']) ? 'calc' : 'value'), $formatted);
     }
 
-    /** `num` (the number, for Excel number formats) and `money` on numeric cells and items. */
+    /** An item number cell: the number, or an empty cell where the paper leaves the No. blank. */
+    private static function noCell(mixed $no): array
+    {
+        $no = self::nullable(is_scalar($no) ? (string) $no : null);
+
+        return $no === null ? ['kind' => 'value', 'text' => ''] : ['kind' => 'value', 'text' => $no];
+    }
+
+    /**
+     * `num` (the number, for Excel number formats) and `money` on numeric cells and items; a percent
+     * also carries `percent: true` and its `decimals`.
+     */
     private static function numberKeys(array $value): array
     {
-        return isset($value['num']) ? ['num' => $value['num'], 'money' => $value['money']] : [];
+        if (! isset($value['num'])) {
+            return [];
+        }
+        $keys = ['num' => $value['num'], 'money' => $value['money']];
+        if (! empty($value['percent'])) {
+            $keys += ['percent' => true, 'decimals' => $value['decimals']];
+        }
+
+        return $keys;
+    }
+
+    /** `ticks` of a checkbox group: every option with whether it is ticked, as the paper's boxes. */
+    private static function tickKeys(array $value): array
+    {
+        return isset($value['ticks']) ? ['ticks' => $value['ticks']] : [];
     }
 
     private static function blankRow(array $row, array $columns): bool
@@ -917,9 +1012,16 @@ final class PaperData
 
     // ----------------------------------------------------------------- values
 
-    /** A scalar answer of a fields, items or table section; `auto` fields read their server source. */
-    private static function fieldValue(array $field, array $data, array $meta): array
+    /**
+     * A scalar answer of a fields, items or table section. An `auto` field with a `source` prints its
+     * server value (the district's name, the sender, the date sent), else the stored answer.
+     */
+    private static function fieldValue(array $field, array $data, array $context): array
     {
+        $source = $field['source'] ?? null;
+        if (($field['type'] ?? null) === 'auto' && is_string($source) && ($value = self::source($source, $context)) !== null) {
+            return ['text' => $value];
+        }
         $stored = isset($field['key']) ? ($data[$field['key']] ?? null) : null;
 
         return self::value($field, $stored);
@@ -933,10 +1035,11 @@ final class PaperData
      */
     private static function value(array $field, mixed $value): array
     {
-        if ($value === null || $value === '' || $value === []) {
-            return ['text' => null];
-        }
         $type = $field['type'] ?? 'text';
+        if ($value === null || $value === '' || $value === []) {
+            // An unanswered checkbox group still prints its empty boxes, as the paper does.
+            return $type === 'checkbox_group' && ! empty($field['options']) ? self::value($field, ['']) : ['text' => null];
+        }
         $locale = self::$locale;
         if (in_array($type, ['yes_no', 'declaration'], true)) {
             return ['text' => in_array($value, [true, 'true', 'yes', 1, '1'], true) ? __('cuc.print.yes', [], $locale) : __('cuc.print.no_answer', [], $locale)];
@@ -949,9 +1052,12 @@ final class PaperData
                     $labels[(string) $option['value']] = self::label($option['label'] ?? $option['value']);
                 }
             }
-            $values = is_array($value) ? $value : [$value];
+            $values = array_map(fn ($v) => is_scalar($v) ? (string) $v : '', is_array($value) ? $value : [$value]);
+            if ($type === 'checkbox_group' && $labels !== []) {
+                return self::ticks($labels, $values);
+            }
 
-            return ['text' => implode(', ', array_map(fn ($v) => is_scalar($v) ? ($labels[(string) $v] ?? (string) $v) : '', $values))];
+            return ['text' => implode(', ', array_map(fn ($v) => $labels[$v] ?? $v, $values))];
         }
         if ($type === 'month' && is_string($value) && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $value)) {
             return ['text' => CarbonImmutable::createFromFormat('!Y-m', $value)->locale($locale)->translatedFormat('F Y')];
@@ -974,8 +1080,14 @@ final class PaperData
             if ($type === 'currency') {
                 return ['text' => number_format((float) $number, 0), 'num' => $number, 'money' => true];
             }
+            if ($type === 'percent') {
+                $decimals = self::decimals($field, self::PERCENT_DECIMALS);
 
-            return ['text' => self::plain($number), 'num' => $number, 'money' => false];
+                return ['text' => self::plain(round((float) $number, $decimals), $decimals).'%', 'num' => $number, 'money' => false,
+                    'percent' => true, 'decimals' => $decimals];
+            }
+
+            return ['text' => self::plain($number, self::decimals($field, self::DECIMALS)), 'num' => $number, 'money' => false];
         }
         if (is_array($value)) {
             // Structured values (coordinate pairs, nested cells) render joined.
@@ -985,14 +1097,55 @@ final class PaperData
         return ['text' => (string) $value];
     }
 
-    /** A count or measure as typed: no thousands separator, no trailing ".0". */
-    private static function plain(int|float $number): string
+    /**
+     * A count or measure as typed: no thousands separator, rounded to $decimals places with the
+     * trailing zeros dropped (so 7.0 prints "7" and 3985.7142857 prints "3985.71").
+     */
+    private static function plain(int|float $number, int $decimals = self::DECIMALS): string
     {
-        if (is_float($number) && floor($number) === $number && abs($number) < 1e15) {
-            return (string) (int) $number;
+        if (is_int($number)) {
+            return (string) $number;
+        }
+        $rounded = round($number, $decimals);
+        if (floor($rounded) === $rounded && abs($rounded) < 1e15) {
+            return (string) (int) $rounded;
+        }
+        $text = rtrim(rtrim(number_format($rounded, $decimals, '.', ''), '0'), '.');
+
+        return $text === '-0' ? '0' : $text;
+    }
+
+    /** The places a number prints with: the definition's `decimals` (0 to 6), else $default. */
+    private static function decimals(array $field, int $default): int
+    {
+        $decimals = $field['decimals'] ?? null;
+
+        return is_int($decimals) && $decimals >= 0 && $decimals <= 6 ? $decimals : $default;
+    }
+
+    /**
+     * A checkbox group as the paper prints it: every option with its box, ticked or not, in the
+     * definition's order (☑ ticked, ☐ not). A stored value that is no option is listed after them.
+     *
+     * @param  array<string, string>  $labels  option value => label
+     * @param  list<string>  $values
+     */
+    private static function ticks(array $labels, array $values): array
+    {
+        $ticks = [];
+        foreach ($labels as $optionValue => $label) {
+            $ticks[] = ['label' => $label, 'ticked' => in_array((string) $optionValue, $values, true)];
+        }
+        foreach ($values as $v) {
+            if ($v !== '' && ! array_key_exists($v, $labels)) {
+                $ticks[] = ['label' => $v, 'ticked' => true];
+            }
         }
 
-        return (string) $number;
+        return [
+            'text' => implode('   ', array_map(fn ($t) => ($t['ticked'] ? '☑' : '☐').' '.$t['label'], $ticks)),
+            'ticks' => $ticks,
+        ];
     }
 
     private static function nullable(?string $text): ?string

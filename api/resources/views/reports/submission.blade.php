@@ -15,7 +15,7 @@
 <head>
 <meta charset="utf-8">
 <style>
-    @page { size: A4 {{ $page['orientation'] }}; margin: {{ $m['top'] }}mm {{ $m['right'] }}mm {{ $m['bottom'] }}mm {{ $m['left'] }}mm; }
+    @page { size: {{ $page['size'] }} {{ $page['orientation'] }}; margin: {{ $m['top'] }}mm {{ $m['right'] }}mm {{ $m['bottom'] }}mm {{ $m['left'] }}mm; }
     body { font-family: DejaVu Sans, sans-serif; font-size: {{ $font }}pt; color: #111; line-height: 1.25; }
     .pfoot { position: fixed; left: 0; right: 0; bottom: -{{ $footerBottom }}mm; font-size: {{ $small }}pt; color: #444; line-height: 1.15; }
     .head { display: table; width: 100%; border-bottom: 1.4pt solid #003365; padding-bottom: 4px; margin-bottom: 6px; }
@@ -31,16 +31,23 @@
     table.tb { width: 100%; border-collapse: collapse; margin: 3px 0 4px; }
     table.tb td { padding: 1px 4px 1px 0; vertical-align: bottom; }
     .meta { font-size: {{ $small }}pt; color: #333; margin: 2px 0 6px; }
-    h2 { font-size: {{ $font + 1 }}pt; margin: 9px 0 3px; text-transform: uppercase; }
+    h2 { font-size: {{ $font + 1 }}pt; margin: 9px 0 3px; text-transform: uppercase; page-break-after: avoid; }
     h2.caption { font-size: {{ $font + 1 }}pt; border-bottom: 0.8pt solid #333; padding-bottom: 1px; }
-    h3 { font-size: {{ $font }}pt; margin: 7px 0 2px; }
+    h3 { font-size: {{ $font }}pt; margin: 7px 0 2px; page-break-after: avoid; }
     .office { font-weight: normal; font-size: {{ $small }}pt; color: #555; text-transform: none; }
-    .instructions { font-style: italic; margin: 0 0 3px; }
-    table.grid { width: 100%; border-collapse: collapse; margin: 2px 0 6px; }
-    table.grid th, table.grid td { border: 0.6pt solid #333; padding: 2px 3px; vertical-align: top; word-wrap: break-word; }
+    .instructions { font-style: italic; margin: 0 0 3px; page-break-after: avoid; }
+    /* Fixed layout: the column weights (placed by PaperPrint) decide the widths, never a long word,
+       so every column stays on the page (D44); long words and numbers wrap. The first row is a
+       zero-height row of one cell per column, as fixed layout takes the widths from the first row. */
+    table.grid { width: 100%; table-layout: fixed; border-collapse: collapse; margin: 2px 0 6px; }
+    table.grid th, table.grid td { border: 0.6pt solid #333; padding: 2px 3px; vertical-align: top; overflow-wrap: anywhere; }
+    table.grid tr.sizer th { border: none; padding: 0; height: 0; font-size: 0; line-height: 0; background: none; }
     table.grid th { font-weight: bold; text-align: center; vertical-align: middle; background: #f0f0f0; }
     table.grid thead { display: table-header-group; }
     table.grid tr { page-break-inside: avoid; }
+    /* A table never leaves its header, or a heading row, alone at the foot of a page: the header
+       stays with the first rows, and the totals row with the last one. */
+    table.grid thead tr, table.grid tr.lead, table.grid tr.heading, table.grid tr.before-totals { page-break-after: avoid; }
     td.heading { font-weight: bold; background: #f6f6f6; }
     tr.totals td { font-weight: bold; }
     td.calc { background: #fafafa; }
@@ -50,6 +57,7 @@
     table.lines td { padding: 2px 4px 2px 0; vertical-align: bottom; }
     table.lines td.lab { width: 55%; }
     table.lines tr.h td { font-weight: bold; padding-top: 5px; }
+    table.lines tr.h, table.lines tr.lead { page-break-after: avoid; }
     .dots { border-bottom: 0.7pt dotted #333; }
     .val { border-bottom: 0.4pt dotted #999; }
     .narr { margin: 3px 0 6px; }
@@ -57,6 +65,7 @@
     .narr .text { white-space: pre-wrap; margin: 2px 0; }
     .ruled { border-bottom: 0.7pt dotted #333; height: {{ round($font * 0.6, 1) }}mm; }
     .note { margin: 3px 0 5px; }
+    .note.instructions-note { font-style: italic; }
     table.sign { width: 100%; border-collapse: collapse; margin: 6px 0 8px; }
     table.sign td { padding: 4px 6px 2px 0; vertical-align: bottom; }
     .confirmed { font-size: {{ $small }}pt; color: #555; }
@@ -117,17 +126,26 @@
 
         @case('table')
             @php $t = PaperPrint::placeTable($block); @endphp
+            @php
+                $dataRows = count($t['rows']);
+                $rowClass = function (int $i, array $row) use ($dataRows, $t) {
+                    $classes = [];
+                    if ($i < PaperPrint::LEAD_ROWS - 1) { $classes[] = 'lead'; }
+                    if ($row['kind'] === 'heading') { $classes[] = 'heading'; }
+                    if ($t['totals'] && $i === $dataRows - 1) { $classes[] = 'before-totals'; }
+                    return implode(' ', $classes);
+                };
+            @endphp
             <table class="grid">
-                @if($t['header'] !== [])
                 <thead>
+                    <tr class="sizer">@foreach($t['widths'] as $w)<th style="width: {{ $w }}%"></th>@endforeach</tr>
                     @foreach($t['header'] as $hr)
                     <tr>@foreach($hr as $h)<th colspan="{{ $h['colspan'] }}" rowspan="{{ $h['rowspan'] }}" style="width: {{ $h['width'] }}%">{{ $h['text'] }}</th>@endforeach</tr>
                     @endforeach
                 </thead>
-                @endif
                 <tbody>
                     @foreach($t['rows'] as $row)
-                    <tr>@foreach($row['cells'] as $c)<td colspan="{{ $c['colspan'] }}" style="width: {{ $c['width'] }}%" class="{{ $c['kind'] === 'heading' ? 'heading a-left' : $c['kind'].' a-'.$c['align'] }}">{{ $c['text'] ?? '' }}</td>@endforeach</tr>
+                    <tr class="{{ $rowClass($loop->index, $row) }}">@foreach($row['cells'] as $c)<td colspan="{{ $c['colspan'] }}" style="width: {{ $c['width'] }}%" class="{{ $c['kind'] === 'heading' ? 'heading a-left' : $c['kind'].' a-'.$c['align'] }}">{{ $c['text'] ?? '' }}</td>@endforeach</tr>
                     @endforeach
                     @if($t['totals'])
                     <tr class="totals">@foreach($t['totals'] as $c)<td colspan="{{ $c['colspan'] }}" style="width: {{ $c['width'] }}%" class="{{ $c['kind'] === 'heading' ? 'a-left' : $c['kind'].' a-'.$c['align'] }}">{{ $c['text'] ?? '' }}</td>@endforeach</tr>
@@ -142,7 +160,7 @@
                     @if(!empty($item['heading']))
                         <tr class="h"><td colspan="2">{{ $item['no'] ? $item['no'].'. ' : '' }}{{ $item['label'] }}</td></tr>
                     @else
-                        <tr><td class="lab">{{ $item['no'] ? $item['no'].'. ' : '' }}{{ $item['label'] }}{{ $item['label'] !== '' ? ':' : '' }}</td>
+                        <tr class="{{ $loop->index < PaperPrint::LEAD_ROWS - 1 ? 'lead' : '' }}"><td class="lab">{{ $item['no'] ? $item['no'].'. ' : '' }}{{ PaperPrint::lineLabel($item['label']) }}</td>
                             <td class="{{ $item['value'] === null ? 'dots' : 'val' }}">{{ $item['value'] ?? '' }}&nbsp;</td></tr>
                     @endif
                 @endforeach
@@ -163,7 +181,7 @@
             @break
 
         @case('note')
-            <div class="note">{{ $block['text'] }}</div>
+            <div class="note{{ ($block['role'] ?? null) === 'instructions' ? ' instructions-note' : '' }}">{{ $block['text'] }}</div>
             @break
 
         @case('sign_off')

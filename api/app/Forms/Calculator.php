@@ -2,8 +2,8 @@
 
 namespace App\Forms;
 
-use App\Forms\Formula\Context;
 use App\Forms\Formula\Evaluator;
+use App\Forms\Formula\FormulaException;
 
 /**
  * Recalculates every calculated field of a submission. The server does this on
@@ -77,7 +77,11 @@ final class Calculator
                 continue;
             }
             $context = self::context($answers, $prevAnswers, $churchCounts, $statsMetrics, $monthlySums, false, $extras);
-            $value = Evaluator::evaluateString($default['expr'], $context);
+            try {
+                $value = Evaluator::evaluateString($default['expr'], $context);
+            } catch (FormulaException) {
+                continue; // a starting value that does not parse (a pre-v2 version, D45) stays blank
+            }
             $answers[$default['section_key']][$default['key']] = self::normalise($value);
         }
     }

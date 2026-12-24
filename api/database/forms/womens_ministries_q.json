@@ -129,12 +129,15 @@
         {
           "key": "scholarships_division",
           "label": {
-            "en": "Scholarships Award through Division WM"
+            "en": "Scholarships Awarded through Division WM"
           },
           "type": "integer",
           "required": true,
           "zero": "allowed",
-          "min": 0
+          "min": 0,
+          "_notes": {
+            "label_source": "Scholar-ships Award through Division WM"
+          }
         },
         {
           "key": "baptisms",
@@ -146,7 +149,8 @@
           "zero": "allowed",
           "min": 0
         }
-      ]
+      ],
+      "print_as": "row"
     }
   ],
   "checks": [],

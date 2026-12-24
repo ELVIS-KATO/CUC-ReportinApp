@@ -91,17 +91,14 @@ final class Definition
                 continue;
             }
 
-            foreach ($section['fields'] ?? [] as $field) {
-                $out[] = $this->normaliseField($field, $sectionKey, $layout);
-            }
-            foreach ($section['items'] ?? [] as $field) {
-                $out[] = $this->normaliseField($field, $sectionKey, $layout);
+            // Row markers (heading, blank) have no key and no answer, wherever they sit.
+            foreach ([...($section['fields'] ?? []), ...($section['items'] ?? [])] as $field) {
+                if (! self::isMarker($field)) {
+                    $out[] = $this->normaliseField($field, $sectionKey, $layout);
+                }
             }
             foreach ($section['rows'] ?? [] as $row) {
-                if (($row['type'] ?? null) === 'heading' || ($row['type'] ?? null) === 'blank') {
-                    continue;
-                }
-                if ($layout === 'repeating_table') {
+                if (self::isMarker($row) || $layout === 'repeating_table') {
                     continue; // repeating rows are column-defined, not scalar fields
                 }
                 $out[] = $this->normaliseField($row, $sectionKey, $layout);
@@ -243,6 +240,11 @@ final class Definition
         return $out;
     }
 
+    private static function isMarker(mixed $element): bool
+    {
+        return ! is_array($element) || in_array($element['type'] ?? null, DefinitionValidator::MARKER_TYPES, true);
+    }
+
     private function normaliseField(array $field, string $sectionKey, string $layout): array
     {
         return [
@@ -269,7 +271,9 @@ final class Definition
 
     private function validate(): void
     {
-        $issues = DefinitionValidator::issues($this->data, complete: false);
+        // Structural rules only (D45): the full v2 rules run where a definition is published (the
+        // form builder, FormSeeder); a version published under the older rules must still load.
+        $issues = DefinitionValidator::structural($this->data);
         if ($issues !== []) {
             $key = is_scalar($this->data['key'] ?? null) ? (string) $this->data['key'] : '?';
             $first = $issues[0];

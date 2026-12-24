@@ -3,7 +3,7 @@
   "key": "church_monthly",
   "display_name": "Quarterly Church Statistics (President's Office)",
   "title": {
-    "en": "QUARTERLY REPORT TO THE OFFICE CUC PRESIDENT – REPORT REQUIRED FROM ALL DISTRICTS",
+    "en": "QUARTERLY REPORT TO THE OFFICE OF THE CUC PRESIDENT – REPORT REQUIRED FROM ALL DISTRICTS",
     "lg": null
   },
   "instruction": {
@@ -126,7 +126,7 @@
         {
           "key": "ss_membership",
           "label": {
-            "en": "Total sabbath school membership"
+            "en": "Total Sabbath School membership"
           },
           "type": "integer",
           "required": true,
@@ -271,7 +271,7 @@
             "path": "stats.4a"
           },
           "label": {
-            "en": "No of Baptisms {qs} – {qe} {y}"
+            "en": "No. of Baptisms {qs} – {qe} {y}"
           },
           "type": "integer",
           "required": true,
@@ -286,7 +286,7 @@
         {
           "key": "lessons_next_qtr",
           "label": {
-            "en": "No of Lesson bought Quarterly for {nq}, Qtr"
+            "en": "No. of lesson quarterlies bought for the {nq} Qtr"
           },
           "type": "integer",
           "required": false,
@@ -301,7 +301,7 @@
         {
           "key": "devotions_bought",
           "label": {
-            "en": "No of Morning Devotions bought Quarterly by {qe}"
+            "en": "No. of Morning Devotions bought Quarterly by {qe}"
           },
           "type": "integer",
           "required": false,
@@ -316,7 +316,7 @@
         {
           "key": "stats_reports",
           "label": {
-            "en": "No of Quarterly Statistical reports Submitted by {qe}"
+            "en": "No. of Quarterly Statistical reports Submitted by {qe}"
           },
           "type": "integer",
           "read_only": true,
@@ -331,7 +331,7 @@
         {
           "key": "dept_reports",
           "label": {
-            "en": "No of Departmental reports Submitted by {qe}"
+            "en": "No. of Departmental reports Submitted by {qe}"
           },
           "type": "integer",
           "read_only": true,
@@ -345,7 +345,7 @@
         {
           "key": "congregations_locator",
           "label": {
-            "en": "No of congregations uploaded on Church locator by {qe}"
+            "en": "No. of congregations uploaded on Church locator by {qe}"
           },
           "type": "integer",
           "required": false,
@@ -434,5 +434,8 @@
     "orientation": "landscape",
     "font_pt": 8,
     "margins_mm": 10
+  },
+  "_notes": {
+    "title_source": "QUARTERLY REPORT TO THE OFFICE CUC PRESIDENT – REPORT REQUIRED FROM ALL DISTRICTS"
   }
 }

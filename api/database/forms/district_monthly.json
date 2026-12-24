@@ -46,7 +46,8 @@
           "type": "auto",
           "read_only": true,
           "prefill": null,
-          "required": false
+          "required": false,
+          "source": "pastor.name"
         },
         {
           "key": "a_district",
@@ -55,7 +56,8 @@
           },
           "type": "auto",
           "read_only": true,
-          "required": false
+          "required": false,
+          "source": "district.name"
         },
         {
           "key": "a_zone",
@@ -64,7 +66,8 @@
           },
           "type": "auto",
           "read_only": true,
-          "required": false
+          "required": false,
+          "source": "zone.name"
         },
         {
           "key": "a_organised_churches",
@@ -113,7 +116,8 @@
           },
           "type": "auto",
           "read_only": true,
-          "required": false
+          "required": false,
+          "source": "submission.date"
         }
       ]
     },
@@ -1215,18 +1219,13 @@
         {
           "key": "n_declaration",
           "label": {
-            "en": "I certify that the information provided in this report is true and reflects the pastoral, evangelistic, administrative and financial activities conducted in my district during the reporting month."
+            "en": "Confirmed"
           },
           "type": "declaration",
-          "required": true
-        },
-        {
-          "key": "n_leader_name",
-          "label": {
-            "en": "DISTRICT LEADER (PASTOR) Name"
-          },
-          "type": "text",
-          "required": true
+          "required": true,
+          "_notes": {
+            "label_source": "I certify that the information provided in this report is true and reflects the pastoral, evangelistic, administrative and financial activities conducted in my district during the reporting month."
+          }
         }
       ]
     },

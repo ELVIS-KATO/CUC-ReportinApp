@@ -16,7 +16,10 @@
       "type": "auto",
       "source": "period.label",
       "label": {
-        "en": "quoter"
+        "en": "Quarter"
+      },
+      "_notes": {
+        "label_source": "quoter"
       }
     },
     {

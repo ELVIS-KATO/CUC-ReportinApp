@@ -33,6 +33,24 @@ const B2_LANDSCAPE = [
 const B2_CHANGES = [
     'sabbath_school_q' => ['g.g2' => ['default_expr' => "monthly_sum('c.c5')"], 'g.g4' => ['default_expr' => "monthly_sum('c.c9')"]],
     'womens_ministries_q' => ['report.entity' => ['source' => 'district.name']],
+    // Phase 4 review (paper-F7): the District Leader's A items print what the server knows.
+    'district_monthly' => [
+        'a.a_leader_name' => ['source' => 'pastor.name'], 'a.a_district' => ['source' => 'district.name'],
+        'a.a_zone' => ['source' => 'zone.name'], 'a.a_submission_date' => ['source' => 'submission.date'],
+    ],
+];
+
+/**
+ * Phase 4 review (paper-F5, paper-F6; D3, L107): typed names and signatures printed beside the
+ * digital sign-off are gone from the new versions; the sign-off is the only name. The stewardship
+ * leader's signature is removed by D3. Reports already filled keep them on their own version (D45).
+ */
+const B2_REMOVED = [
+    'district_monthly' => ['n.n_leader_name'],
+    'sabbath_school_q' => ['l.l_leader_name'],
+    'land_q' => ['g.signature'],
+    'development_h' => ['sign.district_leader'],
+    'stewardship_q' => ['church.*.sign.coordinator_name', 'church.*.sign.district_leader_name'],
 ];
 
 /** Element keys that decide what an answer is and how it is read; labels, notes and layout are free. */
@@ -156,8 +174,11 @@ test('every v2 definition keeps the answers of its v1 one, path for path (D45, L
     $old = DefinitionUpgrader::toV2(b2Load(B2_FIXTURES."/{$key}.json"));
     $new = b2Load(database_path("forms/{$key}.json"));
 
-    $oldPaths = b2AnswerPaths($old);
+    $oldPaths = array_diff_key(b2AnswerPaths($old), array_flip(B2_REMOVED[$key] ?? []));
     $newPaths = b2AnswerPaths($new);
+    foreach (B2_REMOVED[$key] ?? [] as $path) {
+        expect(b2AnswerPaths($old))->toHaveKey($path); // a listed removal names a real v1 answer
+    }
     expect(array_keys($newPaths))->toBe(array_keys($oldPaths), "{$key}: an answer path was lost, renamed or added");
 
     foreach ($oldPaths as $path => $meaning) {
@@ -209,9 +230,15 @@ test('the sections with signature lines on paper end in a sign-off (D3)', functi
         'district_monthly' => [['n_sign_off', ['submitter']]],
         'sabbath_school_q' => [['l_sign_off', ['submitter']]],
         'development_h' => [['sign_off', ['submitter']]],
-        'stewardship_q' => [['sign_off', ['submitter']]],
         'land_q' => [['g_sign_off', ['receiver']]],
     ]);
+
+    // Stewardship is one sheet per church: each church block ends in its own sign-off, right after
+    // the paper's signature lines (paper-F5).
+    $inner = collect(b2Load(database_path('forms/stewardship_q.json'))['sections'])->firstWhere('key', 'church')['block_sections'];
+    $keys = array_column($inner, 'key');
+    expect(array_slice($keys, -2))->toBe(['sign', 'sign_off'])
+        ->and(end($inner)['entries'])->toBe([['role' => 'submitter', 'label' => ['en' => 'District Leader']]]);
 });
 
 test('the Women\'s zone version is kept unchanged as history; the current file is per district (L118)', function () {

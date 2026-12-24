@@ -1180,18 +1180,13 @@
         {
           "key": "l_declaration",
           "label": {
-            "en": "I certify this report is accurate"
+            "en": "Confirmed"
           },
           "type": "declaration",
-          "required": true
-        },
-        {
-          "key": "l_leader_name",
-          "label": {
-            "en": "DISTRICT LEADER Name"
-          },
-          "type": "text",
-          "required": true
+          "required": true,
+          "_notes": {
+            "label_source": "I certify this report is accurate"
+          }
         }
       ]
     },

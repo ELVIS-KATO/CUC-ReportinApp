@@ -4,6 +4,7 @@ use App\Forms\Calculator;
 use App\Forms\Checks;
 use App\Forms\Completeness;
 use App\Forms\Definition;
+use App\Forms\DefinitionValidator;
 use App\Forms\Visibility;
 
 /**
@@ -83,11 +84,27 @@ test('a v1 definition is upgraded when the engine constructs it', function () {
         ->and($definition->fields()[0]['type'])->toBe('single_choice');
 });
 
-test('the engine refuses an invalid v2 definition with the issue code', function () {
+test('the engine refuses a definition it cannot run, with the issue code', function () {
     expect(fn () => new Definition([
         'schema_version' => 2, 'key' => 'bad', 'cycle' => 'monthly', 'entry_mode' => 'district',
-        'sections' => [['key' => 's', 'layout' => 'fields', 'fields' => [['key' => 'c', 'type' => 'single_choice']]]],
-    ]))->toThrow(InvalidArgumentException::class, 'missing_options');
+        'sections' => [['key' => 's', 'layout' => 'fields', 'fields' => [['key' => 'c', 'type' => 'telepathy']]]],
+    ]))->toThrow(InvalidArgumentException::class, 'unknown_type');
+});
+
+test('publishing holds a definition to every v2 rule; the engine runs a stored version on its structure (api-F1, D45)', function () {
+    // A choice without options, a minimum written as text and a starting value that does not parse:
+    // what the builder accepted before schema v2.
+    $old = [
+        'schema_version' => 2, 'key' => 'old', 'title' => ['en' => 'OLD'], 'subject_level' => 'district', 'cycle' => 'monthly', 'entry_mode' => 'district',
+        'sections' => [['key' => 's', 'layout' => 'fields', 'fields' => [
+            ['key' => 'c', 'type' => 'single_choice'],
+            ['key' => 'n', 'type' => 'integer', 'min' => '0'],
+            ['key' => 'd', 'type' => 'integer', 'default_expr' => 'sum('],
+        ]]],
+    ];
+    expect(array_column(DefinitionValidator::issues($old), 'code'))->toBe(['missing_options', 'invalid_range', 'invalid_formula'])
+        ->and(DefinitionValidator::structural($old))->toBe([])
+        ->and((new Definition($old))->fields())->toHaveCount(3);
 });
 
 test('hidden items are not required: completeness skips a hidden field, section, matrix row and column', function () {

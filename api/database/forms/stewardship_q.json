@@ -3,7 +3,7 @@
   "key": "stewardship_q",
   "display_name": "Stewardship Quarterly Report",
   "title": {
-    "en": "STEWARDSHIP QUARTLY PROGRESS REPORT FORM",
+    "en": "STEWARDSHIP QUARTERLY PROGRESS REPORT FORM",
     "lg": null
   },
   "cycle": "quarterly",
@@ -182,7 +182,10 @@
             {
               "key": "wop_attendance",
               "label": {
-                "en": "Total attendence"
+                "en": "Total attendance"
+              },
+              "_notes": {
+                "label_source": "Total attendence"
               }
             },
             {
@@ -307,22 +310,6 @@
           "layout": "fields",
           "fields": [
             {
-              "key": "coordinator_name",
-              "label": {
-                "en": "Stewardship Coordinator, Name"
-              },
-              "type": "text",
-              "required": true
-            },
-            {
-              "key": "district_leader_name",
-              "label": {
-                "en": "District Leader Name"
-              },
-              "type": "text",
-              "required": true
-            },
-            {
               "key": "treasurer_name",
               "label": {
                 "en": "Local church Treasurer, Name"
@@ -337,6 +324,18 @@
               },
               "type": "declaration",
               "required": true
+            }
+          ]
+        },
+        {
+          "key": "sign_off",
+          "layout": "sign_off",
+          "entries": [
+            {
+              "role": "submitter",
+              "label": {
+                "en": "District Leader"
+              }
             }
           ]
         }
@@ -359,18 +358,6 @@
           }
         }
       ]
-    },
-    {
-      "key": "sign_off",
-      "layout": "sign_off",
-      "entries": [
-        {
-          "role": "submitter",
-          "label": {
-            "en": "District Leader"
-          }
-        }
-      ]
     }
   ],
   "checks": [],
@@ -378,5 +365,8 @@
     "paper": "A4",
     "orientation": "portrait",
     "font_pt": 10
+  },
+  "_notes": {
+    "title_source": "STEWARDSHIP QUARTLY PROGRESS REPORT FORM"
   }
 }

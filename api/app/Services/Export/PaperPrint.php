@@ -20,6 +20,9 @@ final class PaperPrint
     /** A section with more rows than this is let to break across pages even when it asks to keep together. */
     private const KEEP_TOGETHER_ROWS = 25;
 
+    /** A table's header (or a section title) stays on the page with at least this many first rows (D44). */
+    public const LEAD_ROWS = 3;
+
     /** @return array<string, mixed> */
     public static function extras(array $paper, ?int $conferenceId = null): array
     {
@@ -107,6 +110,17 @@ final class PaperPrint
         }
 
         return ['header' => $header, 'rows' => $rows, 'totals' => $totals, 'widths' => $widths];
+    }
+
+    /** A line item's label with its colon, unless the paper's wording already ends in ':' or '.'. */
+    public static function lineLabel(string $label): string
+    {
+        $trimmed = rtrim($label);
+        if ($trimmed === '' || str_ends_with($trimmed, ':') || str_ends_with($trimmed, '.')) {
+            return $trimmed;
+        }
+
+        return $trimmed.':';
     }
 
     /** "A. TITLE" as the paper prints it. */

@@ -43,6 +43,12 @@ final class StructureTimeline
     /** True while StructureService writes placements itself (the model hooks stand aside). */
     public static bool $managing = false;
 
+    /**
+     * True during a batch of structure writes (the church import): saves still forget the memo, but
+     * the epoch (it depends on periods only, which structure writes never change) is kept.
+     */
+    public static bool $batching = false;
+
     public static function instance(): self
     {
         return app(self::class);
@@ -53,7 +59,9 @@ final class StructureTimeline
         $self = self::instance();
         $self->data = [];
         $self->cache = [];
-        $self->epochs = [];
+        if (! self::$batching) {
+            $self->epochs = [];
+        }
     }
 
     // ---- reads --------------------------------------------------------------------------------
@@ -209,6 +217,38 @@ final class StructureTimeline
         return self::instance()->load(self::conference($conferenceId))['districts'][$districtId]['spans'] ?? [];
     }
 
+    /**
+     * Is the district listed on every day from $from on (not retired, and placed without a gap up
+     * to an open end)? A church restored, created or moved into it from $from stays under a listed
+     * district for good (L83).
+     */
+    public static function districtListedFrom(int $districtId, string $from, ?int $conferenceId = null): bool
+    {
+        $district = self::instance()->load(self::conference($conferenceId))['districts'][$districtId] ?? null;
+
+        return $district !== null && $district['retired'] === null && self::coversFrom($district['spans'], $from);
+    }
+
+    /** Is the zone listed on every day from $from on (a zone has no placements: never retired after)? */
+    public static function zoneListedFrom(int $zoneId, string $from, ?int $conferenceId = null): bool
+    {
+        $zones = self::instance()->load(self::conference($conferenceId))['zones'];
+
+        return array_key_exists($zoneId, $zones) && $zones[$zoneId] === null;
+    }
+
+    /** The first day of the placement in force on the date (null: since always, or no placement). */
+    public static function placementStart(array $spans, string $on): ?string
+    {
+        foreach ($spans as [$from, $to]) {
+            if (($from === null || $from <= $on) && ($to === null || $on < $to)) {
+                return $from;
+            }
+        }
+
+        return null;
+    }
+
     /** The first day of the conference's structure: its earliest period start (else 2000-01-01). */
     public static function epoch(?int $conferenceId = null): string
     {
@@ -303,6 +343,26 @@ final class StructureTimeline
         }
 
         return null;
+    }
+
+    /** @param list<array{0: ?string, 1: ?string, 2: int}> $spans placed without a gap from $from to an open end */
+    private static function coversFrom(array $spans, string $from): bool
+    {
+        $day = $from;
+        foreach ($spans as [$f, $t]) {
+            if ($t !== null && $t <= $day) {
+                continue;
+            }
+            if ($f !== null && $f > $day) {
+                return false;
+            }
+            if ($t === null) {
+                return true;
+            }
+            $day = $t;
+        }
+
+        return false;
     }
 
     private static function conference(?int $conferenceId): int

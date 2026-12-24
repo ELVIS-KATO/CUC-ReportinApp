@@ -27,9 +27,9 @@ class StructureAdminController extends Controller
 
     /** Audit actions shown in an item's history, by subject type. */
     private const HISTORY_ACTIONS = [
-        'zone' => ['zone.create', 'zone.update', 'zone.retire', 'zone.restore'],
-        'district' => ['district.create', 'district.update', 'district.move', 'district.move_applied', 'district.retire', 'district.restore'],
-        'church' => ['church.create', 'church.update', 'church.move', 'church.move_applied', 'church.retire', 'church.restore'],
+        'zone' => ['zone.create', 'zone.update', 'zone.retire', 'zone.retire_cancelled', 'zone.restore'],
+        'district' => ['district.create', 'district.update', 'district.move', 'district.move_applied', 'district.retire', 'district.retire_cancelled', 'district.restore'],
+        'church' => ['church.create', 'church.update', 'church.move', 'church.move_applied', 'church.retire', 'church.retire_cancelled', 'church.restore'],
         'structure_type' => ['structure_type.create', 'structure_type.update', 'structure_type.retire', 'structure_type.restore'],
     ];
 
@@ -50,7 +50,7 @@ class StructureAdminController extends Controller
         $zones = Zone::query()->orderBy('sort')->orderBy('id')->get();
         $districts = District::query()->orderBy('name')->get();
         $churches = Church::query()->orderBy('name')->get();
-        $presenter = new StructurePresenter;
+        $presenter = new StructurePresenter($request->user());
         $presenter->remember($districts, $zones);
 
         // Placement on `on` (else the first later one: created from a later date, or in a gap).
@@ -255,7 +255,7 @@ class StructureAdminController extends Controller
         ]);
         $church = StructureService::createChurch($input, $request->user());
 
-        return response()->json(['church' => (new StructurePresenter)->church($church)], 201);
+        return response()->json(['church' => (new StructurePresenter($request->user()))->church($church)], 201);
     }
 
     public function updateChurch(Request $request, Church $church): JsonResponse
@@ -267,7 +267,7 @@ class StructureAdminController extends Controller
             ...self::churchDetailRules(),
         ]);
 
-        return response()->json(['church' => (new StructurePresenter)->church(
+        return response()->json(['church' => (new StructurePresenter($request->user()))->church(
             StructureService::updateChurch($church, $input, $request->user()))]);
     }
 
@@ -312,7 +312,7 @@ class StructureAdminController extends Controller
         $input = $request->validate(['district_id' => ['required', 'integer'], 'from_date' => ['required', ...self::DATE]]);
         $result = StructureService::moveChurch($church, (int) $input['district_id'], $input['from_date'], $request->user());
 
-        return response()->json(['church' => (new StructurePresenter)->church($result['church']),
+        return response()->json(['church' => (new StructurePresenter($request->user()))->church($result['church']),
             'applied' => $result['applied'], 'preview' => $result['preview']]);
     }
 
@@ -329,14 +329,14 @@ class StructureAdminController extends Controller
     {
         $input = $request->validate(['retired_on' => ['required', ...self::DATE]]);
 
-        return $this->itemResponse(StructureService::retire($this->item($kind, $id), $input['retired_on'], $request->user()));
+        return $this->itemResponse($request, StructureService::retire($this->item($kind, $id), $input['retired_on'], $request->user()));
     }
 
     public function restore(Request $request, string $kind, int $id): JsonResponse
     {
         $input = $request->validate(['from_date' => ['nullable', ...self::DATE]]);
 
-        return $this->itemResponse(StructureService::restore($this->item($kind, $id), $input['from_date'] ?? null, $request->user()));
+        return $this->itemResponse($request, StructureService::restore($this->item($kind, $id), $input['from_date'] ?? null, $request->user()));
     }
 
     private function item(string $kind, int $id): Zone|District|Church
@@ -350,9 +350,9 @@ class StructureAdminController extends Controller
         return $model::query()->findOrFail($id);
     }
 
-    private function itemResponse(Zone|District|Church $item): JsonResponse
+    private function itemResponse(Request $request, Zone|District|Church $item): JsonResponse
     {
-        $presenter = new StructurePresenter;
+        $presenter = new StructurePresenter($request->user());
 
         return response()->json(match (true) {
             $item instanceof Zone => ['zone' => $presenter->zone($item)],
@@ -388,6 +388,7 @@ class StructureAdminController extends Controller
         }
 
         $presenter = new StructurePresenter;
+        $presenter->preloadNames($rows->flatMap(fn (AuditLog $log) => [$log->meta['before'] ?? null, $log->meta['after'] ?? null]));
 
         return response()->json([
             'item' => ['kind' => $subjectType, 'id' => $item->id, 'name' => $item->name],

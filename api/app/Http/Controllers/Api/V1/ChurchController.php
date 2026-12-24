@@ -12,6 +12,7 @@ use App\Services\Structure\StructureTimeline;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The church register a district reports against. Pastors maintain their own district's list
@@ -40,7 +41,7 @@ class ChurchController extends Controller
                 : $q->whereNotNull('retired_on')->where('retired_on', '<=', $today))
             ->orderBy('district_id')->orderBy('sort')->orderBy('name')
             ->get();
-        $presenter = new StructurePresenter;
+        $presenter = new StructurePresenter($request->user());
         $presenter->remember($churches->pluck('district')->filter()->unique('id'), $churches->pluck('district.zone')->filter()->unique('id'));
 
         return response()->json([
@@ -81,7 +82,7 @@ class ChurchController extends Controller
         $church = StructureService::createChurch($input, $request->user(), $this->via($request),
             retired: ($input['active'] ?? null) !== null && ! $request->boolean('active'));
 
-        return response()->json(['church' => (new StructurePresenter)->church($church)], 201);
+        return response()->json(['church' => (new StructurePresenter($request->user()))->church($church)], 201);
     }
 
     public function update(Request $request, Church $church): JsonResponse
@@ -107,14 +108,28 @@ class ChurchController extends Controller
             abort_unless($user->hasPermissionTo('structure.manage'), 403, 'Only the IT administrator may move a church to another district.');
         }
 
+        // All or nothing: a refused retirement or move leaves the rename unsaved too.
+        try {
+            $church = DB::transaction(fn () => $this->applyUpdate($request, $church, $input, $moving));
+        } catch (\Throwable $e) {
+            StructureTimeline::forget();
+            throw $e;
+        }
+
+        return response()->json(['church' => (new StructurePresenter($user))->church($church->refresh())]);
+    }
+
+    private function applyUpdate(Request $request, Church $church, array $input, bool $moving): Church
+    {
+        $user = $request->user();
         $fields = array_diff_key($input, array_flip(['active', 'district_id', 'from_date']));
         if ($fields !== []) {
             $church = StructureService::updateChurch($church, $fields, $user, $this->via($request));
         }
-        // Phase 1 had no dates: retire from the suggested date (this month, or later if sent), restore from the earliest (L63).
-        if ((array_key_exists('active', $input) && ! $request->boolean('active')) && $church->retired_on === null) {
-            $retireFrom = StructureService::planRetire($church, StructureTimeline::today())['preview']['suggested_date'];
-            $church = StructureService::retire($church, $retireFrom, $user, $this->via($request));
+        // Phase 1 had no dates: retire from the suggested date (this month, or later if sent; a later
+        // retirement date moves to it), restore from the earliest (L63).
+        if (array_key_exists('active', $input) && ! $request->boolean('active')) {
+            $church = StructureService::retireFromSuggested($church, $user, $this->via($request));
         } elseif ((array_key_exists('active', $input) && $request->boolean('active')) && $church->retired_on !== null) {
             $church = StructureService::restore($church, null, $user, $this->via($request));
         }
@@ -129,7 +144,7 @@ class ChurchController extends Controller
             $church = $result['church'];
         }
 
-        return response()->json(['church' => (new StructurePresenter)->church($church->refresh())]);
+        return $church;
     }
 
     private function via(Request $request): string

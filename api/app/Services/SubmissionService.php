@@ -20,6 +20,7 @@ use App\Models\Metric;
 use App\Models\Period;
 use App\Models\PeriodWaiver;
 use App\Models\Posting;
+use App\Models\StructureType;
 use App\Models\Submission;
 use App\Models\SubmissionRevision;
 use App\Models\SubmissionRow;
@@ -29,6 +30,7 @@ use App\Services\Structure\StructureTimeline;
 use App\Support\Settings\FigureSources;
 use App\Support\Settings\Settings;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -58,7 +60,16 @@ final class SubmissionService
                 ? $user->currentChurchIds()
                 : $user->rememberPosting('pastorate_churches:'.$on, fn () => collect(StructureTimeline::churchIdsOf(
                     $user->currentDistrictIds(), $on, (int) $user->conference_id)));
-            $churchId ??= $allowed->count() === 1 ? (int) $allowed->first() : null;
+            // A treasurer's new work is for the churches listed on the date (L83); a single posted
+            // church is still the default, so its retirement answers subject_retired, not church_required.
+            $listed = $form->filler === 'treasury'
+                ? $allowed->filter(fn ($id) => StructureTimeline::churchListed((int) $id, $on, (int) $user->conference_id))->values()
+                : $allowed;
+            $churchId ??= match (true) {
+                $listed->count() === 1 => (int) $listed->first(),
+                $allowed->count() === 1 => (int) $allowed->first(),
+                default => null,
+            };
             if (! $churchId) {
                 throw AppException::invalid('church_required', 'church_id');
             }
@@ -123,22 +134,31 @@ final class SubmissionService
         $start = $period->starts_on->toDateString();
         $subject = self::subjectFor($user, $form, $version->subject_level ?? $form->subject_level, $churchId, $start);
 
-        $submission = Submission::withoutGlobalScope('conference')->firstOrCreate(
-            [
-                'conference_id' => $user->conference_id,
-                'form_id' => $form->id,
-                'period_id' => $period->id,
-                'subject_type' => $subject['subject_type'],
-                'district_id' => $subject['district_id'],
-                'zone_id' => $subject['zone_id'],
-                'church_id' => $subject['church_id'],
-            ],
-            [
-                'form_version_id' => $version->id,
-                'status' => 'draft',
-                'answers' => self::prefill($user, $form, new Definition($version->definition), $subject, $start),
-            ],
-        );
+        // One report per subject and period (the unique key on subject_key): the existing one is
+        // found whatever zone or district it was stored under (a move changes neither for sent ones).
+        $existing = fn () => Submission::withoutGlobalScope('conference')->where('conference_id', $user->conference_id)
+            ->where('form_id', $form->id)->where('period_id', $period->id)
+            ->where('subject_key', self::subjectKeyOf($subject))->first();
+        $submission = $existing();
+        if (! $submission) {
+            // No new work on retired structure (L83): only subjects listed on the period's start.
+            if (! self::subjectListed($subject, $start, (int) $user->conference_id)) {
+                throw AppException::invalid('subject_retired');
+            }
+            try {
+                $submission = Submission::withoutGlobalScope('conference')->create([
+                    'conference_id' => $user->conference_id,
+                    'form_id' => $form->id,
+                    'period_id' => $period->id,
+                    ...$subject,
+                    'form_version_id' => $version->id,
+                    'status' => 'draft',
+                    'answers' => self::prefill($user, $form, new Definition($version->definition), $subject, $start),
+                ]);
+            } catch (UniqueConstraintViolationException) {
+                $submission = $existing() ?? throw AppException::conflict('draft_conflict');
+            }
+        }
 
         if ($submission->wasRecentlyCreated) {
             self::applyPrefillValues($submission, new Definition($version->definition), $user);
@@ -159,6 +179,7 @@ final class SubmissionService
         $answers = $submission->answers ?? [];
         $stats = self::statsMetrics($submission);
         $changed = false;
+        $counts = null;
 
         foreach ($definition->fields() as $field) {
             $prefill = $field['prefill'] ?? null;
@@ -171,10 +192,8 @@ final class SubmissionService
                 $prefill === 'districts_in_zone' => $submission->zone_id
                     ? count(StructureTimeline::districtIds((int) $submission->zone_id, $submission->period->starts_on->toDateString(), (int) $submission->conference_id))
                     : null,
-                $prefill === 'church_count.organised' => self::contextData($submission)[1]['organised'] ?? null,
-                $prefill === 'church_count.company' => self::contextData($submission)[1]['company'] ?? null,
-                $prefill === 'church_count.branch' => self::contextData($submission)[1]['branch'] ?? null,
-                $prefill === 'church_count.congregations' => self::contextData($submission)[1]['congregations'] ?? null,
+                // church_count.<type key> and church_count.congregations (every listed church), L82.
+                str_starts_with($prefill, 'church_count.') => ($counts ??= self::contextData($submission)[1])[substr($prefill, 13)] ?? null,
                 $prefill === 'last_membership' => $stats['stats.6'] ?? null,
                 default => null,
             };
@@ -359,6 +378,35 @@ final class SubmissionService
         )), null);
 
         return ['_church_id' => $church->id, '_church_name' => $church->name] + $columnKeys;
+    }
+
+    /**
+     * The subject key (`district:<id>`, `zone:<id>`, `church:<id>`) of a subject from subjectFor().
+     *
+     * @param  array{subject_type: string, district_id: ?int, zone_id: ?int, church_id: ?int}  $subject
+     */
+    public static function subjectKeyOf(array $subject): string
+    {
+        return $subject['subject_type'].':'.match ($subject['subject_type']) {
+            'church' => $subject['church_id'],
+            'district' => $subject['district_id'],
+            default => $subject['zone_id'],
+        };
+    }
+
+    /**
+     * Is the subject listed on the date (L17, L83)? A church or district retired on it (or not yet
+     * placed) is not; a zone is listed unless retired.
+     *
+     * @param  array{subject_type: string, district_id: ?int, zone_id: ?int, church_id: ?int}  $subject
+     */
+    public static function subjectListed(array $subject, string $on, int $conferenceId): bool
+    {
+        return match ($subject['subject_type']) {
+            'church' => StructureTimeline::churchListed((int) $subject['church_id'], $on, $conferenceId),
+            'zone' => StructureTimeline::zoneListed((int) $subject['zone_id'], $on, $conferenceId),
+            default => StructureTimeline::districtListed((int) $subject['district_id'], $on, $conferenceId),
+        };
     }
 
     /** The stored subject key of a submission (`district:<id>`, `zone:<id>`, `church:<id>`). */
@@ -1075,16 +1123,18 @@ final class SubmissionService
 
         $counts = [];
         if ($submission->district_id) {
-            $rows = Church::withoutGlobalScope('conference')
-                ->whereIn('id', StructureTimeline::churchIds((int) $submission->district_id,
-                    $submission->period->starts_on->toDateString(), (int) $submission->conference_id))
+            // Data-driven (D80, L82): a count for every church type of the conference (retired types
+            // included, 0 when none is listed) and `congregations`, every church listed on the start.
+            $ids = StructureTimeline::churchIds((int) $submission->district_id,
+                $submission->period->starts_on->toDateString(), (int) $submission->conference_id);
+            $rows = $ids === [] ? collect() : Church::withoutGlobalScope('conference')->whereIn('id', $ids)
                 ->selectRaw('type, count(*) as n')->groupBy('type')->pluck('n', 'type');
-            $counts = [
-                'organised' => (int) ($rows['organised'] ?? 0),
-                'company' => (int) ($rows['company'] ?? 0),
-                'branch' => (int) ($rows['branch'] ?? 0),
-                'congregations' => (int) (($rows['organised'] ?? 0) + ($rows['company'] ?? 0) + ($rows['branch'] ?? 0)),
-            ];
+            $keys = StructureType::withoutGlobalScope('conference')->where('conference_id', $submission->conference_id)
+                ->where('level', 'church')->pluck('key');
+            foreach ($keys->merge($rows->keys())->unique() as $key) {
+                $counts[(string) $key] = (int) ($rows[$key] ?? 0);
+            }
+            $counts['congregations'] = count($ids);
         }
 
         return [

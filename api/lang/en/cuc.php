@@ -58,6 +58,7 @@ return [
         'zone_code_taken' => 'A zone with this code already exists.',
         'district_name_taken' => 'A district with this name already exists in that zone.',
         'structure_warnings' => 'This breaks the usual pattern. Check the warnings and confirm to save it.',
+        'subject_retired' => 'This church, district or zone is not listed for that period, so no new report can be started for it.',
         'edit_window_closed' => 'The time to edit this report has ended. Ask to edit it instead.',
         'edit_request_pending' => 'A request to edit this report is already waiting for a decision.',
         'edit_request_not_needed' => 'This report can still be edited without a request.',

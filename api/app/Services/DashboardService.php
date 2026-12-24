@@ -42,9 +42,12 @@ final class DashboardService
     /** Every form row of the conference (any status), by id. */
     private Collection $forms;
 
+    /** Every district of the conference (retired included), ordered by name, as stored. */
+    private Collection $districtModels;
+
     /**
-     * Every district of the conference (retired included), ordered by name; once the period is
-     * known each carries its zone and `listed` flag on the period's start (L17).
+     * The same districts placed on the period's start (L17), built by placeOn(): plain rows
+     * `{id, name, zone_id (the zone then), listed}`; the loaded models are never changed.
      */
     private Collection $districts;
 
@@ -60,7 +63,8 @@ final class DashboardService
     private function __construct(private readonly User $user)
     {
         $this->forms = Form::query()->orderBy('id')->get()->keyBy('id');
-        $this->districts = District::query()->orderBy('name')->orderBy('id')->get(['id', 'conference_id', 'zone_id', 'name', 'retired_on']);
+        $this->districtModels = District::query()->orderBy('name')->orderBy('id')->get(['id', 'conference_id', 'zone_id', 'name', 'retired_on']);
+        $this->districts = collect();
         $this->zones = Zone::query()->orderBy('sort')->orderBy('id')->get(['id', 'code', 'name', 'sort']);
         $this->quarters = Period::query()->where('cycle', 'quarterly')
             ->orderByDesc('year')->orderByDesc('number')->get();
@@ -149,10 +153,12 @@ final class DashboardService
         $this->memo['on'] = $on;
         $conferenceId = (int) $this->user->conference_id;
         $listed = array_flip(StructureTimeline::listedDistrictIds($on, $conferenceId));
-        foreach ($this->districts as $district) {
-            $district->zone_id = StructureTimeline::zoneOf($district->id, $on, $conferenceId) ?? $district->zone_id;
-            $district->setAttribute('listed', isset($listed[$district->id]));
-        }
+        $this->districts = $this->districtModels->map(fn (District $district) => (object) [
+            'id' => $district->id,
+            'name' => $district->name,
+            'zone_id' => StructureTimeline::zoneOf($district->id, $on, $conferenceId) ?? (int) $district->zone_id,
+            'listed' => isset($listed[$district->id]),
+        ])->values();
     }
 
     private function roleView(?string $scope = null): string
@@ -1082,7 +1088,7 @@ final class DashboardService
 
         return $this->districts
             ->whereIn('id', $districtIds)
-            ->map(fn (District $d) => [
+            ->map(fn (object $d) => [
                 'id' => $d->id,
                 'name' => $d->name,
                 'submitted' => (int) ($submitted[$d->id] ?? 0),

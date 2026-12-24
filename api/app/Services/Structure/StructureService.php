@@ -17,6 +17,7 @@ use App\Support\CurrentConference;
 use App\Support\Phone;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -35,6 +36,9 @@ final class StructureService
     private const CHURCH_FIELDS = ['name', 'type', 'sort', 'location', 'contact_name', 'contact_phone', 'contact_email', 'district_id', 'retired_on'];
 
     private const TYPE_FIELDS = ['name', 'sort', 'retired_on'];
+
+    /** Church type keys that name a count of their own (`church_count.congregations`, L82). */
+    private const RESERVED_CHURCH_TYPE_KEYS = ['congregations'];
 
     // ---- types ----------------------------------------------------------------------------------
 
@@ -59,6 +63,9 @@ final class StructureService
     /** @param array{level: string, key: string, name: string, sort?: ?int} $input */
     public static function createType(array $input, User $by): StructureType
     {
+        if ($input['level'] === 'church' && in_array($input['key'], self::RESERVED_CHURCH_TYPE_KEYS, true)) {
+            throw ValidationException::withMessages(['key' => 'This key is reserved.']);
+        }
         $taken = StructureType::query()->withTrashed()->where('level', $input['level'])->where('key', $input['key'])->exists();
         if ($taken) {
             throw AppException::invalid('type_key_taken', 'key');
@@ -171,9 +178,9 @@ final class StructureService
     public static function createDistrict(array $input, User $by): District
     {
         $zone = Zone::query()->find((int) $input['zone_id']) ?? throw ValidationException::withMessages(['zone_id' => 'The selected zone is not valid.']);
-        $today = StructureTimeline::today();
         $from = $input['from_date'] ?? StructureTimeline::epoch();
-        if ($zone->isRetiredOn($today) || $zone->isRetiredOn($from)) {
+        // The zone stays listed for as long as the district may be (L83).
+        if (! StructureTimeline::zoneListedFrom($zone->id, $from)) {
             throw AppException::invalid('parent_retired', 'zone_id');
         }
         self::assertTypeChoosable('district', $input['type'] ?? null);
@@ -194,7 +201,10 @@ final class StructureService
             self::assertTypeChoosable('district', $input['type'], $district->type);
         }
         if (isset($input['name']) && $input['name'] !== $district->name) {
-            self::assertDistrictNameFree((int) $district->zone_id, $input['name'], $district->id);
+            // Unique in every zone it is placed in from today on: its zone and a pending move's.
+            foreach (self::parentsFromToday(StructureTimeline::districtSpans($district->id), (int) $district->zone_id) as $zoneId) {
+                self::assertDistrictNameFree($zoneId, $input['name'], $district->id);
+            }
         }
         $district->fill(array_intersect_key($input, array_flip(['name', 'type'])))->save();
         self::auditChange('district.update', $district, $by, $before, self::snapshot($district, self::DISTRICT_FIELDS), ['via' => $via]);
@@ -204,14 +214,40 @@ final class StructureService
 
     private static function assertDistrictNameFree(int $zoneId, string $name, ?int $exceptId = null): void
     {
+        if (self::districtNameTaken($zoneId, $name, $exceptId)) {
+            throw AppException::invalid('district_name_taken', 'name');
+        }
+    }
+
+    /** Taken in the zone: by its districts today or any moving in later (retired included). */
+    private static function districtNameTaken(int $zoneId, string $name, ?int $exceptId = null): bool
+    {
         $today = StructureTimeline::today();
-        $taken = District::query()->where('name', $name)->when($exceptId, fn ($q) => $q->whereKeyNot($exceptId))
+
+        return District::query()->where('name', $name)->when($exceptId, fn ($q) => $q->whereKeyNot($exceptId))
             ->where(fn ($q) => $q->where('zone_id', $zoneId)
                 ->orWhereHas('placements', fn ($p) => $p->where('zone_id', $zoneId)->where('from_date', '>', $today)))
             ->exists();
-        if ($taken) {
-            throw AppException::invalid('district_name_taken', 'name');
+    }
+
+    /**
+     * The parents an item is placed under from today on: its current one and those of placements
+     * still to come (a pending move).
+     *
+     * @param  list<array{0: ?string, 1: ?string, 2: int}>  $spans
+     * @return list<int>
+     */
+    private static function parentsFromToday(array $spans, int $current): array
+    {
+        $today = StructureTimeline::today();
+        $ids = [$current];
+        foreach ($spans as [, $to, $parent]) {
+            if ($to === null || $to > $today) {
+                $ids[] = $parent;
+            }
         }
+
+        return array_values(array_unique($ids));
     }
 
     // ---- churches -------------------------------------------------------------------------------
@@ -223,7 +259,13 @@ final class StructureService
             ?? throw ValidationException::withMessages(['district_id' => 'The selected district is not valid.']);
         $today = StructureTimeline::today();
         $from = $input['from_date'] ?? StructureTimeline::epoch();
-        if ($district->isRetiredOn($today) || (isset($input['from_date']) && ! StructureTimeline::districtListed($district->id, $from))) {
+        // A listed church stays under a listed district (L83): one retiring later is refused too.
+        $listed = match (true) {
+            $retired => ! $district->isRetiredOn($today),
+            isset($input['from_date']) => StructureTimeline::districtListedFrom($district->id, $from),
+            default => $district->retired_on === null,
+        };
+        if (! $listed) {
             throw AppException::invalid('parent_retired', 'district_id');
         }
         self::assertTypeChoosable('church', $input['type']);
@@ -256,7 +298,10 @@ final class StructureService
             self::assertTypeChoosable('church', $input['type'], $church->type);
         }
         if (isset($input['name']) && $input['name'] !== $church->name) {
-            self::assertChurchNameFree((int) $church->district_id, $input['name'], $church->id);
+            // Unique in every district it is placed in from today on: its district and a pending move's.
+            foreach (self::parentsFromToday(StructureTimeline::churchSpans($church->id), (int) $church->district_id) as $districtId) {
+                self::assertChurchNameFree($districtId, $input['name'], $church->id);
+            }
         }
         $fields = array_intersect_key($input, array_flip(['name', 'type', 'sort'])) + self::churchDetails($input);
         $church->fill($fields)->save();
@@ -289,14 +334,19 @@ final class StructureService
     /** Unique in the district: its churches today and any moving in later. */
     public static function assertChurchNameFree(int $districtId, string $name, ?int $exceptId = null): void
     {
+        if (self::churchNameTaken($districtId, $name, $exceptId)) {
+            throw AppException::invalid('church_name_taken', 'name');
+        }
+    }
+
+    private static function churchNameTaken(int $districtId, string $name, ?int $exceptId = null): bool
+    {
         $today = StructureTimeline::today();
-        $taken = Church::query()->where('name', $name)->when($exceptId, fn ($q) => $q->whereKeyNot($exceptId))
+
+        return Church::query()->where('name', $name)->when($exceptId, fn ($q) => $q->whereKeyNot($exceptId))
             ->where(fn ($q) => $q->where('district_id', $districtId)
                 ->orWhereHas('placements', fn ($p) => $p->where('district_id', $districtId)->where('from_date', '>', $today)))
             ->exists();
-        if ($taken) {
-            throw AppException::invalid('church_name_taken', 'name');
-        }
     }
 
     // ---- moves ----------------------------------------------------------------------------------
@@ -318,8 +368,9 @@ final class StructureService
             ! $to => ValidationException::withMessages(['district_id' => 'The selected district is not valid.']),
             $church->isRetiredOn($from) => AppException::invalid('item_retired'),
             $fromDistrictId === $toDistrictId => AppException::invalid('same_parent', 'district_id'),
-            ! StructureTimeline::districtListed($toDistrictId, $from) => AppException::invalid('parent_retired', 'district_id'),
+            ! StructureTimeline::districtListedFrom($toDistrictId, $from) => AppException::invalid('parent_retired', 'district_id'),
             $from < $minDate || $blocked->isNotEmpty() => self::tooEarly($minDate, $blocked),
+            self::churchNameTaken($toDistrictId, $church->name, $church->id) => AppException::invalid('church_name_taken', 'name'),
             default => null,
         };
 
@@ -363,7 +414,6 @@ final class StructureService
             if ($error) {
                 throw $error;
             }
-            self::assertChurchNameFree($toDistrictId, $church->name, $church->id);
             $oldSpans = StructureTimeline::churchSpans($church->id);
             $beforeDistrict = (int) $church->district_id;
             $applied = $from <= StructureTimeline::today();
@@ -403,8 +453,9 @@ final class StructureService
             ! $to => ValidationException::withMessages(['zone_id' => 'The selected zone is not valid.']),
             $district->isRetiredOn($from) => AppException::invalid('item_retired'),
             $fromZoneId === $toZoneId => AppException::invalid('same_parent', 'zone_id'),
-            ! StructureTimeline::zoneListed($toZoneId, $from) => AppException::invalid('parent_retired', 'zone_id'),
+            ! StructureTimeline::zoneListedFrom($toZoneId, $from) => AppException::invalid('parent_retired', 'zone_id'),
             $from < $minDate || $blocked->isNotEmpty() => self::tooEarly($minDate, $blocked),
+            self::districtNameTaken($toZoneId, $district->name, $district->id) => AppException::invalid('district_name_taken', 'name'),
             default => null,
         };
 
@@ -442,7 +493,6 @@ final class StructureService
             if ($error) {
                 throw $error;
             }
-            self::assertDistrictNameFree($toZoneId, $district->name, $district->id);
             $applied = $from <= StructureTimeline::today();
             self::managed(function () use ($district, $toZoneId, $from, $by, $applied) {
                 self::cut(DistrictPlacement::class, 'district_id', $district->id, 'zone_id', $from, $toZoneId, $district->conference_id, $by);
@@ -477,16 +527,18 @@ final class StructureService
         $drafts = $item instanceof Church
             ? collect(StructureDrafts::churchLeaves($item, StructureTimeline::churchSpans($item->id), $on, true))
             : collect();
+        $found = $drafts->isEmpty() ? collect() : Submission::query()->whereIn('id', $drafts->pluck('submission_id'))->get()->keyBy('id');
         $draftRows = $item instanceof Church
-            ? self::described($drafts->map(fn ($row) => [Submission::query()->find($row['submission_id']), 'row'])->filter(fn ($p) => $p[0] !== null)->values())
+            ? self::described($drafts->map(fn ($row) => [$found->get($row['submission_id']), 'row'])->filter(fn ($p) => $p[0] !== null)->values())
             : (function () use ($kind, $item, $on) {
                 $own = StructureRules::drafts(["{$kind}:{$item->id}"], $on)->get();
 
                 return ['count' => $own->count(), 'items' => StructureRules::describe($own->take(10), 'subject')];
             })();
 
+        // Retired from a later date: the date may move earlier (it is retired on or before $on otherwise).
         $error = match (true) {
-            $item->retired_on !== null => AppException::invalid('already_retired'),
+            $item->retired_on !== null && $item->retired_on->toDateString() <= $on => AppException::invalid('already_retired'),
             $on < $minDate || $blocked->isNotEmpty() => self::tooEarly($minDate, $blocked),
             $children->isNotEmpty() => new AppException(422, 'has_active_children', details: ['count' => $children->count(), 'items' => $children->take(10)->values()->all()]),
             default => null,
@@ -513,14 +565,30 @@ final class StructureService
             if ($error) {
                 throw $error;
             }
+            $before = $item->retired_on?->toDateString();
             $item->retired_on = $on;
             $item->save();
             $drafts = $item instanceof Church ? StructureDrafts::churchLeaves($item, StructureTimeline::churchSpans($item->id), $on) : [];
-            self::audit(self::kindOf($item).'.retire', $item, $by, ['retired_on' => null], ['retired_on' => $on],
+            self::audit(self::kindOf($item).'.retire', $item, $by, ['retired_on' => $before], ['retired_on' => $on],
                 ['via' => $via, 'drafts' => $drafts]);
 
             return $item->refresh();
         });
+    }
+
+    /**
+     * Phase 1 `active: false` (PUT /churches, the import's `active` column; L63): retired from
+     * `suggested_date`. A church retired from a later date has that date moved to `suggested_date`;
+     * one already retired on or before it is left as it is.
+     */
+    public static function retireFromSuggested(Church $church, User $by, string $via): Church
+    {
+        $on = self::planRetire($church, StructureTimeline::today())['preview']['suggested_date'];
+        if ($church->retired_on !== null && $church->retired_on->toDateString() <= $on) {
+            return $church;
+        }
+
+        return self::retire($church, $on, $by, $via);
     }
 
     /** The earliest date a retired item may be listed again. */
@@ -540,6 +608,10 @@ final class StructureService
             }
             $retiredOn = $item->retired_on->toDateString();
             $kind = self::kindOf($item);
+            // Retired from a later date: nothing has changed yet, so restoring cancels it (L86).
+            if ($retiredOn > StructureTimeline::today()) {
+                return self::cancelRetirement($item, $retiredOn, $by, $via);
+            }
             if ($item instanceof Zone) {
                 $item->retired_on = null;
                 $item->save();
@@ -558,7 +630,8 @@ final class StructureService
             $isChurch = $item instanceof Church;
             $spans = $isChurch ? StructureTimeline::churchSpans($item->id) : StructureTimeline::districtSpans($item->id);
             $parent = self::spanParent($spans, $retiredOn) ?? (int) ($isChurch ? $item->district_id : $item->zone_id);
-            $parentListed = $isChurch ? StructureTimeline::districtListed($parent, $from) : StructureTimeline::zoneListed($parent, $from);
+            // Listed again for good: under a parent listed on every day from then on (L83).
+            $parentListed = $isChurch ? StructureTimeline::districtListedFrom($parent, $from) : StructureTimeline::zoneListedFrom($parent, $from);
             if (! $parentListed) {
                 throw AppException::invalid('parent_retired');
             }
@@ -586,6 +659,31 @@ final class StructureService
         });
     }
 
+    /**
+     * L86: a retirement dated in the future is cancelled. No date rule (no period has stopped
+     * listing the item yet); the parent must still be listed for good from the retirement date
+     * (L83); a church's rows come back into the drafts the retirement had removed them from.
+     */
+    private static function cancelRetirement(Zone|District|Church $item, string $retiredOn, User $by, string $via): Zone|District|Church
+    {
+        if (! $item instanceof Zone) {
+            $isChurch = $item instanceof Church;
+            $spans = $isChurch ? StructureTimeline::churchSpans($item->id) : StructureTimeline::districtSpans($item->id);
+            $parent = self::spanParent($spans, $retiredOn) ?? (int) ($isChurch ? $item->district_id : $item->zone_id);
+            $listed = $isChurch ? StructureTimeline::districtListedFrom($parent, $retiredOn) : StructureTimeline::zoneListedFrom($parent, $retiredOn);
+            if (! $listed) {
+                throw AppException::invalid('parent_retired');
+            }
+        }
+        $item->retired_on = null;
+        $item->save();
+        $drafts = $item instanceof Church ? StructureDrafts::ensureRows($item, $retiredOn) : [];
+        self::audit(self::kindOf($item).'.retire_cancelled', $item, $by, ['retired_on' => $retiredOn], ['retired_on' => null],
+            ['via' => $via, 'drafts' => $drafts]);
+
+        return $item->refresh();
+    }
+
     /** @return array{0: string, 1: list<string>, 2: string} kind, subjects of the date rule, floor */
     private static function retireContext(Zone|District|Church $item): array
     {
@@ -599,8 +697,10 @@ final class StructureService
     // ---- scheduler ------------------------------------------------------------------------------
 
     /**
-     * Future-dated moves reach the current columns on their date (`structure:apply-moves`): every
-     * church and district whose placement in force today differs from its current column.
+     * Future-dated moves reach the current columns on their date (`structure:apply-moves`, hourly,
+     * L84): every church and district whose placement in force on the conference's today differs
+     * from its current column. Each item is applied on its own: one that fails is logged (ids and
+     * the error class only) and the others still apply; the next run tries it again.
      */
     public static function applyDueMoves(int $conferenceId): int
     {
@@ -611,34 +711,76 @@ final class StructureService
             foreach (Church::query()->get() as $church) {
                 $now = StructureTimeline::districtOf($church->id, $today, $conferenceId);
                 if ($now !== null && $now !== (int) $church->district_id) {
-                    $before = (int) $church->district_id;
-                    self::managed(function () use ($church, $now) {
-                        $church->district_id = $now;
-                        $church->save();
-                    });
-                    self::audit('church.move_applied', $church, null,
-                        ['district_id' => $before, 'district' => District::query()->whereKey($before)->value('name')],
-                        ['district_id' => $now, 'district' => District::query()->whereKey($now)->value('name')], ['from_date' => $today]);
-                    $applied++;
+                    $from = StructureTimeline::placementStart(StructureTimeline::churchSpans($church->id, $conferenceId), $today) ?? $today;
+                    $applied += self::applyMove($church, $now, $from);
                 }
             }
             foreach (District::query()->get() as $district) {
                 $now = StructureTimeline::zoneOf($district->id, $today, $conferenceId);
                 if ($now !== null && $now !== (int) $district->zone_id) {
-                    $before = (int) $district->zone_id;
-                    self::managed(function () use ($district, $now) {
-                        $district->zone_id = $now;
-                        $district->save();
-                    });
-                    self::audit('district.move_applied', $district, null,
-                        ['zone_id' => $before, 'zone' => Zone::query()->whereKey($before)->value('name')],
-                        ['zone_id' => $now, 'zone' => Zone::query()->whereKey($now)->value('name')], ['from_date' => $today]);
-                    $applied++;
+                    $from = StructureTimeline::placementStart(StructureTimeline::districtSpans($district->id, $conferenceId), $today) ?? $today;
+                    $applied += self::applyMove($district, $now, $from);
                 }
             }
 
             return $applied;
         });
+    }
+
+    /** One scheduled move: the current column takes the placement's parent; 1 when applied. */
+    private static function applyMove(Church|District $item, int $now, string $from): int
+    {
+        $isChurch = $item instanceof Church;
+        [$column, $label, $parents] = $isChurch ? ['district_id', 'district', District::class] : ['zone_id', 'zone', Zone::class];
+        $before = (int) $item->{$column};
+        try {
+            DB::transaction(function () use ($item, $column, $label, $parents, $before, $now, $from) {
+                self::managed(function () use ($item, $column, $now) {
+                    $item->{$column} = $now;
+                    $item->save();
+                });
+                $names = $parents::query()->withTrashed()->whereIn('id', [$before, $now])->pluck('name', 'id');
+                self::audit(self::kindOf($item).'.move_applied', $item, null,
+                    [$column => $before, $label => $names[$before] ?? null],
+                    [$column => $now, $label => $names[$now] ?? null], ['from_date' => $from]);
+            });
+
+            return 1;
+        } catch (\Throwable $e) {
+            $item->{$column} = $before;
+            StructureTimeline::forget();
+            Log::warning('structure:apply-moves could not apply a move; it is tried again on the next run.', [
+                'conference_id' => $item->conference_id, 'kind' => self::kindOf($item), 'id' => $item->id,
+                'to' => $now, 'from_date' => $from, 'error' => $e::class, 'code' => (string) $e->getCode(),
+            ]);
+
+            return 0;
+        }
+    }
+
+    /**
+     * Many structure writes at once (the church import): the empty rows new and restored churches
+     * need in open district drafts are added once at the end, and the timeline's epoch is read once.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $work
+     * @return array{0: T, 1: list<int>} the work's result and the drafts given rows
+     */
+    public static function batch(callable $work): array
+    {
+        StructureDrafts::$deferred = [];
+        StructureTimeline::$batching = true;
+        try {
+            $result = $work();
+            $pending = StructureDrafts::$deferred;
+        } finally {
+            StructureDrafts::$deferred = null;
+            StructureTimeline::$batching = false;
+        }
+        StructureTimeline::forget();
+
+        return [$result, StructureDrafts::ensureDeferredRows($pending)];
     }
 
     // ---- internals ------------------------------------------------------------------------------

@@ -34,6 +34,8 @@ final class PostingRules
 
     public const EXPIRED_BUT_ACTIVE = 'expired_but_active';
 
+    public const POST_RETIRED = 'post_retired';
+
     /**
      * Warning codes for a posting about to be saved (not yet stored). Other holders are counted over
      * the draft's own dates (D31): an active posting whose [starts_on, ends_on] overlaps the draft's
@@ -186,6 +188,23 @@ final class PostingRules
                 'post_type' => $p->post_type, 'target' => ['id' => (int) $p->church_id, 'name' => (string) $p->church?->name],
                 'position' => $p->position, 'holders' => 1, 'expected' => 1,
                 'code' => self::CHURCH_OUTSIDE_DISTRICT, 'posting_id' => $p->id, 'user' => $p->user?->name,
+            ];
+        }
+        // A current posting whose district, church or zone is retired today (L83): end or transfer it.
+        $retired = fn (string $model) => $model::query()->whereNotNull('retired_on')->where('retired_on', '<=', $today)->pluck('name', 'id');
+        $retiredBy = ['district_id' => $retired(District::class), 'church_id' => $retired(Church::class), 'zone_id' => $retired(Zone::class)];
+        $onRetired = Posting::query()->current()->whereIn('post_type', [Posting::TYPE_DISTRICT, Posting::TYPE_CHURCH, Posting::TYPE_ZONE])
+            ->where(function (Builder $q) use ($retiredBy) {
+                foreach ($retiredBy as $column => $names) {
+                    $q->orWhereIn($column, $names->keys()->all() ?: [0]);
+                }
+            })->with('user:id,name')->get();
+        foreach ($onRetired as $p) {
+            $column = collect(['church_id', 'district_id', 'zone_id'])->first(fn ($c) => $p->{$c} !== null && $retiredBy[$c]->has($p->{$c}));
+            $out[] = [
+                'post_type' => $p->post_type, 'target' => ['id' => (int) $p->{$column}, 'name' => (string) $retiredBy[$column][$p->{$column}]],
+                'position' => $p->position, 'holders' => 1, 'expected' => 0,
+                'code' => self::POST_RETIRED, 'posting_id' => $p->id, 'user' => $p->user?->name,
             ];
         }
         $expired = Posting::query()->where('status', 'active')->whereNotNull('ends_on')->where('ends_on', '<', $today)->with('user:id,name')->get();

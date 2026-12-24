@@ -30,6 +30,9 @@ return new class extends Migration
         Schema::table('districts', function (Blueprint $table) {
             $table->string('status', 16)->default('active')->after('name');
         });
+        // curdate() is the database server's date, not the conference's (ConferenceClock): near
+        // midnight a row retired "today" in the conference may come back with the other value. The
+        // derived `active` / `status` the API sends are always computed in the conference timezone.
         DB::statement('update churches set active = 0 where retired_on is not null and retired_on <= curdate()');
         DB::statement("update districts set status = 'retired' where retired_on is not null and retired_on <= curdate()");
     }

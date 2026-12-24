@@ -128,7 +128,10 @@ class NotifyOverdue extends Command
         // The form's recipients (D64) follow up, with the pastors' contacts.
         $departmentMembers = RecipientResolver::recipientUsers($form);
 
-        $zoneId = isset($subject['district']) ? $subject['district']->zone_id : $subject['id'];
+        // The zone the district was in on the period's start (L17).
+        $zoneId = isset($subject['district'])
+            ? (StructureTimeline::zoneOf($subject['district']->id, $period->starts_on->toDateString()) ?? $subject['district']->zone_id)
+            : $subject['id'];
         $zoneLeader = User::query()->where('status', 'approved')
             ->whereHas('postings', fn ($q) => $q->current()->where('post_type', Posting::TYPE_ZONE)->where('zone_id', $zoneId))->get();
 

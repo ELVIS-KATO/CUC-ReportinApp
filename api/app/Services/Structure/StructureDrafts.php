@@ -23,6 +23,14 @@ final class StructureDrafts
     private const ROW_LAYOUTS = ['church_table', 'blocks'];
 
     /**
+     * During a batch (StructureService::batch) the empty rows a new or restored church needs are
+     * collected here and added once at the end: church id => earliest date.
+     *
+     * @var array<int, string>|null
+     */
+    public static ?array $deferred = null;
+
+    /**
      * A church moved to $toDistrictId from $from. $oldSpans is its placement timeline before the move.
      *
      * @param  list<array{0: ?string, 1: ?string, 2: int}>  $oldSpans
@@ -187,34 +195,77 @@ final class StructureDrafts
      */
     public static function ensureRows(Church $church, string $from): array
     {
-        $periods = self::periodsFrom($from);
-        if ($periods->isEmpty()) {
+        if (self::$deferred !== null) {
+            self::$deferred[$church->id] = min(self::$deferred[$church->id] ?? $from, $from);
+
             return [];
         }
-        $rowKey = 'church_'.$church->id;
-        $districts = array_values(array_unique(array_map(fn ($s) => $s[2], StructureTimeline::churchSpans($church->id, $church->conference_id))));
+
+        return self::addRows([$church->id => $from], collect([$church]));
+    }
+
+    /**
+     * The rows collected during a batch, added at once: each open draft is rewritten at most once,
+     * whatever the number of churches.
+     *
+     * @param  array<int, string>  $pending  church id => earliest date
+     * @return list<int> submission ids changed
+     */
+    public static function ensureDeferredRows(array $pending): array
+    {
+        if ($pending === []) {
+            return [];
+        }
+
+        return self::addRows($pending, Church::query()->whereIn('id', array_keys($pending))->get());
+    }
+
+    /**
+     * Empty rows for the churches in the drafts of every period starting on or after each one's
+     * date whose district lists it on the period's start; rows already there are kept.
+     *
+     * @param  array<int, string>  $from  church id => earliest date
+     * @param  Collection<int, Church>  $churches
+     * @return list<int> submission ids changed
+     */
+    private static function addRows(array $from, Collection $churches): array
+    {
+        $periods = self::periodsFrom(min($from));
+        if ($periods->isEmpty() || $churches->isEmpty()) {
+            return [];
+        }
+        $districts = [];
+        foreach ($churches as $church) {
+            foreach (StructureTimeline::churchSpans($church->id, $church->conference_id) as $span) {
+                $districts[$span[2]] = true;
+            }
+        }
         $changed = [];
-        $drafts = $districts === [] ? collect() : Submission::query()->where('subject_type', 'district')->whereIn('district_id', $districts)
+        $drafts = $districts === [] ? collect() : Submission::query()->where('subject_type', 'district')->whereIn('district_id', array_keys($districts))
             ->where('status', 'draft')->whereIn('period_id', $periods->keys())->with('formVersion')->orderBy('id')->get();
         foreach ($drafts as $draft) {
             $start = $periods[$draft->period_id];
-            if (! StructureTimeline::churchListed($church->id, $start, $church->conference_id)
-                || StructureTimeline::districtOf($church->id, $start, $church->conference_id) !== (int) $draft->district_id) {
-                continue;
-            }
             $definition = new Definition($draft->formVersion->definition);
+            $sections = array_values(array_filter($definition->sections(), fn ($section) => in_array($section['layout'] ?? null, self::ROW_LAYOUTS, true)));
             $missing = [];
-            foreach ($definition->sections() as $section) {
-                if (in_array($section['layout'] ?? null, self::ROW_LAYOUTS, true) && ! isset(($draft->answers ?? [])[$section['key']][$rowKey])) {
-                    $missing[] = $section;
+            foreach ($churches as $church) {
+                if ($start < $from[$church->id]
+                    || ! StructureTimeline::churchListed($church->id, $start, $church->conference_id)
+                    || StructureTimeline::districtOf($church->id, $start, $church->conference_id) !== (int) $draft->district_id) {
+                    continue;
+                }
+                foreach ($sections as $section) {
+                    if (! isset(($draft->answers ?? [])[$section['key']]['church_'.$church->id])) {
+                        $missing[] = [$section, $church];
+                    }
                 }
             }
             if ($missing === []) {
                 continue;
             }
-            SubmissionService::restructureDraft($draft, function (array $answers) use ($missing, $definition, $church, $rowKey) {
-                foreach ($missing as $section) {
-                    $answers[$section['key']][$rowKey] = SubmissionService::churchRowSkeleton($definition, $section, $church);
+            SubmissionService::restructureDraft($draft, function (array $answers) use ($missing, $definition) {
+                foreach ($missing as [$section, $church]) {
+                    $answers[$section['key']]['church_'.$church->id] = SubmissionService::churchRowSkeleton($definition, $section, $church);
                 }
 
                 return $answers;
@@ -242,8 +293,10 @@ final class StructureDrafts
             ->where('status', 'draft')->whereIn('period_id', $periods->keys())->get() as $draft) {
             $plan->push([$draft, 'subject']);
         }
-        foreach (self::churchLeaves($church, $spans, $from, true) as $row) {
-            $plan->push([Submission::query()->find($row['submission_id']), 'row']);
+        $rows = self::churchLeaves($church, $spans, $from, true);
+        $found = Submission::query()->whereIn('id', array_column($rows, 'submission_id'))->get()->keyBy('id');
+        foreach ($rows as $row) {
+            $plan->push([$found->get($row['submission_id']), 'row']);
         }
 
         return $plan->filter(fn ($p) => $p[0] !== null)->values();

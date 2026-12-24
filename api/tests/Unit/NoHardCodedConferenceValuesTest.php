@@ -28,7 +28,8 @@ const P2_ALLOWED = [];
  */
 const P2_CLOCK_PATTERNS = [
     '~(?<![\w:>$])now\(\)->(toDateString|year|month|day|startOfDay|endOfDay|isToday)\b~' => 'now() read as a calendar day',
-    '~(?<!ConferenceClock::)(?<![\w>$])today\(\)~' => 'today()',
+    // StructureTimeline::today() is ConferenceClock::today() for the current conference (phase 2B).
+    '~(?<!ConferenceClock::)(?<!StructureTimeline::)(?<![\w>$])today\(\)~' => 'today()',
     '~\bCarbon(Immutable)?::(today|now)\(\)->(toDateString|year|month|day|startOfDay)\b~' => 'Carbon::now() read as a calendar day',
     '~\bCarbon(Immutable)?::today\(~' => 'Carbon::today()',
 ];
@@ -89,6 +90,9 @@ test('the clock guard catches what it is meant to', function () {
         ->and($hits('$t = today();'))->toBe(1)
         ->and($hits('$t = Carbon::today();'))->toBe(1)
         ->and($hits('$t = ConferenceClock::today($id);'))->toBe(0)
+        ->and($hits('$t = StructureTimeline::today();'))->toBe(0)
+        ->and($hits('$t = StructureTimeline::today($id);'))->toBe(0)
+        ->and($hits('$t = Other::today();'))->toBe(1)
         ->and($hits('$t = ConferenceClock::now($id)->toDateString();'))->toBe(0)
         ->and($hits("'submitted_at' => now(),"))->toBe(0)
         ->and($hits('$e = now()->addHours(3);'))->toBe(0);

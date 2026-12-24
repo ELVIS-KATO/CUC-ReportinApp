@@ -82,15 +82,14 @@ class MyFormsController extends Controller
             }
         }
 
+        // By subject key: a report keeps the zone (and district) it was started under, so a district
+        // that moved zone still finds its report of a period that started before the move (L17).
         $submissions = $wanted === [] ? collect() : Submission::query()
             ->where(function ($q) use ($wanted) {
                 foreach ($wanted as [$form, $subject, $periods]) {
                     $q->orWhere(fn ($s) => $s
                         ->where('form_id', $form->id)
-                        ->where('subject_type', $subject['subject_type'])
-                        ->where('district_id', $subject['district_id'])
-                        ->where('zone_id', $subject['zone_id'])
-                        ->where('church_id', $subject['church_id'] ?? null)
+                        ->where('subject_key', SubmissionService::subjectKeyOf($subject))
                         ->whereIn('period_id', $periods->pluck('id')));
                 }
             })
@@ -99,10 +98,14 @@ class MyFormsController extends Controller
             ->groupBy('form_id');
 
         $items = [];
-        foreach ($wanted as [$form, , $periods]) {
+        foreach ($wanted as [$form, $subject, $periods]) {
             $byPeriod = $submissions->get($form->id, collect())->keyBy('period_id');
             foreach ($periods as $period) {
                 $submission = $byPeriod->get($period->id);
+                // Nothing new can start for a subject not listed on the period's start (L83).
+                if (! $submission && ! SubmissionService::subjectListed($subject, $period->starts_on->toDateString(), (int) $user->conference_id)) {
+                    continue;
+                }
                 $submission?->setRelation('form', $form);
                 $status = ReportScope::displayStatus($submission);
                 $items[] = [

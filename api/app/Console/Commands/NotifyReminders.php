@@ -153,7 +153,9 @@ class NotifyReminders extends Command
         $postings = match ($subject['type']) {
             'church' => $form->filler === 'treasury'
                 ? fn ($q) => $q->current()->where('post_type', Posting::TYPE_CHURCH)->where('church_id', $subject['id'])
-                : fn ($q) => $q->activePastorate()->where('district_id', Church::query()->whereKey($subject['id'])->value('district_id')),
+                // The pastors of the district that lists the church for this period (L17).
+                : fn ($q) => $q->activePastorate()->where('district_id', StructureTimeline::districtOf((int) $subject['id'], $period->starts_on->toDateString())
+                    ?? Church::query()->whereKey($subject['id'])->value('district_id')),
             'zone' => fn ($q) => $q->current()->where('post_type', Posting::TYPE_ZONE)->where('zone_id', $subject['id']),
             default => fn ($q) => $q->activePastorate()->where('district_id', $subject['id']),
         };

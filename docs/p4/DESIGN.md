@@ -171,6 +171,61 @@ The owner asked the Lead to decide open questions himself overnight and record t
 - The script is `tools/side_by_side.py`. It needs PyMuPDF installed locally (`pip install pymupdf`), as a development tool only, not a project dependency.
 - `design/` stays gitignored. The Pest and Vitest proof is committed.
 
+### Lead decisions after the phase 4 build and review (24 Dec 2026, pending owner review, D84)
+
+These answer what the build and review agents asked.
+
+**L120. Stored form versions load with the structural checks only.**
+- The engine loads a stored version with `DefinitionValidator::structural()`; publishing keeps the strict `issues()`.
+- An old version therefore never stops loading because a later rule is stricter (D10).
+
+**L121. `visible_if` follows the formula spec's truthiness (`docs/formula-spec.md`).**
+- The text `"0"` is a non-empty string, so it is truthy. PHP's `Evaluator::truthy` is fixed to match TypeScript, with a shared formula vector.
+- A list-valued field (`checkbox_group`, `multi_choice`) resolves to its list: an empty list is falsy, a non-empty one truthy. The server's `findScalar` stops skipping lists.
+- The visibility vectors move to the root `tests/visibility-vectors.json`, and both Pest and Vitest run them.
+
+**L122. Hidden items count as blank in calculations too.**
+- A total never includes a value the paper does not print. The stored value is kept (D45), so the item reappears with its value when shown again.
+
+**L123. Sign-off roles and the receiver.**
+- The roles are `submitter`, `treasurer`, `pastor` and `receiver`.
+- `GET /submissions/{id}` adds `received_by: {id, name} | null`, so the Details view and the print can show who received the report.
+
+**L124. Stewardship sign-off (D3).**
+- Stewardship is a treasury report, so only the district pastor (or associate, D24) and the church treasurer confirm.
+- The typed treasurer name is removed. The pastor's and treasurer's confirmations, each with name and date, print in its place under the paper's heading, which is kept exactly as printed (D9).
+- No stamp image is drawn. "Confirmed" is the label for a confirmation.
+
+**L125. Signatories who are not app users keep a typed name.**
+- development_h's Development Director and Treasurer do not confirm in the app, so their names stay typed fields, printed on the signature line.
+- Only the district leader is a `sign_off` confirmation.
+
+**L126. "SECTION A: …" titles stay as printed.**
+- `land_q` and `sabbath_school_q` keep the whole title, with no `letter` split.
+
+**L127. Labels follow the INVENTORY corrections.**
+- The Women's report uses "Reclaimed Members" and "Training Seminars" (INVENTORY form 8).
+- development_h rows p and q use "fundraisers" (correction 38).
+
+**L128. Schema keys `print_as` and `decimals`.**
+- Both are part of v2. The TS validator learns them, and `tests/definition-vectors.json` gains an `invalid_print_as` case and a `decimals` case.
+
+**L129. The PDF's page breaks are the printed truth.**
+- The app paper view uses the PDF's rules:
+  - headers repeat after a break;
+  - a heading, a header row, a lead row and the row before a total never end a page;
+  - the form's `font_pt`, with the same font metrics.
+- Target: the same page count as the PDF for every form in the acceptance dataset. The images report measures this.
+
+**L130. The paper model is not cached offline.**
+- Offline, the report opens in the Details view with an offline banner. The paper view needs the server's figures (D13 verify).
+
+**L131. The youth_q membership matrix stays where it is until the owner answers P35**, because moving it changes answer paths.
+
+**L132. QR code (D86).**
+- `chillerlan/php-qrcode` draws an SVG that encodes `FRONTEND_URL/verify/{token}`. It is printed in the PDF footer and the Excel footer note, and sent in the paper model as `qr: {url, svg}`. The app draws that SVG in the paper view.
+- `FRONTEND_URL` is required in production (`docs/deployment.md`).
+
 ## 3. Work order
 
 1. API:

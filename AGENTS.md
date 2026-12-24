@@ -41,6 +41,9 @@ DB_DATABASE=cuc_v3_testing php -S 127.0.0.1:8001 -t api/public
 # (DB_DATABASE=<db> php artisan tinker --execute="include 'provision-e2e.php';").
 ```
 
+- **Run only the tests for what you changed (D85).** No full Pest suite per phase or review round; the whole suite runs once after the last phase. Name the files you ran and their counts in your report.
+- **API tests run on a fixed date (L90).** `Tests\TestCase` freezes time at `SUITE_NOW` (2026-11-15 10:00 Kampala) before the database seed. Never use real dates or `Carbon::setTestNow()` without an argument; travel with `$this->travelTo()` / `travelBack()` (which returns to the suite instant), pin a test that asserts one date's rules with `$this->onDate(...)` before making any data, and check date sensitivity with `CUC_TEST_NOW=2031-06-15` for a run.
+
 ## Stale Metro bundle / API base URL gotcha
 
 The app resolves its API base URL at bundle time (`src/lib/api.ts`). A stale

@@ -8,7 +8,7 @@ import { Combobox } from '../../../ui/Combobox';
 import { fieldBox } from '../../../ui/field';
 import { NeuCheckbox } from '../../../ui/NeuCheckbox';
 import { SegmentedControl } from '../../../ui/SegmentedControl';
-import { choiceMode, fieldIssue, maskMonth, normType, orderedSelection, ratingMode, ratingScale, toggleOption } from '../fieldValue';
+import { choiceMode, fieldIssue, maskMonth, normType, orderedSelection, printNumber, ratingMode, ratingScale, toggleOption } from '../fieldValue';
 import { fillLayout } from '../fillLayout';
 import { label, type FieldDef } from '../types';
 
@@ -169,7 +169,7 @@ export function FieldControl({ field, value, onChange, onToggleNa, na, locked, r
       <View style={styles.wrap}>
         <View style={[fieldBox(theme, {}), styles.input, styles.readonly, { backgroundColor: theme.hover, borderColor: theme.border }, compact && styles.compact]}>
           <Text style={[styles.readonlyText, { color: theme.text }]}>
-            {showValue === '' ? '—' : formatDisplay(type, showValue)}
+            {showValue === '' ? '—' : formatDisplay(field, type, showValue)}
           </Text>
         </View>
         {locked ? <Text style={[styles.lockHint, { color: theme.textSoft }]}>{t('forms.carried_forward')}</Text> : null}
@@ -230,10 +230,14 @@ function numericValue(type: string, text: string): unknown {
   return Number.isNaN(n) ? trimmed : n;
 }
 
-function formatDisplay(type: string, value: string): string {
+/** A read-only number as the paper prints it: a percent and a calculated figure rounded as the server does (L128). */
+function formatDisplay(field: FieldDef, type: string, value: string): string {
   if (type === 'currency') {
     const n = Number(value);
     if (!Number.isNaN(n)) return n.toLocaleString('en-US', { maximumFractionDigits: 0 });
+  }
+  if (type === 'percent' || type === 'decimal' || type === 'calculated' || type === 'integer' || field.calc) {
+    return printNumber(field, type, value) ?? value;
   }
   return value;
 }

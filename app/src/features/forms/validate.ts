@@ -166,6 +166,9 @@ class Validator {
     for (const flag of ['page_break_before', 'keep_together', 'review_panel']) {
       if (has(section, flag) && typeof section[flag] !== 'boolean') this.add(`${base}.${flag}`, 'invalid_boolean', `${flag} must be true or false`);
     }
+    if (has(section, 'print_as') && !(section.print_as === 'row' && layout === 'fields')) {
+      this.add(`${base}.print_as`, 'invalid_print_as', "print_as must be 'row', on a fields section");
+    }
     this.visibleIf(section, base);
 
     for (const container of ['fields', 'rows', 'items']) {

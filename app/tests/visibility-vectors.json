@@ -75,7 +75,7 @@
       "visible": false
     },
     {
-      "name": "a list-valued field is not a scalar leaf, so it reads blank (as the server findScalar does)",
+      "name": "a non-empty list-valued field resolves to its list, so it is truthy (L121)",
       "answers": {
         "a": {
           "tags": [
@@ -84,7 +84,7 @@
         }
       },
       "rule": "$tags",
-      "visible": false
+      "visible": true
     },
     {
       "name": "zero is falsy",

@@ -8,7 +8,7 @@ export type Confirmation = { name?: string | null; at?: string | null };
 export type Confirmations = Record<string, Confirmation>;
 
 export function signOffConfirmations(
-  submission: Pick<Submission, 'sent' | 'submitted_at' | 'received_at' | 'sign_off'> | null | undefined,
+  submission: Pick<Submission, 'sent' | 'submitted_at' | 'received_at' | 'received_by' | 'sign_off'> | null | undefined,
 ): Confirmations {
   if (!submission) return {};
   const out: Confirmations = {};
@@ -19,7 +19,7 @@ export function signOffConfirmations(
   const so = submission.sign_off;
   if (so?.treasurer) out.treasurer = { name: so.treasurer.by, at: so.treasurer.at };
   if (so?.pastor) out.pastor = { name: so.pastor.by, at: so.pastor.at };
-  if (submission.received_at) out.receiver = { name: null, at: submission.received_at };
+  if (submission.received_at || submission.received_by) out.receiver = { name: submission.received_by?.name ?? null, at: submission.received_at };
   return out;
 }
 

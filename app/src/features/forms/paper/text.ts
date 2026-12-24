@@ -41,14 +41,15 @@ export function verifyUrl(paper: Pick<PaperModel, 'footer'>, origin: string): st
 }
 
 /** The footer line: configured wording, reference, version, verify link and the Edited note (D50). */
-export function footerLine(paper: Pick<PaperModel, 'footer'>, t: PaperT, origin: string): string {
+export function footerLine(paper: Pick<PaperModel, 'footer'> & { qr?: PaperModel['qr'] }, t: PaperT, origin: string): string {
   const f = paper.footer;
   const text = (f.text ?? '').trim();
   const ref = t('paper.reference');
   let line = `${text !== '' ? `${text} — ${ref.toLowerCase()}` : ref} ${f.reference_no ?? '—'}`;
   if (f.version !== null && f.version !== undefined) line += `, ${t('paper.version', { n: f.version })}`;
   line += '.';
-  const url = verifyUrl(paper, origin);
+  // The server's own link (FRONTEND_URL) is what the QR code encodes; the app's origin is only the fallback.
+  const url = paper.qr?.url ?? verifyUrl(paper, origin);
   if (url) line += ` ${t('paper.verify_at', { url })}.`;
   if (f.edited) {
     line += ` ${t('paper.edited', { count: f.edited.count, at: printDateTime(f.edited.at) ?? '—' })}`;

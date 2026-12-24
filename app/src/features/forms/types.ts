@@ -56,6 +56,8 @@ export type FieldDef = {
   text?: Label;
   /** calc: treat blank scalar references as 0 (totals that must print 0). */
   blank_as_zero?: boolean;
+  /** decimal, percent, calculated: places the print rounds to (0 to 6, L128). Default 1 for a percent, 2 otherwise. */
+  decimals?: number;
 };
 
 export type ColumnDef = FieldDef;
@@ -80,6 +82,8 @@ export type SectionDef = {
   letter?: string;
   page_break_before?: boolean;
   keep_together?: boolean;
+  /** fields section only: the print draws it as one table row, each answer a column (L128). */
+  print_as?: 'row';
   visible_if?: string;
   /** sign_off layout: the digital confirmations that replace the paper's signature lines (D3). */
   entries?: { role: string; label?: Label }[];
@@ -139,6 +143,8 @@ export type Submission = {
   completeness_pct: number;
   submitted_at: string | null;
   received_at: string | null;
+  /** L123: who marked the report received (null until then; absent from older payloads). */
+  received_by?: { id: number; name: string } | null;
   answers_version: number;
   answers?: Answers;
   definition?: FormDefinition;

@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { FontSize, Fonts, Radius, elevation } from '../../constants/theme';
 import { useAuth } from '../../lib/auth';
 import { useConfig } from '../../lib/ConfigProvider';
-import { navFor, splitTabs, type NavItem } from '../../lib/nav';
+import { navFor, showsContinueButton, splitTabs, type NavItem } from '../../lib/nav';
 import { shellLayout } from '../../lib/responsive';
 import { tabLabelBreaks, tabLabelFit } from '../../lib/tab-label';
 import { rememberReturnTo } from '../../lib/return-to';
@@ -200,7 +200,7 @@ export default function AppLayout() {
         ))}
       </Overlay>
 
-      {!wide && urgent ? (
+      {!wide && urgent && showsContinueButton(pathname) ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t('common.continue')}

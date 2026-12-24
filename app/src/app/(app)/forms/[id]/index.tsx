@@ -21,7 +21,7 @@ import { missingFields } from '../../../../features/forms/missing';
 import { sectionProgress } from '../../../../features/forms/progress';
 import { bottomBarPadding, clampSection, fillLayout, overallPercent } from '../../../../features/forms/fillLayout';
 import { signOffConfirmations } from '../../../../features/forms/signOff';
-import { nextSectionLabel } from '../../../../features/forms/sectionLabel';
+import { nextSectionLabel, sectionHeadingText } from '../../../../features/forms/sectionLabel';
 import { isVisible } from '../../../../features/forms/visibility';
 import { useTerms } from '../../../../i18n/useTerms';
 import { ApiError } from '../../../../lib/api';
@@ -29,6 +29,7 @@ import { mergeRemoteAnswers } from '../../../../offline/merge';
 import { clearQueue, collapseQueue, enqueue, getQueue } from '../../../../offline/queue';
 import { GlassCard } from '../../../../ui/GlassCard';
 import { NeuButton } from '../../../../ui/NeuButton';
+import { Overlay } from '../../../../ui/Overlay';
 import { ProgressBar } from '../../../../ui/ProgressBar';
 import { Screen } from '../../../../ui/Screen';
 import { StatusBadge } from '../../../../ui/StatusBadge';
@@ -73,6 +74,7 @@ export default function FillScreen() {
   const naDirtyRef = useRef(false); // na_flags are save-level state, not answer paths
   const versionRef = useRef(0);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [jumpOpen, setJumpOpen] = useState(false);
   const [sync, setSync] = useState<SyncState>('idle');
   const [savedAt, setSavedAt] = useState<Date | null>(null);
   const [sectionIdx, setSectionIdx] = useState(0);
@@ -535,10 +537,42 @@ export default function FillScreen() {
             <Text style={[styles.title, styles.phoneTitle, { color: theme.text }]} numberOfLines={1}>{label(submission.form.title)} · {submission.period?.label}</Text>
             <StatusBadge status={submission.display_status} />
           </View>
-          <View style={styles.progressRow}>{sectionLine}{daysPill}</View>
+          {/* One row, not a stepper of 15 circles: the current section, and a list to jump to another. */}
+          <View style={styles.progressRow}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('fill.jump_to')}
+              accessibilityState={{ expanded: jumpOpen }}
+              onPress={() => setJumpOpen(true)}
+              style={[styles.jumpRow, { borderColor: theme.glassBorder, backgroundColor: theme.inputBg }]}
+            >
+              <View style={{ flex: 1 }}>{sectionLine}</View>
+              <Text style={[styles.jumpCaret, { color: theme.textSoft }]}>▾</Text>
+            </Pressable>
+            {daysPill}
+          </View>
           <View style={styles.progressTrack}><ProgressBar pct={overallPct} /></View>
-          {stepper}
         </View>
+        <Overlay visible={jumpOpen} onClose={() => setJumpOpen(false)} variant="sheet" title={t('fill.jump_to')}>
+          <ScrollView style={{ maxHeight: 420 }}>
+            {sections.map((s, i) => {
+              const p = sectionProgress(s, draftAnswers[s.key], draftAnswers);
+              const done = p.total > 0 && p.done === p.total;
+              return (
+                <Pressable
+                  key={s.key}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: i === current }}
+                  onPress={() => { setSectionIdx(i); setJumpOpen(false); }}
+                  style={[styles.jumpItem, i === current && { backgroundColor: theme.hover }]}
+                >
+                  <Text style={[styles.jumpItemText, { color: theme.text }]} numberOfLines={2}>{sectionHeadingText(s) || t('fill.section_n', { n: i + 1 })}</Text>
+                  <Text style={[styles.jumpItemMeta, { color: done ? theme.good : theme.textSoft }]}>{done ? '✓' : `${p.done}/${p.total}`}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </Overlay>
         <ScrollView style={styles.phoneBody} contentContainerStyle={styles.phoneBodyContent} keyboardShouldPersistTaps="handled">
           <Text style={[styles.sub, { color: theme.textSoft }]}>{submission.district ?? submission.zone ?? ''} · {t('common.due', { date: dueOn })}</Text>
           {chips}
@@ -670,6 +704,11 @@ const styles = StyleSheet.create({
   syncPill: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   syncDot: { fontSize: 8 },
   syncText: { fontSize: FontSize.xs, fontStyle: 'italic' },
+  jumpRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12 },
+  jumpCaret: { fontSize: FontSize.base },
+  jumpItem: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
+  jumpItemText: { flex: 1, fontSize: FontSize.sm, fontWeight: '600' },
+  jumpItemMeta: { fontSize: FontSize.xs, fontWeight: '700' },
   stepper: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
   step: {
     width: 40,

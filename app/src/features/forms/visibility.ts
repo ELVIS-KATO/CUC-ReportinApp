@@ -31,7 +31,8 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 function findScalar(answers: Record<string, unknown>, key: string): unknown {
   if (Object.prototype.hasOwnProperty.call(answers, key)) {
     const v = answers[key];
-    if (v === null || typeof v !== 'object') return v;
+    // A list-valued field (checkbox group, multiple choice) resolves to its list (L121).
+    if (v === null || typeof v !== 'object' || Array.isArray(v)) return v;
   }
   for (const value of Object.values(answers)) {
     if (isRecord(value)) {
@@ -54,7 +55,7 @@ function visibilityContext(scope: Scope, all: Record<string, unknown>): FormulaC
     resolve(path: string[]): unknown {
       if (path.length === 1) {
         const key = path[0];
-        if (own && Object.prototype.hasOwnProperty.call(own, key) && !isRecord(own[key]) && !Array.isArray(own[key])) return own[key];
+        if (own && Object.prototype.hasOwnProperty.call(own, key) && !isRecord(own[key])) return own[key];
         return findScalar(all, key);
       }
       return base.resolve(path);

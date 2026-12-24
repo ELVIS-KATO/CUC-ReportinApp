@@ -119,3 +119,32 @@ export function fieldIssue(field: FieldDef, value: unknown): FieldIssue | null {
       return null;
   }
 }
+
+// ---- numbers as the paper prints them ----
+
+/** Rounds half away from zero to `places`, as PHP's round() does (the scaled value is first trimmed to 15 significant digits). */
+function roundHalfAway(n: number, places: number): number {
+  const f = 10 ** places;
+  const scaled = Number((Math.abs(n) * f).toPrecision(15)); // 1.005 * 100 is 100.49999999999999: trim before rounding
+  return (Math.sign(n) * Math.round(scaled)) / f;
+}
+
+/** The places a number prints with: the definition's `decimals` (0 to 6), else the default. */
+export function printDecimals(field: Pick<FieldDef, 'decimals'>, fallback: number): number {
+  const d = field.decimals;
+  return typeof d === 'number' && Number.isInteger(d) && d >= 0 && d <= 6 ? d : fallback;
+}
+
+/**
+ * A number as the server prints it (PaperData::plain, API_CONTRACT "Phase 4 review fixes"): rounded to `decimals`,
+ * trailing zeros dropped. A percent defaults to 1 place and ends with "%"; any other number to 2 places.
+ */
+export function printNumber(field: Pick<FieldDef, 'decimals'>, type: string, value: unknown): string | null {
+  const n = typeof value === 'number' ? value : typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN;
+  if (!Number.isFinite(n)) return null;
+  const places = printDecimals(field, type === 'percent' ? 1 : 2);
+  const rounded = roundHalfAway(n, places);
+  let text = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(places).replace(/0+$/, '').replace(/\.$/, '');
+  if (text === '-0') text = '0';
+  return type === 'percent' ? `${text}%` : text;
+}

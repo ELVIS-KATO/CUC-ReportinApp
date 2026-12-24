@@ -31,6 +31,17 @@ export const KEEP_TOGETHER_ROWS = 25;
 /** Slack kept at the bottom of every page so a 1 px border never pushes a unit off it. */
 export const PAGE_SLACK_PX = 2;
 
+/** A table header stays with its first rows: the first `LEAD_ROWS` rows of a table or a line list never split (PaperPrint::LEAD_ROWS). */
+export const LEAD_ROWS = 3;
+/** The PDF's line height (body `line-height: 1.25`). */
+export const LINE_HEIGHT = 1.25;
+/**
+ * The PDF sets its text in DejaVu Sans and the app in Inter. DejaVu is wider (measured over the glyph advances of a
+ * sample of the forms' own words: regular 6.8% wider, bold 16.7% wider), so text gets extra letter spacing, in em, to
+ * wrap where the PDF wraps (L129).
+ */
+export const LETTER_SPACING_EM = { regular: 0.0325, bold: 0.0826 } as const;
+
 export const mmToPx = (mm: number): number => Math.round(mm * PX_PER_MM);
 export const ptToPx = (pt: number): number => (pt * CSS_DPI) / 72;
 
@@ -155,11 +166,11 @@ export type PaperUnit =
   | { kind: 'head' }
   | { kind: 'section_title'; block: SectionTitleBlock; keepWithNext: true; sectionStart: true; keepGroup: boolean }
   | { kind: 'table_header'; table: TableBlock; tableId: number; keepWithNext: true }
-  | { kind: 'table_row'; table: TableBlock; tableId: number; row: PaperRow; headerUnit: number | null; first: boolean }
-  | { kind: 'table_totals'; table: TableBlock; tableId: number; cells: PaperCell[]; headerUnit: number | null; first: boolean }
-  | { kind: 'line'; item: LineItem; first: boolean }
+  | { kind: 'table_row'; table: TableBlock; tableId: number; row: PaperRow; headerUnit: number | null; first: boolean; last: boolean; keepWithNext: boolean }
+  | { kind: 'table_totals'; table: TableBlock; tableId: number; cells: PaperCell[]; headerUnit: number | null; first: boolean; last: true; keepWithNext: false }
+  | { kind: 'line'; item: LineItem; first: boolean; last: boolean; keepWithNext: boolean }
   | { kind: 'narrative'; block: NarrativeBlock }
-  | { kind: 'note'; text: string }
+  | { kind: 'note'; text: string; role?: 'instructions' | 'footnote' | null }
   | { kind: 'sign_off'; block: SignOffBlock }
   | { kind: 'warnings'; warnings: PaperModel['warnings'] }
   | { kind: 'page_break' };
@@ -201,18 +212,28 @@ export function buildUnits(paper: Pick<PaperModel, 'blocks' | 'warnings'>): Pape
           headerUnit = units.length;
           units.push({ kind: 'table_header', table: block, tableId: id, keepWithNext: true });
         }
-        block.rows.forEach((row, i) => units.push({ kind: 'table_row', table: block, tableId: id, row, headerUnit, first: headerUnit === null && i === 0 }));
-        if (block.totals) units.push({ kind: 'table_totals', table: block, tableId: id, cells: block.totals.cells, headerUnit, first: headerUnit === null && block.rows.length === 0 });
+        const n = block.rows.length;
+        block.rows.forEach((row, i) => {
+          const last = i === n - 1 && !block.totals;
+          // The PDF's rules (L129): a heading row and the row before a total never end a page, and the header stays
+          // with the first three rows. A table never chains on to the block after it.
+          const keepWithNext = !last && (i < LEAD_ROWS - 1 || row.kind === 'heading' || (!!block.totals && i === n - 1));
+          units.push({ kind: 'table_row', table: block, tableId: id, row, headerUnit, first: headerUnit === null && i === 0, last, keepWithNext });
+        });
+        if (block.totals) units.push({ kind: 'table_totals', table: block, tableId: id, cells: block.totals.cells, headerUnit, first: headerUnit === null && n === 0, last: true, keepWithNext: false });
         break;
       }
       case 'lines':
-        block.items.forEach((item, i) => units.push({ kind: 'line', item, first: i === 0 }));
+        block.items.forEach((item, i) => {
+          const last = i === block.items.length - 1;
+          units.push({ kind: 'line', item, first: i === 0, last, keepWithNext: !last && (!!item.heading || i < LEAD_ROWS - 1) });
+        });
         break;
       case 'narrative':
         units.push({ kind: 'narrative', block });
         break;
       case 'note':
-        units.push({ kind: 'note', text: block.text });
+        units.push({ kind: 'note', text: block.text, role: block.role ?? null });
         break;
       case 'sign_off':
         units.push({ kind: 'sign_off', block });
@@ -302,6 +323,13 @@ export function contentHeight(page: PaperPageSpec): number {
   const px = pagePx(page);
   const m = marginsPx(page);
   return px.height - m.top - m.bottom;
+}
+
+/** The QR code's side in the footer: the PDF's 18 mm, less what the bottom margin leaves (never under 8 mm, else it is left out). */
+export function qrSize(paper: { page: Pick<PaperPageSpec, 'margins_mm'> }): number {
+  const room = paper.page.margins_mm.bottom - 4;
+  const mm = Math.min(18, room);
+  return mm >= 8 ? mmToPx(mm) : 0;
 }
 
 /** "30/11/2026 14:05" from an ISO 8601 time that is already in conference time (the model sends it so). */

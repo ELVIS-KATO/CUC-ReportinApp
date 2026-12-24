@@ -1,6 +1,18 @@
 /** The paper model (API_CONTRACT.md "Phase 4", L109): what `GET /submissions/{id}/paper` returns. */
 
-export type PaperCell = { kind: 'value' | 'calc' | 'dotted' | 'heading'; text: string | null; colspan?: number; num?: number; money?: boolean };
+/** A checkbox group prints every option as a box, ticked or not (D9). */
+export type PaperTick = { label: string; ticked: boolean };
+export type PaperCell = {
+  kind: 'value' | 'calc' | 'dotted' | 'heading';
+  text: string | null;
+  colspan?: number;
+  num?: number;
+  money?: boolean;
+  /** A percent: `text` is already rounded to `decimals` with "%". */
+  percent?: boolean;
+  decimals?: number;
+  ticks?: PaperTick[];
+};
 export type PaperColumn = { key: string; label: string; width: number; align: 'left' | 'center' | 'right'; money?: boolean };
 export type PaperHeaderCell = { text: string; colspan: number; rowspan: number };
 export type PaperRow = { kind: 'data' | 'heading' | 'dotted'; cells: PaperCell[] };
@@ -26,10 +38,11 @@ export type TableBlock = {
   rows: PaperRow[];
   totals: { cells: PaperCell[] } | null;
 };
-export type LineItem = { no: string | null; label: string; value: string | null; heading?: boolean };
+export type LineItem = { no: string | null; label: string; value: string | null; heading?: boolean; percent?: boolean; decimals?: number; ticks?: PaperTick[] };
 export type LinesBlock = { kind: 'lines'; section?: string; items: LineItem[] };
 export type NarrativeBlock = { kind: 'narrative'; section?: string; label: string; text: string | null; lines: number };
-export type NoteBlock = { kind: 'note'; section?: string; text: string };
+/** `role` is set on the form's own text: instructions come first (italic), the footnote last. */
+export type NoteBlock = { kind: 'note'; section?: string | null; role?: 'instructions' | 'footnote' | null; text: string };
 export type SignOffEntry = { role: string; label: string; name: string | null; at: string | null };
 export type SignOffBlock = { kind: 'sign_off'; section?: string; entries: SignOffEntry[] };
 export type PageBreakBlock = { kind: 'page_break' };
@@ -71,6 +84,8 @@ export type PaperModel = {
     received_at: string | null;
   };
   blocks: PaperBlock[];
+  /** The verify link as a QR code (D86): a complete SVG document, or null when the version has no token. */
+  qr?: { url: string; svg: string } | null;
   footer: {
     reference_no: string | null;
     version: number | null;

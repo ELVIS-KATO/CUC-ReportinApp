@@ -1,9 +1,9 @@
 /**
- * Visibility rules (L107) against the shared vectors in app/tests/visibility-vectors.json. The server
- * resolves `$key` as any scalar field of the form (SubmissionContext::findScalar); these cases use
- * nested answers as real reports have them, never flat ones.
+ * Visibility rules (L107, L121) against the shared vectors in tests/visibility-vectors.json (the root; Pest
+ * runs the same file). The server resolves `$key` as any scalar or list field of the form
+ * (SubmissionContext::findScalar); these cases use nested answers as real reports have them.
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { describe, expect, it, vi } from 'vitest';
@@ -19,7 +19,9 @@ import type { SectionDef } from '../src/features/forms/types';
 vi.mock('../src/i18n', () => ({ default: { language: 'en' } }));
 
 type Vec = { name: string; answers: Record<string, unknown>; rule: string; visible: boolean };
-const data = JSON.parse(readFileSync(resolve(__dirname, 'visibility-vectors.json'), 'utf8')) as { cases: Vec[] };
+// The shared file is at the repository root (L121). Until the backend's move lands, the app's own copy is read.
+const shared = resolve(__dirname, '../../tests/visibility-vectors.json');
+const data = JSON.parse(readFileSync(existsSync(shared) ? shared : resolve(__dirname, 'visibility-vectors.json'), 'utf8')) as { cases: Vec[] };
 
 describe('visibility vectors', () => {
   for (const v of data.cases) {

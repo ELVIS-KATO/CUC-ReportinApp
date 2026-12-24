@@ -87,7 +87,7 @@ export default function ReportDetailScreen() {
           <Text style={[styles.sub, { color: theme.textSoft }]}>
             {submission.period?.label} · {submission.district ?? submission.zone ?? ''} · {submission.reference_no ?? 'draft'}
           </Text>
-          {submission.received_at ? <Text style={[styles.sub, { color: theme.textSoft }]}>{t('reports.received', { date: submission.received_at })}</Text> : null}
+          {submission.received_at ? <Text style={[styles.sub, { color: theme.textSoft }]}>{submission.received_by ? t('reports.received_by', { date: submission.received_at, name: submission.received_by.name }) : t('reports.received', { date: submission.received_at })}</Text> : null}
         </View>
         <StatusBadge status={submission.display_status} />
       </View>

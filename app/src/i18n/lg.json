@@ -489,7 +489,8 @@
     "receipt_manual": "marked received",
     "filter_week": "Week",
     "filter_year_cycle": "Annual report",
-    "download_language": "Print language"
+    "download_language": "Print language",
+    "received_by": "Received {{date}} by {{name}}"
   },
   "notifications": {
     "title": "Notifications",
@@ -923,7 +924,10 @@
     "warnings": "Acknowledged warnings",
     "name": "Name",
     "date": "Date",
-    "confirmed": "Confirmed in the app"
+    "confirmed": "Confirmed in the app",
+    "ticked": "ticked",
+    "not_ticked": "not ticked",
+    "qr_label": "QR code to verify this report: {{url}}"
   },
   "verify": {
     "verified_copy": "Verified copy",
@@ -995,7 +999,8 @@
     "conflict_theirs": "{{name}}'s value",
     "conflict_someone": "Someone",
     "conflict_mine": "Your value",
-    "conflict_apply": "Keep my choices"
+    "conflict_apply": "Keep my choices",
+    "jump_to": "Jump to a section"
   },
   "settings": {
     "title": "Settings",

@@ -67,7 +67,7 @@ const styles = StyleSheet.create({
   wrap: { marginBottom: Spacing(4) },
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14 },
   rowMulti: { alignItems: 'flex-start', minHeight: 110 },
-  input: { flex: 1, minHeight: 46, paddingHorizontal: 0, fontSize: FontSize.base, fontFamily: Fonts.body },
+  input: { flex: 1, minWidth: 0, minHeight: 46, paddingHorizontal: 0, fontSize: FontSize.base, fontFamily: Fonts.body },
   inputMulti: { minHeight: 106, paddingVertical: 12 },
   numeric: { textAlign: 'right' },
   prefix: { fontSize: FontSize.base, fontFamily: Fonts.bodySemi, marginRight: 8 },

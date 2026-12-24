@@ -98,7 +98,10 @@
     "profile": "Profile",
     "more": "More",
     "collapse": "Collapse menu",
-    "expand": "Expand menu"
+    "expand": "Expand menu",
+    "my_reports": "My Reports",
+    "staff": "Staff",
+    "profile_menu": "Account menu"
   },
   "auth": {
     "login_title": "Sign in to {{app}}",
@@ -1344,6 +1347,21 @@
       "quarter": "Quarter",
       "half": "Half year",
       "year": "Year"
-    }
+    },
+    "rotate_hint": "This form is wide. Turn your phone sideways to see it better."
+  },
+  "staff": {
+    "title": "Staff",
+    "description": "Names, roles, postings and contacts. Read-only.",
+    "roles": "Roles",
+    "postings": "Postings",
+    "search_label": "Search staff",
+    "search_placeholder": "Search by name, email or phone",
+    "load_failed": "The staff list could not be loaded.",
+    "empty": "No staff to show.",
+    "empty_search": "No one matches your search.",
+    "empty_search_hint": "Try a different name, email or phone number.",
+    "call": "Call",
+    "write": "Email"
   }
 }

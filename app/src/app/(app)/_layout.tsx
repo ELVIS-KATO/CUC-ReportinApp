@@ -2,22 +2,25 @@ import { Link, Redirect, router, Slot, usePathname } from 'expo-router';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { Breakpoint, FontSize, Fonts, Radius, elevation } from '../../constants/theme';
+import { FontSize, Fonts, Radius, elevation } from '../../constants/theme';
 import { useAuth } from '../../lib/auth';
 import { useConfig } from '../../lib/ConfigProvider';
+import { navFor, splitTabs, type NavItem } from '../../lib/nav';
+import { shellLayout } from '../../lib/responsive';
 import { homeFor } from '../../lib/session';
 import { useTheme } from '../../lib/theme';
 import { listenForPushTaps } from '../../lib/push';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { HostInstance } from 'react-native';
 import { NotificationBell } from '../../features/notifications/NotificationBell';
-import { useUnreadCount } from '../../features/notifications/api';
 import { SearchBox } from '../../features/search/SearchBox';
 import { useMyForms } from '../../features/forms/api';
 import { useOnline } from '../../offline/net';
 import { Avatar } from '../../ui/Avatar';
 import { GlassSurface } from '../../ui/GlassSurface';
-import { Icon, type IconName } from '../../ui/Icon';
+import { Icon } from '../../ui/Icon';
 import { Overlay } from '../../ui/Overlay';
+import { Popover } from '../../ui/Popover';
 import { ScreenTransition } from '../../ui/ScreenTransition';
 import { OfflineBanner } from '../../ui/states';
 import { BrandLogo } from '../../ui/BrandLogo';
@@ -27,12 +30,11 @@ import { ThemeToggle } from '../../ui/ThemeToggle';
 const SIDEBAR_OPEN = 248;
 const SIDEBAR_SLIM = 68;
 
-type NavItem = { href: string; labelKey: string; icon: IconName; show: boolean };
-
 /**
- * Signed-in shell. Tablet/PC: slim icon sidebar (collapsible, notification badge) plus a
- * compact top bar with breadcrumb, context and avatar. Phone: compact top bar and a bottom
- * tab bar with a "More" sheet for the rest of the menu (spec 7.8).
+ * Signed-in shell. Tablet/PC: slim icon sidebar (collapsible) plus a
+ * compact top bar with breadcrumb, context, notification bell and avatar menu (the same for every role, L23). Phone: compact top bar and a bottom
+ * tab bar with a "More" sheet when the menu has more than five entries. The menu itself comes from lib/nav.ts;
+ * the size rules from lib/responsive.ts.
  */
 export default function AppLayout() {
   const { user, loading, can } = useAuth();
@@ -42,14 +44,13 @@ export default function AppLayout() {
   const pathname = usePathname();
   const online = useOnline();
   const { width } = useWindowDimensions();
-  const wide = width >= Breakpoint.tablet;
+  const layout = shellLayout(width);
+  const wide = layout.sidebar;
   const [expandedPref, setExpandedPref] = useState<boolean | null>(null);
-  const expanded = expandedPref ?? width >= Breakpoint.desktop;
+  const expanded = expandedPref ?? layout.sidebarExpanded;
   const [moreOpen, setMoreOpen] = useState(false);
   const { data: myForms } = useMyForms();
-  const { data: unread } = useUnreadCount();
-  const unreadCount = unread ?? 0;
-
+  
   // Tapping a native push notification deep-links to the report (spec 3 push behaviour).
   useEffect(() => {
     let unsub: (() => void) | undefined;
@@ -63,28 +64,9 @@ export default function AppLayout() {
   const home = homeFor(user);
   if (home !== '/(app)/dashboard') return <Redirect href={home as never} />;
 
-  const canFill = can('reports.fill.district') || can('reports.fill.zone') || user.roles.includes('delegated_user');
-  const adminPerms = ['users.manage', 'departments.manage', 'delegations.manage', 'currencies.manage', 'settings.manage', 'targets.manage', 'audit.view', 'data.purge', 'structure.manage'];
-  const items: NavItem[] = [
-    { href: '/(app)/dashboard', labelKey: 'nav.home', icon: 'home', show: true },
-    { href: '/(app)/forms', labelKey: 'nav.my_forms', icon: 'forms', show: canFill },
-    { href: '/(app)/reports', labelKey: 'nav.reports', icon: 'reports', show: true },
-    { href: '/(app)/churches', labelKey: 'nav.churches', icon: 'churches', show: can('reports.fill.district') || can('structure.rename') },
-    { href: '/(app)/approvals', labelKey: 'nav.approvals', icon: 'approvals', show: can('users.approve') },
-    { href: '/(app)/announcements', labelKey: 'nav.announcements', icon: 'announcements', show: can('announcements.send') || can('reminders.send') },
-    { href: '/(app)/admin', labelKey: 'nav.admin', icon: 'admin', show: adminPerms.some((p) => can(p)) },
-    { href: '/(app)/backups', labelKey: 'nav.backups', icon: 'backups', show: can('backups.manage') },
-    { href: '/(app)/notifications', labelKey: 'nav.notifications', icon: 'bell', show: true },
-    { href: '/(app)/profile', labelKey: 'nav.profile', icon: 'user', show: true },
-  ];
-  const visible = items.filter((i) => i.show);
-
-  // Phone tabs: Home, My Forms or Reports, Notifications, Profile — everything else lives under "More".
-  const tabHrefs = canFill
-    ? ['/(app)/dashboard', '/(app)/forms', '/(app)/notifications', '/(app)/profile']
-    : ['/(app)/dashboard', '/(app)/reports', '/(app)/notifications', '/(app)/profile'];
-  const tabs = visible.filter((i) => tabHrefs.includes(i.href));
-  const more = visible.filter((i) => !tabHrefs.includes(i.href));
+  const visible = navFor({ roles: user.roles, can });
+  // Phone tab bar: the entries when five fit, else the first four plus "More" (Notifications and Profile are in the top bar).
+  const { tabs, more } = splitTabs(visible);
 
   const urgent = (myForms ?? []).find((i) => ['returned', 'overdue', 'due_soon', 'draft'].includes(i.display_status));
 
@@ -95,11 +77,8 @@ export default function AppLayout() {
 
   const posting = user.postings?.[0];
   const context = posting ? `${posting.district.name} · ${posting.zone.name}` : user.conference?.name ?? '';
-  const current = visible.find((i) => isActive(i.href));
-
-  const badge = (n: number) => (n > 0 ? (
-    <View style={[styles.badge, { backgroundColor: theme.badge.bg }]}><Text style={[styles.badgeText, { color: theme.badge.fg }]}>{n > 99 ? '99+' : n}</Text></View>
-  ) : null);
+  const topBarPages = [{ href: '/(app)/notifications', labelKey: 'nav.notifications' }, { href: '/(app)/profile', labelKey: 'nav.profile' }];
+  const current = [...visible, ...topBarPages].find((i) => isActive(i.href));
 
   return (
     <View style={[styles.root, { backgroundColor: theme.page }]}>
@@ -117,7 +96,6 @@ export default function AppLayout() {
                 label={t(i.labelKey)}
                 active={isActive(i.href)}
                 expanded={expanded}
-                badgeCount={i.href === '/(app)/notifications' ? unreadCount : 0}
               />
             ))}
           </View>
@@ -156,7 +134,7 @@ export default function AppLayout() {
             </View>
           )}
           <View style={{ flex: 1 }} />
-          {width >= Breakpoint.desktop ? <SearchBox /> : null}
+          {layout.searchInTopBar ? <SearchBox /> : null}
           {wide && context ? (
             <View style={[styles.contextChip, { borderColor: theme.border, backgroundColor: theme.hover }]}>
               <Text style={[styles.contextText, { color: theme.text }]} numberOfLines={1}>{context}</Text>
@@ -164,12 +142,8 @@ export default function AppLayout() {
           ) : null}
           <LanguageToggle />
           <ThemeToggle />
-          {!wide ? <NotificationBell /> : null}
-          <Link href={'/(app)/profile' as never} asChild>
-            <Pressable accessibilityRole="button" accessibilityLabel={t('nav.profile')} style={styles.avatarWrap}>
-              <Avatar name={user.name} size={36} />
-            </Pressable>
-          </Link>
+          <NotificationBell />
+          <AvatarMenu name={user.name} />
         </GlassSurface>
         <View style={styles.body}>
           {!online ? <View style={styles.offlineWrap}><OfflineBanner /></View> : null}
@@ -186,7 +160,6 @@ export default function AppLayout() {
                   <Pressable style={styles.tabItem} accessibilityRole="link" accessibilityState={{ selected: active }}>
                     <View style={[styles.tabPill, active && { backgroundColor: theme.hover }]}>
                       <Icon name={i.icon} size={22} color={active ? theme.accent : theme.textSoft} />
-                      {i.href === '/(app)/notifications' ? badge(unreadCount) : null}
                     </View>
                     <Text style={[styles.tabText, { color: theme.textSoft }, active && { color: theme.accent, fontFamily: Fonts.bodyBold }]} numberOfLines={1}>
                       {t(i.labelKey)}
@@ -237,14 +210,10 @@ export default function AppLayout() {
   );
 }
 
-/** One sidebar entry: icon, label (when expanded) and an optional unread badge. Hover tint on web. */
-function SideLink({ item, label, active, expanded, badgeCount }: { item: NavItem; label: string; active: boolean; expanded: boolean; badgeCount: number }) {
-  const { t } = useTranslation();
+/** One sidebar entry: icon and label (when expanded). Hover tint on web. */
+function SideLink({ item, label, active, expanded }: { item: NavItem; label: string; active: boolean; expanded: boolean }) {
   const { theme } = useTheme();
   const [hover, setHover] = useState(false);
-  const badge = badgeCount > 0 ? (
-    <View style={[styles.badge, { backgroundColor: theme.badge.bg }]}><Text style={[styles.badgeText, { color: theme.badge.fg }]}>{badgeCount > 99 ? '99+' : badgeCount}</Text></View>
-  ) : null;
   return (
     <Link href={item.href as never} asChild>
       <Pressable
@@ -252,18 +221,41 @@ function SideLink({ item, label, active, expanded, badgeCount }: { item: NavItem
         onHoverOut={() => setHover(false)}
         style={StyleSheet.flatten([styles.sideItem, !expanded && styles.sideItemSlim, (active || hover) && { backgroundColor: theme.rail.hover }])}
         accessibilityRole="link"
-        accessibilityLabel={badgeCount > 0 ? `${label} (${badgeCount}) ${t('common.unread', 'unread')}`.trim() : label}
+        accessibilityLabel={label}
         accessibilityState={{ selected: active }}
       >
         {active ? <View style={[styles.activeBar, { backgroundColor: theme.rail.indicator }]} /> : null}
-        <View>
-          <Icon name={item.icon} size={22} color={active ? theme.rail.fgActive : theme.rail.fg} />
-          {!expanded ? badge : null}
-        </View>
+        <Icon name={item.icon} size={22} color={active ? theme.rail.fgActive : theme.rail.fg} />
         {expanded ? <Text style={[styles.sideText, { color: active ? theme.rail.fgActive : theme.rail.fg }]} numberOfLines={1}>{label}</Text> : null}
-        {expanded ? <View style={{ marginLeft: 'auto' }}>{badge ? <View style={[styles.badge, styles.badgeInline, { backgroundColor: theme.badge.bg }]}><Text style={[styles.badgeText, { color: theme.badge.fg }]}>{badgeCount > 99 ? '99+' : badgeCount}</Text></View> : null}</View> : null}
       </Pressable>
     </Link>
+  );
+}
+
+/** Top-bar profile menu: the avatar opens Profile and Sign out (a popover on PC and tablet, a sheet on phones). */
+function AvatarMenu({ name }: { name: string }) {
+  const { t } = useTranslation();
+  const { theme } = useTheme();
+  const { signOut } = useAuth();
+  const anchor = useRef<HostInstance>(null);
+  const [open, setOpen] = useState(false);
+  const go = (fn: () => void) => () => { setOpen(false); fn(); };
+  return (
+    <>
+      <Pressable ref={anchor} accessibilityRole="button" accessibilityLabel={t('nav.profile_menu')} accessibilityState={{ expanded: open }} onPress={() => setOpen(true)} style={styles.avatarWrap}>
+        <Avatar name={name} size={36} />
+      </Pressable>
+      <Popover visible={open} onClose={() => setOpen(false)} anchorRef={anchor} title={name} minWidth={200}>
+        <Pressable accessibilityRole="link" onPress={go(() => router.push('/(app)/profile' as never))} style={styles.sheetItem}>
+          <Icon name="user" size={22} color={theme.accent} />
+          <Text style={[styles.sheetText, { color: theme.text }]}>{t('nav.profile')}</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" onPress={go(() => { void signOut().then(() => router.replace('/login')); })} style={styles.sheetItem}>
+          <Icon name="close" size={22} color={theme.danger} />
+          <Text style={[styles.sheetText, { color: theme.danger }]}>{t('common.sign_out')}</Text>
+        </Pressable>
+      </Popover>
+    </>
   );
 }
 
@@ -304,19 +296,6 @@ const styles = StyleSheet.create({
   tabItem: { flex: 1, minHeight: 56, alignItems: 'center', justifyContent: 'center', gap: 2 },
   tabPill: { width: 56, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   tabText: { fontSize: 11, fontFamily: Fonts.bodySemi },
-  badge: {
-    position: 'absolute',
-    top: -6,
-    right: -8,
-    minWidth: 18,
-    height: 18,
-    borderRadius: 9,
-    paddingHorizontal: 4,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  badgeInline: { position: 'relative', top: 0, right: 0 },
-  badgeText: { fontSize: 10, fontFamily: Fonts.bodyBold },
   offlineWrap: { paddingHorizontal: 16, paddingTop: 8 },
   sheetItem: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 12, borderRadius: Radius.control },
   sheetText: { fontFamily: Fonts.bodySemi, fontSize: FontSize.base },

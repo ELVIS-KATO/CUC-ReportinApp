@@ -12,7 +12,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   name: brand.name,
   slug: brand.slug,
   version: '1.0.0',
-  orientation: 'portrait',
+  // Both orientations (L33): landscape paper forms suggest turning the phone (ui/RotateHint).
+  orientation: 'default',
   icon: './assets/images/icon.png',
   scheme: brand.scheme,
   userInterfaceStyle: 'automatic',

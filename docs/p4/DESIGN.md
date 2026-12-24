@@ -121,6 +121,7 @@ The owner asked the Lead to decide open questions himself overnight and record t
   - It needs a library. The proposal is `chillerlan/php-qrcode` 6.0.1, under MIT or Apache-2.0: about 564 KB of PHP with its one dependency, with SVG output (no GD needed) and needing only `ext-mbstring`, which Laravel already requires.
   - CLAUDE.md requires the owner's yes before adding a library. Until then a `QrRenderer` interface has a text-only implementation, and the footer carries the link and code as text.
   - With the yes, it is one class and one composer line.
+  - **The owner said yes (D86, 24 Dec 2026).** The library is added after the B3 build stage, with an SVG `QrRenderer` in the PDF footer and the app paper view.
 
 **L113. Pastors' report (D10).**
 - The monthly is `district_monthly`.

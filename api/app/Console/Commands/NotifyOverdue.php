@@ -15,6 +15,7 @@ use App\Models\Zone;
 use App\Services\NotificationService;
 use App\Services\RecipientResolver;
 use App\Support\Access;
+use App\Support\ConferenceClock;
 use App\Support\CurrentConference;
 use Illuminate\Console\Command;
 use Illuminate\Support\Collection;
@@ -45,8 +46,8 @@ class NotifyOverdue extends Command
     private function sweep(Conference $conference): void
     {
         $periods = Period::query()
-            ->where('due_on', '<', now()->toDateString())
-            ->where('due_on', '>=', now()->subDays(self::WINDOW_DAYS)->toDateString())
+            ->where('due_on', '<', ConferenceClock::today($conference->id))
+            ->where('due_on', '>=', ConferenceClock::now($conference->id)->subDays(self::WINDOW_DAYS)->toDateString())
             ->get();
         if ($periods->isEmpty()) {
             return;

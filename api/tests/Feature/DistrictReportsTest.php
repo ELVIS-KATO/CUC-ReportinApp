@@ -6,8 +6,10 @@ use App\Models\Form;
 use App\Models\FormVersion;
 use App\Models\Period;
 use App\Models\PeriodWaiver;
+use App\Models\ReportingPolicy;
 use App\Models\Submission;
 use App\Models\User;
+use App\Services\ReportingRules;
 use App\Services\SubmissionService;
 use App\Support\CurrentConference;
 use Illuminate\Support\Facades\Auth;
@@ -190,6 +192,30 @@ test('quarter endpoint blocks forms until the quarter months are submitted or wa
     $data = $this->getJson("/api/v1/districts/{$district->id}/quarter?year={$next->year}&quarter={$next->number}", drBe($pastor))
         ->assertOk()->json();
     expect($data['missing_months'])->toBe([]);
+});
+
+test('the quarter tab reads the send_gate_monthly_forms policy, like the send gate (review S7)', function () {
+    $district = drDistrict();
+    $pastor = $this->makeUser('district_pastor', $district);
+    $quarter = drLegacyQuarter();
+    $url = "/api/v1/districts/{$district->id}/quarter?year={$quarter->year}&quarter={$quarter->number}";
+    expect($this->getJson($url, drBe($pastor))->assertOk()->json('missing_months'))->not->toBeEmpty();
+
+    // The quarterly cycle stops waiting for monthly forms; one form still waits by its own policy.
+    $stats = Form::withoutGlobalScope('conference')->where('key', 'secretary_stats_q')->firstOrFail();
+    app(CurrentConference::class)->within($this->cuc()->id, function () use ($stats) {
+        ReportingPolicy::query()->create(['scope' => 'cycle', 'cycle' => 'quarterly', 'key' => 'send_gate_monthly_forms',
+            'value' => [], 'effective_from' => '2026-01-01']);
+        ReportingPolicy::query()->create(['scope' => 'form', 'form_id' => $stats->id, 'key' => 'send_gate_monthly_forms',
+            'value' => ['church_monthly'], 'effective_from' => '2026-01-01']);
+    });
+    app()->forgetInstance(ReportingRules::class);
+
+    $data = $this->getJson($url, drBe($pastor))->assertOk()->json();
+    $blocked = collect($data['forms'])->mapWithKeys(fn ($f) => [$f['form']['key'] => $f['blocked']]);
+    expect($data['missing_months'])->toBe([])
+        ->and($blocked['secretary_stats_q'])->toBeTrue()
+        ->and($blocked->except('secretary_stats_q')->filter()->all())->toBe([]);
 });
 
 test('forms endpoint can return grouped, display-named metadata', function () {

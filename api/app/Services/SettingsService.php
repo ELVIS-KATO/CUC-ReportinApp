@@ -10,7 +10,9 @@ use App\Models\Period;
 use App\Models\PeriodWaiver;
 use App\Models\Submission;
 use App\Models\User;
+use App\Services\Translations\FormLabels;
 use App\Support\ConferenceClock;
+use App\Support\FiscalCalendar;
 use App\Support\Settings\Registry;
 use App\Support\Settings\Settings;
 use Illuminate\Support\Facades\DB;
@@ -66,12 +68,17 @@ final class SettingsService
                 $old = $settings->get($key, $conferenceId);
                 if ($entry['next'] !== null) {
                     $pending = $settings->pending($key, $conferenceId);
-                    if ($old == $value && $pending === null) {
-                        continue;
+                    if ($pending === null ? $old == $value : $pending['value'] == $value) {
+                        continue; // nothing changes: in force already, or the same change already saved
                     }
                     $from = self::scheduleNext($conferenceId, $key, $entry['next'], $value);
-                    AuditLogger::record('settings.update', $conferenceId, $actor->id, 'conference', $conferenceId,
-                        ['key' => $key, 'old' => $old, 'new' => $value, 'applies_from' => $from]);
+                    // Going back to the value in force cancels the saved change: from its date the
+                    // value stays `new` instead of becoming `old` (never an entry with old == new).
+                    $meta = $pending !== null && $old == $value
+                        ? ['key' => $key, 'old' => $pending['value'], 'new' => $value, 'applies_from' => $pending['applies_from'], 'pending_cancelled' => true]
+                        : ['key' => $key, 'old' => $old, 'new' => $value, 'applies_from' => $from]
+                            + ($pending !== null ? ['pending_replaced' => $pending['value']] : []);
+                    AuditLogger::record('settings.update', $conferenceId, $actor->id, 'conference', $conferenceId, $meta);
                     $changed[] = $key;
 
                     continue;
@@ -141,6 +148,20 @@ final class SettingsService
             }
         }
 
+        if ($errors === [] && array_key_exists('org.reference_prefix', $clean)) {
+            // Review S6: the prefix as filled today (with a name changed in the same save) must fit.
+            $settings = Settings::instance();
+            $filled = strtr((string) $clean['org.reference_prefix'], [
+                '{short_name}' => (string) ($clean['org.short_name'] ?? $settings->get('org.short_name', $conferenceId)),
+                '{name}' => (string) ($clean['org.name'] ?? $settings->get('org.name', $conferenceId)),
+            ]);
+            $kept = (string) preg_replace('/[^A-Z0-9-]/', '', strtoupper($filled));
+            if (strlen($kept) > Settings::REFERENCE_PREFIX_MAX) {
+                $errors['values.org.reference_prefix'] = 'The reference prefix would be '.strlen($kept).' characters ('.$kept.'); it can have at most '
+                    .Settings::REFERENCE_PREFIX_MAX.'.';
+            }
+        }
+
         if ($errors !== []) {
             throw ValidationException::withMessages($errors);
         }
@@ -152,7 +173,12 @@ final class SettingsService
     private static function normalise(int $conferenceId, string $key, array $entry, mixed $value): array
     {
         if (in_array($entry['type'], ['string', 'text', 'email', 'url', 'timezone'], true)) {
-            return [trim((string) $value), null];
+            $text = trim((string) $value);
+            // One-line values (names, wording, the backup header's app name) hold no control character;
+            // `text` (the letterhead address) may have line breaks.
+            $control = $entry['type'] === 'text' ? '/[\x00-\x09\x0B\x0C\x0E-\x1F\x7F]/' : '/[\x00-\x1F\x7F]/';
+
+            return preg_match($control, $text) === 1 ? [null, $entry['type'] === 'text' ? 'Remove the control characters.' : 'Write this on one line, without control characters.'] : [$text, null];
         }
         if ($entry['type'] === 'integer') {
             return [(int) $value, null];
@@ -269,17 +295,24 @@ final class SettingsService
                 continue;
             }
             $field = $source['field_key'] ?? null;
-            $type = is_string($field) ? (MetricFields::of($definition)[$field] ?? null) : null;
-            if ($type === null) {
+            $meta = is_string($field) ? (MetricFields::of($definition)[$field] ?? null) : null;
+            if ($meta === null) {
                 return [null, "{$figure}: the form {$source['form_key']} has no field ".(is_string($field) ? $field : '').'.'];
             }
+            $type = $meta['type'];
             if ($kind === 'money' && $type !== 'currency') {
                 return [null, "{$figure}: a money figure needs a money field ({$field} is {$type})."];
             }
             if ($kind === 'number' && ! MetricFields::isNumeric($type)) {
                 return [null, "{$figure}: {$field} is not a number."];
             }
+            if ($meta['read'] === null) {
+                return [null, "{$figure}: the column {$field} has no totals row, so it would always read zero."];
+            }
             $row = $source['row_key'] ?? null;
+            if ($row !== null && $meta['read'] === MetricFields::SCALAR) {
+                return [null, "{$figure}: {$field} is a single field; it has no rows."];
+            }
             if ($row !== null && (! is_string($row) || ! preg_match('/^[A-Za-z0-9_\/.-]{1,128}$/', $row))) {
                 return [null, "{$figure}: the row key is not valid."];
             }
@@ -329,7 +362,11 @@ final class SettingsService
      */
     private static function scheduleNext(int $conferenceId, string $key, string $cycle, mixed $value): string
     {
-        $from = ReportingRules::nextEffectiveFrom($cycle);
+        // Weekly: the first day of the next week under the rules in force today, which is the first
+        // day the new rule dates (FiscalCalendar::week, S1). Annual: the next fiscal year's start.
+        $from = $cycle === 'weekly'
+            ? FiscalCalendar::nextWeekStart(ConferenceClock::today($conferenceId), $conferenceId)
+            : ReportingRules::nextEffectiveFrom($cycle);
         $later = Period::withoutGlobalScope('conference')->where('conference_id', $conferenceId)
             ->where('cycle', $cycle)->where('starts_on', '>=', $from)->get();
         $inUse = $later->isNotEmpty() && (
@@ -385,8 +422,72 @@ final class SettingsService
         return match ($key) {
             'money.default_currency' => Currency::withoutGlobalScope('conference')->where('conference_id', $conferenceId)
                 ->where('active', true)->orderBy('code')->pluck('code')->all(),
-            'dashboard.figures' => array_map(fn ($figure, $kind) => ['figure' => $figure, 'kind' => $kind], array_keys(Registry::FIGURES), Registry::FIGURES),
+            'dashboard.figures' => self::figureOptions($conferenceId),
+            'exports.assembled_forms' => ['forms' => array_values(array_map(
+                fn (array $s) => ['form_key' => $s['form']->key, 'form_name' => $s['name']],
+                array_filter(self::sourceForms($conferenceId), fn (array $s) => $s['form']->subject_level === 'zone'),
+            ))],
             default => $entry['options'],
         };
+    }
+
+    /**
+     * Per figure, the sources PUT accepts (L55): `fields` for number and money figures (scalar
+     * fields and table columns with a totals row, of a fitting type), `forms` for report figures.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function figureOptions(int $conferenceId): array
+    {
+        $sources = self::sourceForms($conferenceId);
+        $out = [];
+        foreach (Registry::FIGURES as $figure => $kind) {
+            if ($kind === 'report') {
+                $forms = array_filter($sources, fn (array $s) => $figure !== 'church_grid' || MetricFields::hasChurchTable($s['definition']));
+                $out[] = ['figure' => $figure, 'kind' => $kind, 'forms' => array_values(array_map(
+                    fn (array $s) => ['form_key' => $s['form']->key, 'form_name' => $s['name']], $forms))];
+
+                continue;
+            }
+            $fields = [];
+            foreach ($sources as $s) {
+                foreach ($s['fields'] as $fieldKey => $meta) {
+                    if ($meta['read'] !== null && MetricFields::fits($kind, $meta['type'])) {
+                        $fields[] = ['form_key' => $s['form']->key, 'form_name' => $s['name'], 'field_key' => $fieldKey,
+                            'label' => $meta['label'], 'section_label' => $meta['section_label'], 'kind' => $meta['read']];
+                    }
+                }
+            }
+            $out[] = ['figure' => $figure, 'kind' => $kind, 'fields' => $fields];
+        }
+
+        return $out;
+    }
+
+    /**
+     * The conference's forms with a published version, by name: the form, its shown name, its
+     * governing (else latest) published definition with saved label translations applied, and its
+     * metric fields. Read once per request.
+     *
+     * @return list<array{form: Form, name: string, definition: array, fields: array<string, array<string, mixed>>}>
+     */
+    private static function sourceForms(int $conferenceId): array
+    {
+        return Settings::instance()->remember($conferenceId, 'source_forms', function () use ($conferenceId) {
+            $out = [];
+            $forms = Form::withoutGlobalScope('conference')->where('conference_id', $conferenceId)->get();
+            foreach ($forms as $form) {
+                $definition = $form->governingVersion()?->definition;
+                if (! is_array($definition)) {
+                    continue;
+                }
+                $definition = FormLabels::overlay($definition, $form->key, $conferenceId);
+                $out[] = ['form' => $form, 'name' => (string) ($form->display_name ?: $form->name), 'definition' => $definition,
+                    'fields' => MetricFields::of($definition)];
+            }
+            usort($out, fn (array $a, array $b) => [$a['name'], $a['form']->key] <=> [$b['name'], $b['form']->key]);
+
+            return $out;
+        });
     }
 }

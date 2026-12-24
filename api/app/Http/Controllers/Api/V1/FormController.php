@@ -7,6 +7,7 @@ use App\Models\Form;
 use App\Models\Period;
 use App\Services\ReportingRules;
 use App\Services\Translations\FormLabels;
+use App\Support\ConferenceClock;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -60,7 +61,7 @@ class FormController extends Controller
         $started = $request->boolean('started');
         $periods = Period::query()
             ->where('cycle', $form->cycle)
-            ->when($started, fn ($q) => $q->where('starts_on', '<=', now()->toDateString()))
+            ->when($started, fn ($q) => $q->where('starts_on', '<=', ConferenceClock::today($form->conference_id)))
             ->orderByDesc('year')->orderByDesc('number')
             ->limit($started ? 16 : 8)
             ->get();

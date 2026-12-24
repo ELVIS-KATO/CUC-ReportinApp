@@ -84,7 +84,7 @@ final class AssembledWomens
             ...$letterhead,
             'form_title' => PaperData::label($definition['title'] ?? null) ?: $form->key.' (assembled)',
             'period_label' => $period->label,
-            'subject' => 'All '.mb_strtolower(Terms::get((int) $form->conference_id, 'level.zone.other', $locale)),
+            'subject' => __('cuc.print.all_of', ['levels' => mb_strtolower(Terms::get((int) $form->conference_id, 'level.zone.other', $locale))], $locale),
             'subject_level' => 'conference',
             'reference_no' => $form->key.'-'.$period->id,
             'status' => 'assembled',

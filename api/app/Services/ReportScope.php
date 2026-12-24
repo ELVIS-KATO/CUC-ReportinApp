@@ -7,6 +7,7 @@ use App\Models\District;
 use App\Models\Form;
 use App\Models\Submission;
 use App\Models\User;
+use App\Support\ConferenceClock;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
@@ -228,7 +229,7 @@ final class ReportScope
         return $user->rememberPosting('delegations', function () use ($user) {
             $delegations = $user->delegations()
                 ->whereNull('revoked_at')
-                ->where(fn ($q) => $q->whereNull('expires_on')->orWhere('expires_on', '>=', now()->toDateString()))
+                ->where(fn ($q) => $q->whereNull('expires_on')->orWhere('expires_on', '>=', ConferenceClock::today($user->conference_id)))
                 ->get();
 
             return $delegations->isNotEmpty() && $user->holdsAdminRole() ? collect() : $delegations;
@@ -251,12 +252,14 @@ final class ReportScope
             return $submission->is_late ? 'late' : 'submitted';
         }
         $dueOn = $submission->period == null ? null
-            : ($submission->form == null ? $submission->period->due_on
+            : ($submission->form == null ? ConferenceClock::parse($submission->period->due_on->toDateString(), $submission->conference_id)
                 : $submission->form->dueOn($submission->period));
         if ($dueOn && $dueOn->endOfDay()->isPast()) {
             return 'overdue';
         }
-        if ($dueOn && now()->startOfDay()->diffInDays($dueOn->startOfDay(), false) <= 3) {
+        // Whole calendar days from today to the due day, both in the conference timezone (D82).
+        $today = ConferenceClock::parse(ConferenceClock::today($submission->conference_id), $submission->conference_id);
+        if ($dueOn && $today->diffInDays($dueOn->copy()->startOfDay(), false) <= 3) {
             return 'due_soon';
         }
 

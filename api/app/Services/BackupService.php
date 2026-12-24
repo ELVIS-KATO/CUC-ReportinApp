@@ -133,7 +133,9 @@ final class BackupService
     {
         $pdo = DB::connection()->getPdo();
         $gz = gzopen($path, 'wb9');
-        gzwrite($gz, '-- CUC Reporting backup — '.now()->toIso8601String()." (php dumper)\n");
+        // One comment line: the app name is the IT admin's text, so no control character may end it.
+        $appName = preg_replace('/[\x00-\x1F\x7F]+/u', ' ', (string) Settings::instance()->get('org.app_name'));
+        gzwrite($gz, '-- '.$appName.' backup — '.now()->toIso8601String()." (php dumper)\n");
         gzwrite($gz, "SET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS=0;\n\n");
 
         $tablesColumn = 'Tables_in_'.DB::getDatabaseName();

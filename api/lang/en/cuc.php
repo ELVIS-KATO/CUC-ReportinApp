@@ -80,11 +80,11 @@ return [
 
     'mail' => [
         'temporary_password' => [
-            'subject' => 'Your CUC Reporting password was changed',
+            'subject' => 'Your :app password was changed',
             'greeting' => 'Hello :name,',
-            'set' => 'The IT admin has set a temporary password on your CUC Reporting account. They will tell you what it is.',
+            'set' => 'The IT admin has set a temporary password on your :app account. They will tell you what it is.',
             'first_sign_in' => 'When you sign in with it, you will be asked to choose your own new password before you can continue.',
-            'expires' => 'The temporary password stops working on :expires (Kampala time) if it has not been used.',
+            'expires' => 'The temporary password stops working on :expires (:timezone time) if it has not been used.',
             'action' => 'Sign in',
             'not_expected' => 'If you did not expect this, contact the Conference office.',
         ],
@@ -178,5 +178,10 @@ return [
 
     'delegation' => [
         'all_forms' => 'all forms',
+    ],
+
+    'print' => [
+        // The subject line of an assembled export: every unit of a level, e.g. "All zones".
+        'all_of' => 'All :levels',
     ],
 ];

@@ -22,9 +22,6 @@ final class Registry
 
     public const WEEK_STARTS = ['sunday', 'monday'];
 
-    /** Tokens PDF wording and the reference prefix may hold (L3). */
-    public const TOKENS = ['{short_name}', '{name}'];
-
     /**
      * Figures the code computes (D81, L9) and what each needs: `number` and `money` a form and a
      * metric field, `report` a form only.
@@ -41,10 +38,13 @@ final class Registry
         'district_monthly_report' => 'report',
     ];
 
+    /** @var array<string, array<string, mixed>>|null the list, built once per process (it holds no conference data) */
+    private static ?array $all = null;
+
     /** @return array<string, array<string, mixed>> */
     public static function all(): array
     {
-        return [
+        return self::$all ??= [
             'org.name' => self::entry('organisation', 'string', null, public: true, column: 'name', rules: ['required', 'string', 'min:1', 'max:200']),
             'org.short_name' => self::entry('organisation', 'string', '', public: true, rules: ['present', 'nullable', 'string', 'max:32']),
             'org.app_name' => self::entry('organisation', 'string', 'Reporting', public: true, rules: ['required', 'string', 'max:60']),
@@ -83,17 +83,6 @@ final class Registry
     public static function get(string $key): ?array
     {
         return self::all()[$key] ?? null;
-    }
-
-    public static function has(string $key): bool
-    {
-        return array_key_exists($key, self::all());
-    }
-
-    /** @return list<string> keys sent before sign-in */
-    public static function publicKeys(): array
-    {
-        return array_keys(array_filter(self::all(), fn (array $e) => $e['public']));
     }
 
     /**

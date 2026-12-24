@@ -68,7 +68,7 @@ class MyFormsController extends Controller
         $periodsByCycle = $includePast
             ? $cycles->mapWithKeys(fn (string $cycle) => [$cycle => Period::query()
                 ->where('cycle', $cycle)
-                ->where('starts_on', '<=', now()->toDateString())
+                ->where('starts_on', '<=', ConferenceClock::today())
                 ->orderByDesc('year')->orderByDesc('number')
                 ->limit(4)
                 ->get()])

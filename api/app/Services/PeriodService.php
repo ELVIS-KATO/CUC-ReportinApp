@@ -3,13 +3,15 @@
 namespace App\Services;
 
 use App\Models\Period;
+use App\Support\ConferenceClock;
 use App\Support\FiscalCalendar;
 use Carbon\CarbonImmutable;
 
 /**
  * Creates reporting periods one year ahead (spec section 10, DESIGN 4.2, D59):
  *  - weekly:    one per Sabbath, number 1–53 = the Sabbath's index in its year, Sunday to Sabbath
- *               or Monday to Sunday (setting calendar.week_start, L7), label "Sabbath 2 Jan 2027"
+ *               or Monday to Sunday (setting calendar.week_start, L7; the week a change takes
+ *               effect is an 8- or 6-day transition week, FiscalCalendar::week), label "Sabbath 2 Jan 2027"
  *  - monthly:   calendar months
  *  - quarterly: calendar quarters
  *  - biannual:  January–June and July–December
@@ -24,7 +26,7 @@ final class PeriodService
 {
     public static function generate(int $conferenceId, ?int $throughYear = null): int
     {
-        $now = CarbonImmutable::now();
+        $now = ConferenceClock::now($conferenceId)->toImmutable();
         $throughYear ??= $now->year + 1;
         $created = 0;
         $make = function (string $cycle, int $year, int $number, CarbonImmutable $start, CarbonImmutable $end, string $label) use ($conferenceId, &$created) {

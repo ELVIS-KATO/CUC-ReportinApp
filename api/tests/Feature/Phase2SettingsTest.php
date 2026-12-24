@@ -1,24 +1,33 @@
 <?php
 
-use App\Forms\MetricFields;
+use App\Exports\TextSafeValueBinder;
+use App\Forms\Calculator;
+use App\Forms\Definition;
 use App\Models\AuditLog;
+use App\Models\Conference;
+use App\Models\Department;
 use App\Models\Form;
 use App\Models\Metric;
 use App\Models\Period;
 use App\Models\Submission;
 use App\Models\User;
+use App\Notifications\TemporaryPasswordNotification;
 use App\Services\Export\PaperData;
+use App\Services\PeriodService;
 use App\Services\ReportingRules;
-use App\Services\SettingsService;
 use App\Services\SubmissionService;
 use App\Services\Translations\Terms;
 use App\Support\ConferenceClock;
 use App\Support\CurrentConference;
 use App\Support\Settings\Settings;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use Tests\TestCase;
 
 /*
@@ -70,6 +79,35 @@ function p2Report(TestCase $t, string $formKey, string $district, string $field,
 
         return $submission;
     });
+}
+
+/** A submitted district report in the latest started quarter, its metrics written by a real recalculation and flattening. */
+function p2Submit(TestCase $t, string $formKey, string $district, array $answers): Submission
+{
+    $conferenceId = p2($t, 'cuc')->id;
+
+    return app(CurrentConference::class)->within($conferenceId, function () use ($t, $formKey, $district, $answers) {
+        $form = Form::query()->where('key', $formKey)->firstOrFail();
+        $quarter = Period::query()->where('cycle', 'quarterly')->where('starts_on', '<=', ConferenceClock::today())
+            ->orderByDesc('year')->orderByDesc('number')->firstOrFail();
+        $d = p2($t, 'district', $district);
+        $definition = new Definition($form->currentVersion->definition);
+        $answers = Calculator::recalculate($definition, $answers);
+        $submission = Submission::query()->create([
+            'form_id' => $form->id, 'period_id' => $quarter->id, 'subject_type' => 'district', 'district_id' => $d->id,
+            'form_version_id' => $form->current_version_id, 'zone_id' => $d->zone_id, 'status' => 'submitted',
+            'submitted_at' => now(), 'reference_no' => 'P2S-'.$form->id.'-'.$d->id, 'answers' => $answers,
+        ]);
+        SubmissionService::writeMetrics($submission, $definition, $answers);
+
+        return $submission;
+    });
+}
+
+/** One church row of the statistical report whose end-of-quarter membership (stats.6) is $members. */
+function p2StatsRow(int $members): array
+{
+    return ['3c' => $members, '4a' => 0, '4b' => 0, '4c' => 0, '4d' => 0, '5a' => 0, '5b' => 0, '5c' => 0, '5d' => 0, '5e' => 0];
 }
 
 function p2Kpi(array $dashboard, string $key): array
@@ -297,32 +335,71 @@ test('a form label translation is an overlay on the form, the report and its pri
 
 // ---------------------------------------------------------------- figure sources (D81)
 
-test('changing a figure source moves the dashboard figure with no code change, and bad sources are refused', function () {
-    p2Report($this, 'secretary_stats_q', 'Makerere', 'stats.6', 120);
-    p2Report($this, 'sabbath_school_q', 'Makerere', 'p2.members', 7);
+test('a figure reads a scalar field where the metric has no row and a table column from its totals row', function () {
+    // Real submissions: answers recalculated and flattened exactly as a submit does (no hand-made rows).
+    p2Submit($this, 'secretary_stats_q', 'Makerere', ['stats' => [
+        'r1' => p2StatsRow(100), 'r2' => p2StatsRow(20),
+    ]]);
+    p2Submit($this, 'sabbath_school_q', 'Makerere', ['a' => ['a1' => 7]]);
+    $metric = fn (string $field) => Metric::withoutGlobalScope('conference')->where('field_key', $field)->get(['row_key', 'value_num'])
+        ->map(fn ($m) => [$m->row_key, (float) $m->value_num])->all();
+    expect($metric('a.a1'))->toBe([[null, 7.0]])
+        ->and(collect($metric('stats.6'))->firstWhere(0, '_totals'))->toBe(['_totals', 120.0]);
 
+    // CUC's source: the stats.6 column, read from its totals row.
     p2Fresh();
     $before = p2Kpi($this->getJson('/api/v1/dashboard', $this->tokenHeaders($this->president))->assertOk()->json(), 'membership');
-    expect((float) $before['value'])->toBeGreaterThanOrEqual(120.0);
+    expect((float) $before['value'])->toBe(120.0);
 
-    $sabbath = collect(collect(Settings::instance()->get('dashboard.figures', $this->cuc()->id)))->all();
-    $definition = SettingsService::publishedDefinition($this->cuc()->id, 'sabbath_school_q');
-    $numeric = collect(MetricFields::of($definition))->filter(fn ($t) => $t === 'integer')->keys()->first();
-    expect($numeric)->not->toBeNull();
-    // The metric written above under a made-up key is renamed to the real field the setting names.
-    Metric::withoutGlobalScope('conference')->where('field_key', 'p2.members')->update(['field_key' => $numeric]);
-
-    p2Put($this, $this->admin, ['dashboard.figures' => [...$sabbath, 'membership' => ['form_key' => 'sabbath_school_q', 'field_key' => $numeric]]])->assertOk();
+    // A scalar field: read where the metric has no row (it has no totals row).
+    $figures = Settings::instance()->get('dashboard.figures', $this->cuc()->id);
+    p2Put($this, $this->admin, ['dashboard.figures' => [...$figures, 'membership' => ['form_key' => 'sabbath_school_q', 'field_key' => 'a.a1']]])->assertOk();
     p2Fresh();
     $after = p2Kpi($this->getJson('/api/v1/dashboard', $this->tokenHeaders($this->president))->assertOk()->json(), 'membership');
     expect((float) $after['value'])->toBe(7.0);
+});
 
-    // A money figure needs a money field; the form must exist; the figure must be known.
-    p2Put($this, $this->admin, ['dashboard.figures' => ['tithe_received' => ['form_key' => 'secretary_stats_q', 'field_key' => 'stats.6']]])->assertStatus(422);
-    p2Put($this, $this->admin, ['dashboard.figures' => ['membership' => ['form_key' => 'no_such_form', 'field_key' => 'x.y']]])->assertStatus(422);
-    p2Put($this, $this->admin, ['dashboard.figures' => ['membership' => ['form_key' => 'secretary_stats_q', 'field_key' => 'stats.nope']]])->assertStatus(422);
-    p2Put($this, $this->admin, ['dashboard.figures' => ['made_up' => ['form_key' => 'secretary_stats_q']]])->assertStatus(422);
-    p2Put($this, $this->admin, ['dashboard.figures' => ['church_grid' => ['form_key' => 'womens_ministries_q']]])->assertStatus(422);
+test('bad figure sources are refused: a column without a totals row, a row on a scalar field, wrong kinds', function () {
+    $put = fn (array $figures) => p2Put($this, $this->admin, ['dashboard.figures' => $figures]);
+    $put(['tithe_received' => ['form_key' => 'church_tithe_q', 'field_key' => 'tithe.prev_total']])->assertStatus(422)
+        ->assertJsonPath('error.details.0.field', 'values.dashboard.figures');
+    $put(['membership' => ['form_key' => 'sabbath_school_q', 'field_key' => 'a.a1', 'row_key' => '_totals']])->assertStatus(422);
+    $put(['tithe_received' => ['form_key' => 'secretary_stats_q', 'field_key' => 'stats.6']])->assertStatus(422);
+    $put(['membership' => ['form_key' => 'no_such_form', 'field_key' => 'x.y']])->assertStatus(422);
+    $put(['membership' => ['form_key' => 'secretary_stats_q', 'field_key' => 'stats.nope']])->assertStatus(422);
+    $put(['made_up' => ['form_key' => 'secretary_stats_q']])->assertStatus(422);
+    $put(['church_grid' => ['form_key' => 'womens_ministries_q']])->assertStatus(422);
+});
+
+test('the settings screen offers exactly the figure sources and assembled forms PUT accepts', function () {
+    p2Fresh();
+    $items = collect($this->getJson('/api/v1/admin/settings', $this->tokenHeaders($this->admin))->assertOk()->json('groups'))
+        ->pluck('items')->flatten(1)->keyBy('key');
+    $options = collect($items['dashboard.figures']['options'])->keyBy('figure');
+    expect($options->keys()->all())->toBe(['membership', 'baptisms', 'seventh_sabbath', 'tithe_received', 'tithe_remitted',
+        'statistics_report', 'church_grid', 'presidents_report', 'district_monthly_report']);
+
+    $membership = collect($options['membership']['fields']);
+    expect($membership->first(fn ($f) => $f['field_key'] === 'stats.6'))->toMatchArray([
+        'form_key' => 'secretary_stats_q', 'field_key' => 'stats.6', 'kind' => 'total', 'label' => ['en' => 'At End Of Quarter'],
+    ])->and($membership->first(fn ($f) => $f['form_key'] === 'sabbath_school_q' && $f['field_key'] === 'a.a1')['kind'])->toBe('scalar')
+        ->and($membership->first(fn ($f) => $f['field_key'] === 'stats.dept_reports'))->toBeNull()   // no totals row
+        ->and($membership->first(fn ($f) => $f['field_key'] === 'head.coordinator_name'))->toBeNull(); // text
+    $money = collect($options['tithe_received']['fields']);
+    expect($money->pluck('field_key'))->toContain('tithe.total_received')->not->toContain('tithe.prev_total')->not->toContain('stats.6')
+        ->and($options['membership'])->not->toHaveKey('forms')
+        ->and($options['statistics_report'])->not->toHaveKey('fields');
+    expect(collect($options['church_grid']['forms'])->pluck('form_key')->all())->toContain('church_monthly')->toContain('secretary_stats_q')
+        ->not->toContain('womens_ministries_q');
+
+    // Every offered field is accepted by PUT.
+    foreach ($membership->take(5)->merge($money->take(3)) as $field) {
+        $figure = $money->contains($field) ? 'tithe_received' : 'membership';
+        p2Put($this, $this->admin, ['dashboard.figures' => [$figure => ['form_key' => $field['form_key'], 'field_key' => $field['field_key']]]])->assertOk();
+    }
+
+    $assembled = collect($items['exports.assembled_forms']['options']['forms'])->pluck('form_key');
+    expect($assembled)->toContain('womens_ministries_q')->not->toContain('youth_q');
 });
 
 test('the dashboard money unit is the conference currency', function () {
@@ -461,10 +538,14 @@ test('a week-start change applies from the next weekly period and re-dates only 
     expect($currentAfter->starts_on->toDateString())->toBe($current->starts_on->toDateString());
     $redated = Period::withoutGlobalScope('conference')->where('conference_id', $id)->where('cycle', 'weekly')
         ->where('year', $next->year)->where('number', $next->number)->firstOrFail();
+    // The transition week (S1): from the day after the last Sunday week, to the Sunday after its Sabbath.
     expect($redated->id)->not->toBe($next->id)
-        ->and($redated->starts_on->dayOfWeek)->toBe(1)       // Monday
+        ->and($redated->starts_on->toDateString())->toBe($next->starts_on->toDateString())
         ->and($redated->ends_on->dayOfWeek)->toBe(0)          // Sunday
         ->and($redated->label)->toBe($next->label);           // still named by its Sabbath
+    $following = Period::withoutGlobalScope('conference')->where('conference_id', $id)->where('cycle', 'weekly')
+        ->where('starts_on', '>', $redated->starts_on)->orderBy('starts_on')->firstOrFail();
+    expect($following->starts_on->dayOfWeek)->toBe(1)->and($following->ends_on->dayOfWeek)->toBe(0); // Monday to Sunday
     $audit = AuditLog::query()->where('action', 'settings.update')->where('meta->key', 'calendar.week_start')->latest('id')->firstOrFail();
     expect($audit->meta['applies_from'])->toBe($next->starts_on->toDateString());
 });
@@ -504,4 +585,239 @@ test('a fiscal-year change applies from the next fiscal year with a short transi
     // This year's annual period is untouched.
     $thisYear = Period::withoutGlobalScope('conference')->where('conference_id', $id)->where('cycle', 'annual')->where('year', $nextYear - 1)->firstOrFail();
     expect($thisYear->starts_on->toDateString())->toBe(($nextYear - 1).'-01-01');
+});
+
+// ---------------------------------------------------------------- review fixes (2A)
+
+/** Every weekly period from $from on, oldest first, as [starts_on, ends_on]. */
+function p2Weeks(int $conferenceId, string $from): array
+{
+    return Period::withoutGlobalScope('conference')->where('conference_id', $conferenceId)->where('cycle', 'weekly')
+        ->where('ends_on', '>=', $from)->orderBy('starts_on')->get()
+        ->map(fn (Period $p) => [$p->starts_on->toDateString(), $p->ends_on->toDateString()])->all();
+}
+
+/** No day is in two weeks and none is in no week. */
+function p2AssertContinuous(array $weeks): void
+{
+    foreach (array_slice($weeks, 1, null, true) as $i => [$start]) {
+        expect($start)->toBe(CarbonImmutable::parse($weeks[$i - 1][1])->addDay()->toDateString());
+    }
+}
+
+test('Sunday to Monday: the transition week has 8 days, from applies_from, with no gap or overlap (S1)', function () {
+    $id = $this->cuc()->id;
+    $today = ConferenceClock::today($id);
+    $res = p2Put($this, $this->admin, ['calendar.week_start' => 'monday'])->assertOk();
+    $from = collect($res->json('groups'))->pluck('items')->flatten(1)->firstWhere('key', 'calendar.week_start')['pending']['applies_from'];
+
+    $weeks = p2Weeks($id, $today);
+    p2AssertContinuous($weeks);
+    $transition = collect($weeks)->firstWhere(0, $from);
+    expect($transition)->not->toBeNull()
+        ->and(CarbonImmutable::parse($from)->dayOfWeek)->toBe(0)                                     // a Sunday
+        ->and(CarbonImmutable::parse($transition[0])->diffInDays(CarbonImmutable::parse($transition[1])))->toEqual(7.0); // 8 days
+    $after = collect($weeks)->filter(fn ($w) => $w[0] > $from)->values();
+    expect($after->every(fn ($w) => CarbonImmutable::parse($w[0])->dayOfWeek === 1 && CarbonImmutable::parse($w[1])->dayOfWeek === 0))->toBeTrue();
+});
+
+test('Monday to Sunday: the transition week has 6 days, from applies_from, with no gap or overlap (S1)', function () {
+    $id = $this->cuc()->id;
+    // Monday weeks in force from the start: every weekly period from this year on is dated by it.
+    Settings::instance()->write($id, 'calendar.week_start', ['history' => [['value' => 'monday', 'from' => null]]]);
+    Period::withoutGlobalScope('conference')->where('conference_id', $id)->where('cycle', 'weekly')
+        ->where('year', '>=', (int) ConferenceClock::now($id)->year)->get()->each->delete();
+    app(CurrentConference::class)->within($id, fn () => PeriodService::generate($id));
+    $today = ConferenceClock::today($id);
+    p2AssertContinuous(p2Weeks($id, $today));
+
+    $res = p2Put($this, $this->admin, ['calendar.week_start' => 'sunday'])->assertOk();
+    $item = collect($res->json('groups'))->pluck('items')->flatten(1)->firstWhere('key', 'calendar.week_start');
+    expect($item['value'])->toBe('monday');
+    $from = $item['pending']['applies_from'];
+
+    $weeks = p2Weeks($id, $today);
+    p2AssertContinuous($weeks);
+    $transition = collect($weeks)->firstWhere(0, $from);
+    expect($transition)->not->toBeNull()
+        ->and(CarbonImmutable::parse($from)->dayOfWeek)->toBe(1)                                     // a Monday
+        ->and(CarbonImmutable::parse($transition[0])->diffInDays(CarbonImmutable::parse($transition[1])))->toEqual(5.0); // 6 days
+    $after = collect($weeks)->filter(fn ($w) => $w[0] > $from)->values();
+    expect($after->every(fn ($w) => CarbonImmutable::parse($w[0])->dayOfWeek === 0 && CarbonImmutable::parse($w[1])->dayOfWeek === 6))->toBeTrue();
+});
+
+test('a fiscal-year change saved twice keeps the last one; going back to January cancels it without an old == new audit', function () {
+    $id = $this->cuc()->id;
+    $nextYear = (int) ConferenceClock::now($id)->year + 1;
+    $annual = fn () => Period::withoutGlobalScope('conference')->where('conference_id', $id)->where('cycle', 'annual')
+        ->where('year', $nextYear)->orderBy('number')->get()->map(fn ($p) => [$p->number, $p->starts_on->toDateString(), $p->ends_on->toDateString()])->all();
+
+    p2Put($this, $this->admin, ['calendar.fiscal_year_start_month' => 4])->assertOk();
+    p2Put($this, $this->admin, ['calendar.fiscal_year_start_month' => 7])->assertOk();
+    p2Fresh();
+    expect(Settings::instance()->pending('calendar.fiscal_year_start_month', $id))->toBe(['value' => 7, 'applies_from' => "{$nextYear}-01-01"])
+        ->and($annual())->toBe([[1, "{$nextYear}-01-01", "{$nextYear}-06-30"], [2, "{$nextYear}-07-01", ($nextYear + 1).'-06-30']]);
+
+    $audits = fn () => AuditLog::query()->where('action', 'settings.update')->where('meta->key', 'calendar.fiscal_year_start_month')->orderBy('id')->get();
+    expect($audits()->last()->meta)->toMatchArray(['old' => 1, 'new' => 7, 'pending_replaced' => 4]);
+
+    // The same pending value again changes nothing and writes nothing.
+    p2Put($this, $this->admin, ['calendar.fiscal_year_start_month' => 7])->assertOk();
+    expect($audits())->toHaveCount(2);
+
+    p2Put($this, $this->admin, ['calendar.fiscal_year_start_month' => 1])->assertOk();
+    p2Fresh();
+    expect(Settings::instance()->pending('calendar.fiscal_year_start_month', $id))->toBeNull()
+        ->and($annual())->toBe([[1, "{$nextYear}-01-01", "{$nextYear}-12-31"]]);
+    $cancel = $audits()->last()->meta;
+    expect($cancel)->toMatchArray(['old' => 7, 'new' => 1, 'pending_cancelled' => true, 'applies_from' => "{$nextYear}-01-01"])
+        ->and($audits()->filter(fn ($a) => $a->meta['old'] == $a->meta['new']))->toBeEmpty();
+});
+
+test('GET /config omits signed_in for a pending or suspended account and serves a demo token the demo conference', function () {
+    foreach (['pending', 'suspended'] as $status) {
+        $user = $this->makeUser('district_pastor', null, 'district_pastor', ['status' => $status]);
+        p2Fresh();
+        $this->getJson('/api/v1/config', $this->tokenHeaders($user))->assertOk()->assertJsonMissingPath('signed_in')
+            ->assertJsonPath('organisation.name', 'Central Uganda Conference');
+    }
+
+    Artisan::call('demo:reset');
+    $demo = Conference::query()->where('is_demo', true)->firstOrFail();
+    $demoUser = User::query()->where('conference_id', $demo->id)->where('status', 'approved')->firstOrFail();
+    p2Fresh();
+    $this->getJson('/api/v1/config', $this->tokenHeaders($demoUser))->assertOk()
+        ->assertJsonPath('organisation.name', $demo->name)
+        ->assertJsonPath('organisation.short_name', (string) Settings::instance()->get('org.short_name', $demo->id))
+        ->assertJsonPath('signed_in.currency.code', (string) $demo->default_currency);
+    expect($demo->name)->not->toBe('Central Uganda Conference');
+});
+
+test('GET /i18n/lg is 404 once Luganda is not enabled', function () {
+    p2Put($this, $this->admin, ['languages.enabled' => ['en']])->assertOk();
+    p2Fresh();
+    $this->getJson('/api/v1/i18n/lg')->assertNotFound();
+    p2Fresh();
+    $this->getJson('/api/v1/i18n/en')->assertOk();
+});
+
+test('translations_version changes when a department is renamed', function () {
+    p2Fresh();
+    $before = $this->getJson('/api/v1/config')->assertOk()->json('translations_version');
+    Department::withoutGlobalScope('conference')->where('conference_id', $this->cuc()->id)->orderBy('id')->firstOrFail()
+        ->update(['name' => 'Renamed Ministries']);
+    p2Fresh();
+    expect($this->getJson('/api/v1/config')->assertOk()->json('translations_version'))->not->toBe($before);
+});
+
+test('the reference prefix is at most 32 characters once filled (S6)', function () {
+    $long = 'Greater Lake Victoria And Islands Field Conference'; // 43 letters once spaces go
+    p2Put($this, $this->admin, ['org.name' => $long, 'org.reference_prefix' => '{name}'])->assertStatus(422)
+        ->assertJsonPath('error.details.0.field', 'values.org.reference_prefix');
+
+    p2Put($this, $this->admin, ['org.reference_prefix' => '{name}'])->assertOk();
+    p2Put($this, $this->admin, ['org.name' => $long])->assertOk(); // a later rename: the prefix is cut, never refused
+    p2Fresh();
+    $prefix = Settings::instance()->referencePrefix($this->cuc()->id);
+    expect($prefix)->toBe(substr('GREATERLAKEVICTORIAANDISLANDSFIELDCONFERENCE', 0, 32))->and(strlen($prefix))->toBe(32);
+});
+
+test('the logo: dimension limit, the old file removed after the update, DELETE audited and the file removed (S9)', function () {
+    Storage::fake('public');
+    $headers = fn () => [p2Fresh(), $this->tokenHeaders($this->admin)][1];
+    $this->post('/api/v1/admin/settings/logo', ['logo' => UploadedFile::fake()->image('big.png', 2001, 10)], $headers())->assertStatus(422);
+
+    $this->post('/api/v1/admin/settings/logo', ['logo' => UploadedFile::fake()->image('a.png', 40, 40)], $headers())->assertOk();
+    $first = $this->cuc()->fresh()->logo_path;
+    $this->post('/api/v1/admin/settings/logo', ['logo' => UploadedFile::fake()->image('b.png', 40, 40)], $headers())->assertOk();
+    $second = $this->cuc()->fresh()->logo_path;
+    Storage::disk('public')->assertMissing($first);
+    Storage::disk('public')->assertExists($second);
+
+    $this->deleteJson('/api/v1/admin/settings/logo', [], $headers())->assertOk()->assertJsonPath('logo_url', null);
+    Storage::disk('public')->assertMissing($second);
+    expect($this->cuc()->fresh()->logo_path)->toBeNull();
+    $audit = AuditLog::query()->where('action', 'settings.update')->where('meta->key', 'org.logo')->latest('id')->firstOrFail();
+    expect($audit->meta)->toMatchArray(['old' => $second, 'new' => null]);
+});
+
+test('the data step clears SVG logos and deletes their files, leaving other logos alone (S9)', function () {
+    Storage::fake('public');
+    $cuc = $this->cuc();
+    Storage::disk('public')->put("brand/{$cuc->id}/old.SVG", '<svg/>');
+    DB::table('conferences')->where('id', $cuc->id)->update(['logo_path' => "brand/{$cuc->id}/old.SVG"]);
+    Artisan::call('demo:reset');
+    $demo = Conference::query()->where('is_demo', true)->firstOrFail();
+    Storage::disk('public')->put("brand/{$demo->id}/logo.png", 'png');
+    DB::table('conferences')->where('id', $demo->id)->update(['logo_path' => "brand/{$demo->id}/logo.png"]);
+
+    (require database_path('migrations/2026_12_24_300003_clear_svg_logos.php'))->up();
+
+    expect(DB::table('conferences')->where('id', $cuc->id)->value('logo_path'))->toBeNull()
+        ->and(DB::table('conferences')->where('id', $demo->id)->value('logo_path'))->toBe("brand/{$demo->id}/logo.png");
+    Storage::disk('public')->assertMissing("brand/{$cuc->id}/old.SVG");
+    Storage::disk('public')->assertExists("brand/{$demo->id}/logo.png");
+});
+
+test('Excel exports never turn a value into a formula; numbers stay numbers (S3)', function () {
+    $submission = p2Submit($this, 'sabbath_school_q', 'Makerere', [
+        'head' => ['coordinator_name' => '=1+1', 'coordinator_contact' => '+1'], 'a' => ['a1' => 7, 'a2' => '-1'],
+    ]);
+    p2Put($this, $this->admin, ['org.letterhead.address' => '-1'])->assertOk();
+    p2Fresh();
+    $this->putJson('/api/v1/admin/translations', ['namespace' => 'term', 'locale' => 'en', 'entries' => [['key' => 'level.district.one', 'value' => '@x']]],
+        $this->tokenHeaders($this->admin))->assertOk();
+    p2Fresh();
+    $this->putJson('/api/v1/admin/translations', ['namespace' => 'form', 'form_key' => 'sabbath_school_q', 'locale' => 'en',
+        'entries' => [['key' => 'title', 'value' => '=HYPERLINK("http://example.test","x")']]], $this->tokenHeaders($this->admin))->assertOk();
+
+    p2Fresh();
+    $response = $this->get("/api/v1/submissions/{$submission->id}/xlsx", $this->tokenHeaders($this->president))->assertOk();
+    $sheet = IOFactory::load($response->baseResponse->getFile()->getPathname())->getActiveSheet();
+    $cells = [];
+    foreach ($sheet->getRowIterator() as $row) {
+        foreach ($row->getCellIterator() as $cell) {
+            if ($cell->getValue() !== null && $cell->getValue() !== '') {
+                $cells[] = [(string) $cell->getValue(), $cell->getDataType()];
+            }
+        }
+    }
+    $type = fn (string $value) => collect($cells)->first(fn ($c) => $c[0] === $value)[1] ?? null;
+    expect(collect($cells)->where(1, 'f')->all())->toBe([])
+        ->and($type('=1+1'))->toBe('s')
+        ->and($type('+1'))->toBe('s')
+        ->and($type('-1'))->toBe('s')
+        ->and($type('=HYPERLINK("http://example.test","x")'))->toBe('s')
+        ->and(collect($cells)->first(fn ($c) => str_starts_with($c[0], '@x'))[1] ?? null)->toBe('s')
+        ->and($type('7'))->toBe('n');
+
+    // The binder itself, as every export uses it (config excel.value_binder.default).
+    expect(config('excel.value_binder.default'))->toBe(TextSafeValueBinder::class);
+    $book = new Spreadsheet;
+    $book->setValueBinder(new TextSafeValueBinder);
+    $s = $book->getActiveSheet();
+    foreach (['A1' => '=1+1', 'A2' => '+1', 'A3' => '-1', 'A4' => '@x', 'A5' => '120', 'A6' => 45.5, 'A7' => 3, 'A8' => '0772000111', 'A9' => '1,250,000'] as $at => $v) {
+        $s->setCellValue($at, $v);
+    }
+    expect(collect(range(1, 9))->map(fn ($r) => $s->getCell("A{$r}")->getDataType())->all())->toBe(['s', 's', 's', 's', 'n', 'n', 'n', 's', 's'])
+        ->and($s->getCell('A1')->getStyle()->getQuotePrefix())->toBeTrue()
+        ->and($s->getCell('A5')->getValue())->toBe(120)
+        ->and($s->getCell('A8')->getValue())->toBe('0772000111');
+});
+
+test('the temporary-password email names the app and the timezone from settings', function () {
+    p2Put($this, $this->admin, ['org.app_name' => 'Field Reports', 'calendar.timezone' => 'Asia/Tokyo'])->assertOk();
+    p2Fresh();
+    $user = $this->makeUser('district_pastor');
+    $mail = (new TemporaryPasswordNotification(now()->addHours(72)))->toMail($user);
+    $text = implode(' ', [$mail->subject, ...$mail->introLines]);
+    expect($text)->toContain('Field Reports')->toContain('Asia/Tokyo')
+        ->toContain(now()->addHours(72)->setTimezone('Asia/Tokyo')->format('j M Y, H:i'))
+        ->not->toContain('CUC Reporting')->not->toContain('Kampala');
+});
+
+test('one-line settings refuse control characters, so the backup header stays one comment line', function () {
+    p2Put($this, $this->admin, ['org.app_name' => "Reports\nDROP TABLE users"])->assertStatus(422)
+        ->assertJsonPath('error.details.0.field', 'values.org.app_name');
+    p2Put($this, $this->admin, ['org.letterhead.address' => "P.O. Box 1\nKampala"])->assertOk();
 });

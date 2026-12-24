@@ -254,7 +254,8 @@ The PDF is the printed truth: the app's paper view uses these rules and numbers 
 
 **Font and sizes** (`f` = `page.font_pt`, default 10, at least 8)
 - Font: DejaVu Sans (dompdf's bundled TTF; the app should use the same face, or one with the same advance widths, for widths to match). Column widths are fitted with these metrics (`App\Services\Export\ColumnFit`, section 8.4).
-- Body text: `f` pt, line height 1.25, so one line is 1.25 x `f` pt.
+- Body text: `f` pt, CSS line height 1.25. dompdf applies that to DejaVu Sans's font height of 1.28 em, so **one line is 1.6 x `f` pt** (16 pt at 10 pt), measured in a real PDF (corrected 25 Dec 2026; the earlier text said 1.25 x `f`).
+- A table block may carry its own `font_pt` (at least 8). When a table's figures do not fit across the page, or its header is taller than a third of the page, the PDF prints that table 1 pt smaller at a time, down to 8 pt (D44, `ColumnFit`). Use the block's `font_pt` for that table's rows and header, and `page.font_pt` everywhere else.
 - Small text (letterhead lines, meta line, footer, office-use tag, sign-off "Confirmed"): max(6, `f` - 2) pt.
 - Title (`h1`): `f` + 3 pt, uppercase, margin 3 px above and 1 px below.
 - Section title (`h2`): `f` + 1 pt, uppercase, margin 9 px above and 3 px below; a caption title (`caption`) adds a 0.8 pt rule under it with 1 px padding.
@@ -262,13 +263,13 @@ The PDF is the printed truth: the app's paper view uses these rules and numbers 
 - Section instructions: italic, 3 px below.
 
 **Rows**
-- Table (`grid`): 100 % of the body width, fixed layout, collapsed 0.6 pt borders, cell padding 2 px top and bottom, 3 px left and right. A one-line row is 1.25 x `f` pt + 3 pt of padding + the 0.6 pt border; a cell that wraps adds 1.25 x `f` pt a line. A dotted (empty) row has a height of round(0.55 x `f`, 1) mm. Margin 2 px above and 6 px below a table. Header cells are bold and centred.
+- Table (`grid`): 100 % of the body width, fixed layout, collapsed 0.6 pt borders, cell padding 2 px top and bottom, 3 px left and right. A one-line row is 1.6 x `f` pt + 3 pt of padding + the 0.6 pt border (about 1.6 x `f` + 3.6 pt); a cell that wraps adds 1.6 x `f` pt a line. `f` is the table's own `font_pt` when it has one. A dotted (empty) row has a height of round(0.55 x `f`, 1) mm. Margin 2 px above and 6 px below a table. Header cells are bold and centred.
 - Line items (`lines`): label cell 55 % of the width, padding 2 px top and bottom (5 px above a heading item); margin 1 px above and 5 px below.
 - Narrative: the label line, then the text, then ruled lines of round(0.6 x `f`, 1) mm each up to the section's `lines`. The text takes ceil(characters / C) + its line breaks, where C = max(30, floor(body width in mm / (0.19 x `f`))) characters a line; the ruled lines fill what is left.
 - Sign-off: one row per entry, columns 34 %, 38 %, 28 %, padding 4 px above and 2 px below; margin 6 px above and 8 px below.
 
 **Page-break rules**
-1. A table's header rows repeat at the top of every page the table runs onto (`thead` as a table header group).
+1. A table's header rows repeat at the top of every page the table runs onto (`thead` as a table header group). Exception: a table block with `repeat_header: false` prints its header once, and its rows flow from there. The PDF sets this when the header and the first three rows cannot fit on one page.
 2. A row never splits across two pages.
 3. These never end a page (the break moves before them): a section title, a block title, the section's instructions, a table's header rows, the first two data rows of a table (with the header they make the `LEAD_ROWS` = 3 lead), a heading row inside a table, the last data row before a totals row, a heading line item and the first two line items of a `lines` block.
 4. A section with `keep_together` stays on one page when its rows, items and ruled lines add up to at most 25 (`KEEP_TOGETHER_ROWS`); a longer one breaks like any other.

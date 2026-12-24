@@ -452,7 +452,7 @@ class DemoDataSeeder extends Seeder
     {
         $out = [];
         foreach ($section['rows'] ?? [] as $row) {
-            if (in_array($row['type'] ?? '', ['heading', 'blank'], true) || ! $this->editable($row)) {
+            if (! $this->editable($row)) {
                 continue;
             }
             $out[$row['key']] = $this->valueFor($row);
@@ -466,6 +466,9 @@ class DemoDataSeeder extends Seeder
     {
         $out = [];
         foreach ($section['rows'] ?? [] as $row) {
+            if (! is_string($row['key'] ?? null)) {
+                continue; // a heading row of the grid
+            }
             foreach ($section['columns'] ?? [] as $col) {
                 if (! $this->editable($col)) {
                     continue;
@@ -532,7 +535,9 @@ class DemoDataSeeder extends Seeder
     {
         $out = [];
         foreach ($section['items'] ?? [] as $item) {
-            $out[$item['key']] = $this->valueFor($item);
+            if (is_string($item['key'] ?? null)) {
+                $out[$item['key']] = $this->valueFor($item);
+            }
         }
 
         return $out;
@@ -561,13 +566,17 @@ class DemoDataSeeder extends Seeder
 
     // ------------------------------------------------------------- value heuristics
 
+    /**
+     * A typed input the reporter fills. Keyless markers (heading, blank, static_text) and
+     * computed or read-only items are never answers.
+     */
     private function editable(array $field): bool
     {
-        if (! empty($field['calc']) || ! empty($field['read_only'])) {
+        if (! is_string($field['key'] ?? null) || ! empty($field['calc']) || ! empty($field['read_only'])) {
             return false;
         }
 
-        return in_array($field['type'] ?? '', ['integer', 'decimal', 'percent', 'currency', 'text', 'long_text', 'date', 'choice', 'multi_choice', 'boolean', 'declaration', 'yes_no'], true);
+        return in_array($field['type'] ?? '', ['integer', 'decimal', 'percent', 'currency', 'text', 'long_text', 'date', 'choice', 'single_choice', 'multi_choice', 'checkbox_group', 'boolean', 'declaration', 'yes_no'], true);
     }
 
     private function valueFor(array $field, float $scale = 1.0): mixed
@@ -580,8 +589,8 @@ class DemoDataSeeder extends Seeder
             'integer' => $this->intValue($key, $scale),
             'decimal', 'percent' => rand(40, 98),
             'date' => now()->subDays(rand(3, 40))->toDateString(),
-            'choice' => $this->choiceValue($field),
-            'multi_choice' => [$this->choiceValue($field)],
+            'choice', 'single_choice' => $this->choiceValue($field),
+            'multi_choice', 'checkbox_group' => array_values(array_filter([$this->choiceValue($field)], fn ($v) => $v !== null)),
             'boolean' => rand(0, 100) < 80,
             'declaration' => true,
             'yes_no' => rand(0, 100) < 85 ? 'yes' : 'no',

@@ -60,7 +60,8 @@ before evaluation (implemented by the engine, not the language).
 ## Truthiness
 
 `if`, `and`, `or`, `not` treat `false`, `0`, `''`, null and an empty list as falsy; everything else
-is truthy.
+is truthy. The text `'0'` is a non-empty string, so it is truthy, in PHP as in TypeScript (L121;
+PHP's own cast would read it as false).
 Boolean operators return booleans, never the operand values.
 
 ## Field references

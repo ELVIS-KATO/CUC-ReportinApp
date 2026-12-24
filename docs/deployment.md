@@ -83,6 +83,7 @@ Set at minimum:
 | `APP_ENV` | `production` |
 | `APP_DEBUG` | `false` — **never true in production** |
 | `APP_URL` | `https://your-domain` (no `/api`, no trailing slash) |
+| `FRONTEND_URL` | **required:** the web app's public address, `https://your-domain` when the app is served from the domain root (no trailing slash). Email links and the verify link and QR code printed on every report (`FRONTEND_URL/verify/{code}`, D13, L132) use it; a wrong value prints a QR code that opens nothing. |
 | `DB_CONNECTION` | `mysql` |
 | `DB_HOST` / `DB_PORT` | `localhost` / `3306` (cPanel) |
 | `DB_DATABASE` / `DB_USERNAME` / `DB_PASSWORD` | the cPanel MySQL values |

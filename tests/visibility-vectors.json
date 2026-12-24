@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "note": "Shared visibility vectors: run by Vitest (app/tests/visibility.test.ts); the Pest suite can load the same file. A rule is evaluated against the whole answers (spec 7.2: any scalar field of the form, row lists skipped); false, 0, '', null and [] hide.",
+  "note": "Shared visibility vectors (L107, L121): run by Pest (api/tests/Unit/VisibilityVectorsTest.php) and Vitest (app/tests/visibility.test.ts). A rule is evaluated against the whole answers (spec 7.2): `$key` is any scalar field of the form, or the list a list-valued field holds (checkbox_group, multi_choice); repeating-table row lists are skipped. Truthiness follows docs/formula-spec.md: false, 0, '', null and [] hide; a non-empty list and the text \"0\" show.",
   "cases": [
     {
       "name": "flat scalar true",
@@ -104,6 +104,42 @@
         }
       },
       "rule": "$t",
+      "visible": false
+    },
+    {
+      "name": "the text \"0\" is a non-empty string, so it is truthy (L121)",
+      "answers": {
+        "a": {
+          "t": "0"
+        }
+      },
+      "rule": "$t",
+      "visible": true
+    },
+    {
+      "name": "a ticked value of a list-valued field in another section",
+      "answers": {
+        "a": {
+          "reasons": [
+            "other",
+            "distance"
+          ]
+        },
+        "b": {}
+      },
+      "rule": "countif($reasons, 'other') > 0",
+      "visible": true
+    },
+    {
+      "name": "a list-valued field without the value",
+      "answers": {
+        "a": {
+          "reasons": [
+            "distance"
+          ]
+        }
+      },
+      "rule": "countif($reasons, 'other') > 0",
       "visible": false
     },
     {

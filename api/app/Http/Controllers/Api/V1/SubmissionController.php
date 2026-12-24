@@ -740,6 +740,8 @@ class SubmissionController extends Controller
             $person = fn (?User $u, $at) => $u ? ['by' => ['id' => $u->id, 'name' => $u->name], 'at' => $at?->toIso8601String()] : null;
             $out['first_sent'] = $person($s->firstSubmitter, $s->first_submitted_at);
             $out['sent'] = $person($s->submitter, $s->submitted_at);
+            // L123: who received it, for the Details view and the print's receiver sign-off.
+            $out['received_by'] = $s->received_by && $s->receiver ? ['id' => $s->receiver->id, 'name' => $s->receiver->name] : null;
             $out['contributors'] = DraftFieldEdit::query()->where('submission_id', $s->id)->with('user:id,name')->get()
                 ->pluck('user')->filter()->unique('id')->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name])->values()->all();
             $out['edit_window_ends_at'] = $s->edit_window_ends_at?->toIso8601String();

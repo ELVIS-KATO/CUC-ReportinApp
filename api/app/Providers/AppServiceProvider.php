@@ -4,7 +4,7 @@ namespace App\Providers;
 
 use App\Services\Export\PaperPrint;
 use App\Services\Export\Qr\QrRenderer;
-use App\Services\Export\Qr\TextQrRenderer;
+use App\Services\Export\Qr\SvgQrRenderer;
 use App\Services\ReportingRules;
 use App\Services\Structure\StructureTimeline;
 use App\Services\Translations\Terms;
@@ -33,8 +33,8 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(Terms::class);
         // Per-request memo of the dated structure: placements and retirements (L17, L19).
         $this->app->scoped(StructureTimeline::class);
-        // The QR code of printed reports (D13, L112): text only until the QR library is added (D86).
-        $this->app->singleton(QrRenderer::class, TextQrRenderer::class);
+        // The QR code of printed reports and the paper view (D13, L112, L132): SVG by chillerlan/php-qrcode (D86).
+        $this->app->singleton(QrRenderer::class, SvgQrRenderer::class);
     }
 
     /**

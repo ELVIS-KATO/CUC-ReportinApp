@@ -526,12 +526,15 @@
           "no": "q",
           "key": "p_q",
           "label": {
-            "en": "Total amount generated from local church development fundraisings"
+            "en": "Total amount generated from local church development fundraisers"
           },
           "type": "currency",
           "required": true,
           "zero": "allowed",
-          "min": 0
+          "min": 0,
+          "_notes": {
+            "label_source": "Total amount generated from local church development fundraisings"
+          }
         },
         {
           "no": "r",

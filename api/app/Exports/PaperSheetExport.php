@@ -142,6 +142,10 @@ class PaperSheetExport implements FromArray, WithEvents, WithStrictNullCompariso
             }
         }
         $this->line($extras['footer_line'], ['font' => ['size' => 8]], 'left', true);
+        // The sheet has no QR image; the note names the address the printed QR code encodes (L132).
+        if (is_string($paper['qr']['url'] ?? null)) {
+            $this->line(__('cuc.print.qr_url', ['url' => $paper['qr']['url']], $paper['locale'] ?? 'en'), ['font' => ['size' => 8]], 'left', true);
+        }
     }
 
     private function sectionTitle(array $block): void

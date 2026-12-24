@@ -217,6 +217,7 @@ return [
         'by' => 'by :name',
         'version' => 'version :n',
         'verify_at' => 'Verify at :url',
+        'qr_url' => 'QR code of this version: :url',
         'edited' => 'Edited :count time(s) after sending; last on :at',
         'warnings' => 'Acknowledged warnings',
         'draft' => 'Draft',

@@ -310,14 +310,6 @@
           "layout": "fields",
           "fields": [
             {
-              "key": "treasurer_name",
-              "label": {
-                "en": "Local church Treasurer, Name"
-              },
-              "type": "text",
-              "required": true
-            },
-            {
               "key": "declaration",
               "label": {
                 "en": "I certify this report is accurate"
@@ -332,12 +324,21 @@
           "layout": "sign_off",
           "entries": [
             {
-              "role": "submitter",
+              "role": "pastor",
               "label": {
                 "en": "District Leader"
               }
+            },
+            {
+              "role": "treasurer",
+              "label": {
+                "en": "Local church Treasurer"
+              }
             }
-          ]
+          ],
+          "_notes": {
+            "source": "L124 (D3): only the district pastor (or associate, D24) and the church treasurer confirm; their confirmations print under the paper's heading 'Signatures and Rubber Stamp', in place of the typed names. No stamp image is drawn."
+          }
         }
       ],
       "block_checks": [

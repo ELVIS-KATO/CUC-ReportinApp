@@ -43,14 +43,15 @@ const B2_CHANGES = [
 /**
  * Phase 4 review (paper-F5, paper-F6; D3, L107): typed names and signatures printed beside the
  * digital sign-off are gone from the new versions; the sign-off is the only name. The stewardship
- * leader's signature is removed by D3. Reports already filled keep them on their own version (D45).
+ * leader's signature is removed by D3, and the typed treasurer name by L124 (the treasurer's
+ * confirmation prints in its place). Reports already filled keep them on their own version (D45).
  */
 const B2_REMOVED = [
     'district_monthly' => ['n.n_leader_name'],
     'sabbath_school_q' => ['l.l_leader_name'],
     'land_q' => ['g.signature'],
     'development_h' => ['sign.district_leader'],
-    'stewardship_q' => ['church.*.sign.coordinator_name', 'church.*.sign.district_leader_name'],
+    'stewardship_q' => ['church.*.sign.coordinator_name', 'church.*.sign.district_leader_name', 'church.*.sign.treasurer_name'],
 ];
 
 /** Element keys that decide what an answer is and how it is read; labels, notes and layout are free. */
@@ -234,11 +235,14 @@ test('the sections with signature lines on paper end in a sign-off (D3)', functi
     ]);
 
     // Stewardship is one sheet per church: each church block ends in its own sign-off, right after
-    // the paper's signature lines (paper-F5).
+    // the paper's signature lines (paper-F5): the pastor's and the treasurer's confirmations (L124, D3).
     $inner = collect(b2Load(database_path('forms/stewardship_q.json'))['sections'])->firstWhere('key', 'church')['block_sections'];
     $keys = array_column($inner, 'key');
     expect(array_slice($keys, -2))->toBe(['sign', 'sign_off'])
-        ->and(end($inner)['entries'])->toBe([['role' => 'submitter', 'label' => ['en' => 'District Leader']]]);
+        ->and(end($inner)['entries'])->toBe([
+            ['role' => 'pastor', 'label' => ['en' => 'District Leader']],
+            ['role' => 'treasurer', 'label' => ['en' => 'Local church Treasurer']],
+        ]);
 });
 
 test('the Women\'s zone version is kept unchanged as history; the current file is per district (L118)', function () {

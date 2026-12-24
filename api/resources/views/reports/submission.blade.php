@@ -17,13 +17,17 @@
 <style>
     @page { size: {{ $page['size'] }} {{ $page['orientation'] }}; margin: {{ $m['top'] }}mm {{ $m['right'] }}mm {{ $m['bottom'] }}mm {{ $m['left'] }}mm; }
     body { font-family: DejaVu Sans, sans-serif; font-size: {{ $font }}pt; color: #111; line-height: 1.25; }
+    /* The footer band of every page sits in the bottom margin (at least FOOTER_MM of PaperData): the
+       QR code of the verify link (L132) beside the reference, version and verify link. */
     .pfoot { position: fixed; left: 0; right: 0; bottom: -{{ $footerBottom }}mm; font-size: {{ $small }}pt; color: #444; line-height: 1.15; }
+    .pfoot table { width: 100%; border-collapse: collapse; }
+    .pfoot td { padding: 0; vertical-align: bottom; }
+    .pfoot td.pqr { width: {{ PaperPrint::QR_MM + 2 }}mm; }
+    .pfoot td.pqr img { width: {{ PaperPrint::QR_MM }}mm; height: {{ PaperPrint::QR_MM }}mm; display: block; }
     .head { display: table; width: 100%; border-bottom: 1.4pt solid #003365; padding-bottom: 4px; margin-bottom: 6px; }
     .head .logo { display: table-cell; width: 16mm; vertical-align: middle; }
     .head .logo img { width: 14mm; }
     .head .titles { display: table-cell; vertical-align: middle; text-align: center; }
-    .head .qr { display: table-cell; width: 20mm; vertical-align: middle; text-align: right; }
-    .head .qr img { width: 18mm; height: 18mm; }
     .conf { font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px; }
     .lh { font-size: {{ $small }}pt; color: #444; }
     h1 { font-size: {{ $font + 3 }}pt; margin: 3px 0 1px; text-align: center; text-transform: uppercase; }
@@ -75,7 +79,7 @@
 </style>
 </head>
 <body>
-<div class="pfoot">{{ $print['footer_line'] }}</div>
+<div class="pfoot"><table><tr>@if($print['qr'])<td class="pqr"><img class="qr" src="{{ $print['qr'] }}" alt=""></td>@endif<td>{{ $print['footer_line'] }}</td></tr></table></div>
 
 <div class="head">
     @if($print['logo_path'])<div class="logo"><img src="{{ $print['logo_path'] }}" alt=""></div>@endif
@@ -83,7 +87,6 @@
         <div class="conf">{{ $letterhead['conference'] }}</div>
         @foreach($letterhead['lines'] as $line)<div class="lh">{{ $line }}</div>@endforeach
     </div>
-    @if($print['qr'])<div class="qr"><img src="{{ $print['qr'] }}" alt=""></div>@endif
 </div>
 
 <h1>{{ $title }}</h1>

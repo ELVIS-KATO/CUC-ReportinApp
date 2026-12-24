@@ -175,11 +175,11 @@ Choice values on a draft: any text value is kept on save (an offline draft is ne
 - **Where:** on a section, a field, row or item, a table column (matrix, church table, repeating table) or a matrix row.
 - **What it may read:** only this report's answers. Host functions (`prev`, `prev_year`, `church_count`, `stats_metric`, `monthly_sum`, `church_stat_count`, `dept_reports_count`) are refused (`invalid_visible_if`).
 - **Scope:**
-  - It is evaluated against the current (recalculated) answers, with the formula engine's scalar resolution (any scalar field of the form).
+  - It is evaluated against the current (recalculated) answers, with the formula engine's field resolution: `$key` is any scalar field of the form, or the list a list-valued field holds (`checkbox_group`, `multi_choice`: the ticked values, L121). Repeating-table rows are never searched.
   - Inside `blocks` it is evaluated per block, against that block's answers.
   - A column's condition is evaluated once for the whole table, not per row.
 - **Result:**
-  - The item is visible while the result is truthy, following the formula truthiness rules (`false`, `0`, `''`, null and an empty list are falsy). So a condition on a blank field hides.
+  - The item is visible while the result is truthy, following the formula truthiness rules (`false`, `0`, `''`, null and an empty list are falsy; a non-empty list and the text `"0"` are truthy, L121). So a condition on a blank field hides.
   - An expression that fails while evaluating (for example arithmetic on text) leaves the item visible, so an error never hides a required figure.
 - **A hidden item:**
   - is not required and not counted in completeness;
@@ -187,9 +187,10 @@ Choice values on a draft: any text value is kept on save (an offline draft is ne
   - reads as blank in form checks;
   - is not printed;
   - keeps its stored value (D45). Values are never deleted, and the item comes back with its value when the condition turns true.
-- **Calculations** still read stored values, hidden or not.
+- **Calculations** read a hidden item as blank (L122): a calculated field, a calculated column and a totals row never include a value the paper does not print. The stored value is kept, so it counts again when the item shows.
 - **One pass:** a condition that reads a hidden item still sees its stored value. Conditions are not chained.
-- **A checkbox group** is tested with `countif`: `countif($reasons, 'other') > 0`.
+- **A checkbox group** is tested with `countif`: `countif($reasons, 'other') > 0`, or as a whole: `$reasons` shows while anything is ticked.
+- **Shared vectors:** `tests/visibility-vectors.json` at the repository root; Pest (`api/tests/Unit/VisibilityVectorsTest.php`) and Vitest (`app/tests/visibility.test.ts`) both run every case.
 
 ### 7.3 Checks
 
@@ -240,6 +241,39 @@ Each violation is `{id: "<code>.<path>", code, path, severity, message, row}`.
 ### 8.3 Page flow
 
 `page_break_before` starts a section on a new page. `keep_together` avoids splitting a section that fits on one page. Table headers repeat on every printed page (L107, L109).
+
+### 8.3a The PDF's page breaks and metrics (L129)
+
+The PDF is the printed truth: the app's paper view uses these rules and numbers so that it breaks pages where the PDF does. They come from `resources/views/reports/submission.blade.php`, `App\Services\Export\PaperPrint` and `PaperData::page()`; dompdf draws at 96 dpi, so 1 px = 0.75 pt.
+
+**Page box**
+- A4, in the definition's orientation: 210 x 297 mm portrait, 297 x 210 mm landscape.
+- Margins: `print.margins_mm` (default top 18, right 14, bottom 18, left 14). The bottom margin is at least `PaperData::FOOTER_MM` = 18 mm, because the footer band holds the QR code (L132). The paper model's `page.margins_mm` already carries this effective bottom margin.
+- Body width = page width - left - right margin. Body height = page height - top - bottom margin.
+- Footer band (every page, inside the bottom margin): its foot sits max(3, bottom - 3) mm above the content box's foot, which is 3 mm from the page edge for an 18 mm margin. It holds the QR code, 14 mm square (`PaperPrint::QR_MM`), in a cell of 16 mm, then the footer line (reference, version, verify link, Edited badge) at the small size. It takes no body height.
+
+**Font and sizes** (`f` = `page.font_pt`, default 10, at least 8)
+- Font: DejaVu Sans (dompdf's bundled TTF; the app should use the same face, or one with the same advance widths, for widths to match). Column widths are fitted with these metrics (`App\Services\Export\ColumnFit`, section 8.4).
+- Body text: `f` pt, line height 1.25, so one line is 1.25 x `f` pt.
+- Small text (letterhead lines, meta line, footer, office-use tag, sign-off "Confirmed"): max(6, `f` - 2) pt.
+- Title (`h1`): `f` + 3 pt, uppercase, margin 3 px above and 1 px below.
+- Section title (`h2`): `f` + 1 pt, uppercase, margin 9 px above and 3 px below; a caption title (`caption`) adds a 0.8 pt rule under it with 1 px padding.
+- Block title inside `blocks` (`h3`): `f` pt, margin 7 px above and 2 px below.
+- Section instructions: italic, 3 px below.
+
+**Rows**
+- Table (`grid`): 100 % of the body width, fixed layout, collapsed 0.6 pt borders, cell padding 2 px top and bottom, 3 px left and right. A one-line row is 1.25 x `f` pt + 3 pt of padding + the 0.6 pt border; a cell that wraps adds 1.25 x `f` pt a line. A dotted (empty) row has a height of round(0.55 x `f`, 1) mm. Margin 2 px above and 6 px below a table. Header cells are bold and centred.
+- Line items (`lines`): label cell 55 % of the width, padding 2 px top and bottom (5 px above a heading item); margin 1 px above and 5 px below.
+- Narrative: the label line, then the text, then ruled lines of round(0.6 x `f`, 1) mm each up to the section's `lines`. The text takes ceil(characters / C) + its line breaks, where C = max(30, floor(body width in mm / (0.19 x `f`))) characters a line; the ruled lines fill what is left.
+- Sign-off: one row per entry, columns 34 %, 38 %, 28 %, padding 4 px above and 2 px below; margin 6 px above and 8 px below.
+
+**Page-break rules**
+1. A table's header rows repeat at the top of every page the table runs onto (`thead` as a table header group).
+2. A row never splits across two pages.
+3. These never end a page (the break moves before them): a section title, a block title, the section's instructions, a table's header rows, the first two data rows of a table (with the header they make the `LEAD_ROWS` = 3 lead), a heading row inside a table, the last data row before a totals row, a heading line item and the first two line items of a `lines` block.
+4. A section with `keep_together` stays on one page when its rows, items and ruled lines add up to at most 25 (`KEEP_TOGETHER_ROWS`); a longer one breaks like any other.
+5. `page_break_before` starts the section on a new page, and every block of a `blocks` section after the first starts on a new page (one sheet per church, as on the paper).
+6. Everything else flows: a block follows the one before it on the same page while it fits.
 
 ### 8.4 Columns
 

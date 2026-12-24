@@ -730,6 +730,30 @@
             "expr": "dept_reports_count()",
             "values": {},
             "expect": 0
+        },
+        {
+            "name": "the text '0' is truthy: a non-empty string (L121)",
+            "expr": "if($t, 1, 2)",
+            "values": {
+                "t": "0"
+            },
+            "expect": 1
+        },
+        {
+            "name": "not of the text '0' is false",
+            "expr": "not ($t)",
+            "values": {
+                "t": "0"
+            },
+            "expect": false
+        },
+        {
+            "name": "the number 0 stays falsy",
+            "expr": "if($n, 1, 2)",
+            "values": {
+                "n": 0
+            },
+            "expect": 2
         }
     ]
 }

@@ -2,7 +2,6 @@
 
 namespace App\Services\Export;
 
-use App\Services\Export\Qr\QrRenderer;
 use App\Services\Translations\Terms;
 use App\Support\ConferenceClock;
 use App\Support\CurrentConference;
@@ -20,6 +19,9 @@ final class PaperPrint
     /** A section with more rows than this is let to break across pages even when it asks to keep together. */
     private const KEEP_TOGETHER_ROWS = 25;
 
+    /** The side of the QR code in the PDF footer, in mm (L132): about 0.35 mm a module for a verify link. */
+    public const QR_MM = 14;
+
     /** A table's header (or a section title) stays on the page with at least this many first rows (D44). */
     public const LEAD_ROWS = 3;
 
@@ -35,8 +37,9 @@ final class PaperPrint
             'district' => $term('level.district.one'),
             'church' => $term('level.church.one'),
         ];
-        $verifyPath = $paper['footer']['verify']['path'] ?? null;
-        $verifyUrl = is_string($verifyPath) ? rtrim((string) config('app.frontend_url'), '/').$verifyPath : null;
+        $code = $paper['footer']['verify']['code'] ?? null;
+        $verifyUrl = $paper['qr']['url'] ?? (is_string($code) && $code !== '' ? PaperData::verifyUrl($code) : null);
+        $svg = $paper['qr']['svg'] ?? null;
 
         return [
             'logo_path' => $conferenceId ? Letterhead::logo($conferenceId) : null,
@@ -48,7 +51,8 @@ final class PaperPrint
                 default => null,
             },
             'verify_url' => $verifyUrl,
-            'qr' => $verifyUrl ? app(QrRenderer::class)->dataUri($verifyUrl) : null,
+            // The model's SVG as an image dompdf draws (its SVG support renders the paths, L132).
+            'qr' => is_string($svg) && $svg !== '' ? 'data:image/svg+xml;base64,'.base64_encode($svg) : null,
             'meta_lines' => self::metaLines($paper, $levels, $locale, $conferenceId),
             'footer_line' => self::footerLine($paper, $verifyUrl, $locale, $conferenceId),
             'groups' => self::groups($paper['blocks'] ?? []),

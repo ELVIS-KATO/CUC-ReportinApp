@@ -368,13 +368,13 @@ test('the PDF reads its page from print: landscape, the form\'s font and margins
         ->toContain('margin: 18mm 14mm 18mm 14mm')
         ->toContain('font-size: 10pt')
         ->toContain('display: table-header-group')
-        ->toContain('Verify at '.config('app.frontend_url').'/v/'.$code)
+        ->toContain('Verify at '.config('app.frontend_url').'/verify/'.$code)
         ->toContain('— reference '.$sent->reference_no.', version '.$model['footer']['version'])
         ->not->toContain('Signature of person reporting');
 
     $quarter = pmIn(fn () => Period::query()->where('cycle', 'quarterly')->where('starts_on', '<=', now())->orderByDesc('starts_on')->firstOrFail());
     $stats = pmModel(pmStored('secretary_stats_q', $quarter, $this->district('Makerere')->id, []), $this->makeUser('president'));
-    expect(pmIn(fn () => view('reports.submission', $stats)->render()))->toContain('size: A4 landscape')->toContain('margin: 10mm 10mm 10mm 10mm')->toContain('font-size: 8pt');
+    expect(pmIn(fn () => view('reports.submission', $stats)->render()))->toContain('size: A4 landscape')->toContain('margin: 10mm 10mm 18mm 10mm')->toContain('font-size: 8pt');
 });
 
 // ---------------------------------------------------------------- Excel (L111)

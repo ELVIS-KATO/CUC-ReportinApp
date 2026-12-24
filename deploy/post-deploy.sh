@@ -44,7 +44,7 @@ if [[ ! -f .env ]]; then
   if [[ -f .env.production.example ]]; then
     cp .env.production.example .env
     echo "==> Created .env from .env.production.example"
-    echo "    !! EDIT $API_DIR/.env NOW: APP_URL, DB_*, MAIL_*, VAPID_* before continuing."
+    echo "    !! EDIT $API_DIR/.env NOW: APP_URL, FRONTEND_URL, DB_*, MAIL_*, VAPID_* before continuing."
     echo "    Re-run this script after editing."
     exit 0
   else

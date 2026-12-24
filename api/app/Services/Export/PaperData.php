@@ -8,6 +8,7 @@ use App\Forms\Visibility;
 use App\Models\Submission;
 use App\Models\SubmissionRevision;
 use App\Models\User;
+use App\Services\Export\Qr\QrRenderer;
 use App\Services\GivingAccess;
 use App\Services\SectionVisibility;
 use App\Services\SettingsService;
@@ -40,6 +41,12 @@ final class PaperData
 
     /** Default margins of `print.margins_mm` (docs/form-definition-v2.md 8.1). */
     private const MARGINS = ['top' => 18, 'right' => 14, 'bottom' => 18, 'left' => 14];
+
+    /**
+     * The least bottom margin of every print: the footer band holds the QR code (PaperPrint::QR_MM)
+     * above a 3 mm edge and 1 mm clear of the body (L132). A larger margin of the form stays.
+     */
+    public const FOOTER_MM = 18;
 
     /** Ruled lines the paper gives a narrative answer, and a long answer inside a fields section. */
     private const NARRATIVE_LINES = 6;
@@ -122,6 +129,8 @@ final class PaperData
             }
         }
 
+        $margins['bottom'] = max($margins['bottom'], self::FOOTER_MM);
+
         return [
             'size' => 'A4',
             'orientation' => $orientation,
@@ -130,6 +139,29 @@ final class PaperData
             'width_mm' => $orientation === 'landscape' ? 297 : 210,
             'height_mm' => $orientation === 'landscape' ? 210 : 297,
         ];
+    }
+
+    /** The address a verify code opens: the app's /verify/{token} (L112, L132), FRONTEND_URL in production. */
+    public static function verifyUrl(string $token): string
+    {
+        return rtrim((string) config('app.frontend_url'), '/').'/verify/'.$token;
+    }
+
+    /**
+     * The QR code of a shown sent version (D13, L132): its verify URL and the SVG that encodes it;
+     * null for a draft, a returned report or a version without a token.
+     *
+     * @return array{url: string, svg: string}|null
+     */
+    public static function qr(?string $token): ?array
+    {
+        if ($token === null || $token === '') {
+            return null;
+        }
+        $url = self::verifyUrl($token);
+        $svg = app(QrRenderer::class)->svg($url);
+
+        return $svg === null ? null : ['url' => $url, 'svg' => $svg];
     }
 
     /** @return array<string, mixed> */
@@ -243,6 +275,7 @@ final class PaperData
                 'edited' => self::edited($submission, $revision, $sent, $conferenceId),
                 'text' => self::nullable($letterhead['footer_text']),
             ],
+            'qr' => self::qr($shown?->verify_token),
             'warnings' => self::warnings($send),
         ];
     }

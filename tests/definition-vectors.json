@@ -3356,6 +3356,111 @@
           "invalid_applies_from"
         ]
       }
+    },
+    {
+      "name": "print_as other than row, or on a section that is not fields (L128)",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "print_as": "column",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          },
+          {
+            "key": "m",
+            "layout": "matrix",
+            "print_as": "row",
+            "columns": [
+              {
+                "key": "c",
+                "type": "integer",
+                "label": {
+                  "en": "C"
+                }
+              }
+            ],
+            "rows": [
+              {
+                "key": "r",
+                "label": {
+                  "en": "R"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "invalid_print_as"
+        ]
+      }
+    },
+    {
+      "name": "decimals on a percent and a decimal, and print_as row on a fields section, are valid (L128)",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "print_as": "row",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              },
+              {
+                "key": "p",
+                "type": "percent",
+                "label": {
+                  "en": "Percent"
+                },
+                "decimals": 2
+              },
+              {
+                "key": "d",
+                "type": "decimal",
+                "label": {
+                  "en": "Rate"
+                },
+                "decimals": 0
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": true
+      }
     }
   ],
   "upgrades": [

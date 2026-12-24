@@ -98,6 +98,12 @@ class Submission extends Model
         return $this->belongsTo(User::class, 'submitted_by');
     }
 
+    /** Who marked the report received (the paper's "Date received", L123). */
+    public function receiver(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'received_by');
+    }
+
     public function conference(): BelongsTo
     {
         return $this->belongsTo(Conference::class);

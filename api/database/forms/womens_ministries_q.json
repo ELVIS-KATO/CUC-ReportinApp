@@ -79,17 +79,20 @@
         {
           "key": "reclaimed",
           "label": {
-            "en": "Reclaimed"
+            "en": "Reclaimed Members"
           },
           "type": "integer",
           "required": true,
           "zero": "allowed",
-          "min": 0
+          "min": 0,
+          "_notes": {
+            "label_source": "Reclaimed Members (one cell, printed on two lines; INVENTORY form 8)"
+          }
         },
         {
           "key": "training_seminars",
           "label": {
-            "en": "Members Training Seminars"
+            "en": "Training Seminars"
           },
           "type": "integer",
           "required": true,

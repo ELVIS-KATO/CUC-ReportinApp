@@ -1398,9 +1398,8 @@ final class SubmissionService
         $subject = strtoupper(preg_replace('/[^A-Z0-9]/', '', strtoupper(
             $submission->church?->name ?? $submission->district?->name ?? $submission->zone?->code ?? 'GEN',
         )));
-        $seq = Submission::withoutGlobalScope('conference')
-            ->where('conference_id', $submission->conference_id)
-            ->whereNotNull('reference_no')->count() + 1;
+        // L112: per conference and year, under a row lock (two sends at once never collide).
+        $seq = ReferenceSequence::next((int) $submission->conference_id, (int) $period->year);
 
         $prefix = Settings::instance()->referencePrefix((int) $submission->conference_id);
 

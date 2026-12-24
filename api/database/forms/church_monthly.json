@@ -42,6 +42,7 @@
         "en": "DISTRICT CHURCH STATISTICS"
       },
       "layout": "church_table",
+      "row_numbers": true,
       "row_label_column": {
         "key": "church_name",
         "label": {
@@ -105,6 +106,10 @@
       "columns": [
         {
           "key": "memberships",
+          "suggest_from": {
+            "form": "secretary_stats_q",
+            "path": "stats.3c"
+          },
           "label": {
             "en": "Membership at the beginning of the quarter"
           },
@@ -135,6 +140,10 @@
         },
         {
           "key": "tithe_ytd",
+          "suggest_from": {
+            "form": "church_tithe_q",
+            "path": "tithe.total_received"
+          },
           "label": {
             "en": "Tithe performance of the quarter"
           },
@@ -257,6 +266,10 @@
         },
         {
           "key": "baptisms_ytd",
+          "suggest_from": {
+            "form": "secretary_stats_q",
+            "path": "stats.4a"
+          },
           "label": {
             "en": "No of Baptisms {qs} – {qe} {y}"
           },

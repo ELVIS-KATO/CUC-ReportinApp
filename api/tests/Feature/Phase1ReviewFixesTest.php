@@ -426,7 +426,7 @@ test('PDF and Excel headers show the quarter, never raw label tokens', function 
     $period = Period::withoutGlobalScope('conference')->where('cycle', 'quarterly')->where('year', 2027)->where('number', 1)->firstOrFail();
     $submission = rfWithin(fn () => SubmissionService::draft($pastor, Form::query()->where('key', 'church_monthly')->firstOrFail(), $period));
     $data = rfWithin(fn () => PaperData::build($submission->fresh(['form', 'formVersion', 'period', 'district', 'conference']), $pastor));
-    $text = json_encode($data['sections'], JSON_UNESCAPED_UNICODE);
+    $text = json_encode($data['blocks'], JSON_UNESCAPED_UNICODE);
 
     expect($text)->not->toContain('{qs}')->not->toContain('{qe}')->not->toContain('{y}')
         ->and($text)->toContain('Jan – Mar 2027');

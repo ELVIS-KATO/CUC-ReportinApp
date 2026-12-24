@@ -72,6 +72,7 @@ Common keys:
 | `page_break_before` | bool | **v2.** The print starts this section on a new page. |
 | `keep_together` | bool | **v2.** The print keeps the section on one page when it fits. |
 | `review_panel` | bool | Office-use section; the filler never writes it, and it is not counted in completeness. |
+| `row_numbers` | bool | **v2 (B3).** Print a "No." column numbering the rows: a `repeating_table` has one unless `false`; a `church_table` only when `true`. Read by the print only. |
 | `personal_data` | `"giving"` | Per-member giving: D2 access and audit. |
 | `row_checks`, `block_checks` | list of checks | Section 7.3. |
 
@@ -121,6 +122,7 @@ Layouts and their answers (`answers[section]`):
 | `width` | columns | **v2.** A relative width weight: a positive number (`invalid_width`). Columns without it weigh 1. |
 | `align` | columns | **v2.** `left`, `center` or `right` (`invalid_align`). The default is right for numbers, left otherwise. |
 | `_notes` | all | **v2.** Free notes for maintainers; never read by the engine. It holds v1 `label_source` (the paper's exact wording) and `system_count`. |
+| `suggest_from` | church-table columns, scalar fields and table rows | **v2 (B3).** `{form, path}`: another form's figure for the same period, offered to fill this cell while it is blank (section 6.3, D72). |
 
 ### 6.2 Field types
 
@@ -146,6 +148,18 @@ Layouts and their answers (`answers[section]`):
 | `heading`, `blank` | none | Row markers inside `rows`, `fields`, `items`: a heading row, or an empty paper row. They have no key. |
 
 Choice values on a draft: any text value is kept on save (an offline draft is never lost, D45). On submit and preview, a value that is not one of the `options` is an error (`invalid_option`, section 7.5). Calculated fields are not checked against options.
+
+### 6.3 `suggest_from` ("Fill from other reports", D72)
+
+`"suggest_from": {"form": "secretary_stats_q", "path": "stats.3c"}` on a column of a `church_table`, or on a scalar field (`fields`, `two_column_items`, `table` rows).
+
+- `form` is another form's key; `path` is where the figure sits in that form's answers.
+  - On a church-table column, `path` is `section.column` of a church table of the source: the row of the same church (`_church_id`) is read.
+  - On a scalar field, `path` is a dot path into the source answers (`section.field`, or `section._totals.column`).
+- The source is that form's **submitted** report for the **same period** and the same district, and only when the person filling may see it. Another cycle, a draft or returned report, another district or a calculated cell gives nothing.
+- `GET /submissions/{id}/suggestions` lists the suggestions for the cells that are blank now; the app fills a cell only while it is still blank, and it stays editable. Nothing is locked or overwritten.
+- It is read by the suggestions endpoint only; the engine, the checks and the print ignore it. A malformed value is ignored (it is not a validation error yet).
+- In use: `church_monthly` columns `memberships` (`secretary_stats_q` `stats.3c`), `baptisms_ytd` (`stats.4a`) and `tithe_ytd` (`church_tithe_q` `tithe.total_received`).
 
 ## 7. Rules
 
@@ -203,10 +217,7 @@ Each violation is `{id: "<code>.<path>", code, path, severity, message, row}`.
 
 ## 8. Paper layout (v2)
 
-**Status (stage B1):**
-- The keys below are specified and validated now.
-- The print model that renders them is L109, built in stage B3: `font_pt`, `margins_mm`, page flow, widths, dotted rows, repeated headers, pages, sign-off and "Attached:".
-- Until then the PDF and Excel already do three of these: they print the section letter, leave hidden items out and print option labels.
+**Status (stage B3):** built. The paper model (L109, `App\Services\Export\PaperData`, API_CONTRACT.md "Phase 4") renders every key below, and the PDF, the Excel sheet and the app's paper view draw that one model.
 
 ### 8.1 `print`
 
@@ -233,8 +244,9 @@ Each violation is `{id: "<code>.<path>", code, path, severity, message, row}`.
 
 ### 8.5 Empty rows and answers
 
-- `printed_rows` on a repeating table: the print adds dotted empty rows after the filled ones, up to that count.
+- `printed_rows` on a repeating table: the print adds dotted empty rows after the filled ones, up to that count. In a numbered table the empty rows keep their numbers, as on the paper.
 - An empty single answer prints as a dotted line.
+- A `long_text` answer prints as a narrative with ruled lines: 6 in a `narrative` section, 3 in a `fields` section.
 
 ### 8.6 `pages` (D22)
 
@@ -256,6 +268,7 @@ Each violation is `{id: "<code>.<path>", code, path, severity, message, row}`.
   - `receiver`: who marked it received.
 - Each entry needs `role` and `label` (`missing_sign_off_entries`, `invalid_sign_off_entry`, `invalid_sign_off_role`).
 - The generic "Signature / Date / Official stamp" block is removed from every print (L107).
+- What each entry prints: `submitter` the person who sent the shown version and when; `treasurer` and `pastor` the live confirmations of the treasury sign-off; `receiver` who marked the report received and when. A missing confirmation prints as a dotted line.
 - The `declaration` tick stays an answer.
 
 ## 9. Answers outside sections
@@ -343,6 +356,7 @@ Runners: `api/tests/Unit/DefinitionVectorsTest.php` (Pest) and the app's Vitest 
 ## 13. Diff from v1
 
 ### Added
+- Stage B3 (print and fill aids only): section `row_numbers`; element `suggest_from` (section 6.3).
 - Document: `schema_version` (2), `entry_mode` (`district` | `per_church` | `both`), `pages` [{`no`, `title`?, `sections`}].
 - `print`: `font_pt` (default 10, minimum 8) and `margins_mm` (a number or {top, right, bottom, left}). `paper` (only `A4`) and `orientation` are now read and validated.
 - Section: `letter`, `visible_if`, `page_break_before`, `keep_together`. New layout `sign_off` with `entries` [{`role`: submitter|treasurer|pastor|receiver, `label`}].

@@ -99,7 +99,10 @@ it('adds the sign-off section to any routed part of the report, never on its own
     [$nothing] = $within(fn () => SectionVisibility::filter($definition, [], $none, $submission));
     expect(array_column($nothing['sections'], 'key'))->not->toContain('n_sign_off');
 
-    // The paper model draws the sign-off with the stage B3 layout, not as a section of its own yet.
+    // The paper model draws the sign-off where the paper has its signature lines (D3, L109).
     $model = $within(fn () => PaperData::build($submission, $this->makeUser('president')));
-    expect(collect($model['sections'])->pluck('key')->filter())->not->toContain('n_sign_off');
+    $signOff = collect($model['blocks'])->firstWhere('kind', 'sign_off');
+    expect($signOff['section'])->toBe('n_sign_off')
+        ->and($signOff['entries'][0]['role'])->toBe('submitter')
+        ->and($signOff['entries'][0]['label'])->toBe('DISTRICT LEADER (PASTOR)');
 });

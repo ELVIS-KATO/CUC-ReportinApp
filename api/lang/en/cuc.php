@@ -8,6 +8,7 @@ return [
     'errors' => [
         'forbidden' => 'You do not have permission to do this.',
         'not_found' => 'Not found.',
+        'not_available' => 'This report is not available to you.',
         'unauthenticated' => 'Please sign in to continue.',
         'session_expired' => 'You were signed out after a period of inactivity. Please sign in again.',
         'validation_failed' => 'Some details are not valid.',
@@ -197,5 +198,27 @@ return [
     'print' => [
         // The subject line of an assembled export: every unit of a level, e.g. "All zones".
         'all_of' => 'All :levels',
+        // The paper model (L109): generic words of the print, in the print's language.
+        'no' => 'No.',
+        'item' => 'Item',
+        'value' => 'Value',
+        'total' => 'Total',
+        'whole_district' => 'Whole district',
+        'attached' => 'Attached: :name',
+        'yes' => 'Yes',
+        'no_answer' => 'No',
+        'name' => 'Name',
+        'date' => 'Date',
+        'confirmed' => 'Confirmed in the app',
+        'period' => 'Period',
+        'reference' => 'Reference',
+        'submitted' => 'Submitted',
+        'received' => 'Date received',
+        'by' => 'by :name',
+        'version' => 'version :n',
+        'verify_at' => 'Verify at :url',
+        'edited' => 'Edited :count time(s) after sending; last on :at',
+        'warnings' => 'Acknowledged warnings',
+        'draft' => 'Draft',
     ],
 ];

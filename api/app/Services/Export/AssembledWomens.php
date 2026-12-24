@@ -16,7 +16,7 @@ use Illuminate\Support\Collection;
 /**
  * The assembled export of a form whose paper is one sheet with a row per zone or station (spec
  * 10.6; which forms: setting exports.assembled_forms), plus a totals row. Produces the same
- * PaperData shape so the shared blades render it.
+ * paper model (L109) as one report, so the shared PDF view and Excel sheet render it.
  *
  * The period's own version decides how it assembles (D65, L118):
  *  - a zone-level version: one row per zone, its zone report as sent;
@@ -48,9 +48,16 @@ final class AssembledWomens
         $submissions = self::submissions($form, $period, $byDistrict ? 'district' : 'zone');
 
         $firstColumn = $byDistrict && $zone ? $levels['district'] : $levels['zone'].'/'.$levels['station'];
-        $columns = [$firstColumn];
+        $columns = [['key' => '_label', 'label' => $firstColumn, 'width' => 3, 'align' => 'left', 'money' => false]];
         foreach ($fields as [, $field]) {
-            $columns[] = trim(($field['no'] ?? '') !== '' ? $field['no'].'. '.PaperData::label($field['label'] ?? null) : PaperData::label($field['label'] ?? null));
+            $label = PaperData::label($field['label'] ?? null);
+            $columns[] = [
+                'key' => (string) $field['key'],
+                'label' => trim(($field['no'] ?? '') !== '' ? $field['no'].'. '.$label : $label),
+                'width' => 1,
+                'align' => 'right',
+                'money' => ($field['type'] ?? null) === 'currency',
+            ];
         }
 
         // Zones listed on the period's start (L17), plus any that sent a report for it.
@@ -79,47 +86,69 @@ final class AssembledWomens
         $totals = [];
         $hasTotals = false;
         foreach ($entries as $entry) {
-            $cells = [$entry['label']];
+            $cells = [['kind' => 'value', 'text' => $entry['label']]];
             foreach ($fields as $i => [$sectionKey, $field]) {
                 $value = self::sum($entry['reports'], $sectionKey, $field['key']);
                 if ($value !== null && is_numeric($value)) {
                     $totals[$i] = ($totals[$i] ?? 0) + $value;
                     $hasTotals = true;
                 }
-                $cells[] = self::cell($value);
+                $cells[] = self::cell($value, ($field['type'] ?? null) === 'currency');
             }
-            $rows[] = $cells;
+            $rows[] = ['kind' => 'data', 'cells' => $cells];
         }
 
+        $totalsRow = null;
         if ($hasTotals) {
-            $cells = ['*totals*Total'];
-            foreach (array_keys($fields) as $i) {
-                $cells[] = number_format($totals[$i] ?? 0);
+            $cells = [['kind' => 'heading', 'text' => __('cuc.print.total', [], $locale), 'colspan' => 1]];
+            foreach ($fields as $i => [, $field]) {
+                $cells[] = [...self::cell($totals[$i] ?? 0, ($field['type'] ?? null) === 'currency'), 'kind' => 'calc'];
             }
-            $rows[] = $cells;
+            $totalsRow = ['cells' => $cells];
         }
 
         $allZones = mb_strtolower(Terms::get($conferenceId, 'level.zone.other', $locale));
         $title = PaperData::label($definition['title'] ?? null);
+        $font = $definition['print']['font_pt'] ?? 9;
 
         return [
-            ...$letterhead,
-            'form_title' => $title ?: $form->key.' (assembled)',
-            'period_label' => $period->label,
-            'subject' => $zone ? $zone->name : __('cuc.print.all_of', ['levels' => $allZones], $locale),
-            'subject_level' => $zone ? 'zone' : 'conference',
-            'reference_no' => $form->key.'-'.$period->id.($zone ? '-'.$zone->code : ''),
-            'status' => 'assembled',
-            'submitted_by' => null,
-            'submitted_at' => null,
-            'received_at' => null,
-            'orientation' => 'landscape',
-            'sections' => [[
-                'key' => 'assembled',
-                'title' => $title.' — '.($zone ? $zone->name : 'all '.$allZones),
-                'review_panel' => false,
-                'tables' => [['columns' => $columns, 'rows' => $rows]],
-            ]],
+            'model' => PaperData::MODEL,
+            'locale' => $locale,
+            'form' => ['key' => $form->key, 'version' => (int) ($version?->version ?? 0), 'entry_mode' => $definition['entry_mode'] ?? 'district'],
+            'submission' => ['id' => null, 'status' => 'assembled', 'revision' => null, 'latest_revision' => null],
+            'page' => PaperData::page(['print' => ['orientation' => 'landscape', 'font_pt' => $font]]),
+            'letterhead' => [
+                'conference' => $letterhead['conference'],
+                'lines' => $letterhead['letterhead'],
+                'logo_url' => null,
+                'office_use_label' => $letterhead['office_use_label'],
+            ],
+            'title' => $title ?: $form->key.' (assembled)',
+            'subtitle' => null,
+            'title_block' => [],
+            'meta' => [
+                'period' => $period->label,
+                'subject' => $zone ? $zone->name : __('cuc.print.all_of', ['levels' => $allZones], $locale),
+                'subject_level' => $zone ? 'zone' : 'conference',
+                'submitted_by' => null,
+                'submitted_at' => null,
+                'received_at' => null,
+            ],
+            'blocks' => [
+                ['kind' => 'section_title', 'section' => 'assembled', 'block' => null, 'caption' => false, 'letter' => null,
+                    'title' => $title.' — '.($zone ? $zone->name : 'all '.$allZones), 'instructions' => null,
+                    'page_break_before' => false, 'keep_together' => false, 'review_panel' => false],
+                ['kind' => 'table', 'section' => 'assembled', 'block' => null, 'repeat_header' => true, 'columns' => $columns,
+                    'header_rows' => [array_map(fn ($c) => ['text' => $c['label'], 'colspan' => 1, 'rowspan' => 1], $columns)],
+                    'rows' => $rows, 'totals' => $totalsRow],
+            ],
+            'footer' => [
+                'reference_no' => $form->key.'-'.$period->id.($zone ? '-'.$zone->code : ''),
+                'version' => null,
+                'verify' => null,
+                'edited' => null,
+                'text' => $letterhead['footer_text'] !== '' ? $letterhead['footer_text'] : null,
+            ],
             'warnings' => [],
         ];
     }
@@ -194,12 +223,16 @@ final class AssembledWomens
         return $values->isEmpty() ? null : $values->sum();
     }
 
-    private static function cell(mixed $value): string
+    /** A cell of the sheet: a number keeps its value for Excel (L111); blank prints dotted. */
+    private static function cell(mixed $value, bool $money = false): array
     {
         if ($value === null || $value === '') {
-            return '';
+            return ['kind' => 'dotted', 'text' => null];
+        }
+        if (is_numeric($value)) {
+            return ['kind' => 'value', 'text' => number_format((float) $value), 'num' => $value + 0, 'money' => $money];
         }
 
-        return is_numeric($value) ? number_format((float) $value) : (string) $value;
+        return ['kind' => 'value', 'text' => (string) $value];
     }
 }

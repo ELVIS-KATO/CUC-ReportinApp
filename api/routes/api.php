@@ -19,6 +19,7 @@ use App\Http\Controllers\Api\V1\InterventionController;
 use App\Http\Controllers\Api\V1\MeSummaryController;
 use App\Http\Controllers\Api\V1\MyFormsController;
 use App\Http\Controllers\Api\V1\NotificationController;
+use App\Http\Controllers\Api\V1\PaperController;
 use App\Http\Controllers\Api\V1\PasswordResetController;
 use App\Http\Controllers\Api\V1\RegistrationController;
 use App\Http\Controllers\Api\V1\SearchController;
@@ -62,6 +63,10 @@ Route::middleware(['auth:sanctum', 'conference'])->group(function () {
         Route::get('submissions/mine', [SubmissionController::class, 'mine']);
         Route::get('submissions/{submission}', [SubmissionController::class, 'show'])->whereNumber('submission');
         Route::get('submissions/{submission}/revisions', [SubmissionController::class, 'revisions'])->whereNumber('submission');
+        // Phase 4 (L109, L112, D72): the paper model, verification by the printed code, fill from other reports.
+        Route::get('submissions/{submission}/paper', [PaperController::class, 'paper'])->whereNumber('submission');
+        Route::get('submissions/{submission}/suggestions', [PaperController::class, 'suggestions'])->whereNumber('submission');
+        Route::get('verify/{token}', [PaperController::class, 'verify'])->middleware('throttle:verify');
         Route::put('submissions/{submission}', [SubmissionController::class, 'save'])->whereNumber('submission');
         Route::post('submissions/{submission}/preview', [SubmissionController::class, 'preview'])->whereNumber('submission');
         Route::post('submissions/{submission}/submit', [SubmissionController::class, 'submit'])->whereNumber('submission');

@@ -1,79 +1,190 @@
+{{--
+    The PDF of one report: the paper model (L109, App\Services\Export\PaperData) drawn as the paper
+    original (D9). $print comes from App\Services\Export\PaperPrint (view composer). Table headers
+    repeat on every page; no generic signature or stamp block (D3); never a late mark (D53).
+--}}
+@use('App\Services\Export\PaperPrint')
+@php
+    $m = $page['margins_mm'];
+    $font = $page['font_pt'];
+    $small = max(6, $font - 2);
+    $footerBottom = max(3, $m['bottom'] - 3);
+@endphp
 <!DOCTYPE html>
-<html>
+<html lang="{{ $locale ?? 'en' }}">
 <head>
 <meta charset="utf-8">
 <style>
-    @page { margin: 18mm 14mm; }
-    body { font-family: DejaVu Sans, sans-serif; font-size: 9pt; color: #111; }
-    .head { display: table; width: 100%; border-bottom: 2px solid #003365; padding-bottom: 6px; margin-bottom: 10px; }
-    .head .logo { display: table-cell; width: 60px; vertical-align: middle; }
-    .head .logo img { width: 52px; }
-    .head .titles { display: table-cell; vertical-align: middle; }
-    .conf { font-size: 8pt; letter-spacing: 1px; color: #555; text-transform: uppercase; }
-    .lh { font-size: 7pt; color: #555; }
-    h1 { font-size: 13pt; margin: 2px 0; color: #003365; text-transform: uppercase; }
-    .meta { font-size: 8pt; color: #444; }
-    .meta b { color: #111; }
-    h2 { font-size: 10pt; color: #003365; text-transform: uppercase; margin: 14px 0 4px; border-bottom: 1px solid #ccc; }
-    .caption { font-size: 9pt; font-weight: bold; margin: 8px 0 2px; color: #00585e; }
-    table.grid { width: 100%; border-collapse: collapse; margin-top: 4px; }
-    table.grid th, table.grid td { border: 0.6pt solid #999; padding: 3px 5px; font-size: 8pt; text-align: left; vertical-align: top; }
-    table.grid th { background: #e8eef6; color: #003365; font-weight: bold; }
-    td.num { text-align: right; }
-    tr.totals td { font-weight: bold; background: #f2f5f9; }
-    td.heading { font-weight: bold; background: #eef2f7; }
-    .warn { margin-top: 12px; font-size: 8pt; }
-    .footer { margin-top: 18px; font-size: 8pt; color: #444; }
-    .sign { display: table; width: 100%; margin-top: 24px; }
-    .sign div { display: table-cell; width: 33%; border-top: 1px solid #555; padding-top: 4px; font-size: 8pt; color: #333; }
-    .review { color: #777; font-size: 7pt; text-transform: uppercase; }
+    @page { size: A4 {{ $page['orientation'] }}; margin: {{ $m['top'] }}mm {{ $m['right'] }}mm {{ $m['bottom'] }}mm {{ $m['left'] }}mm; }
+    body { font-family: DejaVu Sans, sans-serif; font-size: {{ $font }}pt; color: #111; line-height: 1.25; }
+    .pfoot { position: fixed; left: 0; right: 0; bottom: -{{ $footerBottom }}mm; font-size: {{ $small }}pt; color: #444; line-height: 1.15; }
+    .head { display: table; width: 100%; border-bottom: 1.4pt solid #003365; padding-bottom: 4px; margin-bottom: 6px; }
+    .head .logo { display: table-cell; width: 16mm; vertical-align: middle; }
+    .head .logo img { width: 14mm; }
+    .head .titles { display: table-cell; vertical-align: middle; text-align: center; }
+    .head .qr { display: table-cell; width: 20mm; vertical-align: middle; text-align: right; }
+    .head .qr img { width: 18mm; height: 18mm; }
+    .conf { font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px; }
+    .lh { font-size: {{ $small }}pt; color: #444; }
+    h1 { font-size: {{ $font + 3 }}pt; margin: 3px 0 1px; text-align: center; text-transform: uppercase; }
+    .subtitle { text-align: center; font-weight: bold; margin-bottom: 3px; }
+    table.tb { width: 100%; border-collapse: collapse; margin: 3px 0 4px; }
+    table.tb td { padding: 1px 4px 1px 0; vertical-align: bottom; }
+    .meta { font-size: {{ $small }}pt; color: #333; margin: 2px 0 6px; }
+    h2 { font-size: {{ $font + 1 }}pt; margin: 9px 0 3px; text-transform: uppercase; }
+    h2.caption { font-size: {{ $font + 1 }}pt; border-bottom: 0.8pt solid #333; padding-bottom: 1px; }
+    h3 { font-size: {{ $font }}pt; margin: 7px 0 2px; }
+    .office { font-weight: normal; font-size: {{ $small }}pt; color: #555; text-transform: none; }
+    .instructions { font-style: italic; margin: 0 0 3px; }
+    table.grid { width: 100%; border-collapse: collapse; margin: 2px 0 6px; }
+    table.grid th, table.grid td { border: 0.6pt solid #333; padding: 2px 3px; vertical-align: top; word-wrap: break-word; }
+    table.grid th { font-weight: bold; text-align: center; vertical-align: middle; background: #f0f0f0; }
+    table.grid thead { display: table-header-group; }
+    table.grid tr { page-break-inside: avoid; }
+    td.heading { font-weight: bold; background: #f6f6f6; }
+    tr.totals td { font-weight: bold; }
+    td.calc { background: #fafafa; }
+    td.dotted { height: {{ round($font * 0.55, 1) }}mm; }
+    .a-left { text-align: left; } .a-center { text-align: center; } .a-right { text-align: right; }
+    table.lines { width: 100%; border-collapse: collapse; margin: 1px 0 5px; }
+    table.lines td { padding: 2px 4px 2px 0; vertical-align: bottom; }
+    table.lines td.lab { width: 55%; }
+    table.lines tr.h td { font-weight: bold; padding-top: 5px; }
+    .dots { border-bottom: 0.7pt dotted #333; }
+    .val { border-bottom: 0.4pt dotted #999; }
+    .narr { margin: 3px 0 6px; }
+    .narr .lab { font-weight: bold; }
+    .narr .text { white-space: pre-wrap; margin: 2px 0; }
+    .ruled { border-bottom: 0.7pt dotted #333; height: {{ round($font * 0.6, 1) }}mm; }
+    .note { margin: 3px 0 5px; }
+    table.sign { width: 100%; border-collapse: collapse; margin: 6px 0 8px; }
+    table.sign td { padding: 4px 6px 2px 0; vertical-align: bottom; }
+    .confirmed { font-size: {{ $small }}pt; color: #555; }
+    .keep { page-break-inside: avoid; }
+    .pb { page-break-before: always; height: 0; }
+    .warn { margin-top: 8px; font-size: {{ $small }}pt; }
 </style>
 </head>
 <body>
+<div class="pfoot">{{ $print['footer_line'] }}</div>
+
 <div class="head">
-    @if($logo)<div class="logo"><img src="{{ $logo }}"></div>@endif
+    @if($print['logo_path'])<div class="logo"><img src="{{ $print['logo_path'] }}" alt=""></div>@endif
     <div class="titles">
-        <div class="conf">{{ $conference }}</div>
-        @foreach($letterhead ?? [] as $line)<div class="lh">{{ $line }}</div>@endforeach
-        <h1>{{ $form_title }}</h1>
-        <div class="meta">
-            <b>Period:</b> {{ $period_label }} &nbsp;·&nbsp;
-            <b>{{ $subject_level === 'zone' ? $level_names['zone'].'/'.$level_names['station'] : ($subject_level === 'church' ? $level_names['church'] : $level_names['district']) }}:</b> {{ $subject }} &nbsp;·&nbsp;
-            <b>Reference:</b> {{ $reference_no }}
-            <br><b>Submitted:</b> {{ $submitted_at ?? '—' }}{{ $submitted_by ? ' by '.$submitted_by : '' }}
-            &nbsp;·&nbsp; <b>Date received:</b> {{ $received_at ?? '—' }}
-        </div>
+        <div class="conf">{{ $letterhead['conference'] }}</div>
+        @foreach($letterhead['lines'] as $line)<div class="lh">{{ $line }}</div>@endforeach
     </div>
+    @if($print['qr'])<div class="qr"><img src="{{ $print['qr'] }}" alt=""></div>@endif
 </div>
 
-@foreach($sections as $section)
-    <h2>{{ $section['title'] }} @if($section['review_panel'] && $office_use_label !== '')<span class="review">{{ $office_use_label }}</span>@endif</h2>
-    @foreach($section['tables'] as $table)
-        @if(!empty($table['caption']))<div class="caption">{{ $table['caption'] }}</div>@endif
-        <table class="grid">
-            @if(!empty($table['group_header']))
-            <tr>@foreach($table['group_header'] as $h)<th>{{ $h }}</th>@endforeach</tr>
+<h1>{{ $title }}</h1>
+@if($subtitle)<div class="subtitle">{{ $subtitle }}</div>@endif
+
+@if(!empty($title_block))
+<table class="tb"><tr>
+    @foreach($title_block as $item)
+        <td><b>{{ $item['label'] }}:</b> @if($item['value'] !== null){{ $item['value'] }}@else<span class="dots">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span>@endif</td>
+        @if($loop->iteration % 3 === 0 && !$loop->last)</tr><tr>@endif
+    @endforeach
+</tr></table>
+@endif
+
+<div class="meta">
+    @foreach($print['meta_lines'] as $line)
+        @foreach($line as $part)@if($part['label'] !== '')<b>{{ $part['label'] }}:</b> @endif{{ $part['value'] }}@if(!$loop->last) &nbsp;·&nbsp; @endif @endforeach
+        @if(!$loop->last)<br>@endif
+    @endforeach
+</div>
+
+@foreach($print['groups'] as $group)
+<div class="{{ $group['keep'] ? 'keep' : '' }}">
+@foreach($group['blocks'] as $block)
+    @switch($block['kind'])
+        @case('page_break')
+            <div class="pb"></div>
+            @break
+
+        @case('section_title')
+            @if(!empty($block['caption']))
+                <h2 class="caption">{{ PaperPrint::sectionHeading($block) }}</h2>
+            @elseif(!empty($block['block']))
+                <h3>{{ PaperPrint::sectionHeading($block) }}@if($block['review_panel'] && $letterhead['office_use_label'] !== '') <span class="office">{{ $letterhead['office_use_label'] }}</span>@endif</h3>
+            @elseif(PaperPrint::sectionHeading($block) !== '')
+                <h2>{{ PaperPrint::sectionHeading($block) }}@if($block['review_panel'] && $letterhead['office_use_label'] !== '') <span class="office">{{ $letterhead['office_use_label'] }}</span>@endif</h2>
             @endif
-            <tr>@foreach($table['columns'] as $h)<th>{{ $h }}</th>@endforeach</tr>
-            @foreach($table['rows'] as $row)
-            <tr class="{{ str_starts_with($row[0] ?? '', '*totals*') ? 'totals' : '' }}">
-                @foreach($row as $i => $cell)
-                    @if($cell === '*heading*')
-                        <td colspan="{{ count($table['columns']) }}" class="heading">{{ $row[$i+1] ?? '' }}</td>
-                        @php break; @endphp
+            @if($block['instructions'])<div class="instructions">{{ $block['instructions'] }}</div>@endif
+            @break
+
+        @case('table')
+            @php $t = PaperPrint::placeTable($block); @endphp
+            <table class="grid">
+                @if($t['header'] !== [])
+                <thead>
+                    @foreach($t['header'] as $hr)
+                    <tr>@foreach($hr as $h)<th colspan="{{ $h['colspan'] }}" rowspan="{{ $h['rowspan'] }}" style="width: {{ $h['width'] }}%">{{ $h['text'] }}</th>@endforeach</tr>
+                    @endforeach
+                </thead>
+                @endif
+                <tbody>
+                    @foreach($t['rows'] as $row)
+                    <tr>@foreach($row['cells'] as $c)<td colspan="{{ $c['colspan'] }}" style="width: {{ $c['width'] }}%" class="{{ $c['kind'] === 'heading' ? 'heading a-left' : $c['kind'].' a-'.$c['align'] }}">{{ $c['text'] ?? '' }}</td>@endforeach</tr>
+                    @endforeach
+                    @if($t['totals'])
+                    <tr class="totals">@foreach($t['totals'] as $c)<td colspan="{{ $c['colspan'] }}" style="width: {{ $c['width'] }}%" class="{{ $c['kind'] === 'heading' ? 'a-left' : $c['kind'].' a-'.$c['align'] }}">{{ $c['text'] ?? '' }}</td>@endforeach</tr>
+                    @endif
+                </tbody>
+            </table>
+            @break
+
+        @case('lines')
+            <table class="lines">
+                @foreach($block['items'] as $item)
+                    @if(!empty($item['heading']))
+                        <tr class="h"><td colspan="2">{{ $item['no'] ? $item['no'].'. ' : '' }}{{ $item['label'] }}</td></tr>
                     @else
-                        <td>{{ str_starts_with((string) $cell, '*totals*') ? substr($cell, 8) : $cell }}</td>
+                        <tr><td class="lab">{{ $item['no'] ? $item['no'].'. ' : '' }}{{ $item['label'] }}{{ $item['label'] !== '' ? ':' : '' }}</td>
+                            <td class="{{ $item['value'] === null ? 'dots' : 'val' }}">{{ $item['value'] ?? '' }}&nbsp;</td></tr>
                     @endif
                 @endforeach
-            </tr>
-            @endforeach
-        </table>
-    @endforeach
+            </table>
+            @break
+
+        @case('narrative')
+            @php
+                $chars = max(30, (int) (($page['width_mm'] - $m['left'] - $m['right']) / ($font * 0.19)));
+                $used = $block['text'] === null ? 0 : max(1, (int) ceil(mb_strlen($block['text']) / $chars) + substr_count($block['text'], "\n"));
+                $left = max(0, $block['lines'] - $used);
+            @endphp
+            <div class="narr">
+                <div class="lab">{{ $block['label'] }}</div>
+                @if($block['text'] !== null)<div class="text val">{{ $block['text'] }}</div>@endif
+                @for($i = 0; $i < $left; $i++)<div class="ruled"></div>@endfor
+            </div>
+            @break
+
+        @case('note')
+            <div class="note">{{ $block['text'] }}</div>
+            @break
+
+        @case('sign_off')
+            <table class="sign">
+                @foreach($block['entries'] as $e)
+                <tr>
+                    <td style="width: 34%"><b>{{ $e['label'] }}</b></td>
+                    <td style="width: 38%">{{ __('cuc.print.name', [], $locale ?? 'en') }}: @if($e['name'])<span class="val">{{ $e['name'] }}</span> <span class="confirmed">({{ __('cuc.print.confirmed', [], $locale ?? 'en') }})</span>@else<span class="dots">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span>@endif</td>
+                    <td style="width: 28%">{{ __('cuc.print.date', [], $locale ?? 'en') }}: @if($e['at'])<span class="val">{{ PaperPrint::dateTime($e['at']) }}</span>@else<span class="dots">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span>@endif</td>
+                </tr>
+                @endforeach
+            </table>
+            @break
+    @endswitch
+@endforeach
+</div>
 @endforeach
 
 @if(!empty($warnings))
 <div class="warn">
-    <b>Acknowledged warnings</b>
+    <b>{{ __('cuc.print.warnings', [], $locale ?? 'en') }}</b>
     <ul>
         @foreach($warnings as $w)
         <li>{{ $w['message'] }}@if($w['note']) — <i>{{ $w['note'] }}</i>@endif</li>
@@ -81,18 +192,5 @@
     </ul>
 </div>
 @endif
-
-<div class="sign">
-    <div>Signature of person reporting</div>
-    <div>Date</div>
-    <div>Official stamp / received by</div>
-</div>
-@if (!empty($sign_off))
-<div class="footer">
-    <b>Treasurer:</b> {{ $sign_off['treasurer']['by'] ?? '—' }} {{ isset($sign_off['treasurer']['at']) ? substr($sign_off['treasurer']['at'], 0, 10) : '' }}
-    &nbsp;·&nbsp; <b>Pastor:</b> {{ $sign_off['pastor']['by'] ?? '—' }} {{ isset($sign_off['pastor']['at']) ? substr($sign_off['pastor']['at'], 0, 10) : '' }}
-</div>
-@endif
-<div class="footer">@if($footer_text !== ''){{ $footer_text }} — reference @else Reference @endif{{ $reference_no }}.@if (!empty($edited)) Edited {{ $edited['count'] }} time(s) after sending; last on {{ $edited['at'] }}{{ $edited['by'] ? ' by '.$edited['by'] : '' }}.@endif</div>
 </body>
 </html>

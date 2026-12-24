@@ -732,7 +732,7 @@ test('reminders, the overdue sweep and POST /admin/reminders follow the period\'
 test('the assembled zone export lists the zones listed on the period\'s start', function () {
     $quarter = p2rQuarter();
     $zoneId = p2rNewZone('P2RX', 'P2R Export Zone');
-    $names = fn () => collect(p2rIn(fn () => AssembledWomens::build(p2rForm('womens_ministries_q'), $quarter))['sections'][0]['tables'][0]['rows'])
+    $names = fn () => collect(paperTableRows(p2rIn(fn () => AssembledWomens::build(p2rForm('womens_ministries_q'), $quarter))))
         ->map(fn ($row) => str_replace(' (not submitted)', '', $row[0]))->all();
     expect($names())->toContain('P2R Export Zone');
 

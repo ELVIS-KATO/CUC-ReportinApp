@@ -99,7 +99,7 @@ function b2pOutputs(Submission $submission, User $viewer): array
         $submission = Submission::query()->with(['form', 'formVersion', 'period', 'district', 'zone', 'submitter', 'conference'])->findOrFail($submission->id);
         $model = PaperData::build($submission, $viewer);
         $html = view('reports.submission', $model)->render();
-        $pdf = Pdf::loadView('reports.submission', $model)->setPaper('a4', $model['orientation'])->output();
+        $pdf = Pdf::loadView('reports.submission', $model)->setPaper('a4', $model['page']['orientation'])->output();
         $path = tempnam(sys_get_temp_dir(), 'b2p').'.xlsx';
         file_put_contents($path, Excel::raw(new SubmissionXlsxExport($submission, $viewer), Maatwebsite\Excel\Excel::XLSX));
         $sheet = '';
@@ -148,11 +148,11 @@ test('a report sent on v1 renders the same after v2 is published; new drafts get
         ->and($after['sheet'])->toBe($before['sheet'])
         ->and(strlen($after['pdf']))->toBeGreaterThan(2000)
         ->and(str_starts_with($after['pdf'], '%PDF'))->toBeTrue();
+    $sectionB = collect($after['model']['blocks'])->where('kind', 'table')->firstWhere('section', 'b');
+    $printed = array_map(fn ($r) => array_map(fn ($c) => $c['text'], $r['cells']), $sectionB['rows']);
     foreach ($sent->fresh()->answers['b'] as $row => $value) {
-        expect($after['model']['sections'][1]['tables'][0]['rows'])->toContain(
-            [collect($v1->definition['sections'][1]['rows'])->firstWhere('key', $row)['no'].'. '
-                .collect($v1->definition['sections'][1]['rows'])->firstWhere('key', $row)['label']['en'], (string) $value],
-        );
+        $def = collect($v1->definition['sections'][1]['rows'])->firstWhere('key', $row);
+        expect($printed)->toContain([$def['no'], $def['label']['en'], (string) $value]);
     }
 
     // A new draft for a period after the publishing gets v2 (D45: a new version applies from the next period);

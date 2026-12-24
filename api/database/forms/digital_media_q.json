@@ -50,6 +50,7 @@
         "en": "Organization (District, Church Board, Company, Sabbath School, or Church Institution). Do not include those owned by Church members, or Church affiliated institutions."
       },
       "layout": "repeating_table",
+      "row_numbers": false,
       "printed_rows": 20,
       "min_rows": 1,
       "column_groups": [

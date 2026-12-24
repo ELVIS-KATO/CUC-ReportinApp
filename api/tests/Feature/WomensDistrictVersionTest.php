@@ -8,6 +8,7 @@ use App\Models\Submission;
 use App\Models\User;
 use App\Models\Zone;
 use App\Services\Export\AssembledWomens;
+use App\Services\Export\PaperPrint;
 use App\Services\ReportingRules;
 use App\Services\Structure\StructureTimeline;
 use App\Services\SubmissionService;
@@ -76,13 +77,13 @@ function wdReport(User $author, Period $quarter, int $retreats, int $baptisms): 
 /** @return array<string, list<string>> first cell => the row */
 function wdRows(array $model): array
 {
-    return collect($model['sections'][0]['tables'][0]['rows'])->keyBy(fn ($row) => $row[0])->all();
+    return collect(paperTableRows($model))->keyBy(fn ($row) => $row[0])->all();
 }
 
 /** The cell of a field's column in an assembled row. */
 function wdCell(array $model, array $row, string $label): string
 {
-    $index = array_search($label, $model['sections'][0]['tables'][0]['columns'], true);
+    $index = array_search($label, paperTableColumns($model), true);
     expect($index)->not->toBeFalse();
 
     return $row[$index];
@@ -134,7 +135,8 @@ test('an old zone quarter assembles as before; a district quarter adds up each z
 
     $zoneSheet = wdIn(fn () => AssembledWomens::build(wdForm(), $q4));
     $rows = wdRows($zoneSheet);
-    expect($zoneSheet['sections'][0]['tables'][0]['columns'][0])->toBe($zoneSheet['level_names']['zone'].'/'.$zoneSheet['level_names']['station'])
+    $levels = wdIn(fn () => PaperPrint::extras($zoneSheet)['level_names']);
+    expect(paperTableColumns($zoneSheet)[0])->toBe($levels['zone'].'/'.$levels['station'])
         ->and(wdCell($zoneSheet, $rows[$ckz->name], 'Retreats/Congress/Conference'))->toBe('9')
         ->and($rows)->toHaveKey($ekz->name.' (not submitted)');
 
@@ -154,8 +156,8 @@ test('an old zone quarter assembles as before; a district quarter adds up each z
     // The director's zone summary (D36): one row per district of the zone, and its total.
     $summary = wdIn(fn () => AssembledWomens::build(wdForm(), $q1, 'en', $ckz));
     $rows = wdRows($summary);
-    expect($summary['sections'][0]['tables'][0]['columns'][0])->toBe($summary['level_names']['district'])
-        ->and($summary['subject'])->toBe($ckz->name)
+    expect(paperTableColumns($summary)[0])->toBe($levels['district'])
+        ->and($summary['meta']['subject'])->toBe($ckz->name)
         ->and(wdCell($summary, $rows['Makerere'], 'Retreats/Congress/Conference'))->toBe('3')
         ->and(wdCell($summary, $rows['Wakiso'], 'Retreats/Congress/Conference'))->toBe('4')
         ->and(wdCell($summary, $rows['*totals*Total'], 'Retreats/Congress/Conference'))->toBe('7')

@@ -194,15 +194,17 @@ test('the print leaves hidden items out, shows the section letter and prints opt
     $saved = v2Within(fn () => SubmissionService::saveDraft(v2Draft($pastor), v2Valid(['main' => ['pupils' => 40, 'ticks' => ['x', 'y']]])));
 
     $paper = v2Within(fn () => PaperData::build($saved->fresh()));
-    expect(array_column($paper['sections'], 'title'))->toBe(['A. GENERAL']);
+    $titles = collect($paper['blocks'])->where('kind', 'section_title');
+    expect($titles->pluck('letter')->all())->toBe(['A'])
+        ->and($titles->pluck('title')->all())->toBe(['GENERAL']);
 
-    $rows = collect($paper['sections'][0]['tables'][0]['rows'])->mapWithKeys(fn ($r) => [$r[0] === '*heading*' ? 'note' : $r[0] => $r[1]]);
+    $rows = collect($paper['blocks'])->where('kind', 'lines')->flatMap(fn ($b) => $b['items'])->mapWithKeys(fn ($i) => [$i['label'] => $i['value']]);
     expect($rows)->not->toHaveKey('Pupils')
         ->and($rows['Pick'])->toBe('Option A')
         ->and($rows['Ticks'])->toBe('Ex, Why')
         ->and($rows['Month visited'])->toBe('October 2026')
         ->and($rows['Score'])->toBe('4 / 5')
-        ->and($rows['note'])->toBe('Fill in ink.');
+        ->and(collect($paper['blocks'])->firstWhere('kind', 'note')['text'])->toBe('Fill in ink.');
 });
 
 test('the form builder stores drafts as v2 and reports issues with codes', function () {

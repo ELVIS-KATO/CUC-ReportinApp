@@ -10,6 +10,8 @@ import { allKeys, describeIssuePath, labelMap, suggestKey, uniqueKey } from '../
 import { generateSampleAnswers } from '../../../../features/builder/sampleAnswers';
 import { recalculate } from '../../../../features/forms/calc';
 import { FormRenderer } from '../../../../features/forms/renderer/FormRenderer';
+import { toV2 } from '../../../../features/forms/upgrade';
+import { CHOICE_TYPES, definitionIssues, FIELD_TYPES as FIELD_TYPE_LIST, MARKER_TYPES } from '../../../../features/forms/validate';
 import { label, type FieldDef, type FormDefinition, type SectionDef } from '../../../../features/forms/types';
 import { ApiError } from '../../../../lib/api';
 import { useTerms } from '../../../../i18n/useTerms';
@@ -31,7 +33,10 @@ const CONTAINERS: Record<string, string> = {
   table: 'rows', repeating_table: 'rows',
   two_column_items: 'items', matrix: 'items', church_table: 'columns',
 };
-const FIELD_TYPES = ['integer', 'decimal', 'percent', 'currency', 'text', 'long_text', 'date', 'yes_no', 'single_choice', 'multi_choice', 'attachment', 'auto', 'calculated', 'declaration', 'heading', 'blank'];
+/** Every type the fill screen draws (docs/form-definition-v2.md 6.2); the v1 'choice' is gone. */
+const FIELD_TYPES: string[] = [...FIELD_TYPE_LIST, ...MARKER_TYPES];
+const CHOICE = new Set<string>(CHOICE_TYPES);
+const ENTRY_MODE_OPTIONS = ['district', 'per_church', 'both'] as const;
 
 /** Form builder editor — edits the draft definition, saves, publishes. */
 export default function DesignEditor() {
@@ -72,6 +77,7 @@ function Editor({ formKey, detail, initial }: { formKey: string; detail: NonNull
   const [confirm, setConfirm] = useState<'publish' | 'discard' | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const localIssues = useMemo(() => definitionIssues(toV2(definition)), [definition]);
   const labels = useMemo(() => (definition ? labelMap(definition) : new Map<string, string>()), [definition]);
   const labelOf = useMemo(() => (k: string) => labels.get(k), [labels]);
   const taken = useMemo(() => (definition ? allKeys(definition) : new Set<string>()), [definition]);
@@ -142,10 +148,10 @@ function Editor({ formKey, detail, initial }: { formKey: string; detail: NonNull
         ) : null}
       </View>
       {notice ? <Text style={[styles.notice, { color: theme.accent }]}>{notice}</Text> : null}
-      {issues.length ? (
+      {issues.length || localIssues.length ? (
         <GlassCard style={styles.issueCard}>
-          <Text style={styles.issueTitle}>{t('admin.definition_problems')}</Text>
-          {issues.map((i, n) => (
+          <Text style={styles.issueTitle}>{issues.length ? t('admin.definition_problems') : t('admin.local_problems')}</Text>
+          {(issues.length ? issues : localIssues).map((i, n) => (
             <Text key={n} style={styles.issue}>
               {i.path ? `${describeIssuePath(i.path, definition)}: ` : ''}{i.message}
             </Text>
@@ -197,6 +203,11 @@ function Editor({ formKey, detail, initial }: { formKey: string; detail: NonNull
                 <NeuInput label={t('admin.section_key')} value={section.key} onChangeText={(v) => update((d) => { d.sections![sectionIndex].key = v; })} />
                 <NeuInput label={t('admin.title_en')} value={label(section.title)} onChangeText={(v) => update((d) => { d.sections![sectionIndex].title = { ...(d.sections![sectionIndex].title as object), en: v }; })} />
                 <NeuInput label={t('admin.title_lg')} value={(section.title as { lg?: string })?.lg ?? ''} onChangeText={(v) => update((d) => { d.sections![sectionIndex].title = { ...(d.sections![sectionIndex].title as object), lg: v }; })} />
+              </View>
+              <NeuInput label={t('admin.section_letter')} value={section.letter ?? ''} autoCapitalize="characters" maxLength={3} onChangeText={(v) => update((d) => { d.sections![sectionIndex].letter = v.trim() === '' ? undefined : v.trim().toUpperCase(); })} />
+              <View style={styles.toggles}>
+                <Toggle label={t('admin.page_break_before')} value={!!section.page_break_before} onChange={(v) => update((d) => { d.sections![sectionIndex].page_break_before = v || undefined; })} />
+                <Toggle label={t('admin.keep_together')} value={!!section.keep_together} onChange={(v) => update((d) => { d.sections![sectionIndex].keep_together = v || undefined; })} />
               </View>
               <Text style={[styles.fieldLabel, { color: theme.textSoft }]}>{t('admin.layout')}</Text>
               <SegmentedControl options={LAYOUTS.map((l) => ({ value: l, label: t(`layouts.${l}`, l) }))} value={section.layout} onChange={(l) => update((d) => { d.sections![sectionIndex].layout = l as SectionDef['layout']; })} />
@@ -276,11 +287,23 @@ function Editor({ formKey, detail, initial }: { formKey: string; detail: NonNull
             onChangeText={(v) => update((d) => { (d as Record<string, unknown>).due_rule = v.trim() === '' ? null : { offset_days: Number(v) }; })}
           />
           <NeuInput label={t('admin.owner_department')} value={definition.owner_department ?? ''} onChangeText={(v) => update((d) => { d.owner_department = v.trim() || null; })} />
-          <Text style={[styles.fieldLabel, { color: theme.textSoft }]}>{t('admin.scope_switch_label')}</Text>
+          <Text style={[styles.fieldLabel, { color: theme.textSoft }]}>{t('admin.entry_mode')}</Text>
           <SegmentedControl
-            options={[{ value: 'off', label: t('common.off') }, { value: 'on', label: t('common.on') }]}
-            value={(definition as Record<string, unknown>).scope_switch ? 'on' : 'off'}
-            onChange={(v) => update((d) => { (d as Record<string, unknown>).scope_switch = v === 'on' ? true : null; })}
+            options={ENTRY_MODE_OPTIONS.map((m) => ({ value: m, label: t(`admin.entry_mode_${m}`) }))}
+            value={definition.entry_mode ?? 'district'}
+            onChange={(v) => update((d) => { d.entry_mode = v as FormDefinition['entry_mode']; })}
+          />
+          <Text style={[styles.fieldLabel, { color: theme.textSoft }]}>{t('admin.print_orientation')}</Text>
+          <SegmentedControl
+            options={[{ value: 'portrait', label: t('admin.orientation_portrait') }, { value: 'landscape', label: t('admin.orientation_landscape') }]}
+            value={definition.print?.orientation ?? 'portrait'}
+            onChange={(v) => update((d) => { d.print = { ...d.print, orientation: v as 'portrait' | 'landscape' }; })}
+          />
+          <Text style={[styles.fieldLabel, { color: theme.textSoft }]}>{t('admin.paper_size')}</Text>
+          <SegmentedControl
+            options={[{ value: 'A4', label: 'A4' }]}
+            value={definition.print?.paper ?? 'A4'}
+            onChange={(v) => update((d) => { d.print = { ...d.print, paper: v as 'A4' }; })}
           />
         </GlassCard>
       )}
@@ -396,6 +419,13 @@ function ElementList({
               <NeuInput label={t('common.min')} keyboardType="number-pad" value={el.min === undefined ? '' : String(el.min)} onChangeText={(v) => patch(i, { min: v === '' ? undefined : Number(v) })} />
               <NeuInput label={t('common.max')} keyboardType="number-pad" value={el.max === undefined ? '' : String(el.max)} onChangeText={(v) => patch(i, { max: v === '' ? undefined : Number(v) })} />
             </View>
+            {CHOICE.has(el.type ?? '') ? <OptionsEditor options={el.options ?? []} onChange={(options) => patch(i, { options })} /> : null}
+            {el.type === 'rating' ? (
+              <NeuInput label={t('admin.rating_step')} keyboardType="number-pad" value={el.step === undefined ? '' : String(el.step)} onChangeText={(v) => patch(i, { step: v === '' ? undefined : Number(v) })} />
+            ) : null}
+            {el.type === 'static_text' ? (
+              <NeuInput label={t('admin.static_text_text')} value={label(el.text ?? el.label)} onChangeText={(v) => patch(i, { text: { ...(typeof el.text === 'object' ? el.text : {}), en: v } })} />
+            ) : null}
             <View style={styles.toggles}>
               <Toggle label={t('common.required')} value={!!el.required} onChange={(v) => patch(i, { required: v })} />
               <Toggle label={t('forms.na_allowed')} value={!!el.na} onChange={(v) => patch(i, { na: v })} />
@@ -417,6 +447,27 @@ function ElementList({
         }}
       />
     </GlassCard>
+  );
+}
+
+/** Options of a choice field: unique text value and English label per row. */
+function OptionsEditor({ options, onChange }: { options: NonNullable<FieldDef['options']>; onChange: (next: NonNullable<FieldDef['options']>) => void }) {
+  const { t } = useTranslation();
+  const { theme } = useTheme();
+  const set = (i: number, p: Partial<{ value: string; label: { en: string } }>) =>
+    onChange(options.map((o, j) => (j === i ? { ...o, ...p, label: p.label ?? o.label } : o)));
+  return (
+    <View>
+      <Text style={[styles.fieldLabel, { color: theme.textSoft }]}>{t('admin.options')}</Text>
+      {options.map((o, i) => (
+        <View key={i} style={styles.row}>
+          <NeuInput label={t('admin.option_value')} value={o.value} autoCapitalize="none" onChangeText={(v) => set(i, { value: v })} />
+          <NeuInput label={t('admin.option_label')} value={label(o.label)} onChangeText={(v) => set(i, { label: { ...(typeof o.label === 'object' ? o.label : {}), en: v } })} />
+          <Pressable accessibilityRole="button" accessibilityLabel={t('common.remove')} onPress={() => onChange(options.filter((_, j) => j !== i))}><Text style={styles.remove}>✕</Text></Pressable>
+        </View>
+      ))}
+      <NeuButton title={t('admin.add_option')} variant="secondary" onPress={() => onChange([...options, { value: `option_${options.length + 1}`, label: { en: '' } }])} />
+    </View>
   );
 }
 

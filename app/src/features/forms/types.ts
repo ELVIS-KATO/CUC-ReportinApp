@@ -117,7 +117,7 @@ export type FormDefinition = {
   pages?: { no: number; title?: Label; sections: string[] }[];
   checks?: unknown[];
   /** The paper layout (D9, D30): a landscape form suggests turning the phone. */
-  print?: { paper?: 'A4' | 'A3' | 'Letter'; orientation?: 'portrait' | 'landscape'; font_pt?: number; margins_mm?: number | { top?: number; right?: number; bottom?: number; left?: number } };
+  print?: { paper?: 'A4'; orientation?: 'portrait' | 'landscape'; font_pt?: number; margins_mm?: number | { top?: number; right?: number; bottom?: number; left?: number } };
 };
 
 export type Answers = Record<string, any>;

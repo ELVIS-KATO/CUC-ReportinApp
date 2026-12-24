@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api } from '../../lib/api';
 import type { FormDefinition } from '../forms/types';
+import { toV2 } from '../forms/upgrade';
 
 export type DesignFormSummary = {
   key: string;
@@ -39,6 +40,12 @@ export function useDesignForm(key: string | null) {
     queryKey: ['design-form', key],
     enabled: key !== null,
     queryFn: () => api<DesignFormDetail>(`design/forms/${key}`),
+    // The API sends v2; this is a no-op safety net (L106).
+    select: (d) => ({
+      ...d,
+      published: d.published ? { ...d.published, definition: toV2(d.published.definition) } : null,
+      draft: d.draft ? { ...d.draft, definition: toV2(d.draft.definition) } : null,
+    }),
   });
 }
 

@@ -35,6 +35,8 @@ export type FieldDef = {
   zero?: 'allowed' | 'not_allowed';
   na?: boolean;
   calc?: string;
+  /** auto: what the system fills in ("pastor.name", "district.name", "period.label", "submission.date" ...). */
+  source?: string;
   default_expr?: string;
   prefill?: string;
   read_only?: boolean;

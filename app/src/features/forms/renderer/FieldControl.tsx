@@ -10,6 +10,7 @@ import { NeuCheckbox } from '../../../ui/NeuCheckbox';
 import { SegmentedControl } from '../../../ui/SegmentedControl';
 import { choiceMode, fieldIssue, maskMonth, normType, orderedSelection, printNumber, ratingMode, ratingScale, toggleOption } from '../fieldValue';
 import { fillLayout } from '../fillLayout';
+import { groupDigits } from '../numberFormat';
 import { label, type FieldDef } from '../types';
 
 export type ControlProps = {
@@ -22,13 +23,15 @@ export type ControlProps = {
   readOnly?: boolean;
   error?: string;
   compact?: boolean;
+  /** A line under a read-only value (the sender's name preview on an auto field, L135). */
+  hint?: string;
 };
 
 const NUMERIC = new Set(['integer', 'decimal', 'percent', 'currency']);
 
 /** One control per field type (spec 9.2). Neumorphic inset input, 1px border, error style. */
-export function FieldControl({ field, value, onChange, onToggleNa, na, locked, readOnly, error, compact }: ControlProps) {
-  const { t } = useTranslation();
+export function FieldControl({ field, value, onChange, onToggleNa, na, locked, readOnly, error, compact, hint }: ControlProps) {
+  const { t, i18n } = useTranslation();
   const { theme } = useTheme();
   const [focused, setFocused] = useState(false);
   const { width } = useWindowDimensions();
@@ -169,9 +172,10 @@ export function FieldControl({ field, value, onChange, onToggleNa, na, locked, r
       <View style={styles.wrap}>
         <View style={[fieldBox(theme, {}), styles.input, styles.readonly, { backgroundColor: theme.hover, borderColor: theme.border }, compact && styles.compact]}>
           <Text style={[styles.readonlyText, { color: theme.text }]}>
-            {showValue === '' ? '—' : formatDisplay(field, type, showValue)}
+            {showValue === '' ? '—' : formatDisplay(field, type, showValue, i18n.language)}
           </Text>
         </View>
+        {hint ? <Text style={[styles.lockHint, { color: theme.textSoft }]}>{hint}</Text> : null}
         {locked ? <Text style={[styles.lockHint, { color: theme.textSoft }]}>{t('forms.carried_forward')}</Text> : null}
       </View>
     );
@@ -181,7 +185,8 @@ export function FieldControl({ field, value, onChange, onToggleNa, na, locked, r
     <View style={styles.wrap}>
       <View style={styles.row}>
         <TextInput
-          value={showValue}
+          // Thousand separators while reading; the raw digits while editing. The stored value stays a plain number.
+          value={NUMERIC.has(type) && !focused ? groupDigits(showValue, i18n.language) : showValue}
           editable={!disabled}
           onChangeText={(text) => onChange(NUMERIC.has(type) ? numericValue(type, text) : type === 'month' ? maskMonth(text) : text)}
           keyboardType={type === 'integer' ? 'number-pad' : NUMERIC.has(type) ? 'decimal-pad' : type === 'month' ? 'number-pad' : 'default'}
@@ -231,13 +236,14 @@ function numericValue(type: string, text: string): unknown {
 }
 
 /** A read-only number as the paper prints it: a percent and a calculated figure rounded as the server does (L128). */
-function formatDisplay(field: FieldDef, type: string, value: string): string {
+function formatDisplay(field: FieldDef, type: string, value: string, lang?: string): string {
   if (type === 'currency') {
     const n = Number(value);
-    if (!Number.isNaN(n)) return n.toLocaleString('en-US', { maximumFractionDigits: 0 });
+    if (!Number.isNaN(n)) return groupDigits(String(Math.round(n)), lang);
   }
   if (type === 'percent' || type === 'decimal' || type === 'calculated' || type === 'integer' || field.calc) {
-    return printNumber(field, type, value) ?? value;
+    const printed = printNumber(field, type, value);
+    return printed === null ? value : groupDigits(printed, lang);
   }
   return value;
 }

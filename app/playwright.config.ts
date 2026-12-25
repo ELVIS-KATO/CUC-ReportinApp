@@ -16,6 +16,8 @@ export default defineConfig({
     // php artisan serve is single-threaded: bursts of app API calls queue
     // serially, so 15s is too tight under load. 30s covers the queue tail.
     actionTimeout: 30_000,
+    // E2E_DSF=2 runs every project on a retina-like screen (device scale factor 2); the default is 1.
+    deviceScaleFactor: Number(process.env.E2E_DSF ?? 1) || 1,
   },
   projects: [
     { name: 'desktop', use: { viewport: { width: 1280, height: 800 } } },

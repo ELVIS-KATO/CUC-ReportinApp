@@ -175,6 +175,7 @@ export default function PreviewScreen() {
                       readOnly
                       missing={missing}
                       autoValues={submission.auto_values}
+                      senderName={user?.name}
                     />
                   )}
                 />

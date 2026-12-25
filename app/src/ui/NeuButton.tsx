@@ -1,4 +1,4 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { FontSize, Fonts, Radius } from '../constants/theme';
 import { useTheme } from '../lib/theme';
@@ -14,11 +14,15 @@ type Props = {
   /** Stretch to the full width of the parent. */
   fullWidth?: boolean;
   accessibilityLabel?: string;
+  /** Longest the title runs, in lines; longer text is cut with an ellipsis. Default: no limit. */
+  maxLines?: number;
+  /** A mark kept beside the title and never cut (a chevron), hidden from screen readers. */
+  trailing?: string;
   testID?: string;
 };
 
 /** Flat rectangular button (O3): primary, secondary, danger, ghost; sizes; loading and disabled states. Focus ring comes from the global :focus-visible rule. */
-export function NeuButton({ title, onPress, variant = 'primary', disabled, loading, size = 'md', fullWidth, accessibilityLabel, testID }: Props) {
+export function NeuButton({ title, onPress, variant = 'primary', disabled, loading, size = 'md', fullWidth, accessibilityLabel, maxLines, trailing, testID }: Props) {
   const { theme } = useTheme();
   // The accent is navy on light and the light blue on dark, so the fill stays AA against the page.
   const primaryBg = theme.accent;
@@ -51,7 +55,10 @@ export function NeuButton({ title, onPress, variant = 'primary', disabled, loadi
       {loading ? (
         <ActivityIndicator color={palette.fg} />
       ) : (
-        <Text style={[styles.label, { color: palette.fg }]}>{title}</Text>
+        <View style={styles.content}>
+          <Text style={[styles.label, styles.title, { color: palette.fg }]} numberOfLines={maxLines} ellipsizeMode="tail">{title}</Text>
+          {trailing ? <Text accessible={false} importantForAccessibility="no" style={[styles.label, { color: palette.fg }]}>{trailing}</Text> : null}
+        </View>
       )}
     </Pressable>
   );
@@ -71,5 +78,7 @@ const styles = StyleSheet.create({
   },
   pressed: { opacity: 0.86, transform: [{ scale: 0.99 }] },
   disabled: { opacity: 0.5 },
+  content: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, maxWidth: '100%' },
+  title: { flexShrink: 1, textAlign: 'center' },
   label: { fontSize: FontSize.base, fontFamily: Fonts.bodySemi },
 });

@@ -10,3 +10,25 @@ export function withAutoValue(value: unknown, autoValues: AutoValues | null | un
   const auto = autoValues?.[path];
   return typeof auto === 'string' && auto !== '' ? auto : value;
 }
+
+/** The sources the print fills with whoever sends the report (PaperData: `pastor.name`, `submitter.name`). */
+const SENDER_SOURCES = new Set(['pastor.name', 'submitter.name']);
+
+/**
+ * A draft has no sender yet, so the server sends nothing for the sender's auto field and the print waits for the send
+ * (L135). On the fill screen the signed-in user's name is shown as a hint ("will print as <name> when sent") for such a
+ * field. Returns that name, or null when there is nothing to hint: the field is not an auto field whose source is the
+ * sender, the server already sent a value, or the user has no name.
+ */
+export function senderPreview(
+  field: { type?: string; source?: string },
+  autoValues: AutoValues | null | undefined,
+  path: string,
+  userName: string | null | undefined,
+): string | null {
+  if (field.type !== 'auto' || !field.source || !SENDER_SOURCES.has(field.source)) return null;
+  const sent = autoValues?.[path];
+  if (typeof sent === 'string' && sent !== '') return null;
+  const name = (userName ?? '').trim();
+  return name === '' ? null : name;
+}

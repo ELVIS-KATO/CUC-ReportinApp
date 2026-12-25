@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { FontSize } from '../../../../constants/theme';
 import { formOrientation } from '../../../../lib/responsive';
 import { RotateHint } from '../../../../ui/RotateHint';
+import { useAuth } from '../../../../lib/auth';
 import { useTheme } from '../../../../lib/theme';
 import { useFetchSuggestions } from '../../../../features/forms/paper/api';
 import type { Suggestion } from '../../../../features/forms/paper/types';
@@ -49,6 +50,7 @@ export default function FillScreen() {
   const { t } = useTranslation();
   const terms = useTerms();
   const { theme } = useTheme();
+  const { user } = useAuth();
   const isNew = params.id === 'new';
   const id = isNew ? null : Number(params.id);
   const { width } = useWindowDimensions();
@@ -427,7 +429,7 @@ export default function FillScreen() {
   const stepText = (name: StepName): string =>
     name.kind === 'sign_off' ? t('fill.step_sign_off') : name.kind === 'preview' ? t('fill.step_preview') : name.kind === 'number' ? t('fill.section_n', { n: name.n }) : name.text;
   const stepLine = (name: StepName): string =>
-    name.kind === 'letter' ? t('fill.section_of', { section: name.text, total: totalSections })
+    name.kind === 'letter' ? t('fill.section_of', { section: name.text, n: current + 1, total: totalSections })
       : name.kind === 'title' ? t('fill.step_titled_of', { title: name.text, n: current + 1, total: totalSections })
       : stepText(name);
   const dueOn = submission.period?.due_on;
@@ -448,8 +450,14 @@ export default function FillScreen() {
   const sectionLine = (
     <Text style={[styles.sub, { color: theme.textSoft }]}>
       {section ? stepLine(stepName(section, current, totalSections)) : `${totalSections} ${t('fill.sections')}`}
-      {' · '}{overallPct}%
     </Text>
+  );
+  // Completion is kept apart from the position above: it is how much of the whole report is filled, so it stays low until the end.
+  const completion = (
+    <View style={styles.progressTrack}>
+      <View style={{ flex: 1 }}><ProgressBar pct={overallPct} /></View>
+      <Text accessibilityLabel={t('fill.complete_label', { pct: overallPct })} style={[styles.completeText, { color: theme.textSoft }]}>{t('fill.complete_pct', { pct: overallPct })}</Text>
+    </View>
   );
   const daysPill = left !== null ? (
     <View style={[styles.daysPill, { borderColor: theme.glassBorder }]}>
@@ -506,6 +514,7 @@ export default function FillScreen() {
           onlySectionKey={section?.key}
           confirmations={signOffConfirmations(submission)}
           autoValues={submission.auto_values}
+          senderName={user?.name}
         />
       </GlassCard>
       {fixItems.length > 0 ? (
@@ -520,7 +529,13 @@ export default function FillScreen() {
     <NeuButton title={t('common.back')} variant="secondary" disabled={current === 0} onPress={() => setSectionIdx(Math.max(0, current - 1))} />
   ) : <View />;
   const nextButton = nextSection ? (
-    <NeuButton title={t('fill.next_named', { section: nextLabel })} onPress={() => setSectionIdx(current + 1)} />
+    <NeuButton
+      title={t('fill.next_named', { section: nextLabel })}
+      trailing="›"
+      maxLines={2}
+      accessibilityLabel={t('fill.next_named', { section: sectionHeadingText(nextSection) || nextLabel })}
+      onPress={() => setSectionIdx(current + 1)}
+    />
   ) : (
     <NeuButton title={t('fill.preview_submit')} onPress={() => { flush(); router.push(`/(app)/forms/${id}/preview` as never); }} />
   );
@@ -556,7 +571,7 @@ export default function FillScreen() {
             </Pressable>
             {daysPill}
           </View>
-          <View style={styles.progressTrack}><ProgressBar pct={overallPct} /></View>
+          {completion}
         </View>
         <Overlay visible={jumpOpen} onClose={() => setJumpOpen(false)} variant="sheet" title={t('fill.jump_to')}>
           <ScrollView style={{ maxHeight: 420 }}>
@@ -586,8 +601,8 @@ export default function FillScreen() {
           {form}
         </ScrollView>
         <View style={[styles.phoneBar, { backgroundColor: theme.page, borderTopColor: theme.border, paddingBottom: bottomBarPadding(insets.bottom) }]}>
-          <View style={styles.barCell}>{backButton}</View>
-          <View style={styles.barCell}>{nextButton}</View>
+          <View style={styles.barBack}>{backButton}</View>
+          <View style={styles.barNext}>{nextButton}</View>
         </View>
       </KeyboardAvoidingView>
     );
@@ -607,7 +622,7 @@ export default function FillScreen() {
         <View style={{ flex: 1 }}>
           <Text style={[styles.title, { color: theme.text }]}>{label(submission.form.title)} · {submission.period?.label}</Text>
           <View style={styles.progressRow}>{sectionLine}{daysPill}</View>
-          <View style={styles.progressTrack}><ProgressBar pct={overallPct} /></View>
+          {completion}
           <Text style={[styles.sub, { color: theme.textSoft }]}>
             {submission.district ?? submission.zone ?? ''} · {t('common.due', { date: dueOn })}
           </Text>
@@ -692,7 +707,8 @@ const styles = StyleSheet.create({
   title: { fontSize: FontSize.lg, fontWeight: '800' },
   sub: { fontSize: FontSize.xs, marginTop: 2 },
   progressRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6 },
-  progressTrack: { marginTop: 6, marginBottom: 4 },
+  progressTrack: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6, marginBottom: 4 },
+  completeText: { fontSize: FontSize.xs, fontWeight: '600' },
   daysPill: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
   daysPillText: { fontSize: FontSize.xs, fontWeight: '600' },
   suggestRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10, flexWrap: 'wrap' },
@@ -732,6 +748,7 @@ const styles = StyleSheet.create({
   phoneBody: { flex: 1 },
   phoneBodyContent: { padding: 16, paddingBottom: 24 },
   phoneBar: { flexDirection: 'row', gap: 12, paddingHorizontal: 16, paddingTop: 10, borderTopWidth: 1 },
-  barCell: { flex: 1 },
+  barBack: { flex: 2 },
+  barNext: { flex: 3 },
   stepNav: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 14, marginBottom: 30 },
 });

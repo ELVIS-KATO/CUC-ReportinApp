@@ -93,7 +93,10 @@ final class ColumnFit
                     if ($text === '' || (int) ($cell['colspan'] ?? 1) !== 1 || ($cell['kind'] ?? null) === 'heading' || $start >= $n) {
                         continue;
                     }
-                    $need[$start] = max($need[$start], self::longestWord($text, $size, $bold) + self::PAD_PT);
+                    // A figure is one piece (8.4: figures stay whole): dompdf could break '-12.5%' after
+                    // its minus sign, so its floor is the whole figure. Words break as dompdf breaks them.
+                    $word = isset($cell['num']) ? self::width(self::oneLine($text), $size, $bold) : self::longestWord($text, $size, $bold);
+                    $need[$start] = max($need[$start], $word + self::PAD_PT);
                 }
             }
 

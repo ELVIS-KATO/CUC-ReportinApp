@@ -404,6 +404,70 @@ test('the PDF\'s break rule is dompdf\'s, and a no-break space or soft hyphen co
         ->and(ColumnFit::lines("Steward\u{AD}ship", $w('Stewardship') + 0.5, 10, false))->toBe(1);
 });
 
+test('a soft hyphen breaks in the PDF as ColumnFit counts it: the hyphen is drawn where the line breaks, and takes no room where it does not (8.3a rule 10, R5-7)', function () {
+    $model = ppIn(fn () => PaperData::build(ppMonthlyV1(1)->fresh(), $this->makeUser('president'), 'en'));
+    $page = $model['page'];
+    $size = (float) $page['font_pt'];
+    $content = ($page['width_mm'] - $page['margins_mm']['left'] - $page['margins_mm']['right']) * 72 / 25.4;
+    $metrics = app(Dompdf\Dompdf::class)->getFontMetrics();
+    $font = $metrics->getFont('DejaVu Sans', 'normal');
+    $w = fn (string $t) => (float) $metrics->getTextWidth($t, $font, $size);
+    $shy = "\u{AD}";
+    // Each cell's text, its text width and the lines the PDF prints. 1: the whole word fits, its
+    // soft hyphen takes no room. 2: "Steward" fits but not with its hyphen drawn, so the word
+    // breaks between letters and no hyphen prints. 3: "a Steward" fits but not "a Steward-", so
+    // the line breaks after "a" and "Steward-" prints whole on the next (were the hyphen not
+    // counted, "a Steward-" would share a line: 2 lines, not 3).
+    $cases = [
+        ["Steward{$shy}ship", $w('Stewardship') + 0.5, ['Stewardship']],
+        ["Steward{$shy}ship", $w("Steward{$shy}") - 0.3, ['Steward', 'ship']],
+        ["a Steward{$shy}ship", $w('a Steward') + 0.3, ['a', "Steward{$shy}", 'ship']],
+    ];
+    expect($cases[1][1])->toBeGreaterThan($w('Steward'))
+        ->and($cases[2][1])->toBeLessThan($w("a Steward{$shy}"))->toBeLessThan($w('Stewardship'));
+    $points = array_map(fn (array $case) => $case[1] + 5.1, $cases);
+    $points[] = $content - array_sum($points);
+    $model['blocks'] = [ppTable($points, [...array_column($cases, 0), '0'])];
+
+    $frames = array_filter(ppPdf($model)['frames'], fn ($f) => str_contains('a Stewardship', str_replace($shy, '', $f['text'])));
+    $columns = ppColumnLines($frames, $points, $page['margins_mm']['left'] * 72 / 25.4);
+    foreach ($cases as $i => [$text, $width, $lines]) {
+        $printed = array_column($columns[$i], 'text');
+        expect($printed)->toBe($lines)
+            ->and(ColumnFit::lines($text, $width, $size, false))->toBe(count($printed), "{$width} pt: the PDF prints ".json_encode($printed));
+    }
+});
+
+test('a negative figure keeps its minus sign on its line: the column floor is the whole figure, not the piece after the hyphen (8.4, R5-1)', function (bool $totals, string $text, float $num) {
+    $model = ppIn(fn () => PaperData::build(ppMonthlyV1(1)->fresh(), $this->makeUser('president'), 'en'));
+    $page = $model['page'];
+    $size = (float) $page['font_pt'];
+    $content = ($page['width_mm'] - $page['margins_mm']['left'] - $page['margins_mm']['right']) * 72 / 25.4;
+    $figure = ['text' => $text, 'colspan' => 1, 'kind' => $totals ? 'calc' : 'value', 'num' => $num, 'money' => false];
+    $table = ppTable([1, 99], ['TOTAL', 'x']);
+    if ($totals) {
+        $table['totals'] = ['cells' => [$figure, ['text' => '0', 'colspan' => 1, 'kind' => 'calc', 'num' => 0, 'money' => false]]];
+    } else {
+        $table['rows'][0]['cells'][0] = $figure;
+    }
+    $fitted = ColumnFit::fit($table, $page);
+    $weights = array_column($fitted['columns'], 'width');
+    $floor = $weights[0] / array_sum($weights) * $content;
+    $metrics = app(Dompdf\Dompdf::class)->getFontMetrics();
+    $font = $metrics->getFont('DejaVu Sans', $totals ? 'bold' : 'normal');
+    expect($floor)->toEqualWithDelta((float) $metrics->getTextWidth($text, $font, $size) + 7.0, 0.05)
+        ->and(ColumnFit::lines($text, $floor - 5.1, $size, $totals))->toBe(1);
+
+    $model['blocks'] = [$fitted];
+    $frames = array_filter(ppPdf($model)['frames'], fn ($f) => str_contains($text, $f['text']));
+    $cell = ppColumnLines($frames, [$floor, $content - $floor], $page['margins_mm']['left'] * 72 / 25.4)[0];
+    expect(array_column($cell, 'text'))->toBe([$text]);
+})->with([
+    'a negative growth' => [false, '-12.5%', -12.5],
+    'a negative balance' => [false, '-1,500,000', -1500000],
+    'a negative total' => [true, '-1,500,000', -1500000],
+]);
+
 test('a sign-off row is estimated with the words the print shows, in the print\'s language (R3-4)', function (string $locale, ?string $confirmed) {
     if ($confirmed !== null) {
         app('translator')->addLines(['print.confirmed' => $confirmed], $locale, 'cuc');

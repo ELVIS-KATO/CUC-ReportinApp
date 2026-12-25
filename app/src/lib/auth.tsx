@@ -22,6 +22,8 @@ export type User = {
   permissions: string[];
   postings: { position: string; district: { id: number; name: string }; zone: { id: number; name: string } }[];
   zone_leaderships?: { zone: { id: number; code: string; name: string } }[];
+  /** Every current posting of any type (D40); a unit posting carries the department or office. */
+  all_postings?: { post_type: string; position: string; unit: { id: number; key: string; name: string; kind: string } | null }[];
 };
 
 type AuthState = {

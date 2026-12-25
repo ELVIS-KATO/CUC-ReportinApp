@@ -14,14 +14,20 @@ use App\Services\ReportingRules;
  * It validates the document as given: callers upgrade v1 first (DefinitionUpgrader::toV2), so a
  * v1 key left in a document that says it is v2 is reported as `removed_key`.
  *
- * Each issue: {path: JSON-ish path ("sections[2].fields[0].type") or null, code, message}.
- * Codes are the contract; messages are English text for the builder.
+ * Each issue: {path: JSON-ish path ("sections[2].fields[0].type") or null, code, message, severity,
+ * meta?}. Codes are the contract; messages are English text for the builder. `severity` is `error`
+ * except for the warnings of `warnings()`.
  *
  * Two modes (D45). `issues()` is the full v2 rule set, run where a definition is published (the
  * form builder and FormSeeder). `structural()` is what the engine needs to run a stored version:
  * keys, layouts, types, cycles, checks and parseable calculations. Versions published before
  * schema v2 were only held to those rules (a choice with no options, a min written as text), and
  * they must keep loading so their reports can still be saved, sent and printed.
+ *
+ * Phase 5 (section 10.1, L143, L144, L154): `issues()` also reports `missing_label`,
+ * `unknown_reference` and `circular_formula`; `review()` adds the owner checks for submit-for-review
+ * and publish; `warnings()` lists `missing_translation`. A builder draft saves on `structural()`
+ * alone and gets the rest back as issues.
  */
 final class DefinitionValidator
 {
@@ -61,7 +67,7 @@ final class DefinitionValidator
         'prev', 'prev_year', 'church_count', 'stats_metric', 'monthly_sum', 'church_stat_count', 'dept_reports_count',
     ];
 
-    /** @var list<array{path: string|null, code: string, message: string}> */
+    /** @var list<array{path: string|null, code: string, message: string, severity: string}> */
     private array $issues = [];
 
     /** @var array<string, string> field key => first path */
@@ -80,7 +86,41 @@ final class DefinitionValidator
         $validator = new self;
         $validator->document($definition, $complete);
 
-        return $validator->issues;
+        // Phase 5 (section 10.1, L144): empty English labels, unknown references, circular formulas.
+        return [...$validator->issues, ...LabelChecks::missingLabels($definition), ...FormulaReferences::issues($definition)];
+    }
+
+    /**
+     * The review and publish checks (section 10.1, D27): the strict checks plus the owner, which
+     * must be exactly one key of an existing department or office of the conference. They run on
+     * submit-for-review, on publish, in the builder's issues on save, and in FormSeeder.
+     *
+     * @param  list<string>  $unitKeys  the keys of the conference's departments and offices
+     * @return list<array{path: string|null, code: string, message: string, severity: string, meta?: array<string, mixed>}>
+     */
+    public static function review(array $definition, array $unitKeys): array
+    {
+        $issues = self::issues($definition);
+        $owner = $definition['owner_department'] ?? null;
+        if ($owner === null || $owner === '' || $owner === []) {
+            $issues[] = ['path' => 'owner_department', 'code' => 'missing_owner', 'message' => 'the form needs an owning department or office', 'severity' => 'error'];
+        } elseif (! is_string($owner) || ! in_array($owner, $unitKeys, true)) {
+            $issues[] = ['path' => 'owner_department', 'code' => 'unknown_owner', 'message' => 'owner_department must be the key of one department or office', 'severity' => 'error'];
+        }
+
+        return $issues;
+    }
+
+    /**
+     * Warnings that never block anything (L154): today `missing_translation`, once per label per
+     * enabled language other than English.
+     *
+     * @param  list<string>  $locales
+     * @return list<array{path: string, code: string, message: string, severity: string, meta: array{locale: string}}>
+     */
+    public static function warnings(array $definition, array $locales = ['lg']): array
+    {
+        return LabelChecks::missingTranslations($definition, array_values(array_filter($locales, fn ($l) => is_string($l) && $l !== 'en')));
     }
 
     /**
@@ -657,6 +697,6 @@ final class DefinitionValidator
 
     private function add(?string $path, string $code, string $message): void
     {
-        $this->issues[] = ['path' => $path, 'code' => $code, 'message' => $message];
+        $this->issues[] = ['path' => $path, 'code' => $code, 'message' => $message, 'severity' => 'error'];
     }
 }

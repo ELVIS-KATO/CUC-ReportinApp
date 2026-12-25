@@ -195,6 +195,12 @@ test('every v2 definition keeps the answers of its v1 one, path for path (D45, L
 
     // Checks, cycle and the other document keys that decide how a report is read stay the same.
     expect(b2Checks($new))->toBe(b2Checks($old));
+    // Phase 5 (L157): the three office forms name their owner office; nothing else of theirs changes.
+    $owners = ['church_monthly' => 'president', 'district_monthly' => 'president', 'secretary_stats_q' => 'executive_secretary'];
+    if (isset($owners[$key])) {
+        expect($old['owner_department'] ?? null)->toBeNull()->and($new['owner_department'] ?? null)->toBe($owners[$key]);
+        $old['owner_department'] = $owners[$key];
+    }
     foreach (['key', 'cycle', 'applies_from', 'owner_department', 'row_statuses', 'requires_sign_off', 'filler', 'due_rule'] as $k) {
         expect($new[$k] ?? null)->toBe($old[$k] ?? null, "{$key}: {$k}");
     }

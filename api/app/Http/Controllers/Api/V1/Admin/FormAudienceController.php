@@ -18,7 +18,7 @@ class FormAudienceController extends Controller
 {
     public function show(Form $form): JsonResponse
     {
-        return response()->json($this->payload($form));
+        return response()->json(self::payloadFor($form));
     }
 
     public function update(Request $request, Form $form): JsonResponse
@@ -32,7 +32,7 @@ class FormAudienceController extends Controller
         $input = $request->validate([...$rowRules('recipients'), ...$rowRules('viewers')]);
         $sections = array_column($form->currentVersion?->definition['sections'] ?? [], 'key');
         $units = Department::query()->pluck('id', 'key');
-        $before = $this->payload($form);
+        $before = self::payloadFor($form);
 
         $rows = [];
         foreach (['recipient' => $input['recipients'], 'viewer' => $input['viewers']] as $relation => $list) {
@@ -62,7 +62,7 @@ class FormAudienceController extends Controller
             }
         });
         $form->unsetRelation('audiences');
-        $after = $this->payload($form);
+        $after = self::payloadFor($form);
         AuditLogger::record('form_audiences.update', $form->conference_id, $request->user()->id, 'form', $form->id, [
             'before' => $before, 'after' => $after,
         ]);
@@ -70,8 +70,8 @@ class FormAudienceController extends Controller
         return response()->json($after);
     }
 
-    /** @return array<string, mixed> */
-    private function payload(Form $form): array
+    /** @return array<string, mixed> the ticks of a form: owner, Sent to and Seen by */
+    public static function payloadFor(Form $form): array
     {
         $rows = FormAudience::query()->with('unit:id,key,name')->where('form_id', $form->id)->orderBy('id')->get();
         $present = fn (FormAudience $a) => [

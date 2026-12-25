@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\V1\DistrictController;
 use App\Http\Controllers\Api\V1\DistrictReportsController;
 use App\Http\Controllers\Api\V1\ExportController;
 use App\Http\Controllers\Api\V1\FormController;
+use App\Http\Controllers\Api\V1\FormReviewController;
 use App\Http\Controllers\Api\V1\InterventionController;
 use App\Http\Controllers\Api\V1\MeSummaryController;
 use App\Http\Controllers\Api\V1\MyFormsController;
@@ -244,11 +245,21 @@ Route::middleware(['auth:sanctum', 'conference'])->group(function () {
             Route::delete('admin/announcements/{announcement}', [Admin\CommsAdminController::class, 'destroyAnnouncement'])->whereNumber('announcement');
         });
         Route::post('admin/reminders', [Admin\CommsAdminController::class, 'sendReminder'])->middleware('permission:reminders.send');
+        // Phase 5: the owner's review of a form version (forms.request plus owner membership, L141).
+        Route::middleware('permission:forms.request')->group(function () {
+            Route::get('form-reviews', [FormReviewController::class, 'index']);
+            Route::get('form-reviews/{versionId}', [FormReviewController::class, 'show'])->whereNumber('versionId');
+            Route::post('form-reviews/{versionId}/approve', [FormReviewController::class, 'approve'])->whereNumber('versionId');
+            Route::post('form-reviews/{versionId}/request-changes', [FormReviewController::class, 'requestChanges'])->whereNumber('versionId');
+        });
         Route::middleware('permission:forms.design')->group(function () {
             Route::get('design/forms', [Admin\DesignController::class, 'forms']);
             Route::post('design/forms', [Admin\DesignController::class, 'storeForm']);
             Route::get('design/forms/{form:key}', [Admin\DesignController::class, 'show']);
             Route::put('design/forms/{form:key}/draft', [Admin\DesignController::class, 'saveDraft']);
+            Route::post('design/forms/{form:key}/submit-review', [Admin\DesignController::class, 'submitReview']);
+            Route::post('design/forms/{form:key}/withdraw-review', [Admin\DesignController::class, 'withdrawReview']);
+            Route::get('design/forms/{form:key}/impact', [Admin\DesignController::class, 'impact']);
             Route::post('design/forms/{form:key}/publish', [Admin\DesignController::class, 'publish']);
             Route::delete('design/forms/{form:key}/draft', [Admin\DesignController::class, 'discardDraft']);
             Route::get('design/templates', [Admin\DesignController::class, 'templates']);

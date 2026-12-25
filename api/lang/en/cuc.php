@@ -86,6 +86,19 @@ return [
         'invalid_applies_from' => 'The date a version applies from must be a real date (YYYY-MM-DD), no earlier than the current period.',
         'temporary_password_expired' => 'This temporary password has expired. Ask the IT admin to set a new one, or use "Forgot password".',
         'password_unchanged' => 'Choose a new password that is different from the current one.',
+        // Phase 5: the form builder, reviews and requests.
+        'definition_invalid' => 'The form definition has problems.',
+        'no_draft' => 'This form has no unpublished version.',
+        'draft_in_review' => 'This version is waiting for the owner\'s approval. Withdraw it from review to change it.',
+        'not_in_review' => 'This version is not waiting for approval.',
+        'not_approved' => 'The owner has not approved this version yet.',
+        'approval_stale' => 'The version changed after it was approved. It needs a new approval.',
+        'version_immutable' => 'A published version is never changed or deleted.',
+        'owner_request_required' => 'This needs a request from the form\'s owner.',
+        'not_owner' => 'Only the department or office that owns this form can ask for this.',
+        'key_taken' => 'A form with this key already exists (keys are never reused).',
+        'draft_exists' => 'This form already has an unpublished version.',
+        'request_closed' => 'This request is closed.',
     ],
 
     'password_reset' => [
@@ -180,6 +193,14 @@ return [
         'delegation_granted' => [
             'title' => 'Delegation granted at your request',
             'body' => ':name may fill :form for :district until :until.',
+        ],
+        'form_review_requested' => [
+            'title' => 'Please review :form',
+            'body' => 'Version :version of :form is ready for your approval.',
+        ],
+        'form_review_decided' => [
+            'title' => ':form version :version: :decision',
+            'body' => ':unit: :note',
         ],
         'intervention_decided' => [
             'title' => 'Technical access :decision',

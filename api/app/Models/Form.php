@@ -27,6 +27,8 @@ class Form extends Model
         return [
             'due_rule' => 'array',
             'requires_sign_off' => 'boolean',
+            'retired_from' => 'date',
+            'retired_at' => 'datetime',
         ];
     }
 

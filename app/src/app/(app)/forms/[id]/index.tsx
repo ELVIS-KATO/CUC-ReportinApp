@@ -454,9 +454,15 @@ export default function FillScreen() {
   );
   // Completion is kept apart from the position above: it is how much of the whole report is filled, so it stays low until the end.
   const completion = (
-    <View style={styles.progressTrack}>
+    <View
+      style={styles.progressTrack}
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel={t('fill.complete_label', { pct: overallPct })}
+      accessibilityValue={{ min: 0, max: 100, now: overallPct }}
+    >
       <View style={{ flex: 1 }}><ProgressBar pct={overallPct} /></View>
-      <Text accessibilityLabel={t('fill.complete_label', { pct: overallPct })} style={[styles.completeText, { color: theme.textSoft }]}>{t('fill.complete_pct', { pct: overallPct })}</Text>
+      <Text style={[styles.completeText, { color: theme.textSoft }]}>{t('fill.complete_pct', { pct: overallPct })}</Text>
     </View>
   );
   const daysPill = left !== null ? (
@@ -499,7 +505,8 @@ export default function FillScreen() {
   ) : null;
   const form = (
     <>
-      <RotateHint formOrientation={formOrientation(definition)} />
+      {/* Editing on a phone never needs a turn: tables are a card per row and church_table opens per church. */}
+      {editable ? null : <RotateHint formOrientation={formOrientation(definition)} />}
       <GlassCard style={{ marginTop: 12 }}>
         <FormRenderer
           definition={definition}

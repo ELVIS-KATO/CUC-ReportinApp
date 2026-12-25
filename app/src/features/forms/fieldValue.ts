@@ -123,7 +123,7 @@ export function fieldIssue(field: FieldDef, value: unknown): FieldIssue | null {
 // ---- numbers as the paper prints them ----
 
 /** Rounds half away from zero to `places`, as PHP's round() does (the scaled value is first trimmed to 15 significant digits). */
-function roundHalfAway(n: number, places: number): number {
+export function roundHalfAway(n: number, places: number): number {
   const f = 10 ** places;
   const scaled = Number((Math.abs(n) * f).toPrecision(15)); // 1.005 * 100 is 100.49999999999999: trim before rounding
   return (Math.sign(n) * Math.round(scaled)) / f;

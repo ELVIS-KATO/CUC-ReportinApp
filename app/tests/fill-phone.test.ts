@@ -46,3 +46,15 @@ describe('senderPreview', () => {
     expect(senderPreview({ type: 'auto' }, {}, 'a.leader', 'Joy Kavuma')).toBeNull();
   });
 });
+
+import { printNumber, roundHalfAway } from '../src/features/forms/fieldValue';
+
+describe('read-only whole-number rounding matches the print (half away from zero)', () => {
+  it('rounds a negative half away from zero, as PHP round() does', () => {
+    expect(roundHalfAway(-2.5, 0)).toBe(-3);
+    expect(roundHalfAway(-1234.5, 0)).toBe(-1235);
+    expect(roundHalfAway(2.5, 0)).toBe(3);
+    expect(groupDigits(String(roundHalfAway(-1234.5, 0)), 'en')).toBe('-1,235');
+    expect(printNumber({ decimals: 0 }, 'decimal', -1234.5)).toBe('-1235');
+  });
+});

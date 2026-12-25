@@ -985,7 +985,7 @@
     "saved_synced": "Saved · synced",
     "section_of": "Section {{section}} · step {{n}} of {{total}}",
     "complete_pct": "{{pct}}% complete",
-    "complete_label": "{{pct}}% of the required fields filled",
+    "complete_label": "{{pct}}% of the fields filled",
     "sections": "sections",
     "also_editing": "{{name}} is also editing",
     "fix_count": "{{count}} item(s) to fix in this section",

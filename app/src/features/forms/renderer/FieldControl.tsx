@@ -8,7 +8,7 @@ import { Combobox } from '../../../ui/Combobox';
 import { fieldBox } from '../../../ui/field';
 import { NeuCheckbox } from '../../../ui/NeuCheckbox';
 import { SegmentedControl } from '../../../ui/SegmentedControl';
-import { choiceMode, fieldIssue, maskMonth, normType, orderedSelection, printNumber, ratingMode, ratingScale, toggleOption } from '../fieldValue';
+import { choiceMode, fieldIssue, maskMonth, normType, orderedSelection, printNumber, ratingMode, roundHalfAway, ratingScale, toggleOption } from '../fieldValue';
 import { fillLayout } from '../fillLayout';
 import { groupDigits } from '../numberFormat';
 import { label, type FieldDef } from '../types';
@@ -239,7 +239,7 @@ function numericValue(type: string, text: string): unknown {
 function formatDisplay(field: FieldDef, type: string, value: string, lang?: string): string {
   if (type === 'currency') {
     const n = Number(value);
-    if (!Number.isNaN(n)) return groupDigits(String(Math.round(n)), lang);
+    if (!Number.isNaN(n)) return groupDigits(String(roundHalfAway(n, 0) || 0), lang);
   }
   if (type === 'percent' || type === 'decimal' || type === 'calculated' || type === 'integer' || field.calc) {
     const printed = printNumber(field, type, value);

@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 
 import { FontSize, Radius } from '../../../constants/theme';
 import { useConfig } from '../../../lib/ConfigProvider';
@@ -10,6 +11,7 @@ import { useTerms } from '../../../i18n/useTerms';
 import { NeuButton } from '../../../ui/NeuButton';
 import { NeuSelect } from '../../../ui/NeuSelect';
 import { SegmentedControl } from '../../../ui/SegmentedControl';
+import { groupDigits } from '../numberFormat';
 import { senderPreview, withAutoValue, type AutoValues } from '../autoValues';
 import { fillLayout } from '../fillLayout';
 import { isVisible, visibleItems } from '../visibility';
@@ -70,6 +72,17 @@ function SectionRenderer({ section, ...props }: RendererProps & { section: Secti
       )}
     </View>
   );
+}
+
+/** The sender's name previewed on an auto field the print fills with the sender (a draft has none yet). */
+function senderHint(f: FieldDef, path: string, props: Pick<RendererProps, 'autoValues' | 'senderName'>, t: TFunction): string | undefined {
+  const name = senderPreview(f, props.autoValues, path, props.senderName);
+  return name ? t('forms.auto_sender_preview', { name }) : undefined;
+}
+
+/** A totals figure as the cells show it: grouped by thousands, a dash when empty. */
+function totalShown(v: unknown, lang?: string): string {
+  return v === null || v === undefined || v === '' ? '—' : groupDigits(String(v), lang);
 }
 
 /** Field label + control, shared by every layout. */
@@ -135,10 +148,7 @@ function SectionBody({
   ...props
 }: { section: SectionDef; data: any; set: (k: string, v: unknown) => void; prefix: string } & RendererProps) {
   const { t } = useTranslation();
-  const hintFor = (f: FieldDef, path: string): string | undefined => {
-    const name = senderPreview(f, props.autoValues, path, props.senderName);
-    return name ? t('forms.auto_sender_preview', { name }) : undefined;
-  };
+  const hintFor = (f: FieldDef, path: string) => senderHint(f, path, props, t);
   switch (section.layout) {
     case 'fields':
     case 'narrative':
@@ -280,7 +290,7 @@ function TableRow({ row, data, set, prefix, section, ...props }: { row: RowDef; 
           onToggleNa={props.onToggleNa ? () => props.onToggleNa!(`${prefix}.${row.key}`, row.key) : undefined}
           locked={isLocked(props, prefix, row.key)}
           error={props.errors?.[`${prefix}.${row.key}`] ?? (props.missing?.has(`${prefix}.${row.key}`) ? t('common.required') : undefined)}
-          hint={(() => { const name = senderPreview(row, props.autoValues, `${prefix}.${row.key}`, props.senderName); return name ? t('forms.auto_sender_preview', { name }) : undefined; })()}
+          hint={senderHint(row, `${prefix}.${row.key}`, props, t)}
           compact
         />
       </View>
@@ -315,7 +325,7 @@ function cellLocked(props: RendererProps, sectionKey: string, rowKey: string, co
 
 /** matrix + fixed-row grid. */
 function GridTable({ section, data, set, prefix, ...props }: { section: SectionDef; data: any; set: (k: string, v: unknown) => void; prefix: string } & RendererProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { theme } = useTheme();
   const headColor = theme.accent;
   // A column rule is decided once per table, not per row (contract; matches the server).
@@ -351,7 +361,7 @@ function GridTable({ section, data, set, prefix, ...props }: { section: SectionD
             <Text style={[styles.cardTitle, { color: headColor }]}>{label(section.totals_label) || t('forms.total')}</Text>
             {columns.map((c) => (
               <CardField key={c.key} column={c}>
-                <Text style={[styles.totalValue, { color: headColor }]}>{totalsRow[c.key] ?? '—'}</Text>
+                <Text style={[styles.totalValue, { color: headColor }]}>{totalShown(totalsRow[c.key], i18n.language)}</Text>
               </CardField>
             ))}
           </View>
@@ -382,7 +392,7 @@ function GridTable({ section, data, set, prefix, ...props }: { section: SectionD
             <Text style={[styles.gridRowLabel, styles.gridCell, styles.totalText, { color: headColor, borderBottomColor: theme.border }]}>{label(section.totals_label) || t('forms.total')}</Text>
             {columns.map((c) => (
               <View key={c.key} style={styles.gridCellWrap}>
-                <Text style={[styles.totalText, { color: headColor, borderBottomColor: theme.border }]}>{totalsRow[c.key] ?? '—'}</Text>
+                <Text style={[styles.totalText, { color: headColor, borderBottomColor: theme.border }]}>{totalShown(totalsRow[c.key], i18n.language)}</Text>
               </View>
             ))}
           </View>
@@ -397,7 +407,7 @@ function GridTable({ section, data, set, prefix, ...props }: { section: SectionD
  *  set as a vertical form with next/previous navigation. Both modes write the
  *  same cell paths, so the choice is a pure entry aid and never affects data. */
 function ChurchTable({ section, data, prefix, ...props }: { section: SectionDef; data: any; prefix: string } & RendererProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const terms = useTerms();
   const { theme } = useTheme();
   const headColor = theme.accent;
@@ -531,7 +541,7 @@ function ChurchTable({ section, data, prefix, ...props }: { section: SectionDef;
             <Text style={[styles.gridRowLabel, styles.gridCell, styles.totalText, { color: headColor, borderBottomColor: theme.border }]}>{label(section.totals_label) || t('forms.total')}</Text>
             {columns.map((c) => (
               <View key={c.key} style={styles.gridCellWrap}>
-                <Text style={[styles.totalText, { color: headColor, borderBottomColor: theme.border }]}>{totalsRow[c.key] ?? '—'}</Text>
+                <Text style={[styles.totalText, { color: headColor, borderBottomColor: theme.border }]}>{totalShown(totalsRow[c.key], i18n.language)}</Text>
               </View>
             ))}
           </View>

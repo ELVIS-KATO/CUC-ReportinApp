@@ -265,6 +265,8 @@ The PDF is the printed truth: the app's paper view uses these rules and numbers 
 **Rows**
 - Table (`grid`): 100 % of the body width, fixed layout, collapsed 0.6 pt borders, cell padding 2 px top and bottom, 3 px left and right. A one-line row is 1.6 x `f` pt + 3 pt of padding + the 0.6 pt border (about 1.6 x `f` + 3.6 pt); a cell that wraps adds 1.6 x `f` pt a line. `f` is the table's own `font_pt` when it has one. A dotted (empty) row has a height of round(0.55 x `f`, 1) mm. Margin 2 px above and 6 px below a table. Header cells are bold and centred.
 - Line items (`lines`): label cell 55 % of the width, padding 2 px top and bottom (5 px above a heading item); margin 1 px above and 5 px below.
+- Margins: the margin between a section title and the table right after it collapses (the larger of the two applies, as CSS margins do); the margin between a table and the title after it does not. A table's 0.6 pt closing rule under its last row counts toward the page.
+- Acknowledged warnings: a bold heading, then one item a line; the block breaks between items, and the heading stays with at least its first item.
 - Narrative: the label line, then the text, then ruled lines of round(0.6 x `f`, 1) mm each up to the section's `lines`. The text takes ceil(characters / C) + its line breaks, where C = max(30, floor(body width in mm / (0.19 x `f`))) characters a line; the ruled lines fill what is left.
 - Sign-off: one row per entry, columns 34 %, 38 %, 28 %, padding 4 px above and 2 px below; margin 6 px above and 8 px below. The name cell holds "Name: " and the name at `f`, then "(Confirmed)" at max(6, `f` - 2) pt, in the print's language; the date cell ("Date: dd/mm/YYYY HH:ii", or dots) counts toward the row height. A wrapping name or label adds a line.
 
@@ -277,6 +279,9 @@ The PDF is the printed truth: the app's paper view uses these rules and numbers 
    A church sheet (the blocks of one entry of a `blocks` section, same `block` key) that does not fit the room left on its page at `f` prints at the largest size from `f` - 1 down to 8 pt that fits, else at 8 pt with line height 1.0 (one line = 1.28 x 8 pt). The blocks of a fitted sheet carry `font_pt` and `line_pt` (the line pitch: 1.6 x size, or 1.28 x size with the tighter lines), and every kind of block in it (titles, lines, narratives, notes, sign-offs, tables) uses them: h2 = `font_pt` + 1, h3 = `font_pt`, small = max(6, `font_pt` - 2), a narrative ruled line = round(0.6 x `font_pt`, 1) mm. A sheet that fits at none of these sizes prints at `f`.
 6. Everything else flows: a block follows the one before it on the same page while it fits.
 7. A sign-off never starts a page alone: it moves to the next page with at least the last row or item before it (and, by rule 3, that block's heading). A sign-off never splits. A sign-off section with its own title stays with the section before it (`with_prev`).
+8. A narrative breaks between its ruled lines. When a sign-off follows it, the whole run of ruled lines moves with the sign-off and the label and text stay behind.
+9. A row that would end within about 1 pt of the bottom of the body moves to the next page (dompdf's tolerance, measured).
+10. Text wraps at spaces and after a hyphen or soft hyphen (dompdf 3.1); a no-break space never splits a word. A word wider than its cell breaks between letters.
 
 ### 8.4 Columns
 

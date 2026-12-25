@@ -1,0 +1,129 @@
+{
+  "version": 1,
+  "spec": "API_CONTRACT.md \"Phase 5\" (Export and import); docs/p5/DESIGN.md section 6",
+  "about": "Shared by PHP and TypeScript. canonical: decode input_json with the language's own JSON parser (PHP: json_decode associative), write it as canonical JSON and compare with canonical exactly; sha256 is the lowercase hex SHA-256 of its UTF-8 bytes. Canonical JSON: no whitespace; object keys sorted by Unicode code point (byte order of UTF-8; PHP ksort SORT_STRING) at every depth; lists keep their order; an empty object is written [] (PHP cannot tell {} from []); strings as json_encode with JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES writes them (\", \\ and control characters escaped, \\b \\f \\n \\r \\t short, others \\u00xx lower case; U+2028 and U+2029 escaped as \\u2028 and \\u2029; everything else as is); numbers as integers when whole (1.0 is 1, -0 is 0), else the shortest form that reads back the same number. In scope: integers within +-(2^53 - 1) and other numbers from 0.0001 to below 1e15 in size; objects whose keys are all 0, 1, 2 ... are out of scope (PHP reads them as lists). files: the first import checks, in order: parse (at most 1 MB and 64 levels of nesting, a JSON object, else invalid_file), format \"cuc-form\" with format_version 1 (else unsupported_format), checksum = sha256 of the canonical JSON of definition (else checksum_mismatch). ok cases give the checksum. The checksum covers the definition only, so a round trip export, import, export gives the same checksum.",
+  "canonical": [
+    {
+      "name": "keys are sorted at every depth; lists keep their order",
+      "input_json": "{\"b\": 1, \"a\": {\"d\": [3, {\"z\": 1, \"y\": 2}, 1], \"c\": null}, \"e\": [\"b\", \"a\"]}",
+      "canonical": "{\"a\":{\"c\":null,\"d\":[3,{\"y\":2,\"z\":1},1]},\"b\":1,\"e\":[\"b\",\"a\"]}",
+      "sha256": "450043c87268cbe486c25a97b12bd3a6eeed2f41ef26e4798e12f0fe81f4a7e7"
+    },
+    {
+      "name": "key order is by code point: digits, capitals, underscore, lower case, accented",
+      "input_json": "{\"é\": 1, \"a\": 2, \"_\": 3, \"Z\": 4, \"10\": 5, \"9\": 6, \"ab\": 7}",
+      "canonical": "{\"10\":5,\"9\":6,\"Z\":4,\"_\":3,\"a\":2,\"ab\":7,\"é\":1}",
+      "sha256": "0b813a9cd5331ab1fff1f5c8383153129558446d2e1fce9acbfc49435cd760d9"
+    },
+    {
+      "name": "unicode and slashes are written as they are",
+      "input_json": "{\"en\": \"Stewardship/Development – “quoted”\", \"lg\": \"Ekitongole ky’abaana ŋ é 🙂\"}",
+      "canonical": "{\"en\":\"Stewardship/Development – “quoted”\",\"lg\":\"Ekitongole ky’abaana ŋ é 🙂\"}",
+      "sha256": "08de640c21e60e88438075e1ac901cc30efefd623c0a6438b391c50f29530efe"
+    },
+    {
+      "name": "quotes, backslashes and control characters are escaped; U+2028 and U+2029 too",
+      "input_json": "{\"t\": \"line\\nbreak\\ttab \\\"q\\\" back\\\\slash \\u0001 \\u001f \\u007f \\u2028 \\u2029 \\b \\f \\r\"}",
+      "canonical": "{\"t\":\"line\\nbreak\\ttab \\\"q\\\" back\\\\slash \\u0001 \\u001f  \\u2028 \\u2029 \\b \\f \\r\"}",
+      "sha256": "01877c10cd29acb71e5c12b7ca79d98c71b92dcd78633fed5d851271de5ad189"
+    },
+    {
+      "name": "whole numbers lose a zero fraction and minus zero is zero",
+      "input_json": "{\"a\": 1.0, \"b\": -0.0, \"c\": 2.50, \"d\": 1e2, \"e\": -1234.5678, \"f\": 0.0001, \"g\": 9007199254740991, \"h\": 0}",
+      "canonical": "{\"a\":1,\"b\":0,\"c\":2.5,\"d\":100,\"e\":-1234.5678,\"f\":0.0001,\"g\":9007199254740991,\"h\":0}",
+      "sha256": "2da57d88dff5f4f1380950ad031e9dad380634fbd59dfa0a72ac4ab18d4e546c"
+    },
+    {
+      "name": "booleans, null and an empty list",
+      "input_json": "{\"t\": true, \"f\": false, \"n\": null, \"l\": []}",
+      "canonical": "{\"f\":false,\"l\":[],\"n\":null,\"t\":true}",
+      "sha256": "fe75593dc2e8fd04b1824ae2a680b30fff31f7e4a88b4d3674360821080bc1e6"
+    },
+    {
+      "name": "an empty object is written as an empty list (PHP reads both alike)",
+      "input_json": "{\"labels\": {}, \"_notes\": {}, \"x\": [{}]}",
+      "canonical": "{\"_notes\":[],\"labels\":[],\"x\":[[]]}",
+      "sha256": "63ad8c7e5b43cd8617801aa0ec5e993eb349676bbe699a6397cf5e79b3b1a5b1"
+    },
+    {
+      "name": "a small definition",
+      "input_json": "{\"schema_version\": 2, \"key\": \"youth_m\", \"title\": {\"en\": \"MONTHLY YOUTH REPORT\", \"lg\": \"LIPOOTA YA BAVUBUKA\"}, \"cycle\": \"monthly\", \"subject_level\": \"district\", \"entry_mode\": \"district\", \"owner_department\": \"youth_chaplaincy_music\", \"print\": {\"paper\": \"A4\", \"orientation\": \"portrait\", \"font_pt\": 10}, \"sections\": [{\"key\": \"a\", \"letter\": \"A\", \"title\": {\"en\": \"GENERAL\"}, \"layout\": \"fields\", \"fields\": [{\"key\": \"a1\", \"no\": \"1\", \"type\": \"integer\", \"label\": {\"en\": \"Number of societies\"}, \"min\": 0}, {\"key\": \"a2\", \"type\": \"calculated\", \"label\": {\"en\": \"Average\"}, \"calc\": \"round($a1 / 2, 1)\", \"decimals\": 1}]}, {\"key\": \"g\", \"title\": {\"en\": \"MEETINGS\"}, \"layout\": \"repeating_table\", \"columns\": [{\"key\": \"date\", \"type\": \"date\", \"label\": {\"en\": \"Date\"}, \"width\": 1.5}, {\"key\": \"place\", \"type\": \"text\", \"label\": {\"en\": \"Place / venue\"}, \"width\": 3}], \"printed_rows\": 5}]}",
+      "canonical": "{\"cycle\":\"monthly\",\"entry_mode\":\"district\",\"key\":\"youth_m\",\"owner_department\":\"youth_chaplaincy_music\",\"print\":{\"font_pt\":10,\"orientation\":\"portrait\",\"paper\":\"A4\"},\"schema_version\":2,\"sections\":[{\"fields\":[{\"key\":\"a1\",\"label\":{\"en\":\"Number of societies\"},\"min\":0,\"no\":\"1\",\"type\":\"integer\"},{\"calc\":\"round($a1 / 2, 1)\",\"decimals\":1,\"key\":\"a2\",\"label\":{\"en\":\"Average\"},\"type\":\"calculated\"}],\"key\":\"a\",\"layout\":\"fields\",\"letter\":\"A\",\"title\":{\"en\":\"GENERAL\"}},{\"columns\":[{\"key\":\"date\",\"label\":{\"en\":\"Date\"},\"type\":\"date\",\"width\":1.5},{\"key\":\"place\",\"label\":{\"en\":\"Place / venue\"},\"type\":\"text\",\"width\":3}],\"key\":\"g\",\"layout\":\"repeating_table\",\"printed_rows\":5,\"title\":{\"en\":\"MEETINGS\"}}],\"subject_level\":\"district\",\"title\":{\"en\":\"MONTHLY YOUTH REPORT\",\"lg\":\"LIPOOTA YA BAVUBUKA\"}}",
+      "sha256": "842a3fe9a17a9bdb5a214c42fb26dd0a6eae3184058b60a3b326f1f0e8211ab3"
+    }
+  ],
+  "files": [
+    {
+      "name": "a valid export file",
+      "file_json": "{\"format\":\"cuc-form\",\"format_version\":1,\"exported_at\":\"2026-12-25T10:00:00+03:00\",\"app_version\":\"1.0.0\",\"form\":{\"key\":\"youth_m\",\"display_name\":null},\"version\":{\"version\":3,\"state\":\"published\",\"applies_from\":null},\"definition\":{\"schema_version\":2,\"key\":\"youth_m\",\"title\":{\"en\":\"MONTHLY YOUTH REPORT\",\"lg\":\"LIPOOTA YA BAVUBUKA\"},\"cycle\":\"monthly\",\"subject_level\":\"district\",\"entry_mode\":\"district\",\"owner_department\":\"youth_chaplaincy_music\",\"print\":{\"paper\":\"A4\",\"orientation\":\"portrait\",\"font_pt\":10},\"sections\":[{\"key\":\"a\",\"letter\":\"A\",\"title\":{\"en\":\"GENERAL\"},\"layout\":\"fields\",\"fields\":[{\"key\":\"a1\",\"no\":\"1\",\"type\":\"integer\",\"label\":{\"en\":\"Number of societies\"},\"min\":0},{\"key\":\"a2\",\"type\":\"calculated\",\"label\":{\"en\":\"Average\"},\"calc\":\"round($a1 / 2, 1)\",\"decimals\":1}]},{\"key\":\"g\",\"title\":{\"en\":\"MEETINGS\"},\"layout\":\"repeating_table\",\"columns\":[{\"key\":\"date\",\"type\":\"date\",\"label\":{\"en\":\"Date\"},\"width\":1.5},{\"key\":\"place\",\"type\":\"text\",\"label\":{\"en\":\"Place / venue\"},\"width\":3}],\"printed_rows\":5}]},\"checksum\":\"842a3fe9a17a9bdb5a214c42fb26dd0a6eae3184058b60a3b326f1f0e8211ab3\",\"settings\":{\"owner_unit_key\":\"youth_chaplaincy_music\",\"audiences\":[{\"relation\":\"recipient\",\"audience\":\"unit\",\"unit_key\":\"youth_chaplaincy_music\",\"section_key\":null},{\"relation\":\"viewer\",\"audience\":\"unit\",\"unit_key\":\"president\",\"section_key\":\"g\"}],\"home_stats\":[{\"field_key\":\"a.a1\",\"kind\":\"kpi\",\"label\":{\"en\":\"Societies\",\"lg\":\"Ebibiina\"},\"total\":\"sum\",\"sort\":1,\"active\":true}],\"translations\":{\"lg\":{\"sections[1].title\":\"ENKUNGAANA\"}}}}",
+      "expect": {
+        "ok": true,
+        "checksum": "842a3fe9a17a9bdb5a214c42fb26dd0a6eae3184058b60a3b326f1f0e8211ab3"
+      }
+    },
+    {
+      "name": "the checksum covers the definition only: another export time and settings give the same checksum",
+      "file_json": "{\"format\":\"cuc-form\",\"format_version\":1,\"exported_at\":\"2027-01-02T08:00:00+03:00\",\"app_version\":\"1.0.0\",\"form\":{\"key\":\"youth_m\",\"display_name\":null},\"version\":{\"version\":3,\"state\":\"published\",\"applies_from\":null},\"definition\":{\"schema_version\":2,\"key\":\"youth_m\",\"title\":{\"en\":\"MONTHLY YOUTH REPORT\",\"lg\":\"LIPOOTA YA BAVUBUKA\"},\"cycle\":\"monthly\",\"subject_level\":\"district\",\"entry_mode\":\"district\",\"owner_department\":\"youth_chaplaincy_music\",\"print\":{\"paper\":\"A4\",\"orientation\":\"portrait\",\"font_pt\":10},\"sections\":[{\"key\":\"a\",\"letter\":\"A\",\"title\":{\"en\":\"GENERAL\"},\"layout\":\"fields\",\"fields\":[{\"key\":\"a1\",\"no\":\"1\",\"type\":\"integer\",\"label\":{\"en\":\"Number of societies\"},\"min\":0},{\"key\":\"a2\",\"type\":\"calculated\",\"label\":{\"en\":\"Average\"},\"calc\":\"round($a1 / 2, 1)\",\"decimals\":1}]},{\"key\":\"g\",\"title\":{\"en\":\"MEETINGS\"},\"layout\":\"repeating_table\",\"columns\":[{\"key\":\"date\",\"type\":\"date\",\"label\":{\"en\":\"Date\"},\"width\":1.5},{\"key\":\"place\",\"type\":\"text\",\"label\":{\"en\":\"Place / venue\"},\"width\":3}],\"printed_rows\":5}]},\"checksum\":\"842a3fe9a17a9bdb5a214c42fb26dd0a6eae3184058b60a3b326f1f0e8211ab3\",\"settings\":{\"owner_unit_key\":null,\"audiences\":[],\"home_stats\":[],\"translations\":{}}}",
+      "expect": {
+        "ok": true,
+        "checksum": "842a3fe9a17a9bdb5a214c42fb26dd0a6eae3184058b60a3b326f1f0e8211ab3"
+      }
+    },
+    {
+      "name": "a label changed after export",
+      "file_json": "{\"format\":\"cuc-form\",\"format_version\":1,\"exported_at\":\"2026-12-25T10:00:00+03:00\",\"app_version\":\"1.0.0\",\"form\":{\"key\":\"youth_m\",\"display_name\":null},\"version\":{\"version\":3,\"state\":\"published\",\"applies_from\":null},\"definition\":{\"schema_version\":2,\"key\":\"youth_m\",\"title\":{\"en\":\"MONTHLY YOUTH REPORT\",\"lg\":\"LIPOOTA YA BAVUBUKA\"},\"cycle\":\"monthly\",\"subject_level\":\"district\",\"entry_mode\":\"district\",\"owner_department\":\"youth_chaplaincy_music\",\"print\":{\"paper\":\"A4\",\"orientation\":\"portrait\",\"font_pt\":10},\"sections\":[{\"key\":\"a\",\"letter\":\"A\",\"title\":{\"en\":\"GENERAL\"},\"layout\":\"fields\",\"fields\":[{\"key\":\"a1\",\"no\":\"1\",\"type\":\"integer\",\"label\":{\"en\":\"Number of youth societies\"},\"min\":0},{\"key\":\"a2\",\"type\":\"calculated\",\"label\":{\"en\":\"Average\"},\"calc\":\"round($a1 / 2, 1)\",\"decimals\":1}]},{\"key\":\"g\",\"title\":{\"en\":\"MEETINGS\"},\"layout\":\"repeating_table\",\"columns\":[{\"key\":\"date\",\"type\":\"date\",\"label\":{\"en\":\"Date\"},\"width\":1.5},{\"key\":\"place\",\"type\":\"text\",\"label\":{\"en\":\"Place / venue\"},\"width\":3}],\"printed_rows\":5}]},\"checksum\":\"842a3fe9a17a9bdb5a214c42fb26dd0a6eae3184058b60a3b326f1f0e8211ab3\",\"settings\":{\"owner_unit_key\":\"youth_chaplaincy_music\",\"audiences\":[{\"relation\":\"recipient\",\"audience\":\"unit\",\"unit_key\":\"youth_chaplaincy_music\",\"section_key\":null},{\"relation\":\"viewer\",\"audience\":\"unit\",\"unit_key\":\"president\",\"section_key\":\"g\"}],\"home_stats\":[{\"field_key\":\"a.a1\",\"kind\":\"kpi\",\"label\":{\"en\":\"Societies\",\"lg\":\"Ebibiina\"},\"total\":\"sum\",\"sort\":1,\"active\":true}],\"translations\":{\"lg\":{\"sections[1].title\":\"ENKUNGAANA\"}}}}",
+      "expect": {
+        "ok": false,
+        "error": "checksum_mismatch"
+      }
+    },
+    {
+      "name": "the same file with its keys in another order and spaces is valid",
+      "file_json": "{\n  \"settings\": {\n    \"translations\": {\n      \"lg\": {\n        \"sections[1].title\": \"ENKUNGAANA\"\n      }\n    },\n    \"home_stats\": [\n      {\n        \"active\": true,\n        \"sort\": 1,\n        \"total\": \"sum\",\n        \"label\": {\n          \"lg\": \"Ebibiina\",\n          \"en\": \"Societies\"\n        },\n        \"kind\": \"kpi\",\n        \"field_key\": \"a.a1\"\n      }\n    ],\n    \"audiences\": [\n      {\n        \"section_key\": null,\n        \"unit_key\": \"youth_chaplaincy_music\",\n        \"audience\": \"unit\",\n        \"relation\": \"recipient\"\n      },\n      {\n        \"section_key\": \"g\",\n        \"unit_key\": \"president\",\n        \"audience\": \"unit\",\n        \"relation\": \"viewer\"\n      }\n    ],\n    \"owner_unit_key\": \"youth_chaplaincy_music\"\n  },\n  \"checksum\": \"842a3fe9a17a9bdb5a214c42fb26dd0a6eae3184058b60a3b326f1f0e8211ab3\",\n  \"definition\": {\n    \"sections\": [\n      {\n        \"fields\": [\n          {\n            \"min\": 0,\n            \"label\": {\n              \"en\": \"Number of societies\"\n            },\n            \"type\": \"integer\",\n            \"no\": \"1\",\n            \"key\": \"a1\"\n          },\n          {\n            \"decimals\": 1,\n            \"calc\": \"round($a1 / 2, 1)\",\n            \"label\": {\n              \"en\": \"Average\"\n            },\n            \"type\": \"calculated\",\n            \"key\": \"a2\"\n          }\n        ],\n        \"layout\": \"fields\",\n        \"title\": {\n          \"en\": \"GENERAL\"\n        },\n        \"letter\": \"A\",\n        \"key\": \"a\"\n      },\n      {\n        \"printed_rows\": 5,\n        \"columns\": [\n          {\n            \"width\": 1.5,\n            \"label\": {\n              \"en\": \"Date\"\n            },\n            \"type\": \"date\",\n            \"key\": \"date\"\n          },\n          {\n            \"width\": 3,\n            \"label\": {\n              \"en\": \"Place / venue\"\n            },\n            \"type\": \"text\",\n            \"key\": \"place\"\n          }\n        ],\n        \"layout\": \"repeating_table\",\n        \"title\": {\n          \"en\": \"MEETINGS\"\n        },\n        \"key\": \"g\"\n      }\n    ],\n    \"print\": {\n      \"font_pt\": 10,\n      \"orientation\": \"portrait\",\n      \"paper\": \"A4\"\n    },\n    \"owner_department\": \"youth_chaplaincy_music\",\n    \"entry_mode\": \"district\",\n    \"subject_level\": \"district\",\n    \"cycle\": \"monthly\",\n    \"title\": {\n      \"lg\": \"LIPOOTA YA BAVUBUKA\",\n      \"en\": \"MONTHLY YOUTH REPORT\"\n    },\n    \"key\": \"youth_m\",\n    \"schema_version\": 2\n  },\n  \"version\": {\n    \"applies_from\": null,\n    \"state\": \"published\",\n    \"version\": 3\n  },\n  \"form\": {\n    \"display_name\": null,\n    \"key\": \"youth_m\"\n  },\n  \"app_version\": \"1.0.0\",\n  \"exported_at\": \"2026-12-25T10:00:00+03:00\",\n  \"format_version\": 1,\n  \"format\": \"cuc-form\"\n}",
+      "expect": {
+        "ok": true,
+        "checksum": "842a3fe9a17a9bdb5a214c42fb26dd0a6eae3184058b60a3b326f1f0e8211ab3"
+      }
+    },
+    {
+      "name": "another format_version",
+      "file_json": "{\"format\":\"cuc-form\",\"format_version\":2,\"exported_at\":\"2026-12-25T10:00:00+03:00\",\"app_version\":\"1.0.0\",\"form\":{\"key\":\"youth_m\",\"display_name\":null},\"version\":{\"version\":3,\"state\":\"published\",\"applies_from\":null},\"definition\":{\"schema_version\":2,\"key\":\"youth_m\",\"title\":{\"en\":\"MONTHLY YOUTH REPORT\",\"lg\":\"LIPOOTA YA BAVUBUKA\"},\"cycle\":\"monthly\",\"subject_level\":\"district\",\"entry_mode\":\"district\",\"owner_department\":\"youth_chaplaincy_music\",\"print\":{\"paper\":\"A4\",\"orientation\":\"portrait\",\"font_pt\":10},\"sections\":[{\"key\":\"a\",\"letter\":\"A\",\"title\":{\"en\":\"GENERAL\"},\"layout\":\"fields\",\"fields\":[{\"key\":\"a1\",\"no\":\"1\",\"type\":\"integer\",\"label\":{\"en\":\"Number of societies\"},\"min\":0},{\"key\":\"a2\",\"type\":\"calculated\",\"label\":{\"en\":\"Average\"},\"calc\":\"round($a1 / 2, 1)\",\"decimals\":1}]},{\"key\":\"g\",\"title\":{\"en\":\"MEETINGS\"},\"layout\":\"repeating_table\",\"columns\":[{\"key\":\"date\",\"type\":\"date\",\"label\":{\"en\":\"Date\"},\"width\":1.5},{\"key\":\"place\",\"type\":\"text\",\"label\":{\"en\":\"Place / venue\"},\"width\":3}],\"printed_rows\":5}]},\"checksum\":\"842a3fe9a17a9bdb5a214c42fb26dd0a6eae3184058b60a3b326f1f0e8211ab3\",\"settings\":{\"owner_unit_key\":\"youth_chaplaincy_music\",\"audiences\":[{\"relation\":\"recipient\",\"audience\":\"unit\",\"unit_key\":\"youth_chaplaincy_music\",\"section_key\":null},{\"relation\":\"viewer\",\"audience\":\"unit\",\"unit_key\":\"president\",\"section_key\":\"g\"}],\"home_stats\":[{\"field_key\":\"a.a1\",\"kind\":\"kpi\",\"label\":{\"en\":\"Societies\",\"lg\":\"Ebibiina\"},\"total\":\"sum\",\"sort\":1,\"active\":true}],\"translations\":{\"lg\":{\"sections[1].title\":\"ENKUNGAANA\"}}}}",
+      "expect": {
+        "ok": false,
+        "error": "unsupported_format"
+      }
+    },
+    {
+      "name": "another format",
+      "file_json": "{\"format\":\"other-form\",\"format_version\":1,\"exported_at\":\"2026-12-25T10:00:00+03:00\",\"app_version\":\"1.0.0\",\"form\":{\"key\":\"youth_m\",\"display_name\":null},\"version\":{\"version\":3,\"state\":\"published\",\"applies_from\":null},\"definition\":{\"schema_version\":2,\"key\":\"youth_m\",\"title\":{\"en\":\"MONTHLY YOUTH REPORT\",\"lg\":\"LIPOOTA YA BAVUBUKA\"},\"cycle\":\"monthly\",\"subject_level\":\"district\",\"entry_mode\":\"district\",\"owner_department\":\"youth_chaplaincy_music\",\"print\":{\"paper\":\"A4\",\"orientation\":\"portrait\",\"font_pt\":10},\"sections\":[{\"key\":\"a\",\"letter\":\"A\",\"title\":{\"en\":\"GENERAL\"},\"layout\":\"fields\",\"fields\":[{\"key\":\"a1\",\"no\":\"1\",\"type\":\"integer\",\"label\":{\"en\":\"Number of societies\"},\"min\":0},{\"key\":\"a2\",\"type\":\"calculated\",\"label\":{\"en\":\"Average\"},\"calc\":\"round($a1 / 2, 1)\",\"decimals\":1}]},{\"key\":\"g\",\"title\":{\"en\":\"MEETINGS\"},\"layout\":\"repeating_table\",\"columns\":[{\"key\":\"date\",\"type\":\"date\",\"label\":{\"en\":\"Date\"},\"width\":1.5},{\"key\":\"place\",\"type\":\"text\",\"label\":{\"en\":\"Place / venue\"},\"width\":3}],\"printed_rows\":5}]},\"checksum\":\"842a3fe9a17a9bdb5a214c42fb26dd0a6eae3184058b60a3b326f1f0e8211ab3\",\"settings\":{\"owner_unit_key\":\"youth_chaplaincy_music\",\"audiences\":[{\"relation\":\"recipient\",\"audience\":\"unit\",\"unit_key\":\"youth_chaplaincy_music\",\"section_key\":null},{\"relation\":\"viewer\",\"audience\":\"unit\",\"unit_key\":\"president\",\"section_key\":\"g\"}],\"home_stats\":[{\"field_key\":\"a.a1\",\"kind\":\"kpi\",\"label\":{\"en\":\"Societies\",\"lg\":\"Ebibiina\"},\"total\":\"sum\",\"sort\":1,\"active\":true}],\"translations\":{\"lg\":{\"sections[1].title\":\"ENKUNGAANA\"}}}}",
+      "expect": {
+        "ok": false,
+        "error": "unsupported_format"
+      }
+    },
+    {
+      "name": "not JSON",
+      "file_json": "{\"format\": \"cuc-form\", ",
+      "expect": {
+        "ok": false,
+        "error": "invalid_file"
+      }
+    },
+    {
+      "name": "JSON that is not an object",
+      "file_json": "[\"cuc-form\", 1]",
+      "expect": {
+        "ok": false,
+        "error": "invalid_file"
+      }
+    },
+    {
+      "name": "nested deeper than 64 levels",
+      "file_json": "{\"format\":\"cuc-form\",\"format_version\":1,\"exported_at\":\"2026-12-25T10:00:00+03:00\",\"app_version\":\"1.0.0\",\"form\":{\"key\":\"youth_m\",\"display_name\":null},\"version\":{\"version\":3,\"state\":\"published\",\"applies_from\":null},\"definition\":{\"schema_version\":2,\"key\":\"youth_m\",\"title\":{\"en\":\"MONTHLY YOUTH REPORT\",\"lg\":\"LIPOOTA YA BAVUBUKA\"},\"cycle\":\"monthly\",\"subject_level\":\"district\",\"entry_mode\":\"district\",\"owner_department\":\"youth_chaplaincy_music\",\"print\":{\"paper\":\"A4\",\"orientation\":\"portrait\",\"font_pt\":10},\"sections\":[{\"key\":\"a\",\"letter\":\"A\",\"title\":{\"en\":\"GENERAL\"},\"layout\":\"fields\",\"fields\":[{\"key\":\"a1\",\"no\":\"1\",\"type\":\"integer\",\"label\":{\"en\":\"Number of societies\"},\"min\":0},{\"key\":\"a2\",\"type\":\"calculated\",\"label\":{\"en\":\"Average\"},\"calc\":\"round($a1 / 2, 1)\",\"decimals\":1}]},{\"key\":\"g\",\"title\":{\"en\":\"MEETINGS\"},\"layout\":\"repeating_table\",\"columns\":[{\"key\":\"date\",\"type\":\"date\",\"label\":{\"en\":\"Date\"},\"width\":1.5},{\"key\":\"place\",\"type\":\"text\",\"label\":{\"en\":\"Place / venue\"},\"width\":3}],\"printed_rows\":5}],\"_notes\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]},\"checksum\":\"842a3fe9a17a9bdb5a214c42fb26dd0a6eae3184058b60a3b326f1f0e8211ab3\",\"settings\":{\"owner_unit_key\":\"youth_chaplaincy_music\",\"audiences\":[{\"relation\":\"recipient\",\"audience\":\"unit\",\"unit_key\":\"youth_chaplaincy_music\",\"section_key\":null},{\"relation\":\"viewer\",\"audience\":\"unit\",\"unit_key\":\"president\",\"section_key\":\"g\"}],\"home_stats\":[{\"field_key\":\"a.a1\",\"kind\":\"kpi\",\"label\":{\"en\":\"Societies\",\"lg\":\"Ebibiina\"},\"total\":\"sum\",\"sort\":1,\"active\":true}],\"translations\":{\"lg\":{\"sections[1].title\":\"ENKUNGAANA\"}}}}",
+      "expect": {
+        "ok": false,
+        "error": "invalid_file"
+      }
+    }
+  ]
+}

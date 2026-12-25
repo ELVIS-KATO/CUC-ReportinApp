@@ -266,7 +266,7 @@ The PDF is the printed truth: the app's paper view uses these rules and numbers 
 - Table (`grid`): 100 % of the body width, fixed layout, collapsed 0.6 pt borders, cell padding 2 px top and bottom, 3 px left and right. A one-line row is 1.6 x `f` pt + 3 pt of padding + the 0.6 pt border (about 1.6 x `f` + 3.6 pt); a cell that wraps adds 1.6 x `f` pt a line. `f` is the table's own `font_pt` when it has one. A dotted (empty) row has a height of round(0.55 x `f`, 1) mm. Margin 2 px above and 6 px below a table. Header cells are bold and centred.
 - Line items (`lines`): label cell 55 % of the width, padding 2 px top and bottom (5 px above a heading item); margin 1 px above and 5 px below.
 - Narrative: the label line, then the text, then ruled lines of round(0.6 x `f`, 1) mm each up to the section's `lines`. The text takes ceil(characters / C) + its line breaks, where C = max(30, floor(body width in mm / (0.19 x `f`))) characters a line; the ruled lines fill what is left.
-- Sign-off: one row per entry, columns 34 %, 38 %, 28 %, padding 4 px above and 2 px below; margin 6 px above and 8 px below.
+- Sign-off: one row per entry, columns 34 %, 38 %, 28 %, padding 4 px above and 2 px below; margin 6 px above and 8 px below. The name cell holds "Name: " and the name at `f`, then "(Confirmed)" at max(6, `f` - 2) pt, in the print's language; the date cell ("Date: dd/mm/YYYY HH:ii", or dots) counts toward the row height. A wrapping name or label adds a line.
 
 **Page-break rules**
 1. A table's header rows repeat at the top of every page the table runs onto (`thead` as a table header group). Exception: a table block with `repeat_header: false` prints its header once, and its rows flow from there. The PDF sets this when the header and the first three rows cannot fit on one page.
@@ -274,11 +274,13 @@ The PDF is the printed truth: the app's paper view uses these rules and numbers 
 3. These never end a page (the break moves before them): a section title, a block title, the section's instructions, a table's header rows, the first two data rows of a table (with the header they make the `LEAD_ROWS` = 3 lead), a heading row inside a table, the last data row before a totals row, a heading line item and the first two line items of a `lines` block.
 4. A section with `keep_together` stays on one page when its rows, items and ruled lines add up to at most 25 (`KEEP_TOGETHER_ROWS`); a longer one breaks like any other.
 5. `page_break_before` starts the section on a new page, and every block of a `blocks` section after the first starts on a new page (one sheet per church, as on the paper).
+   A church sheet (the blocks of one entry of a `blocks` section, same `block` key) that does not fit the room left on its page at `f` prints at the largest size from `f` - 1 down to 8 pt that fits, else at 8 pt with line height 1.0 (one line = 1.28 x 8 pt). The blocks of a fitted sheet carry `font_pt` and `line_pt` (the line pitch: 1.6 x size, or 1.28 x size with the tighter lines), and every kind of block in it (titles, lines, narratives, notes, sign-offs, tables) uses them: h2 = `font_pt` + 1, h3 = `font_pt`, small = max(6, `font_pt` - 2), a narrative ruled line = round(0.6 x `font_pt`, 1) mm. A sheet that fits at none of these sizes prints at `f`.
 6. Everything else flows: a block follows the one before it on the same page while it fits.
+7. A sign-off never starts a page alone: it moves to the next page with at least the last row or item before it (and, by rule 3, that block's heading). A sign-off never splits. A sign-off section with its own title stays with the section before it (`with_prev`).
 
 ### 8.4 Columns
 
-`width` is a relative weight. The print divides the table width in proportion to the weights, but never makes a column narrower than its longest word (a header word or a figure); that width is taken from the other columns, and the paper model carries the fitted weights. On a table too wide for both, figures come first: they stay whole and the header words wrap. `align` sets the cell alignment.
+`width` is a relative weight. The print divides the table width in proportion to the weights, but never makes a column narrower than its longest word (a header word or a figure); that width is taken from the other columns, and the paper model carries the fitted weights. On a table too wide for both, figures come first: they stay whole and the header words wrap. `align` sets the cell alignment. A grid row label with no definition `width` takes the room the other columns' text and headers do not use, up to its widest label; a label with a definition width is never widened.
 
 ### 8.5 Empty rows and answers
 

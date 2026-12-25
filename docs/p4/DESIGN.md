@@ -244,6 +244,16 @@ These answer what the build and review agents asked.
 **L137. Shared fixture for hidden items in totals.**
 - `tests/hidden-totals-vectors.json` is read by both Pest (`HiddenItemsInTotalsTest`) and Vitest.
 
+**L138. The confirmation label is "Confirmed".**
+- L124 named the label "Confirmed"; the print and the app said "Confirmed in the app", which no decision asked for and which wraps under the name on district_monthly and sabbath_school_q.
+- The print (`cuc.print.confirmed`) and the paper view (`paper.confirmed`) read "Confirmed", in both languages' files; the Luganda text waits for the translator (D43).
+
+**L139. A sign-off step is named "Sign-off".**
+- On the fill screen a step that holds only a sign-off section with no title reads "Sign-off", and the bar before it reads "Next: Sign-off". The report is sent from Preview, so "Send" is kept for that action alone.
+
+**L140. Header words set a column's floor in the app as in the PDF.**
+- In the paper view a column is never narrower than its longest header word or figure (8.4). When the floors add up to more than the page, the app keeps the paper model's fitted weights. church_tithe_q's two empty columns stay as printed on the paper (D9); they are not widened in the definition.
+
 ## 3. Work order
 
 1. API:

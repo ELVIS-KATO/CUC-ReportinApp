@@ -104,6 +104,15 @@ class FormVersion extends Model
         return $this->published_at !== null;
     }
 
+    /**
+     * The `checksum` column of a version: the SHA-256 of the definition as stored (its own key
+     * order). The export file's checksum is the canonical one (App\Forms\CanonicalJson).
+     */
+    public static function checksumOf(array $definition): string
+    {
+        return hash('sha256', json_encode($definition, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    }
+
     /** The newest decision of the owner, or null. */
     public function latestApproval(): ?FormVersionApproval
     {

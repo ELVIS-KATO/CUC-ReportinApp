@@ -103,6 +103,13 @@ return [
         'form_retired' => 'This form is retired for that period, so no new report can be started. A report already started can still be finished and sent.',
         'not_published' => 'This form has never been published.',
         'invalid_period' => 'Choose a period of the form\'s cycle that has not ended.',
+        'file_too_large' => 'The file is larger than 1 MB.',
+        'invalid_file' => 'This is not a form file (a JSON file exported from the form builder).',
+        'unsupported_format' => 'This form file was written in a format this version does not read.',
+        'checksum_mismatch' => 'The form file was changed after it was exported, so it is not imported.',
+        'unknown_field' => 'This field is not a number field of the form.',
+        'giving_not_allowed' => 'A field of members\' giving can never be shown on a Home.',
+        'no_total_row' => 'This table column has no totals row, so it cannot be shown as one figure.',
     ],
 
     'password_reset' => [

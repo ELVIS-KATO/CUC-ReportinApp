@@ -264,7 +264,11 @@ Route::middleware(['auth:sanctum', 'conference'])->group(function () {
         Route::middleware('permission:forms.design')->group(function () {
             Route::get('design/forms', [Admin\DesignController::class, 'forms']);
             Route::post('design/forms', [Admin\DesignController::class, 'storeForm']);
+            // B9 (design section 6): a form file is imported only ever as a draft.
+            Route::post('design/forms/import', [Admin\DesignController::class, 'import']);
             Route::get('design/forms/{form:key}', [Admin\DesignController::class, 'show']);
+            Route::post('design/forms/{form:key}/duplicate', [Admin\DesignController::class, 'duplicate']);
+            Route::get('design/forms/{form:key}/export', [Admin\DesignController::class, 'export']);
             Route::put('design/forms/{form:key}/draft', [Admin\DesignController::class, 'saveDraft']);
             Route::post('design/forms/{form:key}/submit-review', [Admin\DesignController::class, 'submitReview']);
             Route::post('design/forms/{form:key}/withdraw-review', [Admin\DesignController::class, 'withdrawReview']);

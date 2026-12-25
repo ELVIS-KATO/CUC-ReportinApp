@@ -20,14 +20,17 @@ use App\Models\Submission;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\Forms\FormChecks;
+use App\Services\Forms\FormFile;
 use App\Services\Forms\FormImpact;
 use App\Services\Forms\FormPresenter;
 use App\Services\Forms\FormRetirement;
 use App\Services\Forms\FormReviewFlow;
+use App\Services\Forms\FormTransfer;
 use App\Services\Forms\VersionMove;
 use App\Services\ReportingRules;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
@@ -351,6 +354,66 @@ class DesignController extends Controller
         return response()->json(['status' => $form->status, 'retired_from' => null]);
     }
 
+    /** Duplicate (B9, L150): one version's definition becomes version 1 of a new form, in draft. */
+    public function duplicate(Request $request, Form $form): JsonResponse
+    {
+        $this->mustDesign($request->user(), $form);
+        $input = $request->validate([
+            'key' => ['required', 'string', 'max:64', 'regex:/^[a-z0-9_]+$/'],
+            'title' => ['required', 'string', 'max:200'],
+            'title_lg' => ['nullable', 'string', 'max:200'],
+            'from_version' => ['nullable', 'integer', 'min:1'],
+            'owner_unit_key' => ['nullable', 'string', 'max:60'],
+        ]);
+        $copy = FormTransfer::duplicate($form, $request->user(), $input);
+
+        return response()->json(['form' => $this->summary($copy)], 201);
+    }
+
+    /**
+     * The export file of a version (B9, design section 6): by default the newest version, the
+     * unpublished one when there is one. Audited as `form.export` with the file's checksum.
+     */
+    public function export(Request $request, Form $form): Response
+    {
+        $this->mustDesign($request->user(), $form);
+        $request->validate(['version' => ['nullable', 'integer', 'min:1']]);
+        $version = $request->filled('version')
+            ? $form->versions()->where('version', (int) $request->input('version'))->first()
+            : $form->versions()->orderByDesc('version')->first();
+        if ($version === null) {
+            throw AppException::notFound();
+        }
+        $file = FormFile::build($form, $version);
+        AuditLogger::record('form.export', $form->conference_id, $request->user()->id, 'form', $form->id, [
+            'version' => (int) $version->version, 'checksum' => $file['checksum'],
+        ]);
+
+        return response(FormFile::encode($file), 200, [
+            'Content-Type' => 'application/json; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="'.FormFile::name($form, $version).'"',
+        ]);
+    }
+
+    /** Import a form file (B9, design section 6) as a new form or the next version of one; never published. */
+    public function import(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        if (! $user->hasPermissionTo('forms.design')) {
+            throw AppException::forbidden();
+        }
+        $input = $request->validate([
+            'file' => ['required', 'file'],
+            'mode' => ['required', 'string', 'in:new,draft_of'],
+            'key' => ['nullable', 'string', 'max:64', 'regex:/^[a-z0-9_]+$/'],
+        ]);
+        $result = FormTransfer::import($request->file('file'), $input['mode'], $input['key'] ?? null, $user);
+
+        return response()->json([
+            'form' => $this->summary($result['form']), 'issues' => $result['issues'], 'warnings' => $result['warnings'],
+        ], 201);
+    }
+
     public function discardDraft(Request $request, Form $form): JsonResponse
     {
         $this->mustDesign($request->user(), $form);
@@ -539,6 +602,6 @@ class DesignController extends Controller
 
     private static function checksum(array $definition): string
     {
-        return hash('sha256', json_encode($definition, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        return FormVersion::checksumOf($definition);
     }
 }

@@ -298,17 +298,13 @@ function needsTranslation(label: unknown): boolean {
   return /\p{L}/u.test(english(label).replace(/\{[^}]*\}/g, ''));
 }
 
-/** `missing_translation` for each enabled language other than English (L154): warnings, never errors. */
-export function definitionWarnings(def: unknown, locales: readonly string[] = ['lg']): DefinitionIssue[] {
+/** Every label of the definition that can carry a translation: its path and its current value (the Translations tab and `missing_translation`). */
+export function translatableLabels(def: unknown): { path: string; label: unknown }[] {
   if (!isObj(def)) return [];
-  const out: DefinitionIssue[] = [];
+  const out: { path: string; label: unknown }[] = [];
   const check = (path: string, label: unknown) => {
     if (typeof label !== 'string' && !isObj(label)) return;
-    if (!needsTranslation(label)) return;
-    for (const locale of locales) {
-      const text = isObj(label) && typeof label[locale] === 'string' ? (label[locale] as string) : '';
-      if (text.trim() === '') out.push({ path, code: 'missing_translation', message: `no ${locale} text`, severity: 'warning', meta: { locale } });
-    }
+    out.push({ path, label });
   };
   const m = new Model(def);
   for (const k of ['title', 'subtitle', 'description', 'instruction', 'instructions', 'notes']) if (has(def, k)) check(k, def[k]);
@@ -331,6 +327,22 @@ export function definitionWarnings(def: unknown, locales: readonly string[] = ['
     if (o.type === 'static_text' && has(o, 'text')) check(`${item.path}.text`, o.text);
     list(o.options).forEach((opt, i) => { if (isObj(opt) && has(opt, 'label')) check(`${item.path}.options[${i}].label`, opt.label); });
     if (isObj(o.labels)) for (const k of ['min', 'max']) if (has(o.labels, k)) check(`${item.path}.labels.${k}`, o.labels[k]);
+  }
+  return out;
+}
+
+/** True when a label's English holds a letter, so it needs a translation. */
+export const labelNeedsTranslation = needsTranslation;
+
+/** `missing_translation` for each enabled language other than English (L154): warnings, never errors. */
+export function definitionWarnings(def: unknown, locales: readonly string[] = ['lg']): DefinitionIssue[] {
+  const out: DefinitionIssue[] = [];
+  for (const { path, label } of translatableLabels(def)) {
+    if (!needsTranslation(label)) continue;
+    for (const locale of locales) {
+      const text = isObj(label) && typeof label[locale] === 'string' ? (label[locale] as string) : '';
+      if (text.trim() === '') out.push({ path, code: 'missing_translation', message: `no ${locale} text`, severity: 'warning', meta: { locale } });
+    }
   }
   return out;
 }

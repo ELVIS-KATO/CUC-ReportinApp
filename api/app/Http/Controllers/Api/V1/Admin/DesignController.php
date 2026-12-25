@@ -24,6 +24,7 @@ use App\Services\Forms\FormImpact;
 use App\Services\Forms\FormPresenter;
 use App\Services\Forms\FormRetirement;
 use App\Services\Forms\FormReviewFlow;
+use App\Services\Forms\VersionMove;
 use App\Services\ReportingRules;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -265,7 +266,7 @@ class DesignController extends Controller
         $appliesFrom = FormImpact::appliesFrom($form, $draft, $toCurrent);
 
         $user = $request->user();
-        DB::transaction(function () use ($form, $draft, $user, $appliesFrom, $toCurrent) {
+        $moved = DB::transaction(function () use ($form, $draft, $user, $appliesFrom, $toCurrent) {
             $previous = $form->currentVersion;
             $before = ['current_version' => $previous?->version, 'status' => $form->status];
             $def = $draft->definition;
@@ -295,14 +296,18 @@ class DesignController extends Controller
             if ($linked && ! $linked->isClosed()) {
                 $linked->update(['status' => FormRequest::PUBLISHED]);
             }
+            // D45, L146: with the owner's current-period choice, the period's open drafts move.
+            $moved = $toCurrent ? VersionMove::moveDrafts($form, $draft->fresh(), $user) : 0;
             $capped = DefinitionDiff::capped(DefinitionDiff::paths($previous?->definition ?? [], $def));
             AuditLogger::record('form.publish', $form->conference_id, $user->id, 'form', $form->id, [
                 'version' => $draft->version,
                 'before' => $before,
                 'after' => ['current_version' => $draft->version, 'status' => $form->fresh()->status],
                 'changes' => $capped['changes'],
-                'moved_drafts' => 0,
+                'moved_drafts' => $moved,
             ] + ($capped['truncated'] ? ['truncated' => true] : []));
+
+            return $moved;
         });
 
         $appliesTo = FormImpact::firstPeriodFrom($cycle, $appliesFrom);
@@ -318,8 +323,7 @@ class DesignController extends Controller
             'applies_from' => $appliesFrom,
             'applies_to' => FormImpact::period($appliesTo),
             'applies_to_current_period' => $toCurrent,
-            // B7 moves the open drafts of the current period; until then none move.
-            'moved_drafts' => 0,
+            'moved_drafts' => $moved,
         ]);
     }
 

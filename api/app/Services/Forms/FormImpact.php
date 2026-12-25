@@ -102,13 +102,16 @@ final class FormImpact
             }
         }
 
+        // The very drafts a publish with the current-period choice moves (B7), so the count is exact.
+        $movable = $version->published_at === null ? VersionMove::movable($form, $version)->count() : 0;
+
         return [
             'first_version' => self::isFirstVersion($form, $version),
             'current_period' => self::period($current),
             'next_period' => self::period(self::nextPeriod($cycle, $form->conference_id)),
             'choices' => [
                 'next_period' => ['drafts_moved' => 0, 'drafts_stay' => $counts['draft'], 'reports_unchanged' => $counts['sent']],
-                'current_period' => ['drafts_moved' => $counts['draft'], 'returned_stay' => $counts['returned'], 'reports_unchanged' => $counts['sent']],
+                'current_period' => ['drafts_moved' => $movable, 'returned_stay' => $counts['returned'], 'reports_unchanged' => $counts['sent']],
             ],
         ];
     }

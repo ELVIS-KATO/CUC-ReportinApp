@@ -1,14 +1,18 @@
 {
+  "schema_version": 2,
   "key": "digital_media_q",
   "display_name": "Digital Media Quarterly Report",
   "title": {
     "en": "DIGITAL MEDIA REPORT - QUARTERLY",
     "lg": null
   },
+  "notes": {
+    "en": "Note 1: If AWR publishes your podcast, contact them for the latest statistics"
+  },
   "cycle": "quarterly",
   "subject_level": "district",
+  "entry_mode": "district",
   "owner_department": "communication_asi",
-  "scope_switch": null,
   "header": [
     {
       "key": "organisation",
@@ -42,31 +46,25 @@
       "title": {
         "en": "ORGANIZATIONS AND PLATFORMS"
       },
-      "assigned_role": null,
-      "layout": "repeating_table",
-      "printed_rows": 20,
-      "min_rows": 1,
       "instructions": {
         "en": "Organization (District, Church Board, Company, Sabbath School, or Church Institution). Do not include those owned by Church members, or Church affiliated institutions."
       },
+      "layout": "repeating_table",
+      "row_numbers": false,
+      "printed_rows": 20,
+      "min_rows": 1,
       "column_groups": [
         {
           "label": {
-            "en": ""
-          },
-          "columns": [
-            "organisation"
-          ]
-        },
-        {
-          "label": {
-            "en": "YOUTUBE — Please list individual Youtube Channels owned by the Church"
+            "en": "YOUTUBE — Please list individual YouTube Channels owned by the Church"
           },
           "columns": [
             "yt_followers",
-            "yt_reach",
-            "yt_watch_hours"
-          ]
+            "yt_reach"
+          ],
+          "_notes": {
+            "label_source": "YOUTUBE — Please list individual Youtube Channels owned by the Church"
+          }
         },
         {
           "label": {
@@ -79,23 +77,27 @@
         },
         {
           "label": {
-            "en": "TIKTOK — Please list individual Facebook pages owned by the Church"
+            "en": "TIKTOK — Please list individual TikTok accounts owned by the Church"
           },
           "columns": [
             "tt_followers",
-            "tt_engagements",
-            "tt_views"
-          ]
+            "tt_engagements"
+          ],
+          "_notes": {
+            "label_source": "TIKTOK — Please list individual Facebook pages owned by the Church"
+          }
         },
         {
           "label": {
-            "en": "INSTAGRAM — Please list individual Facebook pages owned by the Church"
+            "en": "INSTAGRAM — Please list individual Instagram accounts owned by the Church"
           },
           "columns": [
             "ig_followers",
-            "ig_interactions",
-            "ig_views"
-          ]
+            "ig_interactions"
+          ],
+          "_notes": {
+            "label_source": "INSTAGRAM — Please list individual Facebook pages owned by the Church"
+          }
         }
       ],
       "columns": [
@@ -105,7 +107,8 @@
             "en": "Organization"
           },
           "type": "text",
-          "required": true
+          "required": true,
+          "width": 32.4
         },
         {
           "key": "yt_followers",
@@ -114,7 +117,8 @@
           },
           "type": "integer",
           "min": 0,
-          "total": "sum"
+          "total": "sum",
+          "width": 11.6
         },
         {
           "key": "yt_reach",
@@ -123,7 +127,8 @@
           },
           "type": "integer",
           "min": 0,
-          "total": "sum"
+          "total": "sum",
+          "width": 10
         },
         {
           "key": "yt_watch_hours",
@@ -132,7 +137,8 @@
           },
           "type": "integer",
           "min": 0,
-          "total": "sum"
+          "total": "sum",
+          "width": 11.8
         },
         {
           "key": "fb_followers",
@@ -141,7 +147,8 @@
           },
           "type": "integer",
           "min": 0,
-          "total": "sum"
+          "total": "sum",
+          "width": 11.6
         },
         {
           "key": "fb_reach",
@@ -150,7 +157,8 @@
           },
           "type": "integer",
           "min": 0,
-          "total": "sum"
+          "total": "sum",
+          "width": 7.3
         },
         {
           "key": "tt_followers",
@@ -159,7 +167,8 @@
           },
           "type": "integer",
           "min": 0,
-          "total": "sum"
+          "total": "sum",
+          "width": 12.9
         },
         {
           "key": "tt_engagements",
@@ -168,7 +177,8 @@
           },
           "type": "integer",
           "min": 0,
-          "total": "sum"
+          "total": "sum",
+          "width": 12.1
         },
         {
           "key": "tt_views",
@@ -177,7 +187,8 @@
           },
           "type": "integer",
           "min": 0,
-          "total": "sum"
+          "total": "sum",
+          "width": 10.6
         },
         {
           "key": "ig_followers",
@@ -186,7 +197,8 @@
           },
           "type": "integer",
           "min": 0,
-          "total": "sum"
+          "total": "sum",
+          "width": 11.6
         },
         {
           "key": "ig_interactions",
@@ -195,7 +207,8 @@
           },
           "type": "integer",
           "min": 0,
-          "total": "sum"
+          "total": "sum",
+          "width": 6.8
         },
         {
           "key": "ig_views",
@@ -204,18 +217,20 @@
           },
           "type": "integer",
           "min": 0,
-          "total": "sum"
+          "total": "sum",
+          "width": 10.2
         }
       ]
     }
   ],
   "checks": [],
-  "notes": {
-    "en": "Note: 1 If AWR publishes your podcast, contact them for the latest statistics"
-  },
   "print": {
     "paper": "A4",
     "orientation": "landscape",
-    "template": "paper"
+    "font_pt": 8,
+    "margins_mm": 10
+  },
+  "_notes": {
+    "notes_source": "Note: 1 If AWR publishes your podcast, contact them for the latest statistics"
   }
 }

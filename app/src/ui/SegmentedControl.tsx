@@ -14,10 +14,12 @@ type Props = {
   accessibilityLabel?: string;
   /** 'pills' (default) wrap onto lines; 'joined' is one bar of equal segments (2 to 4 short choices). */
   appearance?: 'pills' | 'joined';
+  /** Touch target height; defaults to 44. Phones in the fill screen pass 48 (L115). */
+  minHeight?: number;
 };
 
 /** Single-choice control: pills (yes/no, scope switch, small choices) or a joined bar. Touch targets are 44 px. */
-export function SegmentedControl({ options, value, onChange, disabled, accessibilityLabel, appearance = 'pills' }: Props) {
+export function SegmentedControl({ options, value, onChange, disabled, accessibilityLabel, appearance = 'pills', minHeight }: Props) {
   const { theme } = useTheme();
   const joined = appearance === 'joined';
   return (
@@ -40,6 +42,7 @@ export function SegmentedControl({ options, value, onChange, disabled, accessibi
               joined
                 ? [i > 0 && { borderLeftWidth: 1, borderLeftColor: theme.borderStrong }, { backgroundColor: active ? theme.accent : theme.field }]
                 : { backgroundColor: active ? theme.accent : theme.inputBg, borderColor: active ? theme.accent : theme.borderStrong },
+              minHeight ? { minHeight } : null,
               disabled && styles.dim,
             ]}
           >

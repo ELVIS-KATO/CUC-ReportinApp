@@ -17,6 +17,8 @@ import { SelectPane } from './SelectPane';
 
 type Common = {
   label: string;
+  /** Keeps the label for screen readers and the sheet title but does not draw it (the form field already shows it). */
+  hideLabel?: boolean;
   options: readonly ComboOption[];
   placeholder?: string;
   error?: string;
@@ -49,7 +51,7 @@ function selectedValues(props: Props): string[] {
 }
 
 function WebCombobox(props: Props) {
-  const { label, options, placeholder, error, helper, disabled, testID, clearable } = props;
+  const { label, hideLabel, options, placeholder, error, helper, disabled, testID, clearable } = props;
   const { t } = useTranslation();
   const { theme } = useTheme();
   const id = useId();
@@ -115,7 +117,7 @@ function WebCombobox(props: Props) {
 
   return (
     <View style={styles.wrap}>
-      <Text style={labelStyle(theme)}>{label}</Text>
+      {hideLabel ? null : <Text style={labelStyle(theme)}>{label}</Text>}
       <View ref={anchor} {...FIELD_PROPS} style={[fieldBox(theme, { focused, error: !!error, disabled }), styles.field]}>
         {props.multiple ? props.value.map((v) => {
           const o = options.find((x) => x.value === v);
@@ -205,7 +207,7 @@ function WebCombobox(props: Props) {
 }
 
 function SheetCombobox(props: Props) {
-  const { label, options, placeholder, error, helper, disabled, testID } = props;
+  const { label, hideLabel, options, placeholder, error, helper, disabled, testID } = props;
   const { t } = useTranslation();
   const { theme } = useTheme();
   const [open, setOpen] = useState(false);
@@ -216,7 +218,7 @@ function SheetCombobox(props: Props) {
 
   return (
     <View style={styles.wrap}>
-      <Text style={labelStyle(theme)}>{label}</Text>
+      {hideLabel ? null : <Text style={labelStyle(theme)}>{label}</Text>}
       <Pressable
         testID={testID}
         accessibilityRole="button"

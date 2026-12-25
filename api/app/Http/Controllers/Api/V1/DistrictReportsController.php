@@ -550,9 +550,10 @@ class DistrictReportsController extends Controller
             Carbon::parse($quarterStart)->toDateString(), 'send_gate_monthly_forms'));
 
         $user = $request->user();
-        $forms = Form::query()->where('status', 'published')->where('cycle', 'quarterly')
-            ->where('subject_level', 'district')->get()
-            ->filter(fn (Form $f) => ReportScope::canFill($user, $f)
+        // District-level in that quarter (D65, L118: the version governing the quarter decides).
+        $forms = Form::query()->where('status', 'published')->where('cycle', 'quarterly')->get()
+            ->filter(fn (Form $f) => ($quarterPeriod ? $f->subjectLevelFor($quarterPeriod) : $f->subject_level) === 'district')
+            ->filter(fn (Form $f) => ReportScope::canFill($user, $f, 'district')
                 || ReportScope::rosterDistrictsQuery($user, $f)?->whereKey($district->id)->exists())
             ->values();
 

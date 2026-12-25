@@ -13,12 +13,15 @@ export type FieldType =
   | 'long_text'
   | 'date'
   | 'yes_no'
+  | 'month'
+  | 'rating'
   | 'single_choice'
+  | 'multi_choice'
+  | 'checkbox_group'
+  | 'static_text'
   | 'calculated'
   | 'declaration'
   | 'auto'
-  | 'choice'
-  | 'multi_choice'
   | 'heading'
   | 'blank'
   | 'attachment';
@@ -32,6 +35,8 @@ export type FieldDef = {
   zero?: 'allowed' | 'not_allowed';
   na?: boolean;
   calc?: string;
+  /** auto: what the system fills in ("pastor.name", "district.name", "period.label", "submission.date" ...). */
+  source?: string;
   default_expr?: string;
   prefill?: string;
   read_only?: boolean;
@@ -41,8 +46,20 @@ export type FieldDef = {
   min?: number;
   max?: number;
   total?: string;
+  /** Formula (docs/formula-spec.md): the item is shown, required and counted only while it is truthy. Its value is kept when hidden. */
+  visible_if?: string;
+  /** Column: relative width weight and alignment on the paper. */
+  width?: number;
+  align?: 'left' | 'center' | 'right';
+  /** rating: scale (default 1 to 5, step 1) and optional end labels {min, max} (as the server validates them). */
+  step?: number;
+  labels?: { min?: Label; max?: Label };
+  /** static_text: the text to show (falls back to `label`). */
+  text?: Label;
   /** calc: treat blank scalar references as 0 (totals that must print 0). */
   blank_as_zero?: boolean;
+  /** decimal, percent, calculated: places the print rounds to (0 to 6, L128). Default 1 for a percent, 2 otherwise. */
+  decimals?: number;
 };
 
 export type ColumnDef = FieldDef;
@@ -61,7 +78,17 @@ export type SectionDef = {
     | 'matrix'
     | 'blocks'
     | 'narrative'
-    | 'declaration';
+    | 'declaration'
+    | 'sign_off';
+  /** v2: the section letter ("A") kept apart from the title. */
+  letter?: string;
+  page_break_before?: boolean;
+  keep_together?: boolean;
+  /** fields section only: the print draws it as one table row, each answer a column (L128). */
+  print_as?: 'row';
+  visible_if?: string;
+  /** sign_off layout: the digital confirmations that replace the paper's signature lines (D3). */
+  entries?: { role: string; label?: Label }[];
   assigned_role?: string | null;
   review_panel?: boolean;
   visible_to?: string[];
@@ -87,10 +114,16 @@ export type FormDefinition = {
   cycle?: string;
   subject_level?: string;
   owner_department?: string | null;
+  /** 2 for v2 definitions; absent means v1 (the server upgrades on read). */
+  schema_version?: number;
+  /** v2 entry mode: a whole-district report, a church report, or a district report with a per-church aid. */
+  entry_mode?: 'district' | 'per_church' | 'both';
   sections: SectionDef[];
+  /** Optional numbered pages of the paper (D22). */
+  pages?: { no: number; title?: Label; sections: string[] }[];
   checks?: unknown[];
   /** The paper layout (D9, D30): a landscape form suggests turning the phone. */
-  print?: { orientation?: 'portrait' | 'landscape' };
+  print?: { paper?: 'A4'; orientation?: 'portrait' | 'landscape'; font_pt?: number; margins_mm?: number | { top?: number; right?: number; bottom?: number; left?: number } };
 };
 
 export type Answers = Record<string, any>;
@@ -112,7 +145,11 @@ export type Submission = {
   completeness_pct: number;
   submitted_at: string | null;
   received_at: string | null;
+  /** L123: who marked the report received (null until then; absent from older payloads). */
+  received_by?: { id: number; name: string } | null;
   answers_version: number;
+  /** L135: server-filled values of read-only `auto` fields, keyed "<section>.<field>" (same as the print). */
+  auto_values?: Record<string, string>;
   answers?: Answers;
   definition?: FormDefinition;
   pastors?: { name: string; phone: string | null; email: string | null }[];
@@ -123,6 +160,10 @@ export type Submission = {
   can?: { edit?: boolean; request_edit?: boolean; return?: boolean; receive?: boolean; waive?: boolean; sign_off?: boolean; review?: boolean };
   /** Phase 1: one receipt per recipient unit (D74, D75). */
   receipts?: { unit: string | { id?: number; key?: string; name?: string }; source: 'manual' | 'auto'; at: string }[];
+  /** Who sent the shown version, and when (API_CONTRACT, submission payload). */
+  sent?: { by: { id: number; name: string } | null; at: string | null } | null;
+  /** D3: the treasurer and pastor confirmations of a treasury report. */
+  sign_off?: { treasurer?: { by: string | null; at: string | null } | null; pastor?: { by: string | null; at: string | null } | null; finalised_at?: string | null } | null;
 };
 
 export type DisplayStatus =

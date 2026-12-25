@@ -5,7 +5,9 @@ TypeScript (`app/src/lib/formula/`) — from this single specification. Both imp
 tested against the shared vectors in `tests/formula-vectors.json` at the repository root; a change
 to this document is not complete until the vectors and both implementations agree.
 
-Expressions appear in form definitions as `calc` on calculated fields and as `expr` in checks.
+Expressions appear in form definitions as `calc` on calculated fields, `default_expr` on editable
+starting values, `expr` in checks and `visible_if` on sections, fields, rows and columns (schema v2,
+`docs/form-definition-v2.md`).
 They are data, not code: there is no `eval` anywhere. Every expression is tokenised, parsed into a
 tree and interpreted.
 
@@ -57,7 +59,9 @@ before evaluation (implemented by the engine, not the language).
 
 ## Truthiness
 
-`if`, `and`, `or`, `not` treat `false`, `0`, `''` and null as falsy; everything else is truthy.
+`if`, `and`, `or`, `not` treat `false`, `0`, `''`, null and an empty list as falsy; everything else
+is truthy. The text `'0'` is a non-empty string, so it is truthy, in PHP as in TypeScript (L121;
+PHP's own cast would read it as false).
 Boolean operators return booleans, never the operand values.
 
 ## Field references
@@ -87,12 +91,31 @@ renamed row must degrade visibly, not crash.
 | `if(cond, a, b)` | `a` when cond is truthy, `b` when falsy, null when cond is null. |
 | `pct(a, b)` | `a / b * 100`; null when `b` is 0 or null, or `a` is null. |
 | `prev($field)` | Same field in the same subject's previous period submission. Host-provided; null when there is none. Takes a field reference only. |
+| `prev_year($field)` | Same field in the subject's latest earlier submission *of the same year* (running-total columns compare against it). Row-aware like `prev()` inside a table row. Null across a year boundary and when no earlier same-year submission exists. Host-provided; takes a plain field reference only (anything else is an evaluation error). The app's draft recalculation has no such data and returns null; the server value is authoritative. |
+| `church_stat_count()` | `church_monthly` column 14: the number of submitted Secretary's Statistical Reports this year that hold a row for the church of the current table row. 0 outside a church row or for an unknown church. Host-provided; no arguments. The app returns 0; the server fills it on save. |
+| `dept_reports_count()` | `church_monthly` column 15: the number of submitted departmental reports (every form with an owning department) for the subject district this year. 0 when none. Host-provided; no arguments. The app returns 0; the server fills it on save. |
 | `church_count(type)` | Number of active entries of `type` in the subject district's church register. Host-provided. |
 | `blank(x)` | true when `x` is null, `''` or an empty array. |
 | `stats_metric(field_key)` | Cross-form reference (extension beyond the prompt, recorded in DECISIONS.md): a totals-row or scalar metric from the subject's most recent submitted Secretary's Statistical Report at or before the current period. Null when none exists — checks using it degrade to "not violated" through null propagation. Field keys are `section.column`, e.g. `'stats.6'` for end-of-quarter membership. |
 
 Unknown function names are a parse-time error. Wrong argument counts are a parse-time error where
 they can be detected statically, otherwise an evaluation error.
+
+## Conditions (`visible_if`)
+
+A `visible_if` expression decides whether a section, field, row or column is shown, required,
+checked and printed (`docs/form-definition-v2.md` section 7.2). The item is visible while the
+result is truthy (see Truthiness), so a condition on a blank field (null) hides it. The language is
+the same; two rules apply:
+
+- Only this report's answers: the host functions `prev`, `prev_year`, `church_count`,
+  `stats_metric`, `monthly_sum`, `church_stat_count` and `dept_reports_count` are refused when the
+  definition is validated.
+- An evaluation error (for example arithmetic on text) leaves the item visible.
+
+Useful forms: `$has_school = true` (yes/no answers are booleans), `$kind = 'other'` (a single
+choice), `countif($reasons, 'other') > 0` (a checkbox group or multiple choice is a list of the
+ticked values), `$members > 0`.
 
 ## Checks
 

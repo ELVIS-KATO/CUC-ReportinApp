@@ -1,0 +1,663 @@
+{
+  "schema_version": 2,
+  "key": "health_medical_camp",
+  "display_name": "Medical/Health Camp Report",
+  "title": {
+    "en": "MEDICAL/HEALTH CAMP REPORT FORM",
+    "lg": null
+  },
+  "subtitle": {
+    "en": "(To be filled and submitted through the conference health email)"
+  },
+  "cycle": "monthly",
+  "subject_level": "church",
+  "entry_mode": "per_church",
+  "owner_department": "health_ministries",
+  "_notes": {
+    "status": "DRAFT (L117). Never published by FormSeeder. It cannot be published until a per-event cycle exists (HC-N1).",
+    "source": "docs/paper-forms/health/medical_Camp_F.jpg (front) and Medical_Camp_B.jpg (back), INVENTORY #15. Health set document 1 (hand-written number, P70). Two sides of one sheet, kept as pages 1 and 2 (D22). Its attachment (document 2) is the separate draft health_camp_workers.",
+    "cycle": "PLACEHOLDER: the camp is per event, and no per-event cycle exists. \"monthly\" is the closest placeholder: the shortest cycle that still holds a multi-day camp in one period without weekly reminders. It allows only one camp report per church per month (HC-N1).",
+    "letterhead": "The front carries the Adventist Health Ministries letterhead and both sides the SDA | Health Ministries footer logos (see health_local_church_q HL-N1).",
+    "wording": "D9 corrections from the INVENTORY table (#63-#68) are applied; the paper's own words are kept in _notes.label_source."
+  },
+  "_questions": [
+    {
+      "id": "HC-N1",
+      "text": "Per-event cycle: the camp is reported per event, not per period. No such cycle exists (weekly, monthly, quarterly, biannual, annual); the draft sets cycle \"monthly\" as a placeholder, which allows one camp report per church per month and would send due reminders. It cannot be published until the cycle is decided (L117): a new \"event\" cycle (any number of reports, dated by the camp's From/To, no due date or reminder), or another rule?"
+    },
+    {
+      "id": "P37",
+      "text": "Paper size of the Health sheets (A4 or Letter) cannot be measured from the photos. The draft prints A4 portrait (D44)."
+    },
+    {
+      "id": "P41",
+      "text": "How should the Ratio of Health Workers to Patients print: \"1 : 25\" or a decimal? The draft calculates patients per health worker, rounded to 1 decimal, and prints the number."
+    },
+    {
+      "id": "P42",
+      "text": "The number of blank rows in the \"Other Clinical Services\" table. Counted again on the photo for this draft: 9 blank rows under the 2 printed ones, 11 rows in all like the left table, but perspective makes the count uncertain. The draft prints 9 dotted rows."
+    },
+    {
+      "id": "P43",
+      "text": "Should either clinical-services table have a total row? None is printed, and the draft has none."
+    },
+    {
+      "id": "P70",
+      "text": "Who wrote the 1/2/3 set numbers, and are there more documents in the Health set? This form is document 1."
+    },
+    {
+      "id": "HC-N2",
+      "text": "Who is the subject and who fills it? The draft makes it a church report (the organizing church), filled by the district pastor, as the back has the Church Pastor of the Organizing Church sign. \"Organized by\" is typed. Is a camp ever organized by a district, a zone or the conference instead?"
+    },
+    {
+      "id": "HC-N3",
+      "text": "Two signers: the Chairperson of the Organizing Committee and the Church Pastor of the Organizing Church, each with Name, Signature and Date. Only the sender can confirm in the app (sign_off role submitter, D3), so the draft prints the sender as the Church Pastor and has the Chairperson's name and date typed. Accept, or who confirms digitally?"
+    },
+    {
+      "id": "HC-N4",
+      "text": "The two clinical-services tables stand side by side on the paper; the print model has no side-by-side tables, so they print one under the other. The right table's two printed rows (Safe Male Circumcision, Free reading glasses) are a fixed table and its blank rows a repeating table under it. Accept, or add a side-by-side layout (a schema change)?"
+    },
+    {
+      "id": "HC-N5",
+      "text": "Totals and days: Total Number of Patients and of Health Workers are calculated from their two parts, and Duration/Period (number of days) is typed (the formula language has no date difference). Should the days be calculated from From and To? Should To before From be refused?"
+    },
+    {
+      "id": "HC-N6",
+      "text": "The subtitle says the form is submitted through the conference health e-mail. Keep it on the print once the app sends it, or drop it?"
+    },
+    {
+      "id": "HC-N7",
+      "text": "The paper prints 3 lines for Other Sponsors, 6 for Challenges, 5 for Recommendations and 2 for Specific Requests; a long answer prints 3 ruled lines in a fields section and 6 in a narrative section. Accept, or add a per-field printed line count (a schema change)?"
+    }
+  ],
+  "sections": [
+    {
+      "key": "camp",
+      "layout": "fields",
+      "fields": [
+        {
+          "key": "site",
+          "label": {
+            "en": "Medical Camp Site"
+          },
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "organized_by",
+          "label": {
+            "en": "Organized by"
+          },
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "duration_days",
+          "label": {
+            "en": "Duration/Period (number of days)"
+          },
+          "type": "integer",
+          "min": 1,
+          "_notes": {
+            "question": "HC-N5"
+          }
+        },
+        {
+          "key": "date_from",
+          "label": {
+            "en": "From (date)"
+          },
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "date_to",
+          "label": {
+            "en": "to (date)"
+          },
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "patients_total",
+          "label": {
+            "en": "Total Number of Patients"
+          },
+          "type": "integer",
+          "calc": "sum($patients_sda, $patients_non_sda)",
+          "_notes": {
+            "question": "HC-N5"
+          }
+        },
+        {
+          "key": "patients_sda",
+          "label": {
+            "en": "of whom SDA"
+          },
+          "type": "integer",
+          "min": 0,
+          "_notes": {
+            "label_source": "Of whom ____ SDA"
+          }
+        },
+        {
+          "key": "patients_non_sda",
+          "label": {
+            "en": "and Non-SDA"
+          },
+          "type": "integer",
+          "min": 0
+        },
+        {
+          "key": "workers_total",
+          "label": {
+            "en": "Total Number of Health Workers"
+          },
+          "type": "integer",
+          "calc": "sum($workers_professionals, $workers_students)",
+          "_notes": {
+            "question": "HC-N5"
+          }
+        },
+        {
+          "key": "workers_professionals",
+          "label": {
+            "en": "of whom Professionals"
+          },
+          "type": "integer",
+          "min": 0
+        },
+        {
+          "key": "workers_students",
+          "label": {
+            "en": "and Students"
+          },
+          "type": "integer",
+          "min": 0
+        },
+        {
+          "key": "ratio",
+          "label": {
+            "en": "Ratio of Health Workers to Patients"
+          },
+          "type": "decimal",
+          "calc": "round(sum($patients_sda, $patients_non_sda) / sum($workers_professionals, $workers_students), 1)",
+          "_notes": {
+            "question": "P41",
+            "meaning": "Patients per health worker (1 : n prints n). Blank when there are no health workers."
+          }
+        },
+        {
+          "key": "attach_note",
+          "type": "static_text",
+          "text": {
+            "en": "(Please attach a list of all health workers on the report)"
+          }
+        }
+      ]
+    },
+    {
+      "key": "services",
+      "layout": "fields",
+      "title": {
+        "en": "Services Provided:"
+      },
+      "instructions": {
+        "en": "(Please tick all that apply and list what is not included)"
+      },
+      "_notes": {
+        "label_source": "(Please tick all that applies and list what is not included)",
+        "paper": "Row 1: Health Education, Preaching, Counselling, Literature Distribution. Row 2: Baptisms (tick) and No. Baptisms. Row 3: Community Health Services (tick) and Specify the activity. Kept as three tick groups so the order is the paper's."
+      },
+      "fields": [
+        {
+          "key": "services",
+          "label": {
+            "en": "Services"
+          },
+          "type": "checkbox_group",
+          "options": [
+            {
+              "value": "health_education",
+              "label": {
+                "en": "Health Education"
+              }
+            },
+            {
+              "value": "preaching",
+              "label": {
+                "en": "Preaching"
+              }
+            },
+            {
+              "value": "counselling",
+              "label": {
+                "en": "Counselling"
+              }
+            },
+            {
+              "value": "literature",
+              "label": {
+                "en": "Literature Distribution"
+              }
+            }
+          ]
+        },
+        {
+          "key": "baptisms",
+          "label": {
+            "en": "Baptisms"
+          },
+          "type": "checkbox_group",
+          "options": [
+            {
+              "value": "baptisms",
+              "label": {
+                "en": "Baptisms"
+              }
+            }
+          ]
+        },
+        {
+          "key": "baptisms_count",
+          "label": {
+            "en": "No. Baptisms"
+          },
+          "type": "integer",
+          "min": 0
+        },
+        {
+          "key": "community_health",
+          "label": {
+            "en": "Community Health Services"
+          },
+          "type": "checkbox_group",
+          "options": [
+            {
+              "value": "community_health",
+              "label": {
+                "en": "Community Health Services"
+              }
+            }
+          ]
+        },
+        {
+          "key": "community_activity",
+          "label": {
+            "en": "Specify the activity"
+          },
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "key": "clinical",
+      "layout": "table",
+      "columns": [
+        {
+          "key": "service",
+          "label": {
+            "en": "Clinical Services"
+          },
+          "width": 6
+        },
+        {
+          "key": "patients",
+          "label": {
+            "en": "No. of Patients"
+          },
+          "width": 2,
+          "_notes": {
+            "label_source": "No. Pts"
+          }
+        }
+      ],
+      "rows": [
+        {
+          "key": "lifestyle_diagnostics",
+          "label": {
+            "en": "Lifestyle diagnostics (BP, BMI)"
+          },
+          "type": "integer",
+          "min": 0
+        },
+        {
+          "key": "laboratory_diagnostics",
+          "label": {
+            "en": "Laboratory diagnostics"
+          },
+          "type": "integer",
+          "min": 0
+        },
+        {
+          "key": "medical_services",
+          "label": {
+            "en": "Medical Services"
+          },
+          "type": "integer",
+          "min": 0
+        },
+        {
+          "key": "surgical_services",
+          "label": {
+            "en": "Surgical Services"
+          },
+          "type": "integer",
+          "min": 0
+        },
+        {
+          "key": "dental_services",
+          "label": {
+            "en": "Dental Services"
+          },
+          "type": "integer",
+          "min": 0
+        },
+        {
+          "key": "physiotherapy_services",
+          "label": {
+            "en": "Physiotherapy Services"
+          },
+          "type": "integer",
+          "min": 0
+        },
+        {
+          "key": "ophthalmology_services",
+          "label": {
+            "en": "Ophthalmology Services"
+          },
+          "type": "integer",
+          "min": 0
+        },
+        {
+          "key": "immunization",
+          "label": {
+            "en": "Immunization/vaccination"
+          },
+          "type": "integer",
+          "min": 0
+        },
+        {
+          "key": "cancer_screening",
+          "label": {
+            "en": "Cancer Screening (Breast, Cervical, Prostate)"
+          },
+          "type": "integer",
+          "min": 0,
+          "_notes": {
+            "label_source": "Ca Screening (Breast, Cx, Prost)"
+          }
+        },
+        {
+          "key": "family_planning",
+          "label": {
+            "en": "Family Planning"
+          },
+          "type": "integer",
+          "min": 0
+        },
+        {
+          "key": "hiv_testing",
+          "label": {
+            "en": "HIV Screening and Testing"
+          },
+          "type": "integer",
+          "min": 0
+        }
+      ],
+      "_notes": {
+        "paper": "Left table, 11 fixed rows, no total (P43).",
+        "question": "HC-N4"
+      }
+    },
+    {
+      "key": "other_clinical",
+      "layout": "table",
+      "columns": [
+        {
+          "key": "service",
+          "label": {
+            "en": "Other Clinical Services"
+          },
+          "width": 6,
+          "_notes": {
+            "label_source": "Other clinical Services"
+          }
+        },
+        {
+          "key": "patients",
+          "label": {
+            "en": "No. of Patients"
+          },
+          "width": 2,
+          "_notes": {
+            "label_source": "No. Pts"
+          }
+        }
+      ],
+      "rows": [
+        {
+          "key": "safe_male_circumcision",
+          "label": {
+            "en": "Safe Male Circumcision"
+          },
+          "type": "integer",
+          "min": 0
+        },
+        {
+          "key": "reading_glasses",
+          "label": {
+            "en": "Free reading glasses"
+          },
+          "type": "integer",
+          "min": 0
+        }
+      ],
+      "_notes": {
+        "paper": "Right table, the 2 printed rows; its blank rows are the next section.",
+        "question": "HC-N4"
+      }
+    },
+    {
+      "key": "other_clinical_more",
+      "layout": "repeating_table",
+      "row_numbers": false,
+      "min_rows": 0,
+      "printed_rows": 9,
+      "columns": [
+        {
+          "key": "service",
+          "label": {
+            "en": "Other Clinical Services"
+          },
+          "type": "text",
+          "required": true,
+          "width": 6
+        },
+        {
+          "key": "patients",
+          "label": {
+            "en": "No. of Patients"
+          },
+          "type": "integer",
+          "min": 0,
+          "width": 2
+        }
+      ],
+      "_notes": {
+        "paper": "The blank rows of the right table, the service typed in.",
+        "question": "P42, P43, HC-N4"
+      }
+    },
+    {
+      "key": "conditions",
+      "layout": "fields",
+      "fields": [
+        {
+          "key": "most_prevalent_1",
+          "label": {
+            "en": "Most Prevalent Conditions: 1."
+          },
+          "type": "text"
+        },
+        {
+          "key": "most_prevalent_2",
+          "label": {
+            "en": "2."
+          },
+          "type": "text"
+        },
+        {
+          "key": "least_prevalent_1",
+          "label": {
+            "en": "Least Prevalent Conditions: 1."
+          },
+          "type": "text",
+          "_notes": {
+            "label_source": "Least Prevalent Conditions 1."
+          }
+        },
+        {
+          "key": "least_prevalent_2",
+          "label": {
+            "en": "2."
+          },
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "key": "sponsors",
+      "layout": "fields",
+      "title": {
+        "en": "Sponsors:"
+      },
+      "fields": [
+        {
+          "key": "main_sponsors",
+          "label": {
+            "en": "Main Sponsors"
+          },
+          "type": "text"
+        },
+        {
+          "key": "other_sponsors",
+          "label": {
+            "en": "Other Sponsors"
+          },
+          "type": "long_text",
+          "_notes": {
+            "paper_lines": 3
+          }
+        }
+      ]
+    },
+    {
+      "key": "remarks",
+      "layout": "fields",
+      "fields": [
+        {
+          "key": "challenges",
+          "label": {
+            "en": "Challenges"
+          },
+          "type": "long_text",
+          "_notes": {
+            "paper_lines": 6,
+            "question": "HC-N7"
+          }
+        },
+        {
+          "key": "recommendations",
+          "label": {
+            "en": "Recommendations"
+          },
+          "type": "long_text",
+          "_notes": {
+            "paper_lines": 5
+          }
+        },
+        {
+          "key": "requests",
+          "label": {
+            "en": "Specific Requests from the Conference"
+          },
+          "type": "long_text",
+          "_notes": {
+            "paper_lines": 2
+          }
+        }
+      ]
+    },
+    {
+      "key": "compiled_by",
+      "layout": "fields",
+      "title": {
+        "en": "The report is compiled and submitted by:"
+      },
+      "fields": [
+        {
+          "key": "chair_name",
+          "label": {
+            "en": "Chairperson, Organizing Committee: Name"
+          },
+          "type": "text"
+        },
+        {
+          "key": "chair_date",
+          "label": {
+            "en": "Chairperson, Organizing Committee: Date"
+          },
+          "type": "date"
+        }
+      ],
+      "_notes": {
+        "paper": "Left signature block: Name, Signature, Date lines, captioned Chairperson / Organizing Committee. The signature line has no digital equivalent.",
+        "question": "HC-N3"
+      }
+    },
+    {
+      "key": "sign",
+      "layout": "sign_off",
+      "entries": [
+        {
+          "role": "submitter",
+          "label": {
+            "en": "Church Pastor, Organizing Church"
+          }
+        }
+      ],
+      "_notes": {
+        "paper": "Right signature block: Name, Signature, Date lines, captioned Church Pastor / Organizing Church.",
+        "question": "HC-N3"
+      }
+    }
+  ],
+  "pages": [
+    {
+      "no": 1,
+      "sections": [
+        "camp",
+        "services",
+        "clinical",
+        "other_clinical",
+        "other_clinical_more"
+      ]
+    },
+    {
+      "no": 2,
+      "sections": [
+        "conditions",
+        "sponsors",
+        "remarks",
+        "compiled_by",
+        "sign"
+      ]
+    }
+  ],
+  "print": {
+    "paper": "A4",
+    "orientation": "portrait",
+    "font_pt": 10
+  }
+}

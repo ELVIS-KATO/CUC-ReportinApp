@@ -2,6 +2,37 @@
 
 What is done, in progress and open. Every agent updates this at the end of its work. Newest first.
 
+## Branch `p4/forms-v2` (phase 4, on `main`, which already has PRs #8–#11 merged): form definition v2, paper-faithful rendering and print — ready for review
+
+### Done (Lead decisions L106–L140 in `docs/p4/DESIGN.md`; schema in `docs/form-definition-v2.md`)
+- **Schema v2 (L106–L108)**: an extension of v1 with `schema_version: 2` and `DefinitionUpgrader` (stored versions are upgraded on read, never rewritten). New element and section types: month, rating, checkbox group, static text, option checks, `visible_if`, `entry_mode`, print layout keys, numbered `pages`, sign-off in place of signatures. The validator is in PHP and TypeScript with shared vectors (`tests/definition-vectors.json`, `tests/visibility-vectors.json`, `tests/hidden-totals-vectors.json`). Stored versions load with structural checks; publishing uses strict checks (L120).
+- **The 14 forms** in `api/database/forms/` are moved to v2, with the INVENTORY labels (L126, L127). `tools/verify_forms.py` checks 657 strings against the paper transcriptions: 0 problems, 69 reasoned exceptions.
+- **One paper model (L109)** feeds the screen, the PDF and Excel: `GET /submissions/{id}/paper`, the dompdf PDF and the Excel export follow `docs/form-definition-v2.md` 8.3a/8.4. These cover the metrics, page-break rules 1–10, column fitting with DejaVu widths, D44 automatic smaller type, and one sheet per church on stewardship.
+- **Paper view in the app** with zoom (L110); Excel keeps the paper layout (L111). It breaks pages where the PDF breaks (L129), and all 16 acceptance reports have equal page counts, equal rows per page and the same break points. Whole-word find and copy, and screen readers read whole words.
+- **References, verify links and QR (L112, L132, L134)**: a reference number and a `FRONTEND_URL/verify/{token}` link on every printed report. The QR (chillerlan/php-qrcode, D86) is 14 mm, ECC M, and decodes in every sent PDF and app sheet.
+- **Sign-off (L123–L125, L133, L138)**: the roles are submitter, treasurer, pastor and receiver, plus `received_by`. On stewardship the pastor confirms, and the treasurer line is dotted until phase 11. Each confirmation prints "Confirmed" with the name and date (D3). Signatories who are not app users keep typed names.
+- **Phone fill screen (L115, L135, L139)**: a stepper with short titles and "Next: Sign-off". Next labels take at most two lines. The position ("Section E · step 5 of 15") is shown apart from the completion. Repeating tables and matrices are a card per row below 768 px, so no column is cut off. Figures show thousand separators while reading. Read-only `auto_values` come from the server, and a draft's sender field reads "Will print as <name> when sent". Autosave sends the whole document (L116).
+- **Pastors' quarterly, entry mode, drafts (L113, L114, L117, L118)**: the pastors' quarterly is filled from the monthly sums, which stay editable. Entry mode is set per form. Missing paper forms are built as drafts (`api/database/forms/drafts/`, never published). Women's Ministries is filed at district level.
+- **Acceptance images (L119)**: `design/p4/` (gitignored) holds a side-by-side of PDF and app for every form, paper views at 1440 and 390 in light and dark, Details, and the fill screens. `app/e2e/p4-pdf-rows.spec.ts` compares rows per page and header rows against the downloaded PDF.
+
+### Tests (D85: targeted)
+- Pest, per changed area: the Forms feature tests, ExportTest, SubmissionPipelineTest, the Phase 2 settings tests, SectionVisibilityTest, the definition, visibility and hidden-totals vector tests, and VerifyFormsTest. Run by the Lead on the final commit: `tests/Feature/Forms`, ExportTest, DemoDataSeederTest, SectionVisibilityTest and the Unit tests for definition, visibility, formula and hidden-totals vectors, plus VerifyFormsTest. Result: 347 passed (6164 assertions). Pint was run on every changed file.
+- `npx tsc --noEmit`: clean. `npx expo lint`: 0 errors, 2 old warnings. `npx vitest run`: 49 files, 725 tests passed (run by the Lead on the final commit).
+- Playwright: p4-acceptance, p4-acceptance-extra, p4-paper, p4-pdf-rows. On the scratch database `cuc_v3_p4shots`: p4-acceptance and p4-acceptance-extra 19/19; p4-pdf-rows 13/13 at device scale 1 and 13/13 at 2; p4-paper 7 passed, 1 skipped. `p4-phone-fill` was written in the last round and not yet run; it needs `P4_PHONE_FILL=1` and an accept list.
+- `composer audit`: no advisories. `python tools/verify_forms.py`: 0 problems.
+
+### Open
+- **P35 (owner)**: youth_q "Investitures and Inductions held including the number" (one value or two?). The youth_q matrix waits for it (L131).
+- Owner review of L106–L140.
+- Luganda for the new keys (`docs/luganda-review.md`). `api/lang/lg/` does not exist yet, so prints in Luganda fall back to English (D43).
+- The paper model is not cached offline; the Details view is the fallback (L130).
+- church_tithe_q: two empty narrow columns break their header words inside words in both the PDF and the app, as fitted. The paper has them (D9), so they are kept.
+- About 1.4 pt page-1 offset in the app (no break affected).
+- An overdue draft shows "Overdue" next to "0 days left" (app status, allowed by D53). Proposal: show "Overdue" alone.
+- The "turn your phone sideways" hint now shows only on read-only views.
+- Treasurer confirmation per church block on stewardship: phase 11.
+- Start-up performance (L101) and the full suite run: after phase 11.
+
 ## Branch `p3/design-system` (phase 3, stacked on `p2/structure`): design system, glass, dark theme, motion, shell — ready for review
 
 ### Done (app/ only; Lead decisions L23–L33, L91–L105 in `docs/p3/DESIGN.md`)

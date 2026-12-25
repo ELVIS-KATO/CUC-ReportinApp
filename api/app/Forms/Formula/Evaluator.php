@@ -343,12 +343,17 @@ final class Evaluator
         throw new FormulaException('Expected a number, got '.get_debug_type($value));
     }
 
+    /**
+     * formula-spec "Truthiness": false, 0, '', null and an empty list are falsy, everything else is
+     * truthy. The text "0" is a non-empty string, so it is truthy (L121), as in the TypeScript twin;
+     * PHP's own (bool) cast would read it as false.
+     */
     private static function truthy(mixed $value): bool
     {
-        if ($value === null || $value === false || $value === '' || $value === []) {
-            return false;
+        if (is_int($value) || is_float($value)) {
+            return $value != 0;
         }
 
-        return (bool) $value;
+        return ! ($value === null || $value === false || $value === '' || $value === []);
     }
 }

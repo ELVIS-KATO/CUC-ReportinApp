@@ -1,0 +1,434 @@
+{
+  "key": "personal_ministries_q",
+  "display_name": "Personal Ministries Quarterly Report",
+  "title": {
+    "en": "PERSONAL MINISTRIES QUARTERLY REPORT",
+    "lg": null
+  },
+  "cycle": "quarterly",
+  "subject_level": "district",
+  "owner_department": "personal_ministry_amr_men",
+  "scope_switch": null,
+  "header": [
+    {
+      "key": "quarter_year",
+      "type": "auto",
+      "source": "period.label",
+      "label": {
+        "en": "QUARTER"
+      }
+    },
+    {
+      "key": "date_sent",
+      "type": "auto",
+      "source": "submission.date",
+      "label": {
+        "en": "DATE SENT"
+      }
+    }
+  ],
+  "sections": [
+    {
+      "id": "ITEMS",
+      "key": "items",
+      "title": {
+        "en": "ACTIVITIES"
+      },
+      "assigned_role": null,
+      "layout": "two_column_items",
+      "items": [
+        {
+          "no": "1",
+          "key": "i1",
+          "label": {
+            "en": "Public Evangelism (Efforts) Conducted"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "column": "left",
+          "default_expr": "monthly_sum('c.c1')"
+        },
+        {
+          "no": "2",
+          "key": "i2",
+          "label": {
+            "en": "Number of Converts from Public Evangelism"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "column": "left"
+        },
+        {
+          "no": "3",
+          "key": "i3",
+          "label": {
+            "en": "Personal Ministries Training Programs Held"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "column": "left",
+          "default_expr": "monthly_sum('f.f1')"
+        },
+        {
+          "no": "4",
+          "key": "i4",
+          "label": {
+            "en": "Bible Studies conducted by Church Members"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "column": "left"
+        },
+        {
+          "no": "5",
+          "key": "i5",
+          "label": {
+            "en": "Number of Converts From Bible Studies"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "column": "left"
+        },
+        {
+          "no": "6",
+          "key": "i6",
+          "label": {
+            "en": "Pieces of Distributed Literature"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "column": "left"
+        },
+        {
+          "no": "7",
+          "key": "i7",
+          "label": {
+            "en": "Bible Correspondence School Enrolment (VOP, etc)"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "column": "left"
+        },
+        {
+          "no": "8",
+          "key": "i8",
+          "label": {
+            "en": "Bible Correspondence School Graduates (VOP, etc)"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "column": "left"
+        },
+        {
+          "no": "9",
+          "key": "i9",
+          "label": {
+            "en": "Bible Correspondence School Baptisms"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "column": "left"
+        },
+        {
+          "no": "10",
+          "key": "i10",
+          "label": {
+            "en": "The number of Community Services Conducted"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "column": "left",
+          "default_expr": "monthly_sum('c.c9')"
+        },
+        {
+          "no": "11",
+          "key": "i11",
+          "label": {
+            "en": "How many participated in the Community Services"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "column": "left"
+        },
+        {
+          "no": "12",
+          "key": "i12",
+          "label": {
+            "en": "Federations Held (Festivals, Congresses, etc)"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "column": "left"
+        },
+        {
+          "no": "13",
+          "key": "i13",
+          "label": {
+            "en": "Number of Attendance"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "column": "left"
+        },
+        {
+          "no": "13",
+          "key": "i14",
+          "label": {
+            "en": "Number of active Small groups (Home and Church)"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "column": "left"
+        },
+        {
+          "no": "15",
+          "key": "i15",
+          "label": {
+            "en": "Total Number of organized churches"
+          },
+          "type": "integer",
+          "read_only": true,
+          "prefill": "church_count.organised",
+          "required": false,
+          "column": "left"
+        },
+        {
+          "no": "16",
+          "key": "i16",
+          "label": {
+            "en": "Churches Participated This Quarter"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "column": "right"
+        },
+        {
+          "no": "17",
+          "key": "i17",
+          "label": {
+            "en": "Personal Ministries Councils held"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "column": "right"
+        },
+        {
+          "no": "18",
+          "key": "i18",
+          "label": {
+            "en": "Food/Clothing/cash, etc Value in Ugsh."
+          },
+          "type": "currency",
+          "required": true,
+          "zero": "allowed",
+          "column": "right"
+        },
+        {
+          "no": "19",
+          "key": "i19",
+          "label": {
+            "en": "Hours of Christian Help work"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "column": "right"
+        },
+        {
+          "no": "20",
+          "key": "i20",
+          "label": {
+            "en": "Number of other witnessing Projects"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "column": "right"
+        },
+        {
+          "no": "21",
+          "key": "i21",
+          "label": {
+            "en": "Baptisms from other witnessing projects"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "column": "right"
+        },
+        {
+          "no": "22",
+          "key": "i22",
+          "label": {
+            "en": "Number of Satellite Sites"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "column": "right"
+        },
+        {
+          "no": "23",
+          "key": "i23",
+          "label": {
+            "en": "People Baptized as the result of Satellite Evangelism"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "column": "right"
+        },
+        {
+          "no": "24",
+          "key": "i24",
+          "label": {
+            "en": "Total Converts this Quarter"
+          },
+          "type": "integer",
+          "calc": "$i2 + $i5 + $i9 + $i21 + $i23",
+          "column": "right"
+        },
+        {
+          "no": "25",
+          "key": "i25",
+          "label": {
+            "en": "Total Baptisms this Quarter"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "column": "right",
+          "default_expr": "monthly_sum('c.c6')"
+        },
+        {
+          "no": "26",
+          "key": "i26",
+          "label": {
+            "en": "People registered in Discipleship Class after baptism"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "column": "right"
+        },
+        {
+          "no": "27",
+          "key": "i27",
+          "label": {
+            "en": "Number of members involved this Quarter"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "column": "right"
+        },
+        {
+          "no": "28",
+          "key": "i28",
+          "label": {
+            "en": "How many Churches have reported"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "column": "right"
+        },
+        {
+          "no": "29",
+          "key": "i29_label",
+          "label": {
+            "en": "Other item — label"
+          },
+          "type": "text",
+          "required": false,
+          "column": "right"
+        },
+        {
+          "no": "29",
+          "key": "i29",
+          "label": {
+            "en": "Other item — number"
+          },
+          "type": "integer",
+          "required": false,
+          "zero": "allowed",
+          "column": "right"
+        }
+      ]
+    },
+    {
+      "id": "DECL",
+      "key": "decl",
+      "title": {
+        "en": "DECLARATION"
+      },
+      "assigned_role": null,
+      "layout": "fields",
+      "fields": [
+        {
+          "key": "declaration",
+          "label": {
+            "en": "I certify this report is accurate"
+          },
+          "type": "declaration",
+          "required": true
+        }
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "id": "pm-16",
+      "severity": "error",
+      "expr": "$i16 > $i15",
+      "message": {
+        "en": "Churches that participated cannot exceed the total organised churches."
+      }
+    },
+    {
+      "id": "pm-28",
+      "severity": "error",
+      "expr": "$i28 > $i15",
+      "message": {
+        "en": "Churches that reported cannot exceed the total organised churches."
+      }
+    },
+    {
+      "id": "pm-25-parts",
+      "severity": "warning",
+      "expr": "$i25 < $i9 + $i21 + $i23",
+      "message": {
+        "en": "Total baptisms is less than the sum of correspondence-school, other-projects and satellite baptisms."
+      }
+    },
+    {
+      "id": "pm-25-stats",
+      "severity": "warning",
+      "expr": "$i25 != stats_metric('stats.4a')",
+      "message": {
+        "en": "Total baptisms differs from the baptisms total on the Secretary's Statistical Report for this quarter."
+      }
+    }
+  ],
+  "print": {
+    "paper": "A4",
+    "orientation": "portrait",
+    "template": "paper"
+  }
+}

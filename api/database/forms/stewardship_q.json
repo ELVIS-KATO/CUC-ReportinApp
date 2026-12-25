@@ -1,14 +1,15 @@
 {
+  "schema_version": 2,
   "key": "stewardship_q",
   "display_name": "Stewardship Quarterly Report",
   "title": {
-    "en": "STEWARDSHIP QUARTLY PROGRESS REPORT FORM",
+    "en": "STEWARDSHIP QUARTERLY PROGRESS REPORT FORM",
     "lg": null
   },
   "cycle": "quarterly",
   "subject_level": "district",
+  "entry_mode": "both",
   "owner_department": "stewardship_development_pgd",
-  "scope_switch": true,
   "header": [
     {
       "key": "date",
@@ -42,7 +43,6 @@
       "title": {
         "en": "CHURCH REPORT"
       },
-      "assigned_role": null,
       "layout": "blocks",
       "block_sections": [
         {
@@ -51,7 +51,6 @@
           "title": {
             "en": "MEMBERSHIP AND PARTICIPATION"
           },
-          "assigned_role": null,
           "layout": "fields",
           "fields": [
             {
@@ -109,7 +108,6 @@
           "title": {
             "en": "Tithes and Offerings Received"
           },
-          "assigned_role": null,
           "layout": "matrix",
           "totals_label": {
             "en": "Total Sum of T & O"
@@ -138,7 +136,8 @@
               "required": true,
               "zero": "allowed",
               "min": 0,
-              "total": "sum"
+              "total": "sum",
+              "width": 21.5
             },
             {
               "key": "m2",
@@ -149,7 +148,8 @@
               "required": true,
               "zero": "allowed",
               "min": 0,
-              "total": "sum"
+              "total": "sum",
+              "width": 22.7
             },
             {
               "key": "m3",
@@ -160,7 +160,8 @@
               "required": true,
               "zero": "allowed",
               "min": 0,
-              "total": "sum"
+              "total": "sum",
+              "width": 21.3
             }
           ]
         },
@@ -170,7 +171,6 @@
           "title": {
             "en": "Stewardship Activities"
           },
-          "assigned_role": null,
           "layout": "matrix",
           "rows": [
             {
@@ -182,7 +182,10 @@
             {
               "key": "wop_attendance",
               "label": {
-                "en": "Total attendence"
+                "en": "Total attendance"
+              },
+              "_notes": {
+                "label_source": "Total attendence"
               }
             },
             {
@@ -237,7 +240,8 @@
               "type": "integer",
               "required": true,
               "zero": "allowed",
-              "min": 0
+              "min": 0,
+              "width": 21.5
             },
             {
               "key": "m2",
@@ -247,7 +251,8 @@
               "type": "integer",
               "required": true,
               "zero": "allowed",
-              "min": 0
+              "min": 0,
+              "width": 22.7
             },
             {
               "key": "m3",
@@ -257,7 +262,8 @@
               "type": "integer",
               "required": true,
               "zero": "allowed",
-              "min": 0
+              "min": 0,
+              "width": 21.3
             }
           ]
         },
@@ -267,7 +273,6 @@
           "title": {
             "en": "QUESTIONS"
           },
-          "assigned_role": null,
           "layout": "fields",
           "fields": [
             {
@@ -302,33 +307,8 @@
           "title": {
             "en": "Signatures and Rubber Stamp"
           },
-          "assigned_role": null,
           "layout": "fields",
           "fields": [
-            {
-              "key": "coordinator_name",
-              "label": {
-                "en": "Stewardship Coordinator, Name"
-              },
-              "type": "text",
-              "required": true
-            },
-            {
-              "key": "district_leader_name",
-              "label": {
-                "en": "District Leader Name"
-              },
-              "type": "text",
-              "required": true
-            },
-            {
-              "key": "treasurer_name",
-              "label": {
-                "en": "Local church Treasurer, Name"
-              },
-              "type": "text",
-              "required": true
-            },
             {
               "key": "declaration",
               "label": {
@@ -338,6 +318,27 @@
               "required": true
             }
           ]
+        },
+        {
+          "key": "sign_off",
+          "layout": "sign_off",
+          "entries": [
+            {
+              "role": "pastor",
+              "label": {
+                "en": "District Leader"
+              }
+            },
+            {
+              "role": "treasurer",
+              "label": {
+                "en": "Local church Treasurer"
+              }
+            }
+          ],
+          "_notes": {
+            "source": "L124 (D3): only the district pastor (or associate, D24) and the church treasurer confirm; their confirmations print under the paper's heading 'Signatures and Rubber Stamp', in place of the typed names. No stamp image is drawn."
+          }
         }
       ],
       "block_checks": [
@@ -364,6 +365,9 @@
   "print": {
     "paper": "A4",
     "orientation": "portrait",
-    "template": "paper"
+    "font_pt": 10
+  },
+  "_notes": {
+    "title_source": "STEWARDSHIP QUARTLY PROGRESS REPORT FORM"
   }
 }

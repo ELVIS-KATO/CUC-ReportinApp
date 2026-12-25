@@ -162,7 +162,8 @@ class CommsAdminController extends Controller
 
         // The structure listed on the period's start (L17).
         $on = $period->starts_on->toDateString();
-        $subjects = $form->subject_level === 'zone'
+        // The version governing the period decides who owes the report (D65, L118).
+        $subjects = $form->subjectLevelFor($period) === 'zone'
             ? Zone::query()->whereIn('id', StructureTimeline::listedZoneIds($on))->get()->map(fn ($z) => ['type' => 'zone', 'id' => $z->id, 'name' => $z->name])
             : District::query()->whereIn('id', StructureTimeline::listedDistrictIds($on))->get()->map(fn ($d) => ['type' => 'district', 'id' => $d->id, 'name' => $d->name]);
 

@@ -19,7 +19,7 @@ final class MetricFields
 
     public const TOTAL = 'total';
 
-    private const NUMERIC = ['integer', 'decimal', 'percent', 'currency', 'calculated'];
+    private const NUMERIC = ['integer', 'decimal', 'percent', 'currency', 'calculated', 'rating'];
 
     private const TABLES = ['matrix', 'church_table', 'repeating_table'];
 
@@ -41,7 +41,7 @@ final class MetricFields
                 ? ($section['columns'] ?? [])
                 : [...($section['rows'] ?? []), ...($section['fields'] ?? []), ...($section['items'] ?? [])];
             foreach ($items as $item) {
-                if (! is_array($item) || ! isset($item['key']) || in_array($item['type'] ?? null, ['heading', 'blank'], true)) {
+                if (! is_array($item) || ! isset($item['key']) || in_array($item['type'] ?? null, ['heading', 'blank', 'static_text'], true)) {
                     continue;
                 }
                 $type = $item['type'] ?? 'integer';

@@ -1,0 +1,247 @@
+{
+  "key": "church_tithe_q",
+  "display_name": "District Tithe Performance Report",
+  "title": {
+    "en": "District Church Statistics: Tithe Performance for the Quarter",
+    "lg": null
+  },
+  "cycle": "quarterly",
+  "subject_level": "district",
+  "owner_department": "stewardship_development_pgd",
+  "scope_switch": null,
+  "header": [
+    {
+      "key": "quarter",
+      "type": "auto",
+      "source": "period.label",
+      "label": {
+        "en": "quoter"
+      }
+    },
+    {
+      "key": "district",
+      "type": "auto",
+      "source": "district.name",
+      "label": {
+        "en": "District"
+      }
+    }
+  ],
+  "sections": [
+    {
+      "id": "TITHE",
+      "key": "tithe",
+      "title": {
+        "en": "TITHE PERFORMANCE FOR THE QUARTER"
+      },
+      "assigned_role": null,
+      "layout": "church_table",
+      "row_label_column": {
+        "key": "church_name",
+        "label": {
+          "en": "Church Name"
+        }
+      },
+      "columns": [
+        {
+          "key": "m1_received",
+          "label": {
+            "en": "Month 1 Tithe Received"
+          },
+          "type": "currency",
+          "required": true,
+          "zero": "allowed",
+          "min": 0,
+          "total": "sum"
+        },
+        {
+          "key": "m1_remitted",
+          "label": {
+            "en": "Month 1 Tithe Remitted to CUC"
+          },
+          "type": "currency",
+          "required": true,
+          "zero": "allowed",
+          "min": 0,
+          "total": "sum"
+        },
+        {
+          "key": "m2_received",
+          "label": {
+            "en": "Month 2 Tithe Received"
+          },
+          "type": "currency",
+          "required": true,
+          "zero": "allowed",
+          "min": 0,
+          "total": "sum"
+        },
+        {
+          "key": "m2_remitted",
+          "label": {
+            "en": "Month 2 Tithe Remitted to CUC"
+          },
+          "type": "currency",
+          "required": true,
+          "zero": "allowed",
+          "min": 0,
+          "total": "sum"
+        },
+        {
+          "key": "m3_received",
+          "label": {
+            "en": "Month 3 Tithe Received"
+          },
+          "type": "currency",
+          "required": true,
+          "zero": "allowed",
+          "min": 0,
+          "total": "sum"
+        },
+        {
+          "key": "m3_remitted",
+          "label": {
+            "en": "Month 3 Tithe Remitted to CUC"
+          },
+          "type": "currency",
+          "required": true,
+          "zero": "allowed",
+          "min": 0,
+          "total": "sum"
+        },
+        {
+          "key": "total_received",
+          "label": {
+            "en": "Total Tithe Received"
+          },
+          "type": "currency",
+          "calc": "$m1_received + $m2_received + $m3_received",
+          "total": "sum"
+        },
+        {
+          "key": "total_remitted",
+          "label": {
+            "en": "Total Tithe Remitted"
+          },
+          "type": "currency",
+          "calc": "$m1_remitted + $m2_remitted + $m3_remitted",
+          "total": "sum"
+        },
+        {
+          "key": "outstanding",
+          "label": {
+            "en": "Outstanding"
+          },
+          "type": "currency",
+          "calc": "$total_received - $total_remitted",
+          "total": "sum"
+        },
+        {
+          "key": "quarterly_target",
+          "label": {
+            "en": "Quarterly Target"
+          },
+          "type": "currency",
+          "required": false,
+          "min": 0,
+          "prefill": "target",
+          "total": "sum"
+        },
+        {
+          "key": "pct_of_target",
+          "label": {
+            "en": "Percent of Target"
+          },
+          "type": "percent",
+          "calc": "pct($total_received, $quarterly_target)"
+        },
+        {
+          "key": "prev_total",
+          "label": {
+            "en": "Previous Quarter Total Received"
+          },
+          "type": "currency",
+          "read_only": true,
+          "carry_forward": true,
+          "carry_from": "total_received"
+        },
+        {
+          "key": "change_pct",
+          "label": {
+            "en": "Change on Previous Quarter, percent"
+          },
+          "type": "percent",
+          "calc": "pct($total_received - $prev_total, $prev_total)"
+        },
+        {
+          "key": "remarks",
+          "label": {
+            "en": "Remarks"
+          },
+          "type": "text",
+          "required": false
+        }
+      ],
+      "row_checks": [
+        {
+          "id": "tithe-m1-over",
+          "severity": "error",
+          "expr": "$m1_remitted > $m1_received",
+          "message": {
+            "en": "Month 1 tithe remitted cannot exceed tithe received."
+          }
+        },
+        {
+          "id": "tithe-m2-over",
+          "severity": "error",
+          "expr": "$m2_remitted > $m2_received",
+          "message": {
+            "en": "Month 2 tithe remitted cannot exceed tithe received."
+          }
+        },
+        {
+          "id": "tithe-m3-over",
+          "severity": "error",
+          "expr": "$m3_remitted > $m3_received",
+          "message": {
+            "en": "Month 3 tithe remitted cannot exceed tithe received."
+          }
+        }
+      ]
+    },
+    {
+      "id": "DECL",
+      "key": "decl",
+      "title": {
+        "en": "DECLARATION"
+      },
+      "assigned_role": null,
+      "layout": "fields",
+      "fields": [
+        {
+          "key": "declaration",
+          "label": {
+            "en": "I certify this report is accurate"
+          },
+          "type": "declaration",
+          "required": true
+        }
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "id": "tithe-vs-monthly",
+      "severity": "warning",
+      "expr": "sumcol($tithe.total_received) != monthly_sum('e.e1')",
+      "message": {
+        "en": "Total tithe received this quarter differs from the sum of Section E tithe received in the three monthly reports."
+      }
+    }
+  ],
+  "print": {
+    "paper": "A4",
+    "orientation": "landscape",
+    "template": "paper"
+  }
+}

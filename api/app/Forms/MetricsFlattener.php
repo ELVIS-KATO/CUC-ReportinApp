@@ -22,7 +22,7 @@ final class MetricsFlattener
     public static function flatten(Definition $definition, array $answers, array $churchIdsByRowKey = []): array
     {
         $metrics = [];
-        $numericTypes = ['integer', 'decimal', 'percent', 'currency', 'calculated'];
+        $numericTypes = ['integer', 'decimal', 'percent', 'currency', 'calculated', 'rating'];
 
         foreach ($definition->sections() as $section) {
             if (! empty($section['review_panel'])) {
@@ -53,6 +53,7 @@ final class MetricsFlattener
                         $metrics[] = $metric;
                     }
                 }
+
                 continue;
             }
 
@@ -78,6 +79,7 @@ final class MetricsFlattener
                         );
                     }
                 }
+
                 continue;
             }
 
@@ -98,7 +100,7 @@ final class MetricsFlattener
 
     private static function pushScalar(array &$metrics, array $field, string $sectionKey, array $sectionAnswers, array $numericTypes): void
     {
-        if (in_array($field['type'] ?? null, ['heading', 'blank'], true) || empty($field['key'])) {
+        if (in_array($field['type'] ?? null, ['heading', 'blank', 'static_text'], true) || empty($field['key'])) {
             return;
         }
         $value = $sectionAnswers[$field['key']] ?? null;

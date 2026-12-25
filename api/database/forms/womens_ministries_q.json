@@ -1,4 +1,5 @@
 {
+  "schema_version": 2,
   "key": "womens_ministries_q",
   "display_name": "Women's Ministries Statistical Report",
   "title": {
@@ -6,9 +7,9 @@
     "lg": null
   },
   "cycle": "quarterly",
-  "subject_level": "zone",
+  "subject_level": "district",
+  "entry_mode": "district",
   "owner_department": "women_children",
-  "scope_switch": null,
   "header": [
     {
       "key": "year",
@@ -34,7 +35,6 @@
       "title": {
         "en": "STATISTICAL REPORT"
       },
-      "assigned_role": null,
       "layout": "fields",
       "fields": [
         {
@@ -43,7 +43,7 @@
             "en": "NAME OF THE ENTITY"
           },
           "type": "auto",
-          "source": "zone.name",
+          "source": "district.name",
           "read_only": true
         },
         {
@@ -79,17 +79,20 @@
         {
           "key": "reclaimed",
           "label": {
-            "en": "Reclaimed"
+            "en": "Reclaimed Members"
           },
           "type": "integer",
           "required": true,
           "zero": "allowed",
-          "min": 0
+          "min": 0,
+          "_notes": {
+            "label_source": "Reclaimed Members (one cell, printed on two lines; INVENTORY form 8)"
+          }
         },
         {
           "key": "training_seminars",
           "label": {
-            "en": "Members Training Seminars"
+            "en": "Training Seminars"
           },
           "type": "integer",
           "required": true,
@@ -129,12 +132,15 @@
         {
           "key": "scholarships_division",
           "label": {
-            "en": "Scholarships Award through Division WM"
+            "en": "Scholarships Awarded through Division WM"
           },
           "type": "integer",
           "required": true,
           "zero": "allowed",
-          "min": 0
+          "min": 0,
+          "_notes": {
+            "label_source": "Scholar-ships Award through Division WM"
+          }
         },
         {
           "key": "baptisms",
@@ -146,13 +152,14 @@
           "zero": "allowed",
           "min": 0
         }
-      ]
+      ],
+      "print_as": "row"
     }
   ],
   "checks": [],
   "print": {
     "paper": "A4",
     "orientation": "landscape",
-    "template": "paper"
+    "font_pt": 9
   }
 }

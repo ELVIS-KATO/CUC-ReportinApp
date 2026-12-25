@@ -2,9 +2,6 @@
 
 namespace App\Forms;
 
-use App\Forms\Formula\FormulaException;
-use App\Forms\Formula\Parser;
-use App\Services\ReportingRules;
 use InvalidArgumentException;
 
 /**
@@ -13,28 +10,35 @@ use InvalidArgumentException;
  * and calculated field with enough metadata to render, recalculate, check
  * completeness and flatten into metrics.
  *
- * Field types: integer, decimal, percent, currency, text, long_text, date, yes_no,
- * single_choice, multi_choice, attachment, auto, calculated, declaration.
- * Layouts: fields, table, repeating_table, church_table, two_column_items, matrix,
- * blocks, narrative. A church_table may set `card_layout` to render one compact
- * card per church row instead of a wide table, and `require_church_rows` to
- * block submission when the subject's church register is empty.
+ * Schema v2 (docs/form-definition-v2.md): field types and layouts are listed in
+ * DefinitionValidator, the one validator shared with the form builder. A
+ * church_table may set `card_layout` to render one compact card per church row
+ * instead of a wide table, and `require_church_rows` to block submission when
+ * the subject's church register is empty.
  */
 final class Definition
 {
-    public const FIELD_TYPES = [
-        'integer', 'decimal', 'percent', 'currency', 'text', 'long_text', 'date',
-        'yes_no', 'single_choice', 'multi_choice', 'attachment', 'auto', 'calculated', 'declaration',
-    ];
+    public const FIELD_TYPES = DefinitionValidator::FIELD_TYPES;
 
-    public const LAYOUTS = [
-        'fields', 'table', 'repeating_table', 'church_table', 'two_column_items', 'matrix', 'blocks', 'narrative',
-    ];
+    public const LAYOUTS = DefinitionValidator::LAYOUTS;
 
-    /** @param array<string, mixed> $data */
-    public function __construct(public readonly array $data)
+    /** @var array<string, mixed> the definition as schema v2 */
+    public readonly array $data;
+
+    /**
+     * A v1 document is upgraded first (L106): the engine only ever sees schema v2.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function __construct(array $data)
     {
+        $this->data = DefinitionUpgrader::toV2($data);
         $this->validate();
+    }
+
+    public function entryMode(): string
+    {
+        return $this->data['entry_mode'] ?? 'district';
     }
 
     public function key(): string
@@ -87,17 +91,14 @@ final class Definition
                 continue;
             }
 
-            foreach ($section['fields'] ?? [] as $field) {
-                $out[] = $this->normaliseField($field, $sectionKey, $layout);
-            }
-            foreach ($section['items'] ?? [] as $field) {
-                $out[] = $this->normaliseField($field, $sectionKey, $layout);
+            // Row markers (heading, blank) have no key and no answer, wherever they sit.
+            foreach ([...($section['fields'] ?? []), ...($section['items'] ?? [])] as $field) {
+                if (! self::isMarker($field)) {
+                    $out[] = $this->normaliseField($field, $sectionKey, $layout);
+                }
             }
             foreach ($section['rows'] ?? [] as $row) {
-                if (($row['type'] ?? null) === 'heading' || ($row['type'] ?? null) === 'blank') {
-                    continue;
-                }
-                if ($layout === 'repeating_table') {
+                if (self::isMarker($row) || $layout === 'repeating_table') {
                     continue; // repeating rows are column-defined, not scalar fields
                 }
                 $out[] = $this->normaliseField($row, $sectionKey, $layout);
@@ -196,8 +197,10 @@ final class Definition
     public function blockDefinition(array $section): self
     {
         return new self([
+            'schema_version' => DefinitionUpgrader::VERSION,
             'key' => $this->data['key'].'/'.$section['key'],
             'cycle' => $this->data['cycle'],
+            'entry_mode' => $this->entryMode(),
             'sections' => $this->blockSections($section),
         ]);
     }
@@ -237,6 +240,11 @@ final class Definition
         return $out;
     }
 
+    private static function isMarker(mixed $element): bool
+    {
+        return ! is_array($element) || in_array($element['type'] ?? null, DefinitionValidator::MARKER_TYPES, true);
+    }
+
     private function normaliseField(array $field, string $sectionKey, string $layout): array
     {
         return [
@@ -256,122 +264,21 @@ final class Definition
             'min' => $field['min'] ?? null,
             'max' => $field['max'] ?? null,
             'default_expr' => $field['default_expr'] ?? null,
+            'visible_if' => $field['visible_if'] ?? null,
+            'step' => $field['step'] ?? null,
         ];
     }
 
     private function validate(): void
     {
-        foreach (['key', 'cycle', 'sections'] as $required) {
-            if (empty($this->data[$required])) {
-                throw new InvalidArgumentException("Form definition is missing '{$required}'");
-            }
+        // Structural rules only (D45): the full v2 rules run where a definition is published (the
+        // form builder, FormSeeder); a version published under the older rules must still load.
+        $issues = DefinitionValidator::structural($this->data);
+        if ($issues !== []) {
+            $key = is_scalar($this->data['key'] ?? null) ? (string) $this->data['key'] : '?';
+            $first = $issues[0];
+            $where = $first['path'] !== null ? " at {$first['path']}" : '';
+            throw new InvalidArgumentException("Form '{$key}'{$where}: {$first['message']} ({$first['code']})");
         }
-        // D59 (weekly), D32/D39 (annual): every reporting cycle the periods are generated for.
-        if (! in_array($this->data['cycle'], ReportingRules::CYCLES, true)) {
-            throw new InvalidArgumentException("Form '{$this->data['key']}': unknown cycle '{$this->data['cycle']}'");
-        }
-
-        $keys = [];
-        $sectionKeys = [];
-        foreach ($this->sections() as $section) {
-            $this->validateSection($section, $keys);
-            if (in_array($section['key'], $sectionKeys, true)) {
-                throw new InvalidArgumentException("Form '{$this->data['key']}': duplicate section key '{$section['key']}'");
-            }
-            $sectionKeys[] = $section['key'];
-        }
-        foreach ($this->checks() as $check) {
-            $this->validateCheck($check);
-        }
-    }
-
-    /** @param list<string> $keys */
-    private function validateSection(array $section, array &$keys): void
-    {
-        if (empty($section['key']) || empty($section['layout'])) {
-            throw new InvalidArgumentException("Form '{$this->data['key']}': every section needs key and layout");
-        }
-        if (! in_array($section['layout'], self::LAYOUTS, true)) {
-            throw new InvalidArgumentException("Form '{$this->data['key']}': unknown layout '{$section['layout']}'");
-        }
-
-        foreach ($section['rows'] ?? [] as $row) {
-            $this->validateFieldKeys($row, $keys);
-        }
-        foreach ($section['fields'] ?? [] as $field) {
-            $this->validateFieldKeys($field, $keys);
-        }
-        foreach ($section['items'] ?? [] as $item) {
-            $this->validateFieldKeys($item, $keys);
-        }
-        foreach ($this->columnsOf($section) as $column) {
-            if (empty($column['key'])) {
-                throw new InvalidArgumentException("Form '{$this->data['key']}': table column missing key");
-            }
-            $this->validateType($column);
-            $this->validateExpr($column['calc'] ?? null, "column '{$column['key']}'");
-        }
-        foreach ($section['row_checks'] ?? [] as $check) {
-            $this->validateCheck($check);
-        }
-        foreach ($section['block_checks'] ?? [] as $check) {
-            $this->validateCheck($check);
-        }
-        foreach ($section['block_sections'] ?? [] as $inner) {
-            if (($inner['layout'] ?? null) === 'blocks' || ($inner['layout'] ?? null) === 'church_table') {
-                throw new InvalidArgumentException("Form '{$this->data['key']}': blocks cannot nest blocks or church tables");
-            }
-            $this->validateSection($inner, $keys);
-        }
-    }
-
-    /** @param list<string> $keys */
-    private function validateFieldKeys(array $field, array &$keys): void
-    {
-        if (in_array($field['type'] ?? null, ['heading', 'blank'], true)) {
-            return;
-        }
-        if (empty($field['key'])) {
-            throw new InvalidArgumentException("Form '{$this->data['key']}': field missing key");
-        }
-        if (in_array($field['key'], $keys, true)) {
-            throw new InvalidArgumentException("Form '{$this->data['key']}': duplicate field key '{$field['key']}'");
-        }
-        $keys[] = $field['key'];
-        $this->validateType($field);
-        $this->validateExpr($field['calc'] ?? null, "field '{$field['key']}'");
-    }
-
-    private function validateType(array $field): void
-    {
-        $type = $field['type'] ?? 'integer';
-        if (! in_array($type, self::FIELD_TYPES, true)) {
-            throw new InvalidArgumentException("Form '{$this->data['key']}': unknown type '{$type}'");
-        }
-    }
-
-    private function validateExpr(?string $expr, string $where): void
-    {
-        if ($expr === null) {
-            return;
-        }
-        try {
-            Parser::parse($expr);
-        } catch (FormulaException $e) {
-            throw new InvalidArgumentException("Form '{$this->data['key']}' {$where}: bad formula '{$expr}': {$e->getMessage()}");
-        }
-    }
-
-    private function validateCheck(array $check): void
-    {
-        foreach (['id', 'severity', 'expr'] as $required) {
-            if (empty($check[$required])) {
-                throw new InvalidArgumentException("Form '{$this->data['key']}': check missing '{$required}'");
-            }
-        }
-        if (! in_array($check['severity'], ['error', 'warning'], true)) {
-            throw new InvalidArgumentException("Form '{$this->data['key']}': check '{$check['id']}' bad severity");
-        }
-        $this->validateExpr($check['expr'], "check '{$check['id']}'");
     }
 }

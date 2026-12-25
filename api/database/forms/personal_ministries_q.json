@@ -1,4 +1,5 @@
 {
+  "schema_version": 2,
   "key": "personal_ministries_q",
   "display_name": "Personal Ministries Quarterly Report",
   "title": {
@@ -7,8 +8,8 @@
   },
   "cycle": "quarterly",
   "subject_level": "district",
+  "entry_mode": "district",
   "owner_department": "personal_ministry_amr_men",
-  "scope_switch": null,
   "header": [
     {
       "key": "quarter_year",
@@ -34,7 +35,6 @@
       "title": {
         "en": "ACTIVITIES"
       },
-      "assigned_role": null,
       "layout": "two_column_items",
       "items": [
         {
@@ -109,23 +109,29 @@
           "no": "7",
           "key": "i7",
           "label": {
-            "en": "Bible Correspondence School Enrolment (VOP, etc)"
+            "en": "Bible Correspondence School Enrolment (VOP, etc.)"
           },
           "type": "integer",
           "required": true,
           "zero": "allowed",
-          "column": "left"
+          "column": "left",
+          "_notes": {
+            "label_source": "Bible Correspondence School Enrolment (VOP, etc)"
+          }
         },
         {
           "no": "8",
           "key": "i8",
           "label": {
-            "en": "Bible Correspondence School Graduates (VOP, etc)"
+            "en": "Bible Correspondence School Graduates (VOP, etc.)"
           },
           "type": "integer",
           "required": true,
           "zero": "allowed",
-          "column": "left"
+          "column": "left",
+          "_notes": {
+            "label_source": "Bible Correspondence School Graduates (VOP, etc)"
+          }
         },
         {
           "no": "9",
@@ -142,24 +148,30 @@
           "no": "10",
           "key": "i10",
           "label": {
-            "en": "The number of Community Services Conducted"
+            "en": "Number of community services conducted"
           },
           "type": "integer",
           "required": true,
           "zero": "allowed",
           "column": "left",
-          "default_expr": "monthly_sum('c.c9')"
+          "default_expr": "monthly_sum('c.c9')",
+          "_notes": {
+            "label_source": "The number of Community Services Conducted"
+          }
         },
         {
           "no": "11",
           "key": "i11",
           "label": {
-            "en": "How many participated in the Community Services"
+            "en": "Number who participated in community services"
           },
           "type": "integer",
           "required": true,
           "zero": "allowed",
-          "column": "left"
+          "column": "left",
+          "_notes": {
+            "label_source": "How many participated in the Community Services"
+          }
         },
         {
           "no": "12",
@@ -187,12 +199,15 @@
           "no": "13",
           "key": "i14",
           "label": {
-            "en": "Number of active Small groups (Home and Church)"
+            "en": "Number of active small groups (Home and Church)"
           },
           "type": "integer",
           "required": true,
           "zero": "allowed",
-          "column": "left"
+          "column": "left",
+          "_notes": {
+            "label_source": "Number of active Small groups (Home and Church)"
+          }
         },
         {
           "no": "15",
@@ -210,12 +225,15 @@
           "no": "16",
           "key": "i16",
           "label": {
-            "en": "Churches Participated This Quarter"
+            "en": "Churches that participated this quarter"
           },
           "type": "integer",
           "required": true,
           "zero": "allowed",
-          "column": "right"
+          "column": "right",
+          "_notes": {
+            "label_source": "Churches Participated This Quarter"
+          }
         },
         {
           "no": "17",
@@ -232,12 +250,15 @@
           "no": "18",
           "key": "i18",
           "label": {
-            "en": "Food/Clothing/cash, etc Value in Ugsh."
+            "en": "Food, clothing, cash, etc. (value in UGX)"
           },
           "type": "currency",
           "required": true,
           "zero": "allowed",
-          "column": "right"
+          "column": "right",
+          "_notes": {
+            "label_source": "Food/Clothing/cash, etc Value in Ugsh."
+          }
         },
         {
           "no": "19",
@@ -378,7 +399,6 @@
       "title": {
         "en": "DECLARATION"
       },
-      "assigned_role": null,
       "layout": "fields",
       "fields": [
         {
@@ -429,6 +449,6 @@
   "print": {
     "paper": "A4",
     "orientation": "portrait",
-    "template": "paper"
+    "font_pt": 9
   }
 }

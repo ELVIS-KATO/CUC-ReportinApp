@@ -1,0 +1,776 @@
+{
+  "schema_version": 2,
+  "key": "health_local_church_q",
+  "display_name": "Local Church Health Ministries Quarterly Report",
+  "title": {
+    "en": "LOCAL CHURCH REPORTING FORM",
+    "lg": null
+  },
+  "subtitle": {
+    "en": "(To be filled and submitted on the 12th Sabbath of every Quarter)"
+  },
+  "cycle": "quarterly",
+  "subject_level": "church",
+  "entry_mode": "per_church",
+  "owner_department": "health_ministries",
+  "_notes": {
+    "status": "DRAFT (L117). Never published by FormSeeder; moves to database/forms/ only after the owner answers the questions below.",
+    "source": "docs/paper-forms/health/Local_church_H_Rep3.jpg (front, items 1-12) and Local_church_B_Rep3.jpg (back, items 13-17), INVENTORY #14. Health set document 3 (hand-written number, P70). Two sides of one sheet, kept as pages 1 and 2 (D22).",
+    "letterhead": "The front carries the Adventist Health Ministries letterhead (logo; Central Uganda Conference / Adventist Health Ministries; Kireka Hill 2Km from Jinja Road, Tel, Email) and both sides the SDA | Health Ministries footer logos. The print takes its letterhead from settings (rule 10); see HL-N1.",
+    "wording": "D9 corrections from the INVENTORY table (#51, #52, #54-#62) are applied; the paper's own words are kept in _notes.label_source.",
+    "entry": "L114: per_church. subject_level church: one report per church, filled by the district pastor for a church of the district (SubmissionService::subjectFor), until HL-N2 is answered."
+  },
+  "_questions": [
+    {
+      "id": "P37",
+      "text": "Paper size of the Health sheets (A4 or Letter) cannot be measured from the photos. The draft prints A4 portrait (D44)."
+    },
+    {
+      "id": "P38",
+      "text": "The role of the person in \"Signed by\" (the Health Ministries Director?). The draft prints the person who sent the report (sign_off role submitter)."
+    },
+    {
+      "id": "P39",
+      "text": "Item 2 \"Level of Participation (0-10)\": whose participation (the health professionals'?), and is it a 0-10 rating? The draft has a whole number from 0 to 10."
+    },
+    {
+      "id": "P40",
+      "text": "\"Quarter Ending: Month ... Year ...\": the app takes it from the period. Should it print the last month of the quarter? The draft prints the period label and the year, as there is no \"last month of the period\" source yet."
+    },
+    {
+      "id": "P69",
+      "text": "Item 8 \"Storage Cabin\": is \"Storage Cabinet\" meant? The draft keeps the paper's \"Storage Cabin\" until confirmed."
+    },
+    {
+      "id": "P70",
+      "text": "Who wrote the 1/2/3 set numbers, and are there more documents in the Health set? This form is document 3."
+    },
+    {
+      "id": "HL-N1",
+      "text": "The Health forms carry their own department letterhead (Health logo, Kireka Hill address, health telephone and e-mail) and footer logos, unlike the conference letterhead every other form prints. Should the print use a per-department letterhead from settings (a new setting), or the conference letterhead?"
+    },
+    {
+      "id": "HL-N2",
+      "text": "Who fills it in the app: the district pastor for each church (possible today), or the church's Health Ministries Director, who has no account or role yet? The Director's name, telephone and e-mail are typed on the form."
+    },
+    {
+      "id": "HL-N3",
+      "text": "The subtitle sets the deadline \"the 12th Sabbath of every Quarter\". Should the reporting policy's due rule follow it (a due date that moves with the 12th Sabbath), or stay the conference default?"
+    },
+    {
+      "id": "HL-N4",
+      "text": "Which answers are required to send? The draft requires the twelve Yes/No questions (items 1, 3-6, 9-14) and nothing else; counts and texts may be left blank."
+    },
+    {
+      "id": "HL-N5",
+      "text": "Item 6: must the four seminar classes add up to \"Total Number of Seminars\" (a warning when they differ)? The draft has no such check. Item 9: Total is calculated as SDA + non-SDA. Item 12: the families \"of standard\" cannot exceed those visited (an error in the draft, as INVENTORY states)."
+    },
+    {
+      "id": "HL-N6",
+      "text": "The paper prints 3 dotted lines for item 13's first answer and 4 for the others; a long answer in a fields section prints 3 ruled lines. Accept, or add a per-field printed line count (a schema change)?"
+    },
+    {
+      "id": "HL-N8",
+      "text": "Item 13 \"Community Service:\" is a heading line on the paper with two questions under it. The schema allows a heading marker in a fields section, but the PHP engine (Definition::fields) does not skip markers in fields or items (only in rows), so a heading there fails on recalculation. The draft therefore puts \"Community Service:\" at the start of the first question's label. Lead: fix the engine so the heading can stand on its own line?"
+    },
+    {
+      "id": "HL-N7",
+      "text": "The follow-up blanks (\"No. of Meetings held\", \"If Yes, please specify\" and the like) print always, as on the paper. Should the app hide them while the Yes/No answer is No (visible_if; a hidden item is not printed either)?"
+    }
+  ],
+  "header": [
+    {
+      "key": "quarter_ending",
+      "type": "auto",
+      "source": "period.label",
+      "label": {
+        "en": "Quarter Ending: Month"
+      },
+      "_notes": {
+        "question": "P40"
+      }
+    },
+    {
+      "key": "year",
+      "type": "auto",
+      "source": "period.year",
+      "label": {
+        "en": "Year"
+      }
+    },
+    {
+      "key": "church",
+      "type": "auto",
+      "source": "church.name",
+      "label": {
+        "en": "Church"
+      }
+    },
+    {
+      "key": "church_district",
+      "type": "auto",
+      "source": "district.name",
+      "label": {
+        "en": "Church District"
+      }
+    }
+  ],
+  "sections": [
+    {
+      "key": "director",
+      "layout": "fields",
+      "fields": [
+        {
+          "key": "director_name",
+          "label": {
+            "en": "Health Ministries Director"
+          },
+          "type": "text"
+        },
+        {
+          "key": "director_tel",
+          "label": {
+            "en": "Tel"
+          },
+          "type": "text"
+        },
+        {
+          "key": "director_email",
+          "label": {
+            "en": "Email"
+          },
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "key": "front",
+      "layout": "fields",
+      "fields": [
+        {
+          "no": "1",
+          "key": "committee",
+          "label": {
+            "en": "Availability of a Functional Health Committee?"
+          },
+          "type": "yes_no",
+          "required": true
+        },
+        {
+          "key": "committee_meetings",
+          "label": {
+            "en": "No. of Meetings held"
+          },
+          "type": "integer",
+          "min": 0
+        },
+        {
+          "no": "2",
+          "key": "health_professionals",
+          "label": {
+            "en": "Number of Health Professionals in your church"
+          },
+          "type": "integer",
+          "min": 0
+        },
+        {
+          "key": "participation_level",
+          "label": {
+            "en": "Level of Participation (0-10)"
+          },
+          "type": "integer",
+          "min": 0,
+          "max": 10,
+          "_notes": {
+            "question": "P39"
+          }
+        },
+        {
+          "no": "3",
+          "key": "wellness_club",
+          "label": {
+            "en": "Availability of an inducted Health & Wellness Club?"
+          },
+          "type": "yes_no",
+          "required": true
+        },
+        {
+          "key": "club_registration_no",
+          "label": {
+            "en": "Registration No."
+          },
+          "type": "text"
+        },
+        {
+          "no": "4",
+          "key": "sermon",
+          "label": {
+            "en": "Was a health sermon preached in your church?"
+          },
+          "type": "yes_no",
+          "required": true
+        },
+        {
+          "key": "sermons",
+          "label": {
+            "en": "No. of Sermons"
+          },
+          "type": "integer",
+          "min": 0
+        },
+        {
+          "no": "5",
+          "key": "topic",
+          "label": {
+            "en": "Was a health Topic taught in your church?"
+          },
+          "type": "yes_no",
+          "required": true
+        },
+        {
+          "key": "topics",
+          "label": {
+            "en": "No. of Topics"
+          },
+          "type": "integer",
+          "min": 0
+        },
+        {
+          "no": "6",
+          "key": "seminar",
+          "label": {
+            "en": "Was a health seminar hosted in your church?"
+          },
+          "type": "yes_no",
+          "required": true,
+          "_notes": {
+            "label_source": "Health seminar hosted in your church?"
+          }
+        },
+        {
+          "key": "seminars",
+          "label": {
+            "en": "Total Number of Seminars"
+          },
+          "type": "integer",
+          "min": 0
+        },
+        {
+          "key": "seminars_note",
+          "type": "static_text",
+          "text": {
+            "en": "(Classify the seminars by writing the number of seminars in the boxes)"
+          }
+        },
+        {
+          "key": "seminars_lifestyle",
+          "label": {
+            "en": "Lifestyle (NCDs)"
+          },
+          "type": "integer",
+          "min": 0
+        },
+        {
+          "key": "seminars_revival",
+          "label": {
+            "en": "Health Revival"
+          },
+          "type": "integer",
+          "min": 0
+        },
+        {
+          "key": "seminars_evangelism",
+          "label": {
+            "en": "Health Evangelism"
+          },
+          "type": "integer",
+          "min": 0
+        },
+        {
+          "key": "seminars_leadership",
+          "label": {
+            "en": "Health Leadership"
+          },
+          "type": "integer",
+          "min": 0
+        },
+        {
+          "no": "7",
+          "key": "facilities",
+          "label": {
+            "en": "Does your church have the following in place? Tick all that are available."
+          },
+          "type": "checkbox_group",
+          "options": [
+            {
+              "value": "toilet",
+              "label": {
+                "en": "Clean toilet/latrine"
+              }
+            },
+            {
+              "value": "compound",
+              "label": {
+                "en": "Clean and Neat Compound"
+              }
+            },
+            {
+              "value": "trees",
+              "label": {
+                "en": "Tree(s)"
+              }
+            },
+            {
+              "value": "flowers",
+              "label": {
+                "en": "Flower(s)"
+              }
+            },
+            {
+              "value": "utensil_rack",
+              "label": {
+                "en": "Utensil Rack/stand"
+              }
+            },
+            {
+              "value": "waste_pit",
+              "label": {
+                "en": "Waste disposal pit"
+              }
+            },
+            {
+              "value": "diaper_pit",
+              "label": {
+                "en": "Diaper Pit"
+              }
+            },
+            {
+              "value": "waste_bins",
+              "label": {
+                "en": "Waste Bins"
+              }
+            },
+            {
+              "value": "bin_liners",
+              "label": {
+                "en": "Bin liners"
+              }
+            },
+            {
+              "value": "handwashing",
+              "label": {
+                "en": "Access to water and soap for Handwashing"
+              }
+            },
+            {
+              "value": "drinking_water",
+              "label": {
+                "en": "Access to water for Drinking"
+              }
+            }
+          ],
+          "_notes": {
+            "label_source": "Does your church have the following in place? Tick all that is available.",
+            "paper": "11 tick boxes in 3 printed rows of 4, 5 and 2."
+          }
+        },
+        {
+          "no": "8",
+          "key": "equipment",
+          "label": {
+            "en": "Please tick all the health diagnostic and therapeutic equipment available at your church."
+          },
+          "type": "checkbox_group",
+          "options": [
+            {
+              "value": "bp_machine",
+              "label": {
+                "en": "BP Machine"
+              }
+            },
+            {
+              "value": "thermometer",
+              "label": {
+                "en": "Infrared thermometer"
+              }
+            },
+            {
+              "value": "glucometer",
+              "label": {
+                "en": "Glucometer"
+              }
+            },
+            {
+              "value": "otc_drugs",
+              "label": {
+                "en": "Over the counter drugs"
+              }
+            },
+            {
+              "value": "weigh_scale",
+              "label": {
+                "en": "Weigh scale"
+              }
+            },
+            {
+              "value": "hb_lipid_meter",
+              "label": {
+                "en": "Hb & Lipid Meter"
+              }
+            },
+            {
+              "value": "height_board",
+              "label": {
+                "en": "Height board"
+              }
+            },
+            {
+              "value": "bmi_chart",
+              "label": {
+                "en": "BMI Chart"
+              }
+            },
+            {
+              "value": "first_aid_box",
+              "label": {
+                "en": "First Aid Box"
+              }
+            },
+            {
+              "value": "health_banner",
+              "label": {
+                "en": "Health Banner"
+              }
+            },
+            {
+              "value": "privacy_screen",
+              "label": {
+                "en": "Privacy screen"
+              }
+            },
+            {
+              "value": "storage",
+              "label": {
+                "en": "Storage Cabin"
+              },
+              "_notes": {
+                "question": "P69"
+              }
+            },
+            {
+              "value": "couch",
+              "label": {
+                "en": "Couch"
+              },
+              "_notes": {
+                "label_source": "a Couch"
+              }
+            },
+            {
+              "value": "health_tent",
+              "label": {
+                "en": "Health tent"
+              },
+              "_notes": {
+                "label_source": "a health tent"
+              }
+            }
+          ],
+          "_notes": {
+            "label_source": "Please tick all the health diagnostic & therapeutic equipment available at your church?",
+            "paper": "14 tick boxes in 3 printed rows of 4, 5 and 5."
+          }
+        },
+        {
+          "no": "9",
+          "key": "camp",
+          "label": {
+            "en": "Did you conduct a Health/Medical camp this quarter?"
+          },
+          "type": "yes_no",
+          "required": true
+        },
+        {
+          "key": "camps",
+          "label": {
+            "en": "No. of Camps"
+          },
+          "type": "integer",
+          "min": 0
+        },
+        {
+          "key": "camp_attended_note",
+          "type": "static_text",
+          "text": {
+            "en": "Number of persons who attended:"
+          },
+          "_notes": {
+            "label_source": "Number of Persons attended."
+          }
+        },
+        {
+          "key": "camp_attended_sda",
+          "label": {
+            "en": "SDA"
+          },
+          "type": "integer",
+          "min": 0
+        },
+        {
+          "key": "camp_attended_non_sda",
+          "label": {
+            "en": "non-SDA"
+          },
+          "type": "integer",
+          "min": 0
+        },
+        {
+          "key": "camp_attended_total",
+          "label": {
+            "en": "Total"
+          },
+          "type": "integer",
+          "calc": "sum($camp_attended_sda, $camp_attended_non_sda)",
+          "_notes": {
+            "question": "HL-N5"
+          }
+        },
+        {
+          "no": "10",
+          "key": "blood_drive",
+          "label": {
+            "en": "Did you organize/host a blood donation drive?"
+          },
+          "type": "yes_no",
+          "required": true,
+          "_notes": {
+            "label_source": "Did you organize/host blood donation drive?"
+          }
+        },
+        {
+          "key": "blood_units",
+          "label": {
+            "en": "Units of blood"
+          },
+          "type": "integer",
+          "min": 0
+        },
+        {
+          "no": "11",
+          "key": "evangelism",
+          "label": {
+            "en": "Is your Department involved in any evangelistic outreach programme?"
+          },
+          "type": "yes_no",
+          "required": true
+        },
+        {
+          "key": "evangelism_baptized",
+          "label": {
+            "en": "Number of persons baptized from your department's contribution to evangelism"
+          },
+          "type": "integer",
+          "min": 0,
+          "_notes": {
+            "label_source": "Number of persons baptized from your department contribution to evangelism"
+          }
+        },
+        {
+          "no": "12",
+          "key": "afhm",
+          "label": {
+            "en": "Do you implement the Adventist Family Health Model (AFHM) project?"
+          },
+          "type": "yes_no",
+          "required": true
+        },
+        {
+          "key": "afhm_visited",
+          "label": {
+            "en": "Number of Families/homes visited and assessed"
+          },
+          "type": "integer",
+          "min": 0
+        },
+        {
+          "key": "afhm_standard",
+          "label": {
+            "en": "of which (number) are of standard"
+          },
+          "type": "integer",
+          "min": 0,
+          "_notes": {
+            "label_source": "of which ____ are of standard."
+          }
+        }
+      ]
+    },
+    {
+      "key": "back",
+      "layout": "fields",
+      "fields": [
+        {
+          "no": "13",
+          "key": "outreach",
+          "label": {
+            "en": "Community Service: Have you conducted any community health outreach service?"
+          },
+          "type": "yes_no",
+          "required": true,
+          "_notes": {
+            "label_source": "13. Community Service: (a heading line) / Have you Conducted any community health outreach service?",
+            "question": "HL-N8"
+          }
+        },
+        {
+          "key": "outreach_details",
+          "label": {
+            "en": "If Yes, Please specify (e.g. community cleaning, bush clearance etc.)"
+          },
+          "type": "long_text",
+          "_notes": {
+            "paper_lines": 3,
+            "question": "HL-N6"
+          }
+        },
+        {
+          "key": "community_project",
+          "label": {
+            "en": "Are you currently involved in any community project(s)?"
+          },
+          "type": "yes_no",
+          "required": true,
+          "_notes": {
+            "label_source": "Are you currently involved in any community project (s)?"
+          }
+        },
+        {
+          "key": "community_project_types",
+          "label": {
+            "en": "If yes, please indicate the type(s). (e.g. cooking class, drug abuse awareness, dispensary etc)"
+          },
+          "type": "long_text",
+          "_notes": {
+            "label_source": "If yes, please indicate the type (s). (e.g. cooking class, drug abuse awareness, dispensary etc)",
+            "paper_lines": 4
+          }
+        },
+        {
+          "no": "14",
+          "key": "programme",
+          "label": {
+            "en": "Is there any health programme you would like to report on?"
+          },
+          "type": "yes_no",
+          "required": true
+        },
+        {
+          "key": "programme_report",
+          "label": {
+            "en": "If Yes, please use this space to report"
+          },
+          "type": "long_text",
+          "_notes": {
+            "paper_lines": 4
+          }
+        },
+        {
+          "no": "15",
+          "key": "challenges",
+          "label": {
+            "en": "List down any challenges you face as a department or individual in carrying out your activities."
+          },
+          "type": "long_text",
+          "_notes": {
+            "paper_lines": 4
+          }
+        },
+        {
+          "no": "16",
+          "key": "assistance",
+          "label": {
+            "en": "In case you need any assistance from the conference in your department, please specify below"
+          },
+          "type": "long_text",
+          "_notes": {
+            "label_source": "In case you need any assistance from the conference in your department, Please specify below",
+            "paper_lines": 4
+          }
+        },
+        {
+          "no": "17",
+          "key": "future_plans",
+          "label": {
+            "en": "Please list your department's future plans for your church in the next quarter."
+          },
+          "type": "long_text",
+          "_notes": {
+            "label_source": "Please List your department's future plans for your church in the next quarter.",
+            "paper_lines": 4
+          }
+        }
+      ]
+    },
+    {
+      "key": "signed",
+      "layout": "sign_off",
+      "entries": [
+        {
+          "role": "submitter",
+          "label": {
+            "en": "Signed by"
+          }
+        }
+      ],
+      "_notes": {
+        "paper": "Signed by ________ on this date of ________ (no role printed).",
+        "question": "P38"
+      }
+    },
+    {
+      "key": "cc",
+      "layout": "fields",
+      "fields": [
+        {
+          "key": "cc_note",
+          "type": "static_text",
+          "text": {
+            "en": "cc. District/Zone Leader"
+          }
+        }
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "id": "hl-afhm-standard",
+      "severity": "error",
+      "expr": "$afhm_standard > $afhm_visited",
+      "message": {
+        "en": "The families/homes of standard cannot exceed the families/homes visited and assessed."
+      }
+    }
+  ],
+  "pages": [
+    {
+      "no": 1,
+      "sections": [
+        "director",
+        "front"
+      ]
+    },
+    {
+      "no": 2,
+      "sections": [
+        "back",
+        "signed",
+        "cc"
+      ]
+    }
+  ],
+  "print": {
+    "paper": "A4",
+    "orientation": "portrait",
+    "font_pt": 10
+  }
+}

@@ -186,17 +186,7 @@ final class SubmissionService
             if (! $prefill) {
                 continue;
             }
-            $value = match (true) {
-                $prefill === 'user.name' => $user?->name,
-                $prefill === 'period.label' => $submission->period?->label,
-                $prefill === 'districts_in_zone' => $submission->zone_id
-                    ? count(StructureTimeline::districtIds((int) $submission->zone_id, $submission->period->starts_on->toDateString(), (int) $submission->conference_id))
-                    : null,
-                // church_count.<type key> and church_count.congregations (every listed church), L82.
-                str_starts_with($prefill, 'church_count.') => ($counts ??= self::contextData($submission)[1])[substr($prefill, 13)] ?? null,
-                $prefill === 'last_membership' => $stats['stats.6'] ?? null,
-                default => null,
-            };
+            $value = self::prefillValue($submission, (string) $prefill, $user, $counts, $stats);
             if ($value !== null) {
                 $answers[$field['section_key']][$field['key']] = $value;
                 $changed = true;
@@ -321,6 +311,34 @@ final class SubmissionService
     private static function isBlankCell(mixed $value): bool
     {
         return $value === null || $value === '';
+    }
+
+    /**
+     * The starting value a `prefill` names: register counts and cross-form figures, null when
+     * there is none.
+     *
+     * @param  array<string, int>|null  $counts  the church counts, filled on first use
+     * @param  array<string, mixed>  $stats
+     */
+    private static function prefillValue(Submission $submission, string $prefill, ?User $user, ?array &$counts, array $stats): mixed
+    {
+        return match (true) {
+            $prefill === 'user.name' => $user?->name,
+            $prefill === 'period.label' => $submission->period?->label,
+            $prefill === 'districts_in_zone' => $submission->zone_id
+                ? count(StructureTimeline::districtIds((int) $submission->zone_id, $submission->period->starts_on->toDateString(), (int) $submission->conference_id))
+                : null,
+            // church_count.<type key> and church_count.congregations (every listed church), L82.
+            str_starts_with($prefill, 'church_count.') => ($counts ??= self::contextData($submission)[1])[substr($prefill, 13)] ?? null,
+            $prefill === 'last_membership' => $stats['stats.6'] ?? null,
+            default => null,
+        };
+    }
+
+    /** A read-only field with a `prefill` holds a server value (R11): the client never writes it. */
+    private static function serverPrefilled(array $field): bool
+    {
+        return ($field['read_only'] ?? false) && is_string($field['prefill'] ?? null) && $field['prefill'] !== '';
     }
 
     /**
@@ -1398,9 +1416,8 @@ final class SubmissionService
         $subject = strtoupper(preg_replace('/[^A-Z0-9]/', '', strtoupper(
             $submission->church?->name ?? $submission->district?->name ?? $submission->zone?->code ?? 'GEN',
         )));
-        $seq = Submission::withoutGlobalScope('conference')
-            ->where('conference_id', $submission->conference_id)
-            ->whereNotNull('reference_no')->count() + 1;
+        // L112: per conference and year, under a row lock (two sends at once never collide).
+        $seq = ReferenceSequence::next((int) $submission->conference_id, (int) $period->year);
 
         $prefix = Settings::instance()->referencePrefix((int) $submission->conference_id);
 
@@ -1521,20 +1538,26 @@ final class SubmissionService
                     continue;
                 }
                 $field = $scalarTypes[$key];
-                if (! empty($field['calc']) || ($field['read_only'] ?? false) && $field['type'] === 'auto') {
+                if (! empty($field['calc']) || ($field['read_only'] ?? false) && $field['type'] === 'auto' || $field['type'] === 'static_text' || self::serverPrefilled($field)) {
                     continue;
                 }
                 $out[$sectionKey][$key] = self::coerce($field['type'], $value);
             }
         }
 
-        // Server-owned auto values (period label, district, …) survive every save mode,
-        // including a full replace that never echoes them back.
+        // Server-owned auto values (period label, district, …) and read-only prefilled values (the
+        // register's church counts, R11) survive every save mode, including a full replace that
+        // never echoes them back. A read-only prefilled value a save once dropped is filled again.
+        $counts = null;
         foreach ($definition->fields() as $field) {
-            if (($field['type'] ?? null) !== 'auto' || ! ($field['read_only'] ?? false)) {
+            $auto = ($field['type'] ?? null) === 'auto' && ($field['read_only'] ?? false);
+            if (! $auto && ! self::serverPrefilled($field)) {
                 continue;
             }
             $existing = $submission->answers[$field['section_key']][$field['key']] ?? null;
+            if (($existing === null || $existing === '') && ! $auto && $submission->exists && $submission->period !== null) {
+                $existing = self::prefillValue($submission, (string) $field['prefill'], null, $counts, []);
+            }
             if ($existing !== null && $existing !== '') {
                 $out[$field['section_key']][$field['key']] = $existing;
             }
@@ -1556,9 +1579,42 @@ final class SubmissionService
             'text' => mb_substr(trim((string) $value), 0, 500),
             'long_text' => mb_substr(trim((string) $value), 0, 5000),
             'date' => self::coerceDate($value),
-            'single_choice', 'multi_choice', 'attachment', 'auto', 'calculated' => $value,
-            default => null,
+            'month' => self::coerceMonth($value),
+            'rating' => is_numeric($value) ? $value + 0 : null,
+            // Choices keep any text value on a draft (D45): an unknown option is refused at submit.
+            'single_choice' => is_scalar($value) ? mb_substr(trim((string) $value), 0, 200) : null,
+            'multi_choice', 'checkbox_group' => self::coerceChoices($value),
+            'attachment', 'auto', 'calculated' => $value,
+            default => null, // static_text and unknown types carry no answer
         };
+    }
+
+    /** A month is stored `YYYY-MM`; a full date is cut to its month. Anything else is blank. */
+    private static function coerceMonth(mixed $value): ?string
+    {
+        if (! is_string($value) || ! preg_match('/^(\d{4})-(0[1-9]|1[0-2])(-\d{2})?$/', trim($value), $m)) {
+            return null;
+        }
+
+        return $m[1].'-'.$m[2];
+    }
+
+    /** Several options: a list of distinct texts in the order given; blank when none. */
+    private static function coerceChoices(mixed $value): ?array
+    {
+        $values = is_array($value) ? $value : [$value];
+        $out = [];
+        foreach ($values as $v) {
+            if (! is_scalar($v) || is_bool($v)) {
+                continue;
+            }
+            $text = mb_substr(trim((string) $v), 0, 200);
+            if ($text !== '' && ! in_array($text, $out, true)) {
+                $out[] = $text;
+            }
+        }
+
+        return $out === [] ? null : $out;
     }
 
     private static function coerceDate(mixed $value): ?string

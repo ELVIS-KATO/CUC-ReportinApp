@@ -1,0 +1,370 @@
+{
+  "key": "youth_q",
+  "display_name": "Youth Ministries Quarterly Report",
+  "title": {
+    "en": "YOUTH MINISTRIES REPORTING ACTIVITIES",
+    "lg": null
+  },
+  "cycle": "quarterly",
+  "subject_level": "district",
+  "owner_department": "youth_chaplaincy_music",
+  "scope_switch": null,
+  "header": [
+    {
+      "key": "quarter_year",
+      "type": "auto",
+      "source": "period.label",
+      "label": {
+        "en": "QUARTER / YEAR"
+      }
+    },
+    {
+      "key": "district",
+      "type": "auto",
+      "source": "district.name",
+      "label": {
+        "en": "DISTRICT"
+      }
+    },
+    {
+      "key": "submitted_by",
+      "type": "auto",
+      "source": "pastor.name",
+      "label": {
+        "en": "SUBMITTED BY"
+      }
+    }
+  ],
+  "sections": [
+    {
+      "id": "A",
+      "key": "a",
+      "title": {
+        "en": "A. YOUTH MINISTRIES"
+      },
+      "assigned_role": null,
+      "layout": "table",
+      "columns": [
+        {
+          "key": "no",
+          "label": {
+            "en": "No."
+          }
+        },
+        {
+          "key": "indicator",
+          "label": {
+            "en": "Reporting Indicator"
+          }
+        },
+        {
+          "key": "value",
+          "label": {
+            "en": "Number"
+          }
+        }
+      ],
+      "rows": [
+        {
+          "no": "1",
+          "key": "a1",
+          "label": {
+            "en": "Number of active Adventurer, Pathfinder, Ambassador, and Young Adult Clubs/Ministries"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "min": 0
+        },
+        {
+          "no": "2",
+          "key": "a2",
+          "label": {
+            "en": "Number of Master guides and Senior Youth Leaders"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "min": 0
+        },
+        {
+          "no": "4",
+          "key": "a4_held",
+          "label": {
+            "en": "Investitures and Inductions held"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "min": 0
+        },
+        {
+          "no": "4",
+          "key": "a4_persons",
+          "label": {
+            "en": "including the number"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "min": 0
+        }
+      ]
+    },
+    {
+      "id": "A-MATRIX",
+      "key": "a_membership",
+      "title": {
+        "en": "Membership of each club/ministry, disaggregated by gender"
+      },
+      "assigned_role": null,
+      "layout": "matrix",
+      "rows": [
+        {
+          "key": "adventurer",
+          "label": {
+            "en": "Adventurer"
+          }
+        },
+        {
+          "key": "pathfinder",
+          "label": {
+            "en": "Pathfinder"
+          }
+        },
+        {
+          "key": "ambassador",
+          "label": {
+            "en": "Ambassador"
+          }
+        },
+        {
+          "key": "young_adult",
+          "label": {
+            "en": "Young Adult"
+          }
+        }
+      ],
+      "columns": [
+        {
+          "key": "male",
+          "label": {
+            "en": "Male"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "min": 0,
+          "total": "sum"
+        },
+        {
+          "key": "female",
+          "label": {
+            "en": "Female"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "min": 0,
+          "total": "sum"
+        },
+        {
+          "key": "total",
+          "label": {
+            "en": "Total"
+          },
+          "type": "integer",
+          "calc": "$male + $female",
+          "total": "sum"
+        }
+      ]
+    },
+    {
+      "id": "B",
+      "key": "b",
+      "title": {
+        "en": "B. PUBLIC CAMPUS MINISTRIES (PCM)"
+      },
+      "assigned_role": null,
+      "layout": "table",
+      "columns": [
+        {
+          "key": "no",
+          "label": {
+            "en": "No."
+          }
+        },
+        {
+          "key": "indicator",
+          "label": {
+            "en": "Reporting Indicator"
+          }
+        },
+        {
+          "key": "value",
+          "label": {
+            "en": "Number"
+          }
+        }
+      ],
+      "rows": [
+        {
+          "no": "1",
+          "key": "b1",
+          "label": {
+            "en": "Number of active PCM associations"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "min": 0
+        },
+        {
+          "no": "2",
+          "key": "b2",
+          "label": {
+            "en": "Number of students in association"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "min": 0
+        },
+        {
+          "no": "3",
+          "key": "b3",
+          "label": {
+            "en": "Number of students baptized through PCM initiatives"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "min": 0
+        }
+      ]
+    },
+    {
+      "id": "C",
+      "key": "c",
+      "title": {
+        "en": "C. CHAPLAINCY MINISTRIES"
+      },
+      "assigned_role": null,
+      "layout": "table",
+      "columns": [
+        {
+          "key": "no",
+          "label": {
+            "en": "No."
+          }
+        },
+        {
+          "key": "indicator",
+          "label": {
+            "en": "Reporting Indicator"
+          }
+        },
+        {
+          "key": "value",
+          "label": {
+            "en": "Number"
+          }
+        }
+      ],
+      "rows": [
+        {
+          "no": "1",
+          "key": "c1",
+          "label": {
+            "en": "Number of active chaplains serving in institutions"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "min": 0
+        },
+        {
+          "no": "2",
+          "key": "c2",
+          "label": {
+            "en": "Number of baptisms resulting from institutional ministry"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "min": 0
+        }
+      ]
+    },
+    {
+      "id": "D",
+      "key": "d",
+      "title": {
+        "en": "D. MUSIC MINISTRIES"
+      },
+      "assigned_role": null,
+      "layout": "table",
+      "columns": [
+        {
+          "key": "no",
+          "label": {
+            "en": "No."
+          }
+        },
+        {
+          "key": "indicator",
+          "label": {
+            "en": "Reporting Indicator"
+          }
+        },
+        {
+          "key": "value",
+          "label": {
+            "en": "Number"
+          }
+        }
+      ],
+      "rows": [
+        {
+          "no": "1",
+          "key": "d1",
+          "label": {
+            "en": "Number of active church choirs and organized singing groups"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "min": 0
+        },
+        {
+          "no": "2",
+          "key": "d2",
+          "label": {
+            "en": "Number of music training or capacity-building programs conducted"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "min": 0
+        },
+        {
+          "no": "3",
+          "key": "d3",
+          "label": {
+            "en": "Number of music evangelism or outreach activities conducted"
+          },
+          "type": "integer",
+          "required": true,
+          "zero": "allowed",
+          "min": 0
+        }
+      ]
+    }
+  ],
+  "checks": [],
+  "print": {
+    "paper": "A4",
+    "orientation": "portrait",
+    "template": "paper"
+  }
+}

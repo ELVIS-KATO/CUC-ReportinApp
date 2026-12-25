@@ -3,94 +3,92 @@
 namespace App\Services\Export;
 
 use App\Forms\LabelTokens;
+use App\Forms\Rating;
+use App\Forms\Visibility;
+use App\Models\Posting;
 use App\Models\Submission;
 use App\Models\SubmissionRevision;
 use App\Models\User;
+use App\Services\Export\Qr\QrRenderer;
 use App\Services\GivingAccess;
 use App\Services\SectionVisibility;
+use App\Services\SettingsService;
 use App\Services\SignOffService;
 use App\Services\Translations\FormLabels;
+use App\Support\ConferenceClock;
+use App\Support\Settings\Settings;
+use ArrayObject;
+use Carbon\CarbonImmutable;
+use DateTimeInterface;
+use Illuminate\Support\Collection;
 
 /**
- * Normalises a submission (definition + stored answers) into one print model that
- * both the PDF Blade view and the Excel export render. Every layout collapses to
- * a list of tables: columns (header labels) + rows (display cells).
+ * The one paper model of a report (L109, API_CONTRACT.md "Phase 4"): a list of print blocks in
+ * paper order with the letterhead, title block, meta line and footer around them. The PDF Blade
+ * view, the Excel sheet and the app's paper view (GET /submissions/{id}/paper) all render it, so
+ * screen, PDF and Excel match (D9, D30).
+ *
+ * Rules: hidden items (visible_if) never print; the viewer's section cut and the giving audit
+ * apply (D2, D27); label overlays (L11) and label tokens (D30, D72) apply; empty answers are dotted;
+ * there is never a "late" or "on time" mark (D53); the generic signature block is gone, the
+ * definition's sign_off sections carry the digital confirmations (D3).
  */
 final class PaperData
 {
+    /** The version of the JSON shape. */
+    public const MODEL = 1;
+
+    /** The revision actions that are a sent version of a report (each gets a verify token, L112). */
+    public const SENT_ACTIONS = SubmissionRevision::SENT_ACTIONS;
+
+    /** Default margins of `print.margins_mm` (docs/form-definition-v2.md 8.1). */
+    private const MARGINS = ['top' => 18, 'right' => 14, 'bottom' => 18, 'left' => 14];
+
+    /**
+     * The least bottom margin of every print: the footer band holds the QR code (PaperPrint::QR_MM)
+     * above a 3 mm edge and 1 mm clear of the body (L132). A larger margin of the form stays.
+     */
+    public const FOOTER_MM = 18;
+
+    /** Ruled lines the paper gives a narrative answer, and a long answer inside a fields section. */
+    private const NARRATIVE_LINES = 6;
+
+    private const LONG_TEXT_LINES = 3;
+
+    private const NUMERIC_TYPES = ['integer', 'decimal', 'percent', 'currency', 'calculated', 'rating'];
+
+    /** Places a percent prints with unless the definition sets `decimals` (95.3%). */
+    private const PERCENT_DECIMALS = 1;
+
+    /** Places any other non-whole number prints with unless the definition sets `decimals`. */
+    private const DECIMALS = 2;
+
     /** The language labels print in while a print is built (L11; English fallback per label). */
     private static string $locale = 'en';
 
-    /** @return array<string, mixed> */
-    public static function build(Submission $submission, ?User $viewer = null, string $locale = 'en'): array
+    /** The page of the model being built: table columns are fitted to it (ColumnFit). */
+    private static ?array $page = null;
+
+    /**
+     * @param  SubmissionRevision|null  $revision  a sent revision to show (its snapshot); null = the current answers
+     * @param  string  $context  the giving audit context: export, paper, verify
+     * @return array<string, mixed>
+     */
+    public static function build(Submission $submission, ?User $viewer = null, string $locale = 'en', ?SubmissionRevision $revision = null, string $context = 'export'): array
     {
-        return self::inLocale($locale, fn () => self::model($submission, $viewer, $locale));
-    }
-
-    /** @return array<string, mixed> */
-    private static function model(Submission $submission, ?User $viewer, string $locale): array
-    {
-        $definition = $submission->formVersion->definition;
-        $answers = $submission->answers ?? [];
-        if ($viewer !== null) {
-            // Section visibility (§10): the export shows only what this viewer may see.
-            [$definition, $answers] = SectionVisibility::filter($definition, $answers, $viewer, $submission);
-            // D2: an export that carries per-member giving is a read, audited once.
-            if (GivingAccess::givingSections($definition) !== []) {
-                GivingAccess::record($viewer, $submission, 'export');
-            }
-        }
-        // Saved form-label translations (L11), then D30, D72: the print shows the period's real
-        // months and year, exactly like the paper view.
-        $definition = FormLabels::overlay($definition, $submission->form->key, (int) $submission->conference_id);
-        $definition = LabelTokens::apply($definition, $submission->period);
-
-        $sections = [];
-        foreach ($definition['sections'] ?? [] as $section) {
-            $sections[] = self::section($section, $answers[$section['key']] ?? null);
-        }
-
-        $submitRevision = SubmissionRevision::query()
-            ->where('submission_id', $submission->id)
-            ->whereIn('action', ['submit', 'resubmit'])
-            ->latest('version')
-            ->first();
-        $warnings = collect($submitRevision?->snapshot['warnings'] ?? [])
-            ->map(fn ($w) => [
-                'message' => $w['message'] ?? '',
-                'note' => $submitRevision?->snapshot['warning_notes'][$w['id'] ?? ''] ?? null,
-            ])
-            ->values()
-            ->all();
-
-        return [
-            ...Letterhead::for((int) $submission->conference_id, $locale),
-            'form_title' => self::label($definition['title'] ?? null) ?: $submission->form->key,
-            'period_label' => $submission->period?->label ?? '',
-            'subject' => $submission->church ? $submission->church->name.' ('.$submission->district?->name.')' : ($submission->district?->name ?? $submission->zone?->name ?? ''),
-            'subject_level' => $submission->subject_type,
-            'reference_no' => $submission->reference_no ?? '—',
-            'status' => $submission->status,
-            'submitted_by' => $submission->submitter?->name,
-            'submitted_at' => $submission->submitted_at?->format('Y-m-d H:i'),
-            'received_at' => $submission->received_at?->format('Y-m-d H:i'),
-            // D50: an edited report says so (never "late" or "on time", D53).
-            'edited' => $submission->edit_count > 0 ? [
-                'count' => $submission->edit_count,
-                'at' => $submission->last_edited_at?->format('Y-m-d H:i'),
-                'by' => $submission->lastEditor?->name,
-            ] : null,
-            'sign_off' => $submission->form->requires_sign_off ? SignOffService::summary($submission) : null,
-            'orientation' => ($definition['print']['orientation'] ?? 'portrait') === 'landscape' ? 'landscape' : 'portrait',
-            'sections' => $sections,
-            'warnings' => $warnings,
-        ];
+        return self::inLocale($locale, fn () => self::model($submission, $viewer, $locale, $revision, $context));
     }
 
     /** A label in the print's language, falling back to English. */
     public static function label(mixed $label): string
     {
         return FormLabels::text($label, self::$locale);
+    }
+
+    /** The print's language while a model is being built. */
+    public static function locale(): string
+    {
+        return self::$locale;
     }
 
     /** Runs $callback with labels printing in $locale (the assembled export). */
@@ -105,196 +103,1226 @@ final class PaperData
         }
     }
 
-    /** @return array<string, mixed> one rendered section: title + list of {caption, columns, rows} tables */
-    private static function section(array $section, mixed $data): array
+    /** The sent versions of a report, oldest first (submit, resubmit and edit revisions). */
+    public static function sentRevisions(Submission $submission): Collection
     {
-        $tables = [];
-        $layout = $section['layout'] ?? 'fields';
+        return SubmissionRevision::query()->with('actor:id,name')
+            ->where('submission_id', $submission->id)
+            ->whereIn('action', self::SENT_ACTIONS)
+            ->orderBy('version')
+            ->get();
+    }
 
-        switch ($layout) {
-            case 'fields':
-            case 'narrative':
-            case 'declaration':
-                $tables[] = self::labelValueTable($section['fields'] ?? [], is_array($data) ? $data : []);
-                break;
-            case 'two_column_items':
-                $tables[] = self::labelValueTable($section['items'] ?? [], is_array($data) ? $data : []);
-                break;
-            case 'table':
-                $tables[] = self::tableRowsTable($section, is_array($data) ? $data : []);
-                break;
-            case 'matrix':
-            case 'church_table':
-                $tables[] = self::gridTable($section, is_array($data) ? $data : []);
-                break;
-            case 'repeating_table':
-                $tables[] = self::repeatingTable($section, is_array($data) ? $data : []);
-                break;
-            case 'blocks':
-                foreach ((array) $data as $blockKey => $block) {
-                    if (! is_array($block) || str_starts_with((string) $blockKey, '_totals')) {
-                        continue;
-                    }
-                    $caption = $block['_church_name'] ?? ($blockKey === '_district' ? 'Whole district' : ucfirst(str_replace('_', ' ', (string) $blockKey)));
-                    foreach ($section['block_sections'] ?? [] as $inner) {
-                        $innerTables = self::section($inner, $block[$inner['key']] ?? null)['tables'];
-                        foreach ($innerTables as $t) {
-                            $t['caption'] = $caption.(isset($t['caption']) ? ' — '.$t['caption'] : '');
-                            $tables[] = $t;
-                        }
-                    }
+    /** The page box of a definition's `print` (docs/form-definition-v2.md 8.1), sizes following the orientation. */
+    public static function page(array $definition): array
+    {
+        $print = is_array($definition['print'] ?? null) ? $definition['print'] : [];
+        $orientation = ($print['orientation'] ?? 'portrait') === 'landscape' ? 'landscape' : 'portrait';
+        $font = is_numeric($print['font_pt'] ?? null) ? max(8, $print['font_pt'] + 0) : 10;
+        $margins = self::MARGINS;
+        $given = $print['margins_mm'] ?? null;
+        if (is_numeric($given)) {
+            $margins = array_fill_keys(array_keys(self::MARGINS), $given + 0);
+        } elseif (is_array($given)) {
+            foreach (array_keys(self::MARGINS) as $side) {
+                if (is_numeric($given[$side] ?? null)) {
+                    $margins[$side] = $given[$side] + 0;
                 }
-                break;
+            }
         }
 
+        $margins['bottom'] = max($margins['bottom'], self::FOOTER_MM);
+
         return [
-            'key' => $section['key'],
-            'title' => self::label($section['title'] ?? null),
-            'review_panel' => ! empty($section['review_panel']),
-            'tables' => $tables,
+            'size' => 'A4',
+            'orientation' => $orientation,
+            'font_pt' => $font,
+            'margins_mm' => $margins,
+            'width_mm' => $orientation === 'landscape' ? 297 : 210,
+            'height_mm' => $orientation === 'landscape' ? 210 : 297,
         ];
     }
 
-    /** fields/items → two-column "item / value" table. */
-    private static function labelValueTable(array $fields, array $data): array
+    /** The address a verify code opens: the app's /verify/{token} (L112, L132), FRONTEND_URL in production. */
+    public static function verifyUrl(string $token): string
     {
-        $rows = [];
+        return rtrim((string) config('app.frontend_url'), '/').'/verify/'.$token;
+    }
+
+    /**
+     * The QR code of a shown sent version (D13, L132): its verify URL and the SVG that encodes it;
+     * null for a draft, a returned report or a version without a token.
+     *
+     * @return array{url: string, svg: string}|null
+     */
+    public static function qr(?string $token): ?array
+    {
+        if ($token === null || $token === '') {
+            return null;
+        }
+        $url = self::verifyUrl($token);
+        $svg = app(QrRenderer::class)->svg($url);
+
+        return $svg === null ? null : ['url' => $url, 'svg' => $svg];
+    }
+
+    /** @return array<string, mixed> */
+    private static function model(Submission $submission, ?User $viewer, string $locale, ?SubmissionRevision $revision, string $context): array
+    {
+        $submission->loadMissing(['form', 'formVersion', 'period', 'district', 'zone', 'church', 'submitter', 'lastEditor']);
+        $conferenceId = (int) $submission->conference_id;
+        $definition = $submission->formVersion->definition;
+
+        $sent = self::sentRevisions($submission);
+        $latest = $sent->last();
+        $answers = $revision !== null
+            ? (is_array($revision->snapshot['answers'] ?? null) ? $revision->snapshot['answers'] : [])
+            : ($submission->answers ?? []);
+        ['shown' => $shown, 'send' => $send, 'by' => $submittedBy, 'at' => $submittedAt, 'id' => $submitterId]
+            = self::sender($submission, $revision, $sent);
+
+        // visible_if (L107): hidden items never print; their values stay stored. Decided on the
+        // full answers, before the viewer's section cut.
+        $definition = Visibility::trim($definition, $answers);
+        if ($viewer !== null) {
+            // Section visibility (D27, D68): the print shows only what this viewer may see.
+            [$definition, $answers] = SectionVisibility::filter($definition, $answers, $viewer, $submission);
+            // D2: a print that carries per-member giving is a read, audited once.
+            if (GivingAccess::givingSections($definition) !== []) {
+                GivingAccess::record($viewer, $submission, $context);
+            }
+        }
+        // Saved form-label translations (L11), then D30, D72: the print shows the period's real
+        // months and year, exactly like the paper view.
+        $definition = FormLabels::overlay($definition, $submission->form->key, $conferenceId);
+        $definition = LabelTokens::apply($definition, $submission->period);
+
+        $letterhead = Letterhead::for($conferenceId, $locale);
+        $time = fn (?DateTimeInterface $at) => self::time($at, $conferenceId);
+        $page = self::page($definition);
+
+        $receiver = $submission->received_by ? User::query()->find($submission->received_by, ['id', 'name']) : null;
+        $ctx = [
+            'submission' => $submission,
+            'submitted_by' => $submittedBy,
+            'submitted_at' => $submittedAt,
+            'submitter_id' => $submitterId === null ? null : (int) $submitterId,
+            // Answers worked out once per print and shared by every block (sentByPastorate).
+            'memo' => new ArrayObject,
+            'receiver' => $receiver?->name,
+            'received_at' => $submission->received_at,
+            'conference_id' => $conferenceId,
+            'office_use_label' => $letterhead['office_use_label'],
+        ];
+
+        $previousPage = self::$page;
+        self::$page = $page;
+        try {
+            $blocks = [...self::formNote($definition, ['instructions', 'instruction'], 'instructions'), ...self::blocks($definition, $answers, $ctx),
+                ...self::formNote($definition, ['notes'], 'footnote')];
+        } finally {
+            self::$page = $previousPage;
+        }
+        $title = self::label($definition['title'] ?? null) ?: $submission->form->key;
+        $subtitle = self::nullable(self::label($definition['subtitle'] ?? null));
+        $titleBlock = array_values(array_map(
+            fn (array $item) => ['label' => self::label($item['label'] ?? null), 'value' => self::headerValue($item, $answers, $ctx)],
+            array_filter($definition['header'] ?? [], fn ($item) => is_array($item) && ! in_array($item['type'] ?? null, ['heading', 'blank'], true)),
+        ));
+        // One sheet per church, as on the paper (D9, D44): a church block prints smaller when that
+        // keeps it on one page.
+        $blocks = SheetFit::fit($blocks, $page, [
+            'logo' => Letterhead::logo($conferenceId) !== null,
+            'lines' => count($letterhead['letterhead']),
+            'title' => $title,
+            'subtitle' => $subtitle,
+            'title_block' => count($titleBlock),
+            'meta_lines' => 2,
+        ], $locale);
+
+        return [
+            'model' => self::MODEL,
+            'locale' => $locale,
+            'form' => [
+                'key' => $submission->form->key,
+                'version' => (int) $submission->formVersion->version,
+                'entry_mode' => $definition['entry_mode'] ?? 'district',
+            ],
+            'submission' => [
+                'id' => $submission->id,
+                'status' => $submission->status,
+                'revision' => $shown?->version,
+                'latest_revision' => $latest?->version,
+            ],
+            'page' => $page,
+            'letterhead' => [
+                'conference' => $letterhead['conference'],
+                'lines' => $letterhead['letterhead'],
+                'logo_url' => SettingsService::logoUrl(Settings::instance()->conference($conferenceId)?->logo_path),
+                'office_use_label' => $letterhead['office_use_label'],
+            ],
+            'title' => $title,
+            'subtitle' => $subtitle,
+            'title_block' => $titleBlock,
+            'meta' => [
+                'period' => $submission->period?->label ?? '',
+                'subject' => self::subject($submission),
+                'subject_level' => $submission->subject_type,
+                'submitted_by' => $submittedBy,
+                'submitted_at' => $time($submittedAt),
+                'received_at' => $time($submission->received_at),
+            ],
+            'blocks' => $blocks,
+            'footer' => [
+                'reference_no' => $submission->reference_no,
+                'version' => $shown?->version,
+                'verify' => $shown?->verify_token ? ['code' => $shown->verify_token, 'path' => '/v/'.$shown->verify_token] : null,
+                'edited' => self::edited($submission, $revision, $sent, $conferenceId),
+                'text' => self::nullable($letterhead['footer_text']),
+            ],
+            'qr' => self::qr($shown?->verify_token),
+            'warnings' => self::warnings($send),
+        ];
+    }
+
+    /**
+     * The version a print shows, the send it belongs to and who sent it when (the `pastor.name`,
+     * `submitter.name` and `submission.date` sources). A draft has no sender.
+     *
+     * @param  Collection<int, SubmissionRevision>  $sent  sentRevisions()
+     * @return array{shown: ?SubmissionRevision, send: ?SubmissionRevision, by: ?string, at: mixed, id: mixed}
+     */
+    private static function sender(Submission $submission, ?SubmissionRevision $revision, Collection $sent): array
+    {
+        $shown = $revision ?? ($submission->status === 'submitted' ? $sent->last() : null);
+        // The send (submit or resubmit) the shown version belongs to: its sender and warnings.
+        $send = $shown === null ? null : $sent->filter(
+            fn (SubmissionRevision $r) => $r->action !== 'edit' && $r->version <= $shown->version,
+        )->last();
+        if ($submission->status === 'draft') {
+            return ['shown' => $shown, 'send' => $send, 'by' => null, 'at' => null, 'id' => null];
+        }
+
+        return [
+            'shown' => $shown,
+            'send' => $send,
+            'by' => $send?->actor?->name ?? ($shown === null ? $submission->submitter?->name : null),
+            'at' => $send?->created_at ?? ($shown === null ? $submission->submitted_at : null),
+            'id' => $send?->actor_id ?? ($shown === null ? $submission->submitted_by : null),
+        ];
+    }
+
+    /**
+     * The server values of the `auto` fields (read-only by type) that have a `source` (L135), keyed
+     * "<section>.<field>": the same text the print of the current answers shows for them (leader,
+     * district, zone, dates, the Women's entity). A value the print leaves dotted is left out.
+     * Only the sections of `$definition` are read, so pass the viewer's cut (SectionVisibility).
+     *
+     * @param  array<string, mixed>  $definition  the definition as the viewer sees it
+     * @return array<string, string>
+     */
+    public static function autoValues(Submission $submission, array $definition): array
+    {
+        $fields = [];
+        foreach ($definition['sections'] ?? [] as $section) {
+            if (! is_array($section) || ! is_string($section['key'] ?? null)) {
+                continue;
+            }
+            $rows = ($section['layout'] ?? null) === 'repeating_table' ? [] : ($section['rows'] ?? []);
+            foreach ([...($section['fields'] ?? []), ...($section['items'] ?? []), ...$rows] as $field) {
+                // An `auto` field is the server's: the print shows its source whatever `read_only` says.
+                if (is_array($field) && ($field['type'] ?? null) === 'auto'
+                    && is_string($field['key'] ?? null) && is_string($field['source'] ?? null)) {
+                    $fields[$section['key'].'.'.$field['key']] = $field['source'];
+                }
+            }
+        }
+        if ($fields === []) {
+            return [];
+        }
+
+        $submission->loadMissing(['period', 'district.zone', 'zone', 'church', 'submitter']);
+        $needsSender = array_intersect($fields, ['pastor.name', 'submitter.name', 'submission.date']) !== [];
+        $who = $needsSender ? self::sender($submission, null, self::sentRevisions($submission)) : ['by' => null, 'at' => null];
+        $context = [
+            'submission' => $submission,
+            'submitted_by' => $who['by'],
+            'submitted_at' => $who['at'],
+            'received_at' => $submission->received_at,
+            'conference_id' => (int) $submission->conference_id,
+        ];
+
+        $out = [];
+        foreach ($fields as $path => $source) {
+            if (($value = self::source($source, $context)) !== null) {
+                $out[$path] = $value;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * The form's own printed text as a `note` block with no section: its instructions under the
+     * title block, its footnote (`notes`) after the last section, as the paper prints them.
+     *
+     * @param  list<string>  $keys  the definition keys that hold it, first found wins
+     * @return list<array<string, mixed>>
+     */
+    private static function formNote(array $definition, array $keys, string $role): array
+    {
+        foreach ($keys as $key) {
+            $text = self::nullable(self::label($definition[$key] ?? null));
+            if ($text !== null) {
+                return [['kind' => 'note', 'section' => null, 'block' => null, 'role' => $role, 'text' => $text]];
+            }
+        }
+
+        return [];
+    }
+
+    /** The subject line: the church and its district, the district, or the zone. */
+    public static function subject(Submission $submission): string
+    {
+        if ($submission->church) {
+            return $submission->church->name.' ('.$submission->district?->name.')';
+        }
+
+        return $submission->district?->name ?? $submission->zone?->name ?? '';
+    }
+
+    /** D50: edits after sending, up to the shown version (never late or on time, D53). */
+    private static function edited(Submission $submission, ?SubmissionRevision $revision, Collection $sent, int $conferenceId): ?array
+    {
+        if ($revision === null) {
+            return $submission->edit_count > 0 ? [
+                'count' => (int) $submission->edit_count,
+                'at' => self::time($submission->last_edited_at, $conferenceId),
+                'by' => $submission->lastEditor?->name,
+            ] : null;
+        }
+        $edits = $sent->filter(fn (SubmissionRevision $r) => $r->action === 'edit' && $r->version <= $revision->version);
+        $last = $edits->last();
+
+        return $last === null ? null : [
+            'count' => $edits->count(),
+            'at' => self::time($last->created_at, $conferenceId),
+            'by' => $last->actor?->name,
+        ];
+    }
+
+    /** The warnings acknowledged at a send, with the sender's notes. */
+    private static function warnings(?SubmissionRevision $send): array
+    {
+        $snapshot = $send?->snapshot ?? [];
+
+        return collect($snapshot['warnings'] ?? [])
+            ->filter(fn ($w) => is_array($w))
+            ->map(fn (array $w) => [
+                'id' => (string) ($w['id'] ?? ''),
+                'message' => (string) ($w['message'] ?? ''),
+                'note' => self::nullable((string) ($snapshot['warning_notes'][$w['id'] ?? ''] ?? '')),
+            ])
+            ->values()
+            ->all();
+    }
+
+    /** A header item's value: a server source, else the stored answer; null prints as a dotted line. */
+    private static function headerValue(array $item, array $answers, array $context): ?string
+    {
+        $source = $item['source'] ?? null;
+        if (is_string($source) && ($value = self::source($source, $context)) !== null) {
+            return $value;
+        }
+        $key = $item['key'] ?? null;
+        $stored = is_string($key) ? ($answers['_header'][$key] ?? $answers[$key] ?? null) : null;
+
+        return is_scalar($stored) ? self::value($item, $stored)['text'] : null;
+    }
+
+    /** The server values a definition may name in `source` (header items and `auto` fields). */
+    private static function source(string $source, array $context): ?string
+    {
+        /** @var Submission $submission */
+        $submission = $context['submission'];
+        $date = fn (?DateTimeInterface $at) => $at === null ? null
+            : CarbonImmutable::instance($at)->setTimezone(ConferenceClock::timezone($context['conference_id']))->format('d/m/Y');
+
+        $value = match ($source) {
+            'period.label' => $submission->period?->label,
+            'period.year' => $submission->period ? (string) $submission->period->year : null,
+            'district.name' => $submission->district?->name,
+            'zone.name' => $submission->zone?->name ?? $submission->district?->zone?->name,
+            'church.name' => $submission->church?->name,
+            'pastor.name', 'submitter.name' => $context['submitted_by'],
+            'submission.date' => $date($context['submitted_at']),
+            'submission.received_date' => $date($context['received_at']),
+            'submission.reference' => $submission->reference_no,
+            default => null,
+        };
+
+        return $value === null || $value === '' ? null : (string) $value;
+    }
+
+    /**
+     * The print blocks of the sections, in paper order. With `pages` (D22) the sections follow the
+     * pages and each page starts on a new sheet.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function blocks(array $definition, array $answers, array $context): array
+    {
+        $sections = [];
+        foreach ($definition['sections'] ?? [] as $section) {
+            if (is_array($section) && isset($section['key'])) {
+                $sections[$section['key']] = $section;
+            }
+        }
+
+        $blocks = [];
+        $pages = is_array($definition['pages'] ?? null) ? $definition['pages'] : [];
+        if ($pages !== []) {
+            usort($pages, fn ($a, $b) => (int) ($a['no'] ?? 0) <=> (int) ($b['no'] ?? 0));
+            foreach ($pages as $i => $page) {
+                $pageBlocks = [];
+                foreach ((array) ($page['sections'] ?? []) as $key) {
+                    if (isset($sections[$key])) {
+                        array_push($pageBlocks, ...self::section($sections[$key], $answers[$key] ?? null, $context));
+                        unset($sections[$key]);
+                    }
+                }
+                if ($pageBlocks === []) {
+                    continue;
+                }
+                if ($blocks !== []) {
+                    $blocks[] = ['kind' => 'page_break'];
+                }
+                if (($title = self::label($page['title'] ?? null)) !== '') {
+                    $blocks[] = self::sectionTitle(['key' => null, 'title' => $title], null);
+                }
+                array_push($blocks, ...$pageBlocks);
+            }
+        }
+        foreach ($sections as $key => $section) {
+            array_push($blocks, ...self::section($section, $answers[$key] ?? null, $context));
+        }
+
+        // A section that starts a new page is preceded by a page break (never at the very top).
+        $out = [];
+        foreach ($blocks as $block) {
+            if ($block['kind'] === 'section_title' && ! empty($block['page_break_before'])
+                && $out !== [] && end($out)['kind'] !== 'page_break') {
+                $out[] = ['kind' => 'page_break'];
+            }
+            $out[] = $block;
+        }
+
+        return $out;
+    }
+
+    /**
+     * One section's blocks: its title, then its content in the paper's own columns.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function section(array $section, mixed $data, array $context, ?string $block = null): array
+    {
+        $layout = $section['layout'] ?? 'fields';
+        $data = is_array($data) ? $data : [];
+        $out = [];
+        $title = self::sectionTitle($section, $block);
+        if ($layout !== 'sign_off' || $title['title'] !== '' || $title['letter'] !== null) {
+            $out[] = $title;
+        }
+        $meta = ['section' => $section['key'], 'block' => $block];
+
+        if ($layout === 'fields' && ($section['print_as'] ?? null) === 'row') {
+            $layout = 'row';
+        }
+        $content = match ($layout) {
+            'row' => [self::rowTable($section, $data, $meta, $context)],
+            'fields', 'declaration' => self::fields($section['fields'] ?? [], $data, $meta, false, $context),
+            'narrative' => self::fields($section['fields'] ?? [], $data, $meta, true, $context),
+            'two_column_items' => self::twoColumns($section, $data, $meta, $context),
+            'table' => [self::tableLayout($section, $data, $meta, $context)],
+            'matrix', 'church_table' => [self::grid($section, $data, $meta)],
+            'repeating_table' => [self::repeating($section, $data, $meta)],
+            'blocks' => self::blockSections($section, $data, $context),
+            'sign_off' => [self::signOff($section, $meta, $context)],
+            default => [],
+        };
+
+        return [...$out, ...$content];
+    }
+
+    private static function sectionTitle(array $section, ?string $block, bool $caption = false): array
+    {
+        $title = self::label($section['title'] ?? null);
+        $letter = $section['letter'] ?? null;
+        $letter = is_string($letter) && $letter !== '' ? $letter : null;
+        if ($letter !== null && str_starts_with($title, $letter.'. ')) {
+            $title = substr($title, strlen($letter) + 2); // a saved translation may carry the letter
+        }
+
+        return [
+            'kind' => 'section_title',
+            'section' => $section['key'] ?? null,
+            'block' => $block,
+            'caption' => $caption,
+            'letter' => $letter,
+            'title' => $title,
+            'instructions' => self::nullable(self::label($section['instructions'] ?? null)),
+            'page_break_before' => ! empty($section['page_break_before']),
+            'keep_together' => ! empty($section['keep_together']),
+            'review_panel' => ! empty($section['review_panel']),
+        ];
+    }
+
+    /**
+     * A fields (or narrative) section. Numbered items print as a "No. | Item | Value" table; others
+     * as label and value lines. Printed text is a note, long answers are narratives with ruled lines.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function fields(array $fields, array $data, array $meta, bool $narrative, array $context): array
+    {
+        $numbered = collect($fields)->contains(fn ($f) => is_array($f) && ($f['no'] ?? '') !== '');
+        $blocks = [];
+        $group = [];
+        $flush = function () use (&$group, &$blocks, $numbered, $meta) {
+            if ($group === []) {
+                return;
+            }
+            $blocks[] = $numbered ? self::numberedTable($group, $meta) : ['kind' => 'lines', ...$meta, 'items' => $group];
+            $group = [];
+        };
+
         foreach ($fields as $field) {
+            if (! is_array($field)) {
+                continue;
+            }
             $type = $field['type'] ?? 'text';
-            if (in_array($type, ['heading', 'blank'], true)) {
-                if ($type === 'heading') {
-                    $rows[] = ['*heading*', self::label($field['label'] ?? null)];
-                }
+            if ($type === 'static_text') {
+                $flush();
+                $blocks[] = ['kind' => 'note', ...$meta, 'text' => self::label($field['text'] ?? $field['label'] ?? null)];
 
                 continue;
             }
-            $text = ($field['no'] ?? '') !== '' ? ($field['no'].'. ') : '';
-            $text .= self::label($field['label'] ?? null);
-            $rows[] = [$text, self::value($field, $data[$field['key']] ?? null)];
-        }
+            if ($type === 'heading') {
+                $group[] = ['no' => self::nullable((string) ($field['no'] ?? '')), 'label' => self::label($field['label'] ?? $field['text'] ?? null), 'value' => null, 'heading' => true];
 
-        return ['columns' => ['Item', 'Value'], 'rows' => $rows];
+                continue;
+            }
+            if ($type === 'blank') {
+                $group[] = ['no' => null, 'label' => '', 'value' => null];
+
+                continue;
+            }
+            $value = self::fieldValue($field, $data, $context);
+            if ($type === 'long_text' && ($narrative || ! $numbered)) {
+                $flush();
+                $blocks[] = ['kind' => 'narrative', ...$meta, 'label' => self::label($field['label'] ?? null),
+                    'text' => $value['text'], 'lines' => $narrative ? self::NARRATIVE_LINES : self::LONG_TEXT_LINES];
+
+                continue;
+            }
+            $group[] = [
+                'no' => self::nullable((string) ($field['no'] ?? '')),
+                'label' => self::label($field['label'] ?? null),
+                'value' => $value['text'],
+                ...self::numberKeys($value),
+                ...self::tickKeys($value),
+            ];
+        }
+        $flush();
+
+        return $blocks;
     }
 
-    /** table layout: fixed rows, each row label + value. */
-    private static function tableRowsTable(array $section, array $data): array
+    /**
+     * A fields section with `print_as: "row"`: the paper's grid of one row, each answer a column
+     * headed by its label (the Women's report per district, D30). The fill screen is unchanged.
+     */
+    private static function rowTable(array $section, array $data, array $meta, array $context): array
     {
+        $columns = [];
+        $cells = [];
+        foreach ($section['fields'] ?? [] as $field) {
+            if (! is_array($field) || ! isset($field['key']) || in_array($field['type'] ?? null, ['heading', 'blank', 'static_text'], true)) {
+                continue;
+            }
+            $column = self::typedColumn(['type' => $field['type'] ?? 'integer', ...$field]);
+            if (($field['type'] ?? null) === 'auto') {
+                $column['align'] = $field['align'] ?? 'left';
+            }
+            $columns[] = $column;
+            $value = self::fieldValue($field, $data, $context);
+            $cells[] = self::cell($value['text'], ! empty($field['calc']) ? 'calc' : 'value', $value);
+        }
+
+        return self::table($meta, $columns, [self::headerRow($columns)], [['kind' => 'data', 'cells' => $cells]], null);
+    }
+
+    /** Numbered field items as a "No. | Item | Value" table (L109). */
+    private static function numberedTable(array $items, array $meta): array
+    {
+        $money = collect($items)->filter(fn ($i) => empty($i['heading']) && $i['value'] !== null)->every(fn ($i) => ! empty($i['money']));
+        $columns = [
+            self::column('_no', __('cuc.print.no', [], self::$locale), 0.6, 'center'),
+            self::column('_label', __('cuc.print.item', [], self::$locale), 6, 'left'),
+            self::column('value', __('cuc.print.value', [], self::$locale), 2.4, 'right', $money && $items !== []),
+        ];
         $rows = [];
-        foreach ($section['rows'] ?? [] as $row) {
+        foreach ($items as $item) {
+            if (! empty($item['heading'])) {
+                $rows[] = self::headingRow($item['label'], 3);
+
+                continue;
+            }
+            $rows[] = ['kind' => 'data', 'cells' => [
+                self::noCell($item['no']),
+                self::cell($item['label']),
+                self::cell($item['value'], 'value', $item),
+            ]];
+        }
+
+        return self::table($meta, $columns, [self::headerRow($columns)], $rows, null);
+    }
+
+    /** two_column_items: the left and right lists side by side, as the paper prints them. */
+    private static function twoColumns(array $section, array $data, array $meta, array $context): array
+    {
+        $left = [];
+        $right = [];
+        foreach ($section['items'] ?? [] as $item) {
+            if (! is_array($item) || in_array($item['type'] ?? null, ['blank'], true)) {
+                continue;
+            }
+            if (($item['column'] ?? 'left') === 'right') {
+                $right[] = $item;
+            } else {
+                $left[] = $item;
+            }
+        }
+        $side = function (?array $item) use ($data, $context): array {
+            if ($item === null) {
+                return [self::cell(null, 'value'), self::cell(null, 'value'), self::cell(null, 'value')];
+            }
+            if (in_array($item['type'] ?? null, ['heading', 'static_text'], true)) {
+                return [['kind' => 'heading', 'text' => self::label($item['text'] ?? $item['label'] ?? null), 'colspan' => 3]];
+            }
+            $value = self::fieldValue($item, $data, $context);
+
+            return [self::noCell($item['no'] ?? null), self::cell(self::label($item['label'] ?? null)), self::cell($value['text'], 'value', $value)];
+        };
+
+        $columns = [
+            self::column('_no', __('cuc.print.no', [], self::$locale), 0.6, 'center'),
+            self::column('_label', __('cuc.print.item', [], self::$locale), 5, 'left'),
+            self::column('value', __('cuc.print.value', [], self::$locale), 1.6, 'right'),
+            self::column('_no_r', __('cuc.print.no', [], self::$locale), 0.6, 'center'),
+            self::column('_label_r', __('cuc.print.item', [], self::$locale), 5, 'left'),
+            self::column('value_r', __('cuc.print.value', [], self::$locale), 1.6, 'right'),
+        ];
+        $rows = [];
+        for ($i = 0, $n = max(count($left), count($right)); $i < $n; $i++) {
+            $rows[] = ['kind' => 'data', 'cells' => [...$side($left[$i] ?? null), ...$side($right[$i] ?? null)]];
+        }
+
+        return [self::table($meta, $columns, [], $rows, null)];
+    }
+
+    /** table layout: fixed rows, the definition's own columns ("No. | Activity | Number/Details"). */
+    private static function tableLayout(array $section, array $data, array $meta, array $context): array
+    {
+        $rows = array_values(array_filter($section['rows'] ?? [], 'is_array'));
+        $declared = array_values(array_filter($section['columns'] ?? [], 'is_array'));
+        $numbered = collect($rows)->contains(fn ($r) => ($r['no'] ?? '') !== '');
+        $keys = count($declared) >= 3 || ($declared === [] && $numbered) ? ['_no', '_label', 'value'] : ['_label', 'value'];
+        $defaults = [
+            '_no' => [__('cuc.print.no', [], self::$locale), 0.6, 'center'],
+            '_label' => ['', 6, 'left'],
+            'value' => ['', 2.4, 'right'],
+        ];
+        $money = $rows !== [] && collect($rows)->filter(fn ($r) => ! in_array($r['type'] ?? 'integer', ['heading', 'blank', 'static_text'], true))
+            ->every(fn ($r) => ($r['type'] ?? 'integer') === 'currency');
+        $columns = [];
+        foreach ($keys as $i => $key) {
+            $c = $declared[$i] ?? [];
+            [$label, $width, $align] = $defaults[$key];
+            $columns[] = self::column(
+                $key,
+                isset($c['label']) ? self::label($c['label']) : $label,
+                is_numeric($c['width'] ?? null) ? $c['width'] + 0 : $width,
+                $c['align'] ?? $align,
+                $key === 'value' && $money,
+            );
+        }
+
+        $out = [];
+        foreach ($rows as $row) {
             $type = $row['type'] ?? 'integer';
-            if (in_array($type, ['heading', 'blank'], true)) {
-                if ($type === 'heading') {
-                    $rows[] = ['*heading*', self::label($row['label'] ?? null)];
-                }
+            if (in_array($type, ['heading', 'static_text'], true)) {
+                $out[] = self::headingRow(self::label($row['text'] ?? $row['label'] ?? null), count($columns));
 
                 continue;
             }
-            $text = ($row['no'] ?? '') !== '' ? ($row['no'].'. ') : '';
-            $text .= self::label($row['label'] ?? null);
-            $rows[] = [$text, self::value($row, $data[$row['key']] ?? null)];
-        }
+            if ($type === 'blank') {
+                $out[] = self::dottedRow(count($columns));
 
-        return ['columns' => ['Item', 'Value'], 'rows' => $rows];
-    }
-
-    /** matrix + church_table → header rows + data rows + totals row. */
-    private static function gridTable(array $section, array $data): array
-    {
-        $columns = $section['columns'] ?? [];
-        $header = [self::label($section['row_label_column'] ?? null) ?: ' '];
-        foreach ($columns as $c) {
-            $header[] = self::label($c['label'] ?? null);
-        }
-
-        // Optional second header row: the group label sits over its first column.
-        $groupHeader = null;
-        if ($groups = $section['column_groups'] ?? []) {
-            $labels = [];
-            foreach ($groups as $g) {
-                foreach ($g['columns'] as $col) {
-                    $labels[$col] = self::label($g['label'] ?? null);
-                }
-            }
-            $groupHeader = [' '];
-            $last = null;
-            foreach ($columns as $c) {
-                $l = $labels[$c['key']] ?? '';
-                $groupHeader[] = $l !== $last ? $l : '';
-                $last = $l;
-            }
-        }
-
-        $rowKeys = $section['layout'] === 'church_table'
-            ? array_keys(array_filter($data, fn ($k) => $k !== '_totals', ARRAY_FILTER_USE_KEY))
-            : array_map(fn ($r) => $r['key'], $section['rows'] ?? []);
-
-        $rows = [];
-        foreach ($rowKeys as $rowKey) {
-            $row = $data[$rowKey] ?? null;
-            $name = $row['_church_name']
-                ?? collect($section['rows'] ?? [])->firstWhere('key', $rowKey)['label'] ?? $rowKey;
-            $name = self::label(is_array($name) ? $name : ['en' => $name]);
-            $cells = [$name];
-            foreach ($columns as $c) {
-                $cells[] = self::value($c, is_array($row) ? ($row[$c['key']] ?? null) : null);
-            }
-            $rows[] = $cells;
-        }
-
-        if (isset($data['_totals']) && is_array($data['_totals'])) {
-            $cells = ['*totals*'.(self::label($section['totals_label'] ?? null) ?: 'Total')];
-            foreach ($columns as $c) {
-                $cells[] = self::value($c, $data['_totals'][$c['key']] ?? null);
-            }
-            $rows[] = $cells;
-        }
-
-        return ['columns' => $header, 'group_header' => $groupHeader, 'rows' => $rows];
-    }
-
-    private static function repeatingTable(array $section, array $data): array
-    {
-        $columns = $section['columns'] ?? [];
-        $header = ['No.'];
-        foreach ($columns as $c) {
-            $header[] = self::label($c['label'] ?? null);
-        }
-
-        $rows = [];
-        $i = 0;
-        foreach ($data as $row) {
-            if (! is_array($row)) {
                 continue;
             }
-            $cells = [(string) ++$i];
-            foreach ($columns as $c) {
-                $cells[] = self::value($c, $row[$c['key']] ?? null);
+            $value = self::fieldValue($row, $data, $context);
+            $label = self::label($row['label'] ?? null);
+            if (! in_array('_no', $keys, true) && ($row['no'] ?? '') !== '') {
+                $label = $row['no'].'. '.$label;
             }
-            $rows[] = $cells;
+            $cells = in_array('_no', $keys, true) ? [self::noCell($row['no'] ?? null)] : [];
+            $cells[] = self::cell($label);
+            $cells[] = self::cell($value['text'], ! empty($row['calc']) ? 'calc' : 'value', $value);
+            $out[] = ['kind' => 'data', 'cells' => $cells];
         }
 
-        return ['columns' => $header, 'rows' => $rows];
+        return self::table($meta, $columns, [self::headerRow($columns)], $out, null);
     }
 
-    /** Display value per field type — matches the app renderer's formatting. */
-    private static function value(array $field, mixed $value): string
+    /** matrix and church_table: row label, the typed columns, group headers and the totals row. */
+    private static function grid(array $section, array $data, array $meta): array
     {
-        if ($value === null || $value === '') {
-            return '';
+        $isChurch = ($section['layout'] ?? null) === 'church_table';
+        $typed = array_values(array_filter($section['columns'] ?? [], fn ($c) => is_array($c) && isset($c['key'])));
+        $rowLabel = is_array($section['row_label_column'] ?? null) && isset($section['row_label_column']['label'])
+            ? $section['row_label_column'] : ['label' => $section['row_label_column'] ?? null];
+
+        $defRows = array_values(array_filter($section['rows'] ?? [], 'is_array'));
+        $numbered = $isChurch ? ! empty($section['row_numbers'])
+            : (($section['row_numbers'] ?? null) !== false && collect($defRows)->contains(fn ($r) => ($r['no'] ?? '') !== ''));
+
+        $columns = self::leadColumns($numbered, self::label($rowLabel['label'] ?? null), $rowLabel['width'] ?? null, $typed);
+        if (! is_numeric($rowLabel['width'] ?? null)) {
+            // The row label's width is the system's, not the paper's: ColumnFit may widen it.
+            $columns[count($columns) - 1]['grow'] = true;
         }
+        foreach ($typed as $c) {
+            $columns[] = self::typedColumn($c);
+        }
+        $lead = count($columns) - count($typed);
+
+        $rows = [];
+        if ($isChurch) {
+            $n = 0;
+            foreach ($data as $rowKey => $row) {
+                if ($rowKey === '_totals' || ! is_array($row)) {
+                    continue;
+                }
+                $cells = $numbered ? [self::cell((string) ++$n)] : [];
+                $cells[] = self::cell((string) ($row['_church_name'] ?? $rowKey));
+                foreach ($typed as $c) {
+                    $cells[] = self::typedCell($c, $row[$c['key']] ?? null);
+                }
+                $rows[] = ['kind' => 'data', 'cells' => $cells];
+            }
+        } else {
+            foreach ($defRows as $def) {
+                $type = $def['type'] ?? null;
+                if (in_array($type, ['heading', 'static_text'], true)) {
+                    $rows[] = self::headingRow(self::label($def['text'] ?? $def['label'] ?? null), count($columns));
+
+                    continue;
+                }
+                if ($type === 'blank' || ! isset($def['key'])) {
+                    $rows[] = self::dottedRow(count($columns));
+
+                    continue;
+                }
+                $row = is_array($data[$def['key']] ?? null) ? $data[$def['key']] : [];
+                $cells = $numbered ? [self::noCell($def['no'] ?? null)] : [];
+                $cells[] = self::cell(self::label($def['label'] ?? $def['key']));
+                foreach ($typed as $c) {
+                    $cells[] = self::typedCell($c, $row[$c['key']] ?? null);
+                }
+                $rows[] = ['kind' => 'data', 'cells' => $cells];
+            }
+        }
+
+        $totals = null;
+        $hasTotals = collect($typed)->contains(fn ($c) => ($c['total'] ?? null) === 'sum') || is_array($data['_totals'] ?? null);
+        if ($hasTotals) {
+            $cells = [['kind' => 'heading', 'text' => self::label($section['totals_label'] ?? null) ?: __('cuc.print.total', [], self::$locale), 'colspan' => $lead]];
+            foreach ($typed as $c) {
+                $value = $data['_totals'][$c['key']] ?? null;
+                $cells[] = ($c['total'] ?? null) === 'sum' || $value !== null
+                    ? self::typedCell($c, $value, 'calc') : self::cell(null, 'value');
+            }
+            $totals = ['cells' => $cells];
+        }
+
+        return self::table($meta, $columns, self::groupedHeader($columns, $lead, $section['column_groups'] ?? []), $rows, $totals);
+    }
+
+    /** repeating_table: the numbered filled rows, then dotted rows up to `printed_rows`. */
+    private static function repeating(array $section, array $data, array $meta): array
+    {
+        $typed = array_values(array_filter($section['columns'] ?? [], fn ($c) => is_array($c) && isset($c['key'])));
+        $numbered = ($section['row_numbers'] ?? true) !== false;
+        $columns = $numbered ? [self::column('_no', __('cuc.print.no', [], self::$locale), self::noWidth($typed), 'center')] : [];
+        foreach ($typed as $c) {
+            $columns[] = self::typedColumn($c);
+        }
+        $lead = $numbered ? 1 : 0;
+
+        $rows = [];
+        $sums = [];
+        $n = 0;
+        foreach ($data as $rowKey => $row) {
+            // The stored `_totals` (and any other `_` key) is not a row: the TOTAL row sums the rows.
+            if (str_starts_with((string) $rowKey, '_') || ! is_array($row) || self::blankRow($row, $typed)) {
+                continue;
+            }
+            $n++;
+            $cells = $numbered ? [self::cell((string) $n)] : [];
+            foreach ($typed as $c) {
+                $cells[] = self::typedCell($c, $row[$c['key']] ?? null);
+                if (($c['total'] ?? null) === 'sum' && is_numeric($row[$c['key']] ?? null)) {
+                    $sums[$c['key']] = ($sums[$c['key']] ?? 0) + $row[$c['key']];
+                }
+            }
+            $rows[] = ['kind' => 'data', 'cells' => $cells];
+        }
+        $printed = is_numeric($section['printed_rows'] ?? null) ? (int) $section['printed_rows'] : 0;
+        for (++$n; $n <= $printed; $n++) {
+            $row = self::dottedRow(count($columns));
+            if ($numbered) {
+                $row['cells'][0] = self::cell((string) $n); // the paper numbers its empty rows
+            }
+            $rows[] = $row;
+        }
+
+        $totals = null;
+        if (collect($typed)->contains(fn ($c) => ($c['total'] ?? null) === 'sum') && $lead + count($typed) > 1) {
+            $cells = $lead > 0 ? [['kind' => 'heading', 'text' => __('cuc.print.total', [], self::$locale), 'colspan' => $lead]] : [];
+            foreach ($typed as $i => $c) {
+                if ($lead === 0 && $i === 0 && ($c['total'] ?? null) !== 'sum') {
+                    $cells[] = ['kind' => 'heading', 'text' => __('cuc.print.total', [], self::$locale)];
+
+                    continue;
+                }
+                $cells[] = ($c['total'] ?? null) === 'sum' ? self::typedCell($c, $sums[$c['key']] ?? null, 'calc') : self::cell(null, 'value');
+            }
+            $totals = ['cells' => $cells];
+        }
+
+        return self::table($meta, $columns, self::groupedHeader($columns, $lead, $section['column_groups'] ?? []), $rows, $totals);
+    }
+
+    /**
+     * blocks: one block per church (or the whole district), each starting on its own sheet as the
+     * paper is one sheet per church; inner sections trimmed per block (visible_if).
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function blockSections(array $section, array $data, array $context): array
+    {
+        $out = [];
+        foreach ($data as $blockKey => $block) {
+            if (! is_array($block) || str_starts_with((string) $blockKey, '_totals')) {
+                continue;
+            }
+            if ($out !== []) {
+                $out[] = ['kind' => 'page_break'];
+            }
+            $caption = $block['_church_name'] ?? ($blockKey === '_district' ? __('cuc.print.whole_district', [], self::$locale) : ucfirst(str_replace('_', ' ', (string) $blockKey)));
+            $out[] = self::sectionTitle(['key' => $section['key'], 'title' => (string) $caption], (string) $blockKey, true);
+            foreach (Visibility::trimSections($section['block_sections'] ?? [], $block) as $inner) {
+                array_push($out, ...self::section($inner, $block[$inner['key']] ?? null, $context, (string) $blockKey));
+            }
+        }
+
+        return $out;
+    }
+
+    /** sign_off (D3): who confirmed the report in the app, and when, where the paper has its signature lines. */
+    private static function signOff(array $section, array $meta, array $context): array
+    {
+        /** @var Submission $submission */
+        $submission = $context['submission'];
+        $summary = null;
+        $entries = [];
+        foreach ($section['entries'] ?? [] as $entry) {
+            if (! is_array($entry)) {
+                continue;
+            }
+            $role = (string) ($entry['role'] ?? '');
+            [$name, $at] = match ($role) {
+                'submitter' => [$context['submitted_by'], $context['submitted_at']],
+                'receiver' => [$context['receiver'], $context['received_at']],
+                'treasurer', 'pastor' => (function () use (&$summary, $submission, $role, $context) {
+                    $summary ??= SignOffService::summary($submission);
+                    if ($role === 'pastor' && ($summary['pastor'] ?? null) === null && self::sentByPastorate($submission, $context)) {
+                        // R3: a district report the district pastor (or an associate, D24) sent
+                        // carries their send as the District Leader's line, until the Lead decides
+                        // how the stewardship sign-off is recorded.
+                        return [$context['submitted_by'], $context['submitted_at']];
+                    }
+
+                    return [$summary[$role]['by'] ?? null, isset($summary[$role]['at']) ? CarbonImmutable::parse($summary[$role]['at']) : null];
+                })(),
+                default => [null, null],
+            };
+            $entries[] = [
+                'role' => $role,
+                'label' => self::label($entry['label'] ?? null),
+                'name' => $name ?: null,
+                'at' => $name ? self::time($at, $context['conference_id']) : null,
+            ];
+        }
+
+        return ['kind' => 'sign_off', ...$meta, 'entries' => $entries];
+    }
+
+    /**
+     * Whether the shown version was sent by a district pastor or associate (D24) of the report's
+     * district, posted there on the day it was sent.
+     */
+    private static function sentByPastorate(Submission $submission, array $context): bool
+    {
+        $at = $context['submitted_at'] ?? null;
+        if (empty($context['submitter_id']) || empty($context['submitted_by']) || ! $at instanceof DateTimeInterface || $submission->district_id === null) {
+            return false;
+        }
+        $memo = $context['memo'] ?? new ArrayObject;
+        if (isset($memo['pastorate'])) {
+            return $memo['pastorate'];
+        }
+        $day = CarbonImmutable::instance($at)->setTimezone(ConferenceClock::timezone((int) $submission->conference_id))->toDateString();
+
+        return $memo['pastorate'] = Posting::withoutGlobalScope('conference')
+            ->where('conference_id', $submission->conference_id)
+            ->where('user_id', $context['submitter_id'])
+            ->where('post_type', Posting::TYPE_DISTRICT)
+            ->where('district_id', $submission->district_id)
+            ->whereIn('position', Posting::PASTOR_POSITIONS)
+            ->whereIn('status', ['active', 'ended'])
+            ->where(fn ($q) => $q->whereNull('starts_on')->orWhere('starts_on', '<=', $day))
+            ->where(fn ($q) => $q->whereNull('ends_on')->orWhere('ends_on', '>=', $day))
+            ->exists();
+    }
+
+    // ----------------------------------------------------------------- table parts
+
+    private static function table(array $meta, array $columns, array $headerRows, array $rows, ?array $totals): array
+    {
+        $table = ['kind' => 'table', ...$meta, 'repeat_header' => true, 'columns' => $columns,
+            'header_rows' => $headerRows, 'rows' => $rows, 'totals' => $totals];
+
+        if (self::$page === null) {
+            $table['columns'] = array_map(function (array $c) {
+                unset($c['grow']);
+
+                return $c;
+            }, $columns);
+
+            return $table;
+        }
+
+        return ColumnFit::fit($table, self::$page);
+    }
+
+    /** The leading columns of a grid: an optional "No." and the row label. */
+    private static function leadColumns(bool $numbered, string $label, mixed $width, array $typed): array
+    {
+        $columns = $numbered ? [self::column('_no', __('cuc.print.no', [], self::$locale), self::noWidth($typed), 'center')] : [];
+        $columns[] = self::column('_label', $label, is_numeric($width) ? $width + 0 : max(2.5, 0.25 * self::weights($typed)), 'left');
+
+        return $columns;
+    }
+
+    private static function weights(array $typed): float
+    {
+        return (float) array_sum(array_map(fn ($c) => is_numeric($c['width'] ?? null) ? $c['width'] + 0 : 1, $typed));
+    }
+
+    private static function noWidth(array $typed): float
+    {
+        return round(max(0.5, 0.05 * self::weights($typed)), 2);
+    }
+
+    private static function column(string $key, string $label, float|int $width, string $align, bool $money = false): array
+    {
+        return ['key' => $key, 'label' => $label, 'width' => $width, 'align' => in_array($align, ['left', 'center', 'right'], true) ? $align : 'left', 'money' => $money];
+    }
+
+    private static function typedColumn(array $c): array
+    {
+        $type = $c['type'] ?? 'integer';
+        $align = $c['align'] ?? (in_array($type, self::NUMERIC_TYPES, true) || ! empty($c['calc']) && $type !== 'text' ? 'right' : 'left');
+
+        return self::column($c['key'], self::label($c['label'] ?? null), is_numeric($c['width'] ?? null) ? $c['width'] + 0 : 1, $align, $type === 'currency');
+    }
+
+    /** One header row of plain column labels. */
+    private static function headerRow(array $columns): array
+    {
+        return array_map(fn ($c) => ['text' => $c['label'], 'colspan' => 1, 'rowspan' => 1], $columns);
+    }
+
+    /** Header rows with `column_groups` as a merged first row over their columns (L107). */
+    private static function groupedHeader(array $columns, int $lead, mixed $groups): array
+    {
+        $groupOf = [];
+        foreach (is_array($groups) ? $groups : [] as $g => $group) {
+            foreach ((array) ($group['columns'] ?? []) as $key) {
+                $groupOf[(string) $key] = $g;
+            }
+        }
+        $keys = array_column($columns, 'key');
+        if (! array_intersect(array_keys($groupOf), $keys)) {
+            return [self::headerRow($columns)];
+        }
+
+        $top = [];
+        $bottom = [];
+        for ($i = 0, $n = count($columns); $i < $n; $i++) {
+            $g = $i >= $lead ? ($groupOf[$keys[$i]] ?? null) : null;
+            if ($g === null) {
+                $top[] = ['text' => $columns[$i]['label'], 'colspan' => 1, 'rowspan' => 2];
+
+                continue;
+            }
+            $span = 1;
+            while ($i + $span < $n && ($groupOf[$keys[$i + $span]] ?? null) === $g) {
+                $span++;
+            }
+            $top[] = ['text' => self::label($groups[$g]['label'] ?? null), 'colspan' => $span, 'rowspan' => 1];
+            for ($j = $i; $j < $i + $span; $j++) {
+                $bottom[] = ['text' => $columns[$j]['label'], 'colspan' => 1, 'rowspan' => 1];
+            }
+            $i += $span - 1;
+        }
+
+        return [$top, $bottom];
+    }
+
+    private static function headingRow(string $text, int $span): array
+    {
+        return ['kind' => 'heading', 'cells' => [['kind' => 'heading', 'text' => $text, 'colspan' => $span]]];
+    }
+
+    private static function dottedRow(int $span): array
+    {
+        return ['kind' => 'dotted', 'cells' => array_fill(0, $span, ['kind' => 'dotted', 'text' => null])];
+    }
+
+    /** A cell: text (null prints dotted), optionally its number for the exports. */
+    private static function cell(?string $text, string $kind = 'value', array $value = []): array
+    {
+        if ($text === null || $text === '') {
+            return ['kind' => 'dotted', 'text' => null];
+        }
+
+        return ['kind' => $kind, 'text' => $text, ...self::numberKeys($value), ...self::tickKeys($value)];
+    }
+
+    private static function typedCell(array $column, mixed $value, ?string $kind = null): array
+    {
+        $formatted = self::value($column, $value);
+
+        return self::cell($formatted['text'], $kind ?? (! empty($column['calc']) ? 'calc' : 'value'), $formatted);
+    }
+
+    /** An item number cell: the number, or an empty cell where the paper leaves the No. blank. */
+    private static function noCell(mixed $no): array
+    {
+        $no = self::nullable(is_scalar($no) ? (string) $no : null);
+
+        return $no === null ? ['kind' => 'value', 'text' => ''] : ['kind' => 'value', 'text' => $no];
+    }
+
+    /**
+     * `num` (the number, for Excel number formats) and `money` on numeric cells and items; a percent
+     * also carries `percent: true` and its `decimals`.
+     */
+    private static function numberKeys(array $value): array
+    {
+        if (! isset($value['num'])) {
+            return [];
+        }
+        $keys = ['num' => $value['num'], 'money' => $value['money']];
+        if (! empty($value['percent'])) {
+            $keys += ['percent' => true, 'decimals' => $value['decimals']];
+        }
+
+        return $keys;
+    }
+
+    /** `ticks` of a checkbox group: every option with whether it is ticked, as the paper's boxes. */
+    private static function tickKeys(array $value): array
+    {
+        return isset($value['ticks']) ? ['ticks' => $value['ticks']] : [];
+    }
+
+    private static function blankRow(array $row, array $columns): bool
+    {
+        foreach ($columns as $c) {
+            $v = $row[$c['key']] ?? null;
+            if ($v !== null && $v !== '' && $v !== []) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // ----------------------------------------------------------------- values
+
+    /**
+     * A scalar answer of a fields, items or table section. An `auto` field with a `source` prints its
+     * server value (the district's name, the sender, the date sent), else the stored answer.
+     */
+    private static function fieldValue(array $field, array $data, array $context): array
+    {
+        $source = $field['source'] ?? null;
+        if (($field['type'] ?? null) === 'auto' && is_string($source) && ($value = self::source($source, $context)) !== null) {
+            return ['text' => $value];
+        }
+        $stored = isset($field['key']) ? ($data[$field['key']] ?? null) : null;
+
+        return self::value($field, $stored);
+    }
+
+    /**
+     * The printed text of a value per field type (matching the app's formatting): money `#,##0`,
+     * dates d/m/Y, months "October 2026", yes/no, option labels, "4 / 5", "Attached: …".
+     *
+     * @return array{text: ?string, num?: int|float, money?: bool}
+     */
+    private static function value(array $field, mixed $value): array
+    {
         $type = $field['type'] ?? 'text';
+        if ($value === null || $value === '' || $value === []) {
+            // An unanswered checkbox group still prints its empty boxes, as the paper does.
+            return $type === 'checkbox_group' && ! empty($field['options']) ? self::value($field, ['']) : ['text' => null];
+        }
+        $locale = self::$locale;
         if (in_array($type, ['yes_no', 'declaration'], true)) {
-            return in_array($value, [true, 'true', 'yes', 1, '1'], true) ? 'Yes' : 'No';
+            return ['text' => in_array($value, [true, 'true', 'yes', 1, '1'], true) ? __('cuc.print.yes', [], $locale) : __('cuc.print.no_answer', [], $locale)];
         }
-        if ($type === 'currency' && is_numeric($value)) {
-            return number_format((float) $value, 0);
-        }
+        if (in_array($type, ['single_choice', 'multi_choice', 'checkbox_group'], true)) {
+            // The option's label prints, in the print's language; an unknown value prints as stored.
+            $labels = [];
+            foreach ((array) ($field['options'] ?? []) as $option) {
+                if (is_array($option) && isset($option['value'])) {
+                    $labels[(string) $option['value']] = self::label($option['label'] ?? $option['value']);
+                }
+            }
+            $values = array_map(fn ($v) => is_scalar($v) ? (string) $v : '', is_array($value) ? $value : [$value]);
+            if ($type === 'checkbox_group' && $labels !== []) {
+                return self::ticks($labels, $values);
+            }
 
+            return ['text' => implode(', ', array_map(fn ($v) => $labels[$v] ?? $v, $values))];
+        }
+        if ($type === 'month' && is_string($value) && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $value)) {
+            return ['text' => CarbonImmutable::createFromFormat('!Y-m', $value)->locale($locale)->translatedFormat('F Y')];
+        }
+        if ($type === 'date' && is_string($value) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
+            return ['text' => CarbonImmutable::createFromFormat('!Y-m-d', $value)->format('d/m/Y')];
+        }
+        if ($type === 'rating' && is_numeric($value)) {
+            [, $max] = Rating::scale($field);
+
+            return ['text' => self::plain($value + 0).' / '.$max, 'num' => $value + 0, 'money' => false];
+        }
+        if ($type === 'attachment') {
+            $name = is_array($value) ? ($value['name'] ?? $value['file_name'] ?? null) : $value;
+
+            return ['text' => __('cuc.print.attached', ['name' => is_scalar($name) ? basename((string) $name) : ''], $locale)];
+        }
+        if (is_numeric($value) && (in_array($type, self::NUMERIC_TYPES, true) || ! empty($field['calc']))) {
+            $number = $value + 0;
+            if ($type === 'currency') {
+                return ['text' => number_format((float) $number, 0), 'num' => $number, 'money' => true];
+            }
+            if ($type === 'percent') {
+                $decimals = self::decimals($field, self::PERCENT_DECIMALS);
+
+                return ['text' => self::plain(round((float) $number, $decimals), $decimals).'%', 'num' => $number, 'money' => false,
+                    'percent' => true, 'decimals' => $decimals];
+            }
+
+            return ['text' => self::plain($number, self::decimals($field, self::DECIMALS)), 'num' => $number, 'money' => false];
+        }
         if (is_array($value)) {
-            // Structured values (choice lists, coordinate pairs, nested cells) render joined.
-            return implode(', ', array_map(fn ($v) => is_scalar($v) ? (string) $v : json_encode($v), $value));
+            // Structured values (coordinate pairs, nested cells) render joined.
+            return ['text' => implode(', ', array_map(fn ($v) => is_scalar($v) ? (string) $v : json_encode($v), $value))];
         }
 
-        return (string) $value;
+        return ['text' => (string) $value];
+    }
+
+    /**
+     * A count or measure as typed: no thousands separator, rounded to $decimals places with the
+     * trailing zeros dropped (so 7.0 prints "7" and 3985.7142857 prints "3985.71").
+     */
+    private static function plain(int|float $number, int $decimals = self::DECIMALS): string
+    {
+        if (is_int($number)) {
+            return (string) $number;
+        }
+        $rounded = round($number, $decimals);
+        if (floor($rounded) === $rounded && abs($rounded) < 1e15) {
+            return (string) (int) $rounded;
+        }
+        $text = rtrim(rtrim(number_format($rounded, $decimals, '.', ''), '0'), '.');
+
+        return $text === '-0' ? '0' : $text;
+    }
+
+    /** The places a number prints with: the definition's `decimals` (0 to 6), else $default. */
+    private static function decimals(array $field, int $default): int
+    {
+        $decimals = $field['decimals'] ?? null;
+
+        return is_int($decimals) && $decimals >= 0 && $decimals <= 6 ? $decimals : $default;
+    }
+
+    /**
+     * A checkbox group as the paper prints it: every option with its box, ticked or not, in the
+     * definition's order (☑ ticked, ☐ not). A stored value that is no option is listed after them.
+     *
+     * @param  array<string, string>  $labels  option value => label
+     * @param  list<string>  $values
+     */
+    private static function ticks(array $labels, array $values): array
+    {
+        $ticks = [];
+        foreach ($labels as $optionValue => $label) {
+            $ticks[] = ['label' => $label, 'ticked' => in_array((string) $optionValue, $values, true)];
+        }
+        foreach ($values as $v) {
+            if ($v !== '' && ! array_key_exists($v, $labels)) {
+                $ticks[] = ['label' => $v, 'ticked' => true];
+            }
+        }
+
+        return [
+            'text' => implode('   ', array_map(fn ($t) => ($t['ticked'] ? '☑' : '☐').' '.$t['label'], $ticks)),
+            'ticks' => $ticks,
+        ];
+    }
+
+    private static function nullable(?string $text): ?string
+    {
+        return $text === null || trim($text) === '' ? null : $text;
+    }
+
+    /** ISO 8601 in conference time, or null. */
+    private static function time(mixed $at, int $conferenceId): ?string
+    {
+        if (! $at instanceof DateTimeInterface) {
+            return null;
+        }
+
+        return CarbonImmutable::instance($at)->setTimezone(ConferenceClock::timezone($conferenceId))->toIso8601String();
     }
 }

@@ -1,0 +1,304 @@
+{
+  "schema_version": 2,
+  "key": "pastoral_evaluation_q",
+  "display_name": "Pastoral Performance Evaluation",
+  "title": {
+    "en": "PASTORAL PERFORMANCE EVALUATION FORM",
+    "lg": null
+  },
+  "subtitle": {
+    "en": "Evaluation Period: Quarterly"
+  },
+  "cycle": "quarterly",
+  "subject_level": "district",
+  "entry_mode": "district",
+  "owner_department": "ministerial_family",
+  "_notes": {
+    "status": "DRAFT (L117). Never published by FormSeeder; moves to database/forms/ only after the owner answers the questions below.",
+    "source": "docs/paper-forms/PASTORAL PERFORMANCE EVALUATION FORM.docx (INVENTORY #1), read with python-docx; US Letter portrait re-laid on A4 portrait (D44).",
+    "filler": "D60: the district pastor (or an associate, D24) fills it; no evaluator block is added. The paper has no signature, stamp or footer, so there is no sign_off section.",
+    "subtitle": "\"Evaluation Period: Quarterly\" is fixed text on the paper (the first bold header line), printed here as the subtitle so it keeps its place under the title."
+  },
+  "_questions": [
+    {
+      "id": "P1",
+      "text": "\"Period Covered\" duplicates the quarter. Is it a free date range or the quarter label? The draft prints the period label (period.label) as a placeholder."
+    },
+    {
+      "id": "P2",
+      "text": "What is the Achievement column: Actual / Target as a percentage, a number, or a rating? The draft keeps it a typed text cell (it accepts any of the three) until answered; if it is Actual / Target it becomes a calculated percent (round(pct($actual, $target), 1))."
+    },
+    {
+      "id": "P3",
+      "text": "Rows 9 and 10 (Percentage Increase in Tithe / Offering): is Actual calculated from the financial reports (against the previous quarter or the same quarter last year?) or typed in? The draft has it typed."
+    },
+    {
+      "id": "P4",
+      "text": "Who sets the Quarterly Target: the Ministerial department in advance, or the pastor (D60 settles only who fills the form)? The draft has it typed by the pastor."
+    },
+    {
+      "id": "P5",
+      "text": "Is \"Final Evaluation\" free text or a rating scale (for example Excellent/Good/Fair/Poor)? The draft has a one-line text answer, matching the single printed line."
+    },
+    {
+      "id": "PE-N1",
+      "text": "Rows 1 to 8 are counts and rows 9 and 10 are percentages, but a matrix column has one type. The draft types Target and Actual as decimal for every row. Accept, or should the engine get a per-row cell type (a schema change)?"
+    },
+    {
+      "id": "PE-N2",
+      "text": "\"Conference/Field\": there is no server source for the conference name yet. The draft names source conference.name (it prints as a dotted line until PaperData::source supports it, from settings, rule 10). Confirm it should be filled automatically."
+    },
+    {
+      "id": "PE-N3",
+      "text": "\"District/Church\" prints the district name (the subject). Should it also name the pastor's home church?"
+    },
+    {
+      "id": "PE-N4",
+      "text": "The paper prints 1 line for Overall Comment and Final Evaluation and 3 lines for the other two. A long_text answer in a fields section prints 3 ruled lines; Overall Comment therefore prints 3 lines, not 1. Accept, or add a per-field printed line count (a schema change)?"
+    }
+  ],
+  "header": [
+    {
+      "key": "pastor_name",
+      "type": "auto",
+      "source": "pastor.name",
+      "label": {
+        "en": "Pastor Name"
+      }
+    },
+    {
+      "key": "district_church",
+      "type": "auto",
+      "source": "district.name",
+      "label": {
+        "en": "District/Church"
+      },
+      "_notes": {
+        "question": "PE-N3"
+      }
+    },
+    {
+      "key": "conference_field",
+      "type": "auto",
+      "source": "conference.name",
+      "label": {
+        "en": "Conference/Field"
+      },
+      "_notes": {
+        "question": "PE-N2"
+      }
+    },
+    {
+      "key": "period_covered",
+      "type": "auto",
+      "source": "period.label",
+      "label": {
+        "en": "Period Covered"
+      },
+      "_notes": {
+        "question": "P1"
+      }
+    }
+  ],
+  "sections": [
+    {
+      "key": "indicators",
+      "layout": "matrix",
+      "row_label_column": {
+        "label": {
+          "en": "Indicator"
+        },
+        "width": 33.7
+      },
+      "rows": [
+        {
+          "no": "1",
+          "key": "baptized",
+          "label": {
+            "en": "Number of People Baptized"
+          }
+        },
+        {
+          "no": "2",
+          "key": "reclaimed",
+          "label": {
+            "en": "Number of Backsliders Reclaimed/Restored"
+          },
+          "_notes": {
+            "label_source": "Number of Backslidden Reclaimed/Restored"
+          }
+        },
+        {
+          "no": "3",
+          "key": "discipleship",
+          "label": {
+            "en": "Number of Discipleship Programs Conducted"
+          }
+        },
+        {
+          "no": "4",
+          "key": "campaigns",
+          "label": {
+            "en": "Number of Evangelistic Campaigns Held"
+          }
+        },
+        {
+          "no": "5",
+          "key": "new_churches",
+          "label": {
+            "en": "Number of New Churches Opened"
+          }
+        },
+        {
+          "no": "6",
+          "key": "ss_branches",
+          "label": {
+            "en": "Number of Sabbath School Branches Opened"
+          }
+        },
+        {
+          "no": "7",
+          "key": "members_visited",
+          "label": {
+            "en": "Number of Members Visited"
+          }
+        },
+        {
+          "no": "8",
+          "key": "stewardship_activities",
+          "label": {
+            "en": "Stewardship Promotion Activities Conducted"
+          }
+        },
+        {
+          "no": "9",
+          "key": "tithe_increase",
+          "label": {
+            "en": "Percentage Increase in Tithe"
+          },
+          "_notes": {
+            "question": "P3"
+          }
+        },
+        {
+          "no": "10",
+          "key": "offering_increase",
+          "label": {
+            "en": "Percentage Increase in Offering"
+          },
+          "_notes": {
+            "question": "P3"
+          }
+        }
+      ],
+      "columns": [
+        {
+          "key": "target",
+          "label": {
+            "en": "Quarterly Target"
+          },
+          "type": "decimal",
+          "min": 0,
+          "width": 13.9,
+          "_notes": {
+            "question": "P4, PE-N1"
+          }
+        },
+        {
+          "key": "actual",
+          "label": {
+            "en": "Actual"
+          },
+          "type": "decimal",
+          "width": 13.2,
+          "_notes": {
+            "question": "P3, PE-N1",
+            "min": "No min: rows 9 and 10 are percentage increases and may be negative."
+          }
+        },
+        {
+          "key": "achievement",
+          "label": {
+            "en": "Achievement"
+          },
+          "type": "text",
+          "width": 18.1,
+          "align": "center",
+          "_notes": {
+            "question": "P2"
+          }
+        },
+        {
+          "key": "comment",
+          "label": {
+            "en": "Comment"
+          },
+          "type": "text",
+          "width": 14.2
+        }
+      ],
+      "_notes": {
+        "paper": "6 columns (No., Indicator, Quarterly Target, Actual, Achievement, Comment), 1 header row, 10 fixed rows, no totals. Widths from the docx grid (625, 3060, 1257, 1200, 1644, 1289 twips)."
+      }
+    },
+    {
+      "key": "evaluation",
+      "layout": "fields",
+      "fields": [
+        {
+          "key": "overall_comment",
+          "label": {
+            "en": "Overall Comment"
+          },
+          "type": "long_text",
+          "_notes": {
+            "paper_lines": 1,
+            "question": "PE-N4"
+          }
+        },
+        {
+          "key": "areas_improvement",
+          "label": {
+            "en": "Areas Needing Improvement"
+          },
+          "type": "long_text",
+          "_notes": {
+            "paper_lines": 3
+          }
+        },
+        {
+          "key": "recommendation",
+          "label": {
+            "en": "Recommendation"
+          },
+          "type": "long_text",
+          "_notes": {
+            "paper_lines": 3
+          }
+        },
+        {
+          "key": "final_evaluation",
+          "label": {
+            "en": "Final Evaluation:"
+          },
+          "type": "text",
+          "_notes": {
+            "paper_lines": 1,
+            "question": "P5"
+          }
+        }
+      ]
+    }
+  ],
+  "print": {
+    "paper": "A4",
+    "orientation": "portrait",
+    "font_pt": 10,
+    "margins_mm": {
+      "top": 14,
+      "right": 25,
+      "bottom": 13,
+      "left": 25
+    }
+  }
+}

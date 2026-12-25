@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, API_BASE, ApiError } from '../../lib/api';
 import { getToken } from '../../lib/storage';
 import { cacheGet, cacheKeys, cachePut } from '../../offline/cache';
+import { toV2 } from './upgrade';
 import type { MyFormItem, MyFormsMeta, PreviewResult, Submission } from './types';
 
 const myFormsQuery = (includePast: boolean) => ({
@@ -52,8 +53,17 @@ export function useSubmission(id: number | null) {
         throw e;
       }
     },
-    select: (d) => d.submission,
+    // The API sends v2; an offline-cached older copy is upgraded here (no-op on v2).
+    select: (d) => upgradeSubmission(d.submission),
   });
+}
+
+/** Upgrades the definition inside a submission to schema v2 (L106). Same object when already v2. */
+export function upgradeSubmission(submission: Submission): Submission {
+  const def = submission?.definition;
+  if (!def) return submission;
+  const upgraded = toV2(def);
+  return upgraded === def ? submission : { ...submission, definition: upgraded };
 }
 
 export type PollResult =
@@ -74,7 +84,7 @@ export async function pollSubmission(id: number, etag: string | null): Promise<P
   if (!res.ok) throw new ApiError(res.status, 'poll_failed', `Poll failed (${res.status})`);
   const body = (await res.json()) as { submission: Submission };
   void cachePut(cacheKeys.submission(id), body);
-  return { notModified: false, submission: body.submission, etag: res.headers.get('ETag') };
+  return { notModified: false, submission: upgradeSubmission(body.submission), etag: res.headers.get('ETag') };
 }
 
 export function useDraft() {

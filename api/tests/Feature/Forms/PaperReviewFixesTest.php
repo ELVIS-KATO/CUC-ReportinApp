@@ -1,0 +1,616 @@
+<?php
+
+use App\Exports\PaperSheetExport;
+use App\Forms\DefinitionValidator;
+use App\Http\Controllers\Api\V1\ExportController;
+use App\Models\AuditLog;
+use App\Models\Church;
+use App\Models\Form;
+use App\Models\FormVersion;
+use App\Models\Period;
+use App\Models\Submission;
+use App\Models\SubmissionRevision;
+use App\Models\Translation;
+use App\Models\User;
+use App\Services\Export\PaperData;
+use App\Services\Export\PaperPrint;
+use App\Services\FillSuggestions;
+use App\Services\SubmissionService;
+use App\Support\Access;
+use App\Support\CurrentConference;
+use Dompdf\Canvas;
+use Dompdf\Frame;
+use Illuminate\Support\Facades\Auth;
+use Maatwebsite\Excel\Excel as ExcelFormat;
+use Maatwebsite\Excel\Facades\Excel;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use Spatie\Permission\PermissionRegistrar;
+use Tests\TestCase;
+
+/*
+ * Phase 4 review fixes (api-F1 to api-F6, paper-F1 to paper-F16): every published form can be
+ * filled, saved, previewed, sent and printed with every column on the page; the paper model prints
+ * server values of `auto` fields, percents, tick boxes, the form's own instructions and footnote,
+ * and never a stored total as a row; stored versions published under the older rules still run;
+ * "Fill from other reports" and verify only show what the viewer may read (D2, D27, D45, D30, D44).
+ */
+
+function rfIn(callable $fn): mixed
+{
+    $registrar = app(PermissionRegistrar::class);
+    $previous = $registrar->getPermissionsTeamId();
+    $id = test()->cuc()->id;
+    $registrar->setPermissionsTeamId($id);
+    try {
+        return app(CurrentConference::class)->within($id, $fn);
+    } finally {
+        $registrar->setPermissionsTeamId($previous);
+    }
+}
+
+function rfHeaders(User $user): array
+{
+    Auth::forgetGuards();
+
+    return test()->tokenHeaders($user);
+}
+
+/** The latest started period of a cycle. */
+function rfPeriod(string $cycle): Period
+{
+    return rfIn(fn () => Period::query()->where('cycle', $cycle)->where('starts_on', '<=', now()->toDateString())->orderByDesc('starts_on')->firstOrFail());
+}
+
+function rfStored(string $formKey, Period $period, int $districtId, array $answers, ?int $versionId = null, string $status = 'submitted'): Submission
+{
+    return rfIn(function () use ($formKey, $period, $districtId, $answers, $versionId, $status) {
+        $form = Form::query()->where('key', $formKey)->firstOrFail();
+
+        return Submission::query()->create([
+            'form_id' => $form->id, 'form_version_id' => $versionId ?? ($form->versionForPeriod($period) ?? $form->currentVersion)->id,
+            'period_id' => $period->id, 'subject_type' => 'district', 'district_id' => $districtId,
+            'zone_id' => test()->district('Makerere')->zone_id, 'status' => $status, 'answers' => $answers,
+            'reference_no' => $status === 'draft' ? null : 'RF-'.$formKey.'-'.$period->id, 'submitted_at' => $status === 'draft' ? null : now(),
+        ]);
+    });
+}
+
+function rfModel(Submission $submission, ?User $viewer = null, string $locale = 'en'): array
+{
+    return rfIn(fn () => PaperData::build($submission->fresh(), $viewer, $locale));
+}
+
+/** @return list<array<string, mixed>> */
+function rfBlocks(array $model, string $kind, ?string $section = null): array
+{
+    return array_values(array_filter($model['blocks'], fn ($b) => $b['kind'] === $kind && ($section === null || ($b['section'] ?? null) === $section)));
+}
+
+function rfTexts(array $row): array
+{
+    return array_map(fn ($c) => $c['text'], $row['cells']);
+}
+
+/** A copy of the submission's version with extra sections (test-only), the submission moved onto it. */
+function rfWithSections(Submission $submission, array $sections, ?array $definition = null): Submission
+{
+    return rfIn(function () use ($submission, $sections, $definition) {
+        $definition ??= $submission->formVersion->definition;
+        array_push($definition['sections'], ...$sections);
+        $version = FormVersion::query()->create([
+            'form_id' => $submission->form_id,
+            'version' => (int) FormVersion::query()->where('form_id', $submission->form_id)->max('version') + 1,
+            'definition' => $definition, 'checksum' => hash('sha256', json_encode($definition)),
+            'cycle' => $submission->formVersion->cycle, 'subject_level' => $submission->formVersion->subject_level,
+        ]);
+        $submission->forceFill(['form_version_id' => $version->id])->save();
+
+        return $submission->fresh();
+    });
+}
+
+/** A value a person would type for an element, valid for its type and range. */
+function rfValue(array $element, Period $period): mixed
+{
+    $options = array_values(array_filter(array_map(fn ($o) => is_array($o) ? ($o['value'] ?? null) : $o, (array) ($element['options'] ?? []))));
+    $min = is_numeric($element['min'] ?? null) ? $element['min'] + 0 : null;
+    $max = is_numeric($element['max'] ?? null) ? $element['max'] + 0 : null;
+    $number = fn (int|float $n) => min($max ?? $n, max($min ?? $n, $n));
+
+    return match ($element['type'] ?? 'integer') {
+        'integer' => $number(1),
+        'decimal' => $number(2.5),
+        'percent' => $number(40),
+        'currency' => $number(125000),
+        'text' => 'RF '.$element['key'],
+        'long_text' => 'RF remark for '.$element['key'],
+        'date' => $period->starts_on->toDateString(),
+        'month' => $period->starts_on->format('Y-m'),
+        'yes_no', 'declaration' => true,
+        'single_choice' => $options[0] ?? null,
+        'multi_choice', 'checkbox_group' => $options === [] ? null : [$options[0]],
+        'rating' => $element['min'] ?? 1,
+        default => null, // attachment, auto, calculated, static_text: nothing typed
+    };
+}
+
+function rfTyped(array $element): bool
+{
+    return isset($element['key']) && empty($element['calc']) && empty($element['read_only'])
+        && ! in_array($element['type'] ?? 'integer', ['heading', 'blank', 'static_text', 'auto', 'calculated', 'attachment'], true);
+}
+
+/** Every typed answer of the sections filled, keeping the draft's church rows and blocks. */
+function rfFill(array $sections, array $existing, Period $period): array
+{
+    $out = $existing;
+    foreach ($sections as $section) {
+        $key = $section['key'];
+        $layout = $section['layout'] ?? 'fields';
+        $current = is_array($existing[$key] ?? null) ? $existing[$key] : [];
+        switch ($layout) {
+            case 'fields':
+            case 'narrative':
+            case 'two_column_items':
+            case 'table':
+                foreach ([...($section['fields'] ?? []), ...($section['items'] ?? []), ...($layout === 'table' ? ($section['rows'] ?? []) : [])] as $element) {
+                    if (is_array($element) && rfTyped($element) && ($value = rfValue($element, $period)) !== null) {
+                        $out[$key][$element['key']] = $value;
+                    }
+                }
+                break;
+            case 'matrix':
+                foreach ($section['rows'] ?? [] as $row) {
+                    if (! isset($row['key']) || in_array($row['type'] ?? null, ['heading', 'blank'], true)) {
+                        continue;
+                    }
+                    foreach ($section['columns'] ?? [] as $column) {
+                        if (rfTyped($column) && ($value = rfValue($column, $period)) !== null) {
+                            $out[$key][$row['key']][$column['key']] = $value;
+                        }
+                    }
+                }
+                break;
+            case 'church_table':
+                foreach ($current as $rowKey => $row) {
+                    if (str_starts_with((string) $rowKey, '_') || ! is_array($row)) {
+                        continue;
+                    }
+                    foreach ($section['columns'] ?? [] as $column) {
+                        if (rfTyped($column) && ($value = rfValue($column, $period)) !== null) {
+                            $out[$key][$rowKey][$column['key']] = $value;
+                        }
+                    }
+                }
+                break;
+            case 'repeating_table':
+                $rows = [];
+                for ($i = 0; $i < max(2, (int) ($section['min_rows'] ?? 0)); $i++) {
+                    foreach ($section['columns'] ?? [] as $column) {
+                        if (rfTyped($column) && ($value = rfValue($column, $period)) !== null) {
+                            $rows[$i][$column['key']] = $value;
+                        }
+                    }
+                }
+                $out[$key] = $rows;
+                break;
+            case 'blocks':
+                foreach ($current as $blockKey => $block) {
+                    if (str_starts_with((string) $blockKey, '_') || ! is_array($block)) {
+                        continue;
+                    }
+                    $out[$key][$blockKey] = rfFill($section['block_sections'] ?? [], $block, $period);
+                }
+                break;
+        }
+    }
+
+    return $out;
+}
+
+/**
+ * The PDF's text frames with their page and horizontal extent, and the page width.
+ *
+ * @return array{width: float, frames: list<array{text: string, left: float, right: float, page: int}>}
+ */
+function rfPdfFrames(array $model): array
+{
+    $frames = [];
+    $pdf = rfIn(fn () => ExportController::pdfOf($model));
+    $dompdf = $pdf->getDomPDF();
+    $dompdf->setCallbacks([['event' => 'end_frame', 'f' => function (Frame $frame, Canvas $canvas) use (&$frames) {
+        if ($frame->get_node()->nodeName !== '#text' || trim((string) $frame->get_node()->nodeValue) === '') {
+            return;
+        }
+        $x = (float) $frame->get_position('x');
+        $frames[] = ['text' => trim((string) $frame->get_node()->nodeValue), 'left' => $x, 'right' => $x + (float) $frame->get_margin_width(), 'page' => $canvas->get_page_number()];
+    }]]);
+    $pdf->output();
+
+    return ['width' => (float) $dompdf->getCanvas()->get_width(), 'frames' => $frames];
+}
+
+/** Every text frame of the PDF lies on the page: nothing is cut off at the right margin (D44). */
+function rfAssertFits(array $model, string $what): array
+{
+    $pdf = rfPdfFrames($model);
+    $over = array_values(array_filter($pdf['frames'], fn ($f) => $f['right'] > $pdf['width'] + 0.5));
+    expect($over)->toBe([], "{$what}: text past the right edge of the page");
+
+    return $pdf;
+}
+
+/** The published forms, from the files (D85: one case per form). */
+function rfPublishedForms(): array
+{
+    // Read before the application boots (the dataset is built when the file loads).
+    $keys = array_map(fn ($f) => basename($f, '.json'), glob(dirname(__DIR__, 3).'/database/forms/*.json'));
+    sort($keys);
+
+    return $keys;
+}
+
+/** A district_monthly report for October 2026, filled and sent through the service. */
+function rfSentMonthly(User $pastor): Submission
+{
+    return rfIn(function () use ($pastor) {
+        $period = Period::query()->where('cycle', 'monthly')->where('year', 2026)->where('number', 10)->firstOrFail();
+        $draft = SubmissionService::draft($pastor, Form::query()->where('key', 'district_monthly')->firstOrFail(), $period);
+        $answers = rfFill($draft->formVersion->definition['sections'], $draft->answers ?? [], $period);
+        // Makerere has no organised churches here: none of them can have sent a financial report.
+        $answers['e']['e_submitted'] = 0;
+        SubmissionService::saveDraft($draft, $answers, [], $pastor);
+        $warnings = collect(SubmissionService::preview($draft->fresh())['violations'])->where('severity', 'warning')->pluck('id')->all();
+
+        return SubmissionService::submit($draft->fresh(), $pastor, $warnings);
+    });
+}
+
+// ---------------------------------------------------------------- paper-F1, paper-F15: every form end to end
+
+test('every published form can be filled, saved, previewed, sent and printed with every column on the page', function (string $key) {
+    if (in_array($key, ['womens_ministries_q', 'church_monthly'], true)) {
+        // Their current versions govern from Q1 2027: the Women's per district (L118), the
+        // President's report quarterly (D70). Q1 2027 has ended on this day.
+        $this->onDate('2027-04-15 10:00:00');
+    }
+    $district = $this->district('Makerere');
+    rfIn(function () use ($district) {
+        foreach (['RF Church One', 'RF Church Two'] as $name) {
+            Church::query()->create(['district_id' => $district->id, 'name' => $name, 'type' => 'organised']);
+        }
+    });
+    $pastor = $this->makeUser('district_pastor', $district);
+    $form = rfIn(fn () => Form::query()->where('key', $key)->firstOrFail());
+    // The latest period that has ended (a quarterly sends after its end), on a district version.
+    $period = rfIn(fn () => Period::query()->where('cycle', $form->currentVersion->cycle)->where('ends_on', '<', now()->toDateString())
+        ->orderByDesc('starts_on')->get()->first(fn (Period $p) => $form->versionForPeriod($p)?->subject_level === 'district'));
+    expect($period)->not->toBeNull("{$key}: no ended district period");
+
+    $draft = rfIn(fn () => SubmissionService::draft($pastor, $form, $period));
+    $answers = rfFill($draft->formVersion->definition['sections'], $draft->answers ?? [], $period);
+    $headers = rfHeaders($pastor);
+    $this->putJson("/api/v1/submissions/{$draft->id}", ['answers' => $answers], $headers)->assertOk();
+    if (! empty($draft->formVersion->definition['row_statuses'])) {
+        // A row-tracked form sends once every church row is marked filled (the church grid's job).
+        rfIn(function () use ($draft, $district, $pastor) {
+            foreach (Church::query()->where('district_id', $district->id)->get() as $church) {
+                SubmissionService::syncRowStatus($draft->fresh(), $church, $pastor)?->forceFill(['status' => 'filled'])->save();
+            }
+        });
+    }
+    $violations = collect($this->postJson("/api/v1/submissions/{$draft->id}/preview", [], $headers)->assertOk()->json('violations'));
+    $errors = $violations->where('severity', 'error')->pluck('id')->all();
+    expect($errors)->toBe([], "{$key}: ".implode(', ', $errors));
+    $this->postJson("/api/v1/submissions/{$draft->id}/submit", ['acknowledged_warnings' => $violations->where('severity', 'warning')->pluck('id')->values()->all()], $headers)
+        ->assertOk();
+
+    $sent = $draft->fresh();
+    expect($sent->status)->toBe('submitted');
+    $this->getJson("/api/v1/submissions/{$sent->id}/paper", $headers)->assertOk();
+    $this->get("/api/v1/submissions/{$sent->id}/pdf", $headers)->assertOk();
+    $this->get("/api/v1/submissions/{$sent->id}/xlsx", $headers)->assertOk();
+
+    $model = rfModel($sent, $this->makeUser('president'));
+    // paper-F3: a stored `_totals` is never a row; a repeating table prints its filled rows.
+    foreach ($sent->formVersion->definition['sections'] as $section) {
+        if (($section['layout'] ?? null) === 'repeating_table') {
+            $stored = collect($sent->answers[$section['key']] ?? [])->filter(fn ($r, $k) => ! str_starts_with((string) $k, '_') && is_array($r));
+            $printed = collect(rfBlocks($model, 'table', $section['key'])[0]['rows'])->where('kind', 'data');
+            expect($printed)->toHaveCount($stored->count(), "{$key}.{$section['key']}: rows printed");
+        }
+    }
+    // paper-F2: every column of every table reaches the page, header and cells alike.
+    $pdf = rfAssertFits($model, $key);
+    $texts = collect($pdf['frames'])->pluck('text')->implode(' ');
+    foreach (rfBlocks($model, 'table') as $table) {
+        $last = end($table['columns'])['label'];
+        if ($last !== '' && ($table['header_rows'] ?? []) !== []) {
+            expect(str_contains($texts, (string) strtok($last, ' ')))->toBeTrue("{$key}: last column header '{$last}'");
+        }
+    }
+})->with(rfPublishedForms())->group('slow');
+
+test('a wide church table prints every column on the page, its last header and last values included (paper-F2)', function () {
+    $this->onDate(TestCase::BEFORE_2027);
+    $district = $this->district('Makerere');
+    $q1 = rfIn(fn () => Period::query()->where('cycle', 'quarterly')->where('year', 2027)->where('number', 1)->firstOrFail());
+    $rows = [];
+    for ($i = 1; $i <= 40; $i++) {
+        $rows["c{$i}"] = ['_church_id' => 900000 + $i, '_church_name' => "Paper Church {$i}", 'memberships' => 100 + $i,
+            'tithe_ytd' => 12345678 * $i, 'congregations_locator' => 7000 + $i];
+    }
+    $model = rfModel(rfStored('church_monthly', $q1, $district->id, ['stats' => $rows]), $this->makeUser('president'));
+    $table = rfBlocks($model, 'table', 'stats')[0];
+    expect(end($table['columns'])['key'])->toBe('congregations_locator');
+
+    $pdf = rfAssertFits($model, 'church_monthly with 40 churches');
+    $texts = collect($pdf['frames'])->pluck('text');
+    expect($texts->implode(' '))->toContain('locator')
+        ->and($texts->contains(fn ($t) => str_contains($t, '7040')))->toBeTrue()
+        ->and($texts->contains(fn ($t) => str_contains($t, '493,827,120')))->toBeTrue();
+
+    // The table's header never stays alone at the foot of a page (paper-F12): every page that holds
+    // a header line of the table also holds church rows.
+    $headerPages = collect($pdf['frames'])->filter(fn ($f) => str_starts_with($f['text'], 'locator'))->pluck('page')->unique();
+    $rowPages = collect($pdf['frames'])->filter(fn ($f) => str_starts_with($f['text'], 'Paper'))->pluck('page')->unique();
+    expect($headerPages->diff($rowPages)->all())->toBe([]);
+});
+
+// ---------------------------------------------------------------- api-F1: versions published before v2
+
+test('a version published under the older builder rules still saves, previews, sends and prints (api-F1, D45)', function () {
+    $district = $this->district('Makerere');
+    $pastor = $this->makeUser('district_pastor', $district);
+    $period = rfPeriod('monthly');
+    $old = [
+        'key' => 'youth_m', 'title' => ['en' => 'OLD YOUTH MONTHLY'], 'cycle' => 'monthly', 'subject_level' => 'district',
+        'sections' => [['key' => 'a', 'title' => ['en' => 'A. OLD ITEMS'], 'layout' => 'fields', 'fields' => [
+            ['key' => 'kind', 'label' => ['en' => 'Kind of activity'], 'type' => 'single_choice'],
+            ['key' => 'count', 'label' => ['en' => 'Activities'], 'type' => 'integer', 'min' => '0'],
+            ['key' => 'start', 'label' => ['en' => 'Starting value'], 'type' => 'integer', 'default_expr' => 'sum('],
+        ]]],
+    ];
+    expect(collect(DefinitionValidator::issues($old))->pluck('code')->all())->toContain('missing_options'); // publishing refuses it today
+
+    $draft = rfStored('youth_m', $period, $district->id, [], status: 'draft');
+    $draft = rfWithSections($draft, [], $old);
+    $headers = rfHeaders($pastor);
+    $this->putJson("/api/v1/submissions/{$draft->id}", ['answers' => ['a' => ['kind' => 'rally', 'count' => 4]]], $headers)->assertOk();
+    $preview = $this->postJson("/api/v1/submissions/{$draft->id}/preview", [], $headers)->assertOk()->json('violations');
+    expect(collect($preview)->where('severity', 'error')->all())->toBe([]);
+    $this->postJson("/api/v1/submissions/{$draft->id}/submit", ['acknowledged_warnings' => collect($preview)->pluck('id')->all()], $headers)->assertOk();
+    $paper = $this->getJson("/api/v1/submissions/{$draft->id}/paper", $headers)->assertOk()->json('paper');
+    $items = collect(rfBlocks($paper, 'lines', 'a')[0]['items'])->keyBy('label');
+    expect($items['Kind of activity']['value'])->toBe('rally')
+        ->and($items['Activities']['value'])->toBe('4')
+        ->and($draft->fresh()->status)->toBe('submitted');
+    $this->get("/api/v1/submissions/{$draft->id}/pdf", $headers)->assertOk();
+    $this->getJson("/api/v1/submissions/{$draft->id}", $headers)->assertOk();
+});
+
+// ---------------------------------------------------------------- the paper model
+
+test('a stored total of a repeating table is never printed as a row (paper-F3)', function () {
+    $model = rfModel(rfStored('digital_media_q', rfPeriod('quarterly'), $this->district('Makerere')->id, ['media' => [
+        '0' => ['organisation' => 'District channel', 'yt_followers' => 106],
+        '3' => ['organisation' => 'Kasubi church', 'yt_followers' => 48],
+        '_totals' => ['yt_followers' => 154],
+    ]]), $this->makeUser('president'));
+    $table = rfBlocks($model, 'table', 'media')[0];
+    $data = collect($table['rows'])->where('kind', 'data')->values();
+    $column = array_search('yt_followers', array_column($table['columns'], 'key'), true);
+    expect($data)->toHaveCount(2)
+        ->and($data->map(fn ($r) => $r['cells'][0]['text'])->all())->toBe(['District channel', 'Kasubi church'])
+        ->and($table['totals']['cells'][$column]['text'])->toBe('154');
+});
+
+test('auto fields print their server value: the entity of the Women\'s report and the District Leader\'s A items (api-F2, paper-F7)', function () {
+    $district = $this->district('Makerere');
+    $president = $this->makeUser('president');
+    $form = rfIn(fn () => Form::query()->where('key', 'womens_ministries_q')->firstOrFail());
+    $quarter = rfPeriod('quarterly');
+
+    // The district version prints the paper's one-row grid (paper-F10), the district as the entity.
+    $districtVersion = rfIn(fn () => FormVersion::query()->where('form_id', $form->id)->where('subject_level', 'district')->orderByDesc('version')->firstOrFail());
+    $report = rfStored('womens_ministries_q', $quarter, $district->id, ['report' => ['retreats' => 2, 'baptisms' => 5]], $districtVersion->id);
+    $grid = rfBlocks(rfModel($report, $president), 'table', 'report')[0];
+    expect($grid['columns'][0]['label'])->toBe('NAME OF THE ENTITY')
+        ->and($grid['header_rows'])->toHaveCount(1)
+        ->and($grid['rows'])->toHaveCount(1)
+        ->and(rfTexts($grid['rows'][0])[0])->toBe($district->name)
+        ->and(rfTexts($grid['rows'][0])[1])->toBe('2')
+        ->and(end($grid['rows'][0]['cells'])['text'])->toBe('5');
+
+    // A zone report on the history version prints the zone's name.
+    $zoneVersion = rfIn(fn () => FormVersion::query()->where('form_id', $form->id)->where('subject_level', 'zone')->firstOrFail());
+    $zone = rfIn(fn () => $district->zone()->firstOrFail());
+    $zoneReport = rfIn(fn () => Submission::query()->create([
+        'form_id' => $form->id, 'form_version_id' => $zoneVersion->id, 'period_id' => $quarter->id, 'subject_type' => 'zone',
+        'zone_id' => $zone->id, 'status' => 'submitted', 'answers' => ['report' => ['retreats' => 1]], 'reference_no' => 'RF-WM-ZONE', 'submitted_at' => now(),
+    ]));
+    $lines = collect(rfBlocks(rfModel($zoneReport, $president), 'lines', 'report')[0]['items'])->keyBy('label');
+    expect($lines['NAME OF THE ENTITY']['value'])->toBe($zone->name);
+
+    // District Leader A: the leader, district, zone and date of submission (no answer is stored for them).
+    $pastor = $this->makeUser('district_pastor', $district);
+    $sent = rfSentMonthly($pastor);
+    $a = collect(rfBlocks(rfModel($sent, $president), 'lines', 'a')[0]['items'])->keyBy('label');
+    expect($a['Name of District Leader']['value'])->toBe($pastor->name)
+        ->and($a['Church District']['value'])->toBe($district->name)
+        ->and($a['Station/Zone']['value'])->toBe($zone->name)
+        ->and($a['Date of Submission']['value'])->toBe(now()->setTimezone('Africa/Kampala')->format('d/m/Y'))
+        ->and($sent->answers['a'] ?? [])->not->toHaveKey('a_leader_name');
+});
+
+test('percents print rounded with their sign, other figures rounded; Excel keeps the number (paper-F4)', function () {
+    $district = $this->district('Makerere');
+    $quarter = rfPeriod('quarterly');
+    $model = rfModel(rfStored('church_tithe_q', $quarter, $district->id, ['tithe' => ['r1' => [
+        '_church_id' => 900001, '_church_name' => 'Kasubi', 'pct_of_target' => 3985.7142857143, 'change_pct' => -12.349,
+    ]]]), $this->makeUser('president'));
+    $table = rfBlocks($model, 'table', 'tithe')[0];
+    $at = fn (string $key) => $table['rows'][0]['cells'][array_search($key, array_column($table['columns'], 'key'), true)];
+    expect($at('pct_of_target'))->toMatchArray(['text' => '3985.7%', 'num' => 3985.7142857143, 'percent' => true, 'decimals' => 1])
+        ->and($at('change_pct')['text'])->toBe('-12.3%')
+        ->and(collect($table['rows'][0]['cells'])->pluck('text')->implode(' '))->not->toContain('3985.71428');
+
+    $path = tempnam(sys_get_temp_dir(), 'rf').'.xlsx';
+    file_put_contents($path, rfIn(fn () => Excel::raw(new PaperSheetExport($model, 'UGX', $this->cuc()->id), ExcelFormat::XLSX)));
+    $sheet = IOFactory::load($path)->getActiveSheet();
+    @unlink($path);
+    // By coordinate: a Cell object fetched before another one is detached from the sheet.
+    $coord = collect($sheet->getCellCollection()->getCoordinates())
+        ->first(fn ($c) => is_numeric($v = $sheet->getCell($c)->getValue()) && abs((float) $v - 3985.7142857143) < 1e-6);
+    expect($coord)->not->toBeNull()->and($sheet->getStyle($coord)->getNumberFormat()->getFormatCode())->toBe('0.0"%"');
+
+    // Stewardship's percentage prints its sign too.
+    $steward = rfModel(rfStored('stewardship_q', $quarter, $district->id, ['church' => [
+        'c1' => ['_church_id' => 1, '_church_name' => 'Kasubi', 'head' => ['tithe_pct' => 2.4]],
+    ]]), $this->makeUser('president'));
+    expect(json_encode($steward, JSON_UNESCAPED_UNICODE))->toContain('"value":"2.4%"');
+});
+
+test('the form\'s own instructions print under the title block and its footnote after the last section (paper-F11)', function () {
+    $district = $this->district('Makerere');
+    $president = $this->makeUser('president');
+    $half = rfPeriod('biannual');
+    $development = rfModel(rfStored('development_h', $half, $district->id, []), $president);
+    expect($development['blocks'][0])->toMatchArray(['kind' => 'note', 'section' => null, 'role' => 'instructions'])
+        ->and($development['blocks'][0]['text'])->toStartWith('This report/record entails church property');
+
+    $media = rfModel(rfStored('digital_media_q', rfPeriod('quarterly'), $district->id, []), $president);
+    expect(end($media['blocks']))->toMatchArray(['kind' => 'note', 'section' => null, 'role' => 'footnote'])
+        ->and(end($media['blocks'])['text'])->toStartWith('Note 1: If AWR publishes');
+    $html = rfIn(fn () => view('reports.submission', $media)->render());
+    expect($html)->toContain('Note 1: If AWR publishes');
+});
+
+test('a checkbox group prints every option with its box, ticked or not (paper-F14)', function () {
+    $district = $this->district('Makerere');
+    $report = rfStored('youth_m', rfPeriod('monthly'), $district->id, ['tk' => ['facilities' => ['tree']]]);
+    $report = rfWithSections($report, [[
+        'key' => 'tk', 'title' => ['en' => 'Facilities'], 'layout' => 'fields', 'fields' => [
+            ['key' => 'facilities', 'type' => 'checkbox_group', 'label' => ['en' => 'Tick all that are available'],
+                'options' => [['value' => 'toilet', 'label' => ['en' => 'Clean toilet/latrine']], ['value' => 'tree', 'label' => ['en' => 'Tree(s)']], ['value' => 'water', 'label' => ['en' => 'Safe water']]]],
+            ['key' => 'empty', 'type' => 'checkbox_group', 'label' => ['en' => 'Equipment'],
+                'options' => [['value' => 'scale', 'label' => ['en' => 'Scale']], ['value' => 'tent', 'label' => ['en' => 'Health tent']]]],
+        ],
+    ]]);
+    $items = collect(rfBlocks(rfModel($report, $this->makeUser('president')), 'lines', 'tk')[0]['items'])->keyBy('label');
+    expect($items['Tick all that are available']['value'])->toBe('☐ Clean toilet/latrine   ☑ Tree(s)   ☐ Safe water')
+        ->and($items['Tick all that are available']['ticks'])->toBe([
+            ['label' => 'Clean toilet/latrine', 'ticked' => false], ['label' => 'Tree(s)', 'ticked' => true], ['label' => 'Safe water', 'ticked' => false],
+        ])
+        ->and($items['Equipment']['value'])->toBe('☐ Scale   ☐ Health tent');
+});
+
+test('labels print one colon, the page reads its size, an unnumbered row has an empty No. cell (paper-F16)', function () {
+    expect(PaperPrint::lineLabel('Final Evaluation:'))->toBe('Final Evaluation:')
+        ->and(PaperPrint::lineLabel('1.'))->toBe('1.')
+        ->and(PaperPrint::lineLabel('Name'))->toBe('Name:')
+        ->and(PaperPrint::lineLabel(''))->toBe('');
+
+    $district = $this->district('Makerere');
+    $model = rfModel(rfStored('sabbath_school_q', rfPeriod('quarterly'), $district->id, []), $this->makeUser('president'));
+    $html = rfIn(fn () => view('reports.submission', $model)->render());
+    $pos = strpos($html, '::');
+    expect($html)->toContain('size: A4 portrait')
+        ->and($pos)->toBeFalse($pos === false ? '' : substr($html, max(0, $pos - 120), 240));
+    $unnumbered = collect(rfBlocks($model, 'table'))->flatMap(fn ($t) => $t['rows'])
+        ->first(fn ($r) => $r['kind'] === 'data' && str_contains((string) ($r['cells'][1]['text'] ?? ''), 'TOTAL SABBATH SCHOOL MEMBERSHIP'));
+    expect($unnumbered)->not->toBeNull()
+        ->and($unnumbered['cells'][0])->toBe(['kind' => 'value', 'text' => '']);
+});
+
+test('a saved title that still starts with the section letter prints the letter once (api-F6, L11)', function () {
+    $district = $this->district('Makerere');
+    rfIn(fn () => Translation::query()->create([
+        'conference_id' => $this->cuc()->id, 'locale' => 'lg', 'namespace' => 'form', 'form_key' => 'district_monthly',
+        'key' => 'sections.b.title', 'value' => 'B. EBIKWATA KU BULABIRIZI',
+    ]));
+    $model = rfModel(rfStored('district_monthly', rfPeriod('monthly'), $district->id, []), $this->makeUser('president'), 'lg');
+    $title = collect(rfBlocks($model, 'section_title'))->firstWhere('section', 'b');
+    expect($title['letter'])->toBe('B')->and($title['title'])->toBe('EBIKWATA KU BULABIRIZI');
+
+    // The definition the app gets says the same.
+    $definition = $this->getJson('/api/v1/forms/district_monthly', rfHeaders($this->makeUser('district_pastor', $district)))->assertOk()->json('definition');
+    expect(collect($definition['sections'])->firstWhere('key', 'b')['title']['lg'])->toBe('EBIKWATA KU BULABIRIZI');
+});
+
+// ---------------------------------------------------------------- api-F4: verify access paths
+
+test('verify cuts the paper to the sections a department is routed to, and refuses a department of no section', function () {
+    $pastor = $this->makeUser('district_pastor', $this->district('Makerere'));
+    $sent = rfSentMonthly($pastor);
+    $token = rfIn(fn () => SubmissionRevision::query()->where('submission_id', $sent->id)->where('action', 'submit')->firstOrFail()->verify_token);
+
+    $dept = $this->makeUser('departmental_director');
+    $this->postToUnit($dept, 'education_parl'); // routed to A and G of district_monthly
+    $paper = $this->getJson("/api/v1/verify/{$token}", rfHeaders($dept))->assertOk()->json('paper');
+    $sections = collect($paper['blocks'])->pluck('section')->filter()->unique()->values()->all();
+    expect($sections)->toBe(['a', 'g', 'n_sign_off']);
+
+    $none = $this->makeUser('departmental_director');
+    $this->postToUnit($none, 'health_ministries'); // not a recipient of the form
+    $unknown = $this->getJson('/api/v1/verify/'.str_repeat('x', 32), rfHeaders($none))->assertNotFound()->json();
+    $this->getJson("/api/v1/verify/{$token}", rfHeaders($none))->assertNotFound()->assertExactJson($unknown);
+});
+
+test('verifying a report with members\' giving is audited for D2 viewers and cut for the others', function () {
+    $pastor = $this->makeUser('district_pastor', $this->district('Makerere'));
+    $sent = rfSentMonthly($pastor);
+    $token = rfIn(fn () => SubmissionRevision::query()->where('submission_id', $sent->id)->where('action', 'submit')->firstOrFail()->verify_token);
+    rfWithSections($sent, [[
+        'key' => 'gv', 'title' => ['en' => 'Members giving'], 'layout' => 'fields', 'personal_data' => 'giving',
+        'fields' => [['key' => 'gv1', 'type' => 'integer', 'label' => ['en' => 'Amount']]],
+    ]]);
+    $count = fn (User $user) => AuditLog::withoutGlobalScope('conference')->where('action', 'giving.view')->where('subject_id', (string) $sent->id)
+        ->where('user_id', $user->id)->where('meta->context', 'verify')->count();
+
+    $officer = $this->makeUser('president');
+    $paper = $this->getJson("/api/v1/verify/{$token}", rfHeaders($officer))->assertOk()->json('paper');
+    expect(collect($paper['blocks'])->pluck('section'))->toContain('gv')->and($count($officer))->toBe(1);
+
+    $assistant = $this->makeUser(Access::OFFICER_ASSISTANT); // sees every report, never giving (D2)
+    $cut = $this->getJson("/api/v1/verify/{$token}", rfHeaders($assistant))->assertOk()->json('paper');
+    expect(collect($cut['blocks'])->pluck('section'))->not->toContain('gv')->and($count($assistant))->toBe(0);
+});
+
+// ---------------------------------------------------------------- api-F3: fill from other reports
+
+test('fill from other reports reads only what the viewer may see of the source, and audits a giving read', function () {
+    $this->onDate(TestCase::BEFORE_2027);
+    $district = $this->district('Makerere');
+    $pastor = $this->makeUser('district_pastor', $district);
+    $q1 = rfIn(fn () => Period::query()->where('cycle', 'quarterly')->where('year', 2027)->where('number', 1)->firstOrFail());
+    rfIn(fn () => Church::query()->create(['district_id' => $district->id, 'name' => 'RF Source Church', 'type' => 'organised']));
+    $draft = rfIn(fn () => SubmissionService::draft($pastor, Form::query()->where('key', 'church_monthly')->firstOrFail(), $q1));
+    [$rowKey, $row] = collect($draft->answers['stats'])->filter(fn ($r, $k) => ! str_starts_with((string) $k, '_') && is_array($r) && isset($r['_church_id']))
+        ->map(fn ($r, $k) => [$k, $r])->first();
+    $stats = rfStored('secretary_stats_q', $q1, $district->id, ['stats' => ['r1' => ['_church_id' => $row['_church_id'], '3c' => 55, '4a' => 2]]]);
+    $path = "stats.{$rowKey}.memberships";
+    $suggested = fn (User $viewer) => collect(rfIn(fn () => FillSuggestions::for($draft->fresh(), $viewer)))->keyBy('path');
+
+    // A source the viewer may not see is never read.
+    expect($suggested($this->makeUser('district_pastor', $this->district('Wakiso'))))->toBeEmpty()
+        ->and($suggested($pastor)[$path]['value'])->toBe(55);
+
+    // The source's section marked as members' giving: cut for a viewer outside D2, read and audited for D2.
+    $statsDefinition = rfIn(fn () => $stats->fresh()->formVersion->definition);
+    rfWithSections($stats, [], array_replace($statsDefinition, ['sections' => array_map(
+        fn ($s) => $s['key'] === 'stats' ? [...$s, 'personal_data' => 'giving'] : $s, $statsDefinition['sections'],
+    )]));
+    $assistant = $this->makeUser(Access::OFFICER_ASSISTANT);
+    expect($suggested($assistant))->toBeEmpty();
+    $officer = $this->makeUser('president');
+    $before = AuditLog::withoutGlobalScope('conference')->where('action', 'giving.view')->where('subject_id', (string) $stats->id)->where('meta->context', 'suggestions')->count();
+    expect($suggested($officer)[$path]['value'])->toBe(55)
+        ->and(AuditLog::withoutGlobalScope('conference')->where('action', 'giving.view')->where('subject_id', (string) $stats->id)->where('meta->context', 'suggestions')->count())->toBe($before + 1);
+
+    // A value the source hides (visible_if) reads as blank: nothing is suggested from it.
+    $hidden = rfIn(fn () => $stats->fresh()->formVersion->definition);
+    $hidden['sections'] = array_map(fn ($s) => $s['key'] === 'stats' ? [...$s, 'visible_if' => '0'] : $s, $hidden['sections']);
+    rfWithSections($stats->fresh(), [], $hidden);
+    expect($suggested($pastor))->not->toHaveKey($path);
+});

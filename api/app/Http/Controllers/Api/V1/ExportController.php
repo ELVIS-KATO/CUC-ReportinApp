@@ -2,23 +2,24 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Exports\PaperSheetExport;
 use App\Exports\SubmissionsListExport;
 use App\Exports\SubmissionXlsxExport;
 use App\Http\Controllers\Controller;
 use App\Models\Form;
 use App\Models\Period;
 use App\Models\Submission;
+use App\Models\Zone;
 use App\Services\Export\AssembledWomens;
 use App\Services\Export\PaperData;
 use App\Services\RecipientResolver;
 use App\Services\ReportScope;
 use App\Support\Settings\Settings;
 use Barryvdh\DomPDF\Facade\Pdf;
-use Illuminate\Contracts\View\View;
+use Barryvdh\DomPDF\PDF as DomPdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
-use Maatwebsite\Excel\Concerns\FromView;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -32,9 +33,7 @@ class ExportController extends Controller
 
         $data = PaperData::build($submission->loadMissing(['form', 'formVersion', 'period', 'district', 'zone', 'submitter', 'conference']), $request->user(), $this->locale($request));
 
-        return Pdf::loadView('reports.submission', $data)
-            ->setPaper('a4', $data['orientation'])
-            ->download(($submission->reference_no ?? 'draft').'.pdf');
+        return self::pdfOf($data)->download(($submission->reference_no ?? 'draft').'.pdf');
     }
 
     public function xlsx(Request $request, Submission $submission): BinaryFileResponse
@@ -82,26 +81,28 @@ class ExportController extends Controller
             || ($user->hasPermissionTo('reports.view.seen_by')
                 && RecipientResolver::viewerUnitIds($form)->intersect($user->currentUnitIds())->isNotEmpty()), 403);
 
-        $data = AssembledWomens::build($form, $period, $this->locale($request));
+        // ?zone=: the zone summary (D36): the zone's districts, one row each, once the form is
+        // filled per district; a zone-level quarter shows that zone's own row.
+        $zoneId = $request->validate(['zone' => ['nullable', 'integer']])['zone'] ?? null;
+        $zone = $zoneId === null ? null : Zone::query()->findOrFail((int) $zoneId);
+        $data = AssembledWomens::build($form, $period, $this->locale($request), $zone);
+        $name = $form->key.'-'.$period->label.($zone ? '-'.$zone->code : '');
 
         if ($format === 'pdf') {
-            return Pdf::loadView('reports.submission', $data)
-                ->setPaper('a4', 'landscape')
-                ->download($form->key.'-'.$period->label.'.pdf');
+            return self::pdfOf($data)->download($name.'.pdf');
         }
 
         return Excel::download(
-            new class($data) implements FromView
-            {
-                public function __construct(private array $data) {}
-
-                public function view(): View
-                {
-                    return view('reports.submission-xlsx', $this->data);
-                }
-            },
-            $form->key.'-'.$period->label.'.xlsx',
+            new PaperSheetExport($data, SubmissionXlsxExport::currency((int) $form->conference_id), (int) $form->conference_id),
+            $name.'.xlsx',
         );
+    }
+
+    /** The PDF of a paper model (L109): A4 (print.paper) in the form's orientation. */
+    public static function pdfOf(array $paper): DomPdf
+    {
+        return Pdf::loadView('reports.submission', $paper)
+            ->setPaper(strtolower($paper['page']['size'] ?? 'a4'), $paper['page']['orientation'] ?? 'portrait');
     }
 
     /** The print language (?locale=, an enabled language; default English, like the paper originals). */

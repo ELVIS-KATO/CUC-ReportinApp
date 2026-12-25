@@ -1,0 +1,4729 @@
+{
+  "version": 1,
+  "spec": "docs/form-definition-v2.md",
+  "about": "Shared by Pest (api/tests/Unit/DefinitionVectorsTest.php) and Vitest. validation: input is upgraded with toV2, then validated as a whole form; errors lists the distinct issue codes (order does not matter). upgrades: toV2(v1) deep-equals v2 (object key order does not matter) and toV2(v2) deep-equals v2.",
+  "validation": [
+    {
+      "name": "minimal v2 definition",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": true
+      }
+    },
+    {
+      "name": "v1 definition without marker is upgraded then valid",
+      "input": {
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": true
+      }
+    },
+    {
+      "name": "v1 keys are removed by the upgrader, so a v1 document with them is valid",
+      "input": {
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                },
+                "label_source": "Paper text"
+              }
+            ],
+            "visible_to": [
+              "officers"
+            ],
+            "assigned_role": null
+          }
+        ],
+        "scope_switch": true,
+        "print": {
+          "paper": "A4",
+          "orientation": "portrait",
+          "template": "paper"
+        }
+      },
+      "expect": {
+        "valid": true
+      }
+    },
+    {
+      "name": "v1 client-only choice type upgrades to single_choice",
+      "input": {
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "pick",
+                "type": "choice",
+                "label": {
+                  "en": "PICK"
+                },
+                "options": [
+                  {
+                    "value": "yes",
+                    "label": {
+                      "en": "Yes"
+                    }
+                  },
+                  {
+                    "value": "no",
+                    "label": {
+                      "en": "No"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": true
+      }
+    },
+    {
+      "name": "month field",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "m",
+                "type": "month",
+                "label": {
+                  "en": "M"
+                },
+                "required": true
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": true
+      }
+    },
+    {
+      "name": "rating with the default scale",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "r",
+                "type": "rating",
+                "label": {
+                  "en": "R"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": true
+      }
+    },
+    {
+      "name": "rating with scale, half steps and end labels",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "r",
+                "type": "rating",
+                "label": {
+                  "en": "R"
+                },
+                "min": 0,
+                "max": 10,
+                "step": 0.5,
+                "labels": {
+                  "min": {
+                    "en": "Poor"
+                  },
+                  "max": {
+                    "en": "Excellent"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": true
+      }
+    },
+    {
+      "name": "single_choice with options",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "c",
+                "type": "single_choice",
+                "label": {
+                  "en": "C"
+                },
+                "options": [
+                  {
+                    "value": "yes",
+                    "label": {
+                      "en": "Yes"
+                    }
+                  },
+                  {
+                    "value": "no",
+                    "label": {
+                      "en": "No"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": true
+      }
+    },
+    {
+      "name": "multi_choice with options",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "c",
+                "type": "multi_choice",
+                "label": {
+                  "en": "C"
+                },
+                "options": [
+                  {
+                    "value": "yes",
+                    "label": {
+                      "en": "Yes"
+                    }
+                  },
+                  {
+                    "value": "no",
+                    "label": {
+                      "en": "No"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": true
+      }
+    },
+    {
+      "name": "checkbox_group with options",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "c",
+                "type": "checkbox_group",
+                "label": {
+                  "en": "C"
+                },
+                "options": [
+                  {
+                    "value": "a",
+                    "label": "Option A"
+                  },
+                  {
+                    "value": "b",
+                    "label": {
+                      "en": "Option B",
+                      "lg": "B"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": true
+      }
+    },
+    {
+      "name": "static_text with text",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "note",
+                "type": "static_text",
+                "text": {
+                  "en": "Read this first."
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": true
+      }
+    },
+    {
+      "name": "static_text falls back to its label",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "note",
+                "type": "static_text",
+                "label": {
+                  "en": "Printed note"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": true
+      }
+    },
+    {
+      "name": "visible_if on a section, a field and a column",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "has",
+                "type": "yes_no",
+                "label": {
+                  "en": "HAS"
+                }
+              },
+              {
+                "key": "n",
+                "type": "integer",
+                "label": {
+                  "en": "N"
+                },
+                "visible_if": "$has = true"
+              }
+            ]
+          },
+          {
+            "key": "t2",
+            "layout": "fields",
+            "visible_if": "$has",
+            "fields": [
+              {
+                "key": "x",
+                "type": "integer",
+                "label": {
+                  "en": "X"
+                }
+              }
+            ]
+          },
+          {
+            "key": "g",
+            "layout": "church_table",
+            "columns": [
+              {
+                "key": "c1",
+                "type": "integer",
+                "label": {
+                  "en": "C1"
+                }
+              },
+              {
+                "key": "c2",
+                "type": "integer",
+                "label": {
+                  "en": "C2"
+                },
+                "visible_if": "$n > 0"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": true
+      }
+    },
+    {
+      "name": "visible_if on a matrix row",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "has",
+                "type": "yes_no",
+                "label": {
+                  "en": "HAS"
+                }
+              }
+            ]
+          },
+          {
+            "key": "mx",
+            "layout": "matrix",
+            "columns": [
+              {
+                "key": "m",
+                "type": "integer",
+                "label": {
+                  "en": "M"
+                }
+              }
+            ],
+            "rows": [
+              {
+                "key": "r1",
+                "label": {
+                  "en": "Row 1"
+                }
+              },
+              {
+                "key": "r2",
+                "label": {
+                  "en": "Row 2"
+                },
+                "visible_if": "$has"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": true
+      }
+    },
+    {
+      "name": "visible_if may test a checkbox group with countif",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "c",
+                "type": "checkbox_group",
+                "label": {
+                  "en": "C"
+                },
+                "options": [
+                  {
+                    "value": "yes",
+                    "label": {
+                      "en": "Yes"
+                    }
+                  },
+                  {
+                    "value": "no",
+                    "label": {
+                      "en": "No"
+                    }
+                  }
+                ]
+              },
+              {
+                "key": "why",
+                "type": "text",
+                "label": {
+                  "en": "WHY"
+                },
+                "visible_if": "countif($c, 'no') > 0"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": true
+      }
+    },
+    {
+      "name": "entry_mode both",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "both",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": true
+      }
+    },
+    {
+      "name": "entry_mode per_church",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "per_church",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": true
+      }
+    },
+    {
+      "name": "print block in full",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          }
+        ],
+        "print": {
+          "paper": "A4",
+          "orientation": "landscape",
+          "font_pt": 8,
+          "margins_mm": 12
+        }
+      },
+      "expect": {
+        "valid": true
+      }
+    },
+    {
+      "name": "print margins per side",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          }
+        ],
+        "print": {
+          "margins_mm": {
+            "top": 18,
+            "right": 14,
+            "bottom": 18,
+            "left": 14
+          }
+        }
+      },
+      "expect": {
+        "valid": true
+      }
+    },
+    {
+      "name": "section letter, page break and keep together",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "letter": "A",
+            "layout": "fields",
+            "page_break_before": true,
+            "keep_together": false,
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": true
+      }
+    },
+    {
+      "name": "column width and align",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "g",
+            "layout": "church_table",
+            "columns": [
+              {
+                "key": "c1",
+                "type": "integer",
+                "label": {
+                  "en": "C1"
+                },
+                "width": 2,
+                "align": "right"
+              },
+              {
+                "key": "c2",
+                "type": "text",
+                "label": {
+                  "en": "C2"
+                },
+                "width": 0.5,
+                "align": "left"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": true
+      }
+    },
+    {
+      "name": "pages covering every section once",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "p1",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          },
+          {
+            "key": "p2",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "b",
+                "type": "integer",
+                "label": {
+                  "en": "B"
+                }
+              }
+            ]
+          }
+        ],
+        "pages": [
+          {
+            "no": 1,
+            "title": {
+              "en": "Page 1"
+            },
+            "sections": [
+              "p1"
+            ]
+          },
+          {
+            "no": 2,
+            "sections": [
+              "p2"
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": true
+      }
+    },
+    {
+      "name": "sign_off section with entries",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          },
+          {
+            "key": "sign",
+            "layout": "sign_off",
+            "entries": [
+              {
+                "role": "submitter",
+                "label": {
+                  "en": "District pastor"
+                }
+              },
+              {
+                "role": "receiver",
+                "label": "Received by"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": true
+      }
+    },
+    {
+      "name": "missing title",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "missing_title"
+        ]
+      }
+    },
+    {
+      "name": "unknown schema_version",
+      "input": {
+        "schema_version": 3,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "invalid_schema_version"
+        ]
+      }
+    },
+    {
+      "name": "v2 without entry_mode",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "missing_entry_mode"
+        ]
+      }
+    },
+    {
+      "name": "unknown entry_mode",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "church",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "invalid_entry_mode"
+        ]
+      }
+    },
+    {
+      "name": "v2 keeps scope_switch",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          }
+        ],
+        "scope_switch": true
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "removed_key"
+        ]
+      }
+    },
+    {
+      "name": "v2 section keeps visible_to",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "visible_to": [
+              "officers"
+            ],
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "removed_key"
+        ]
+      }
+    },
+    {
+      "name": "v2 section keeps assigned_role",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "assigned_role": null,
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "removed_key"
+        ]
+      }
+    },
+    {
+      "name": "v2 keeps print.template",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          }
+        ],
+        "print": {
+          "paper": "A4",
+          "template": "paper"
+        }
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "removed_key"
+        ]
+      }
+    },
+    {
+      "name": "v2 field keeps label_source",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                },
+                "label_source": "Paper text"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "removed_key"
+        ]
+      }
+    },
+    {
+      "name": "v2 column keeps system_count",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "g",
+            "layout": "church_table",
+            "columns": [
+              {
+                "key": "c1",
+                "type": "integer",
+                "label": {
+                  "en": "C1"
+                },
+                "system_count": "dept_reports"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "removed_key"
+        ]
+      }
+    },
+    {
+      "name": "v2 uses the client-only choice type",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "c",
+                "type": "choice",
+                "label": {
+                  "en": "C"
+                },
+                "options": [
+                  {
+                    "value": "yes",
+                    "label": {
+                      "en": "Yes"
+                    }
+                  },
+                  {
+                    "value": "no",
+                    "label": {
+                      "en": "No"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "unknown_type"
+        ]
+      }
+    },
+    {
+      "name": "unknown field type",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "c",
+                "type": "slider",
+                "label": {
+                  "en": "C"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "unknown_type"
+        ]
+      }
+    },
+    {
+      "name": "single_choice without options",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "c",
+                "type": "single_choice",
+                "label": {
+                  "en": "C"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "missing_options"
+        ]
+      }
+    },
+    {
+      "name": "checkbox_group with empty options",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "c",
+                "type": "checkbox_group",
+                "label": {
+                  "en": "C"
+                },
+                "options": []
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "missing_options"
+        ]
+      }
+    },
+    {
+      "name": "options with a duplicate value",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "c",
+                "type": "checkbox_group",
+                "label": {
+                  "en": "C"
+                },
+                "options": [
+                  {
+                    "value": "a",
+                    "label": "A"
+                  },
+                  {
+                    "value": "a",
+                    "label": "A again"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "invalid_options"
+        ]
+      }
+    },
+    {
+      "name": "options written as plain strings",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "c",
+                "type": "multi_choice",
+                "label": {
+                  "en": "C"
+                },
+                "options": [
+                  "a",
+                  "b"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "invalid_options"
+        ]
+      }
+    },
+    {
+      "name": "option without a label",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "c",
+                "type": "single_choice",
+                "label": {
+                  "en": "C"
+                },
+                "options": [
+                  {
+                    "value": "a"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "invalid_options"
+        ]
+      }
+    },
+    {
+      "name": "rating with min not below max",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "r",
+                "type": "rating",
+                "label": {
+                  "en": "R"
+                },
+                "min": 5,
+                "max": 5
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "invalid_rating"
+        ]
+      }
+    },
+    {
+      "name": "rating whose step does not divide the range",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "r",
+                "type": "rating",
+                "label": {
+                  "en": "R"
+                },
+                "min": 1,
+                "max": 5,
+                "step": 3
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "invalid_rating"
+        ]
+      }
+    },
+    {
+      "name": "rating with a zero step",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "r",
+                "type": "rating",
+                "label": {
+                  "en": "R"
+                },
+                "step": 0
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "invalid_rating"
+        ]
+      }
+    },
+    {
+      "name": "rating labels with an unknown end",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "r",
+                "type": "rating",
+                "label": {
+                  "en": "R"
+                },
+                "labels": {
+                  "middle": {
+                    "en": "OK"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "invalid_rating"
+        ]
+      }
+    },
+    {
+      "name": "static_text without text",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "note",
+                "type": "static_text"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "missing_text"
+        ]
+      }
+    },
+    {
+      "name": "static_text marked required",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "note",
+                "type": "static_text",
+                "text": "Note",
+                "required": true
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "invalid_static_text"
+        ]
+      }
+    },
+    {
+      "name": "visible_if that does not parse",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                },
+                "visible_if": "$a >"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "invalid_formula"
+        ]
+      }
+    },
+    {
+      "name": "visible_if that is empty",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                },
+                "visible_if": ""
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "invalid_formula"
+        ]
+      }
+    },
+    {
+      "name": "visible_if that is not text",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                },
+                "visible_if": true
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "invalid_formula"
+        ]
+      }
+    },
+    {
+      "name": "visible_if reading another report",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                },
+                "visible_if": "prev($a) > 0"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "invalid_visible_if"
+        ]
+      }
+    },
+    {
+      "name": "visible_if on a section using monthly_sum",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "visible_if": "monthly_sum('b.b1') > 0",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "invalid_visible_if"
+        ]
+      }
+    },
+    {
+      "name": "paper other than A4",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          }
+        ],
+        "print": {
+          "paper": "A3"
+        }
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "invalid_paper"
+        ]
+      }
+    },
+    {
+      "name": "unknown orientation",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          }
+        ],
+        "print": {
+          "orientation": "sideways"
+        }
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "invalid_orientation"
+        ]
+      }
+    },
+    {
+      "name": "font below 8 pt",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          }
+        ],
+        "print": {
+          "font_pt": 7
+        }
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "invalid_font_pt"
+        ]
+      }
+    },
+    {
+      "name": "font given as text",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          }
+        ],
+        "print": {
+          "font_pt": "10"
+        }
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "invalid_font_pt"
+        ]
+      }
+    },
+    {
+      "name": "negative margin",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          }
+        ],
+        "print": {
+          "margins_mm": {
+            "top": -1
+          }
+        }
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "invalid_margins"
+        ]
+      }
+    },
+    {
+      "name": "margin on an unknown side",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          }
+        ],
+        "print": {
+          "margins_mm": {
+            "inside": 10
+          }
+        }
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "invalid_margins"
+        ]
+      }
+    },
+    {
+      "name": "print as a list",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          }
+        ],
+        "print": [
+          "A4"
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "invalid_print"
+        ]
+      }
+    },
+    {
+      "name": "lower-case section letter",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "letter": "a",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "invalid_letter"
+        ]
+      }
+    },
+    {
+      "name": "section letter with a dot",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "letter": "A.",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "invalid_letter"
+        ]
+      }
+    },
+    {
+      "name": "page_break_before as text",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "page_break_before": "yes",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "invalid_boolean"
+        ]
+      }
+    },
+    {
+      "name": "keep_together as a number",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "keep_together": 1,
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "invalid_boolean"
+        ]
+      }
+    },
+    {
+      "name": "column width zero",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "g",
+            "layout": "church_table",
+            "columns": [
+              {
+                "key": "c1",
+                "type": "integer",
+                "label": {
+                  "en": "C1"
+                },
+                "width": 0
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "invalid_width"
+        ]
+      }
+    },
+    {
+      "name": "column width as text",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "g",
+            "layout": "church_table",
+            "columns": [
+              {
+                "key": "c1",
+                "type": "integer",
+                "label": {
+                  "en": "C1"
+                },
+                "width": "2"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "invalid_width"
+        ]
+      }
+    },
+    {
+      "name": "column align middle",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "g",
+            "layout": "church_table",
+            "columns": [
+              {
+                "key": "c1",
+                "type": "integer",
+                "label": {
+                  "en": "C1"
+                },
+                "align": "middle"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "invalid_align"
+        ]
+      }
+    },
+    {
+      "name": "static_text as a column",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "g",
+            "layout": "church_table",
+            "columns": [
+              {
+                "key": "c1",
+                "type": "static_text",
+                "text": "x"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "invalid_column_type"
+        ]
+      }
+    },
+    {
+      "name": "duplicate column key",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "g",
+            "layout": "church_table",
+            "columns": [
+              {
+                "key": "c1",
+                "type": "integer",
+                "label": {
+                  "en": "C1"
+                }
+              },
+              {
+                "key": "c1",
+                "type": "text",
+                "label": {
+                  "en": "C1"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "duplicate_column_key"
+        ]
+      }
+    },
+    {
+      "name": "pages leave a section out",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "p1",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          },
+          {
+            "key": "p2",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "b",
+                "type": "integer",
+                "label": {
+                  "en": "B"
+                }
+              }
+            ]
+          }
+        ],
+        "pages": [
+          {
+            "no": 1,
+            "sections": [
+              "p1"
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "section_not_in_page"
+        ]
+      }
+    },
+    {
+      "name": "pages put a section on two pages",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "p1",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          },
+          {
+            "key": "p2",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "b",
+                "type": "integer",
+                "label": {
+                  "en": "B"
+                }
+              }
+            ]
+          }
+        ],
+        "pages": [
+          {
+            "no": 1,
+            "sections": [
+              "p1",
+              "p2"
+            ]
+          },
+          {
+            "no": 2,
+            "sections": [
+              "p2"
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "section_in_two_pages"
+        ]
+      }
+    },
+    {
+      "name": "pages name an unknown section",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "p1",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          },
+          {
+            "key": "p2",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "b",
+                "type": "integer",
+                "label": {
+                  "en": "B"
+                }
+              }
+            ]
+          }
+        ],
+        "pages": [
+          {
+            "no": 1,
+            "sections": [
+              "p1",
+              "p2",
+              "p9"
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "unknown_page_section"
+        ]
+      }
+    },
+    {
+      "name": "pages repeat a page number",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "p1",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          },
+          {
+            "key": "p2",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "b",
+                "type": "integer",
+                "label": {
+                  "en": "B"
+                }
+              }
+            ]
+          }
+        ],
+        "pages": [
+          {
+            "no": 1,
+            "sections": [
+              "p1"
+            ]
+          },
+          {
+            "no": 1,
+            "sections": [
+              "p2"
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "duplicate_page_no"
+        ]
+      }
+    },
+    {
+      "name": "page number zero",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "p1",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          },
+          {
+            "key": "p2",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "b",
+                "type": "integer",
+                "label": {
+                  "en": "B"
+                }
+              }
+            ]
+          }
+        ],
+        "pages": [
+          {
+            "no": 0,
+            "sections": [
+              "p1",
+              "p2"
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "invalid_page",
+          "section_not_in_page"
+        ]
+      }
+    },
+    {
+      "name": "pages empty",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "p1",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          },
+          {
+            "key": "p2",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "b",
+                "type": "integer",
+                "label": {
+                  "en": "B"
+                }
+              }
+            ]
+          }
+        ],
+        "pages": []
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "invalid_pages"
+        ]
+      }
+    },
+    {
+      "name": "sign_off without entries",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "sign",
+            "layout": "sign_off"
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "missing_sign_off_entries"
+        ]
+      }
+    },
+    {
+      "name": "sign_off with an unknown role",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "sign",
+            "layout": "sign_off",
+            "entries": [
+              {
+                "role": "bishop",
+                "label": "Bishop"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "invalid_sign_off_role"
+        ]
+      }
+    },
+    {
+      "name": "sign_off entry without a label",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "sign",
+            "layout": "sign_off",
+            "entries": [
+              {
+                "role": "pastor"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "invalid_sign_off_entry"
+        ]
+      }
+    },
+    {
+      "name": "unknown zero rule",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                },
+                "zero": "sometimes"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "invalid_zero"
+        ]
+      }
+    },
+    {
+      "name": "min above max",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                },
+                "min": 10,
+                "max": 1
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "invalid_range"
+        ]
+      }
+    },
+    {
+      "name": "duplicate field key across sections",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          },
+          {
+            "key": "s2",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "duplicate_field_key"
+        ]
+      }
+    },
+    {
+      "name": "duplicate section key",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          },
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "b",
+                "type": "integer",
+                "label": {
+                  "en": "B"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "duplicate_section_key"
+        ]
+      }
+    },
+    {
+      "name": "unknown layout",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "grid",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "unknown_layout"
+        ]
+      }
+    },
+    {
+      "name": "unknown cycle",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "daily",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "unknown_cycle"
+        ]
+      }
+    },
+    {
+      "name": "check with a bad severity",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          }
+        ],
+        "checks": [
+          {
+            "id": "c1",
+            "severity": "info",
+            "expr": "$a > 1"
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "invalid_severity"
+        ]
+      }
+    },
+    {
+      "name": "check with a formula that does not parse",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          }
+        ],
+        "checks": [
+          {
+            "id": "c1",
+            "severity": "error",
+            "expr": "$a >"
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "invalid_formula"
+        ]
+      }
+    },
+    {
+      "name": "blocks may not nest a church table",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "b",
+            "layout": "blocks",
+            "block_sections": [
+              {
+                "key": "g",
+                "layout": "church_table",
+                "columns": [
+                  {
+                    "key": "c1",
+                    "type": "integer",
+                    "label": {
+                      "en": "C1"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "blocks_nesting"
+        ]
+      }
+    },
+    {
+      "name": "applies_from not a date",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          }
+        ],
+        "applies_from": "2027-13-01"
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "invalid_applies_from"
+        ]
+      }
+    },
+    {
+      "name": "print_as other than row, or on a section that is not fields (L128)",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "print_as": "column",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          },
+          {
+            "key": "m",
+            "layout": "matrix",
+            "print_as": "row",
+            "columns": [
+              {
+                "key": "c",
+                "type": "integer",
+                "label": {
+                  "en": "C"
+                }
+              }
+            ],
+            "rows": [
+              {
+                "key": "r",
+                "label": {
+                  "en": "R"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "invalid_print_as"
+        ]
+      }
+    },
+    {
+      "name": "decimals on a percent and a decimal, and print_as row on a fields section, are valid (L128)",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "print_as": "row",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              },
+              {
+                "key": "p",
+                "type": "percent",
+                "label": {
+                  "en": "Percent"
+                },
+                "decimals": 2
+              },
+              {
+                "key": "d",
+                "type": "decimal",
+                "label": {
+                  "en": "Rate"
+                },
+                "decimals": 0
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": true
+      }
+    }
+  ],
+  "upgrades": [
+    {
+      "name": "adds the marker and the district entry mode",
+      "v1": {
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer"
+              }
+            ]
+          }
+        ]
+      },
+      "v2": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer"
+              }
+            ]
+          }
+        ],
+        "entry_mode": "district"
+      }
+    },
+    {
+      "name": "scope_switch true becomes entry_mode both",
+      "v1": {
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer"
+              }
+            ]
+          }
+        ],
+        "scope_switch": true
+      },
+      "v2": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer"
+              }
+            ]
+          }
+        ],
+        "entry_mode": "both"
+      }
+    },
+    {
+      "name": "scope_switch null becomes entry_mode district",
+      "v1": {
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer"
+              }
+            ]
+          }
+        ],
+        "scope_switch": null
+      },
+      "v2": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer"
+              }
+            ]
+          }
+        ],
+        "entry_mode": "district"
+      }
+    },
+    {
+      "name": "scope_switch false becomes entry_mode district",
+      "v1": {
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer"
+              }
+            ]
+          }
+        ],
+        "scope_switch": false
+      },
+      "v2": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer"
+              }
+            ]
+          }
+        ],
+        "entry_mode": "district"
+      }
+    },
+    {
+      "name": "an entry_mode already present is kept",
+      "v1": {
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer"
+              }
+            ]
+          }
+        ],
+        "scope_switch": true,
+        "entry_mode": "per_church"
+      },
+      "v2": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer"
+              }
+            ]
+          }
+        ],
+        "entry_mode": "per_church"
+      }
+    },
+    {
+      "name": "schema_version 1 is read as v1",
+      "v1": {
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer"
+              }
+            ]
+          }
+        ],
+        "schema_version": 1
+      },
+      "v2": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer"
+              }
+            ]
+          }
+        ],
+        "entry_mode": "district"
+      }
+    },
+    {
+      "name": "splits the section letter from the title in every language",
+      "v1": {
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer"
+              }
+            ],
+            "title": {
+              "en": "A. GENERAL INFORMATION",
+              "lg": "A. Ebikwata ku kitundu"
+            }
+          }
+        ]
+      },
+      "v2": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer"
+              }
+            ],
+            "letter": "A",
+            "title": {
+              "en": "GENERAL INFORMATION",
+              "lg": "Ebikwata ku kitundu"
+            }
+          }
+        ],
+        "entry_mode": "district"
+      }
+    },
+    {
+      "name": "a language without the same prefix keeps its text",
+      "v1": {
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer"
+              }
+            ],
+            "title": {
+              "en": "B. PASTORAL MINISTRY",
+              "lg": "Obuweereza"
+            }
+          }
+        ]
+      },
+      "v2": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer"
+              }
+            ],
+            "letter": "B",
+            "title": {
+              "en": "PASTORAL MINISTRY",
+              "lg": "Obuweereza"
+            }
+          }
+        ],
+        "entry_mode": "district"
+      }
+    },
+    {
+      "name": "a string title is split too",
+      "v1": {
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer"
+              }
+            ],
+            "title": "C. EVANGELISM"
+          }
+        ]
+      },
+      "v2": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer"
+              }
+            ],
+            "letter": "C",
+            "title": "EVANGELISM"
+          }
+        ],
+        "entry_mode": "district"
+      }
+    },
+    {
+      "name": "SECTION A: titles are kept exactly",
+      "v1": {
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer"
+              }
+            ],
+            "title": {
+              "en": "SECTION A: LAND INVENTORY"
+            }
+          }
+        ]
+      },
+      "v2": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer"
+              }
+            ],
+            "title": {
+              "en": "SECTION A: LAND INVENTORY"
+            }
+          }
+        ],
+        "entry_mode": "district"
+      }
+    },
+    {
+      "name": "a letter without a following space is not split",
+      "v1": {
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer"
+              }
+            ],
+            "title": {
+              "en": "A.GENERAL"
+            }
+          }
+        ]
+      },
+      "v2": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer"
+              }
+            ],
+            "title": {
+              "en": "A.GENERAL"
+            }
+          }
+        ],
+        "entry_mode": "district"
+      }
+    },
+    {
+      "name": "a title that is only a letter is not split",
+      "v1": {
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer"
+              }
+            ],
+            "title": {
+              "en": "A. "
+            }
+          }
+        ]
+      },
+      "v2": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer"
+              }
+            ],
+            "title": {
+              "en": "A. "
+            }
+          }
+        ],
+        "entry_mode": "district"
+      }
+    },
+    {
+      "name": "an existing letter leaves the title alone",
+      "v1": {
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer"
+              }
+            ],
+            "letter": "Z",
+            "title": {
+              "en": "A. GENERAL"
+            }
+          }
+        ]
+      },
+      "v2": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer"
+              }
+            ],
+            "letter": "Z",
+            "title": {
+              "en": "A. GENERAL"
+            }
+          }
+        ],
+        "entry_mode": "district"
+      }
+    },
+    {
+      "name": "a trailing bracketed department tag is dropped (D71)",
+      "v1": {
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer"
+              }
+            ],
+            "title": {
+              "en": "J. KEY ACHIEVEMENTS [Ministerial]"
+            }
+          }
+        ]
+      },
+      "v2": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer"
+              }
+            ],
+            "letter": "J",
+            "title": {
+              "en": "KEY ACHIEVEMENTS"
+            }
+          }
+        ],
+        "entry_mode": "district"
+      }
+    },
+    {
+      "name": "visible_to and assigned_role are dropped",
+      "v1": {
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer"
+              }
+            ],
+            "visible_to": [
+              "officers"
+            ],
+            "assigned_role": "executive_secretary"
+          }
+        ]
+      },
+      "v2": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer"
+              }
+            ]
+          }
+        ],
+        "entry_mode": "district"
+      }
+    },
+    {
+      "name": "print.template is dropped and the rest kept",
+      "v1": {
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer"
+              }
+            ]
+          }
+        ],
+        "print": {
+          "paper": "A4",
+          "orientation": "landscape",
+          "template": "paper"
+        }
+      },
+      "v2": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer"
+              }
+            ]
+          }
+        ],
+        "entry_mode": "district",
+        "print": {
+          "paper": "A4",
+          "orientation": "landscape"
+        }
+      }
+    },
+    {
+      "name": "a print block holding only the template is removed",
+      "v1": {
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer"
+              }
+            ]
+          }
+        ],
+        "print": {
+          "template": "paper"
+        }
+      },
+      "v2": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer"
+              }
+            ]
+          }
+        ],
+        "entry_mode": "district"
+      }
+    },
+    {
+      "name": "choice becomes single_choice in fields, rows and columns",
+      "v1": {
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "c",
+                "type": "choice",
+                "options": [
+                  {
+                    "value": "x",
+                    "label": "X"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "key": "r",
+            "layout": "table",
+            "rows": [
+              {
+                "key": "r1",
+                "type": "choice",
+                "options": [
+                  {
+                    "value": "x",
+                    "label": "X"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "key": "g",
+            "layout": "repeating_table",
+            "columns": [
+              {
+                "key": "g1",
+                "type": "choice",
+                "options": [
+                  {
+                    "value": "x",
+                    "label": "X"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "v2": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "c",
+                "type": "single_choice",
+                "options": [
+                  {
+                    "value": "x",
+                    "label": "X"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "key": "r",
+            "layout": "table",
+            "rows": [
+              {
+                "key": "r1",
+                "type": "single_choice",
+                "options": [
+                  {
+                    "value": "x",
+                    "label": "X"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "key": "g",
+            "layout": "repeating_table",
+            "columns": [
+              {
+                "key": "g1",
+                "type": "single_choice",
+                "options": [
+                  {
+                    "value": "x",
+                    "label": "X"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "entry_mode": "district"
+      }
+    },
+    {
+      "name": "label_source and system_count move under _notes",
+      "v1": {
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "g",
+            "layout": "church_table",
+            "columns": [
+              {
+                "key": "c14",
+                "type": "integer",
+                "label_source": "No of reports",
+                "system_count": "stats_reports",
+                "calc": "church_stat_count()"
+              }
+            ]
+          }
+        ]
+      },
+      "v2": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "g",
+            "layout": "church_table",
+            "columns": [
+              {
+                "key": "c14",
+                "type": "integer",
+                "calc": "church_stat_count()",
+                "_notes": {
+                  "label_source": "No of reports",
+                  "system_count": "stats_reports"
+                }
+              }
+            ]
+          }
+        ],
+        "entry_mode": "district"
+      }
+    },
+    {
+      "name": "existing _notes are merged",
+      "v1": {
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "_notes": {
+                  "source": "p.2"
+                },
+                "label_source": "Members"
+              }
+            ]
+          }
+        ]
+      },
+      "v2": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "_notes": {
+                  "source": "p.2",
+                  "label_source": "Members"
+                }
+              }
+            ]
+          }
+        ],
+        "entry_mode": "district"
+      }
+    },
+    {
+      "name": "block sections are upgraded too",
+      "v1": {
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "b",
+            "layout": "blocks",
+            "assigned_role": null,
+            "block_sections": [
+              {
+                "key": "in",
+                "layout": "fields",
+                "title": {
+                  "en": "A. MEMBERS"
+                },
+                "visible_to": [
+                  "x"
+                ],
+                "fields": [
+                  {
+                    "key": "k",
+                    "type": "choice",
+                    "options": [
+                      {
+                        "value": "x",
+                        "label": "X"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "scope_switch": true
+      },
+      "v2": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "b",
+            "layout": "blocks",
+            "block_sections": [
+              {
+                "key": "in",
+                "layout": "fields",
+                "letter": "A",
+                "title": {
+                  "en": "MEMBERS"
+                },
+                "fields": [
+                  {
+                    "key": "k",
+                    "type": "single_choice",
+                    "options": [
+                      {
+                        "value": "x",
+                        "label": "X"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "entry_mode": "both"
+      }
+    },
+    {
+      "name": "header items lose v1 keys too",
+      "v1": {
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer"
+              }
+            ]
+          }
+        ],
+        "header": [
+          {
+            "key": "district",
+            "type": "auto",
+            "source": "district.name",
+            "label_source": "DISTRICT"
+          }
+        ]
+      },
+      "v2": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer"
+              }
+            ]
+          }
+        ],
+        "entry_mode": "district",
+        "header": [
+          {
+            "key": "district",
+            "type": "auto",
+            "source": "district.name",
+            "_notes": {
+              "label_source": "DISTRICT"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "a v2 document is returned unchanged, even with stale v1 keys",
+      "v1": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer"
+              }
+            ]
+          }
+        ],
+        "entry_mode": "district",
+        "scope_switch": true
+      },
+      "v2": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer"
+              }
+            ]
+          }
+        ],
+        "entry_mode": "district",
+        "scope_switch": true
+      }
+    }
+  ]
+}

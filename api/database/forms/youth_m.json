@@ -1,4 +1,5 @@
 {
+  "schema_version": 2,
   "key": "youth_m",
   "display_name": "Youth Ministries Monthly Report",
   "title": {
@@ -7,8 +8,8 @@
   },
   "cycle": "monthly",
   "subject_level": "district",
+  "entry_mode": "district",
   "owner_department": "youth_chaplaincy_music",
-  "scope_switch": null,
   "header": [
     {
       "key": "month_year",
@@ -39,29 +40,33 @@
     {
       "id": "A",
       "key": "a",
+      "letter": "A",
       "title": {
-        "en": "A. YOUTH MINISTRIES"
+        "en": "YOUTH MINISTRIES"
       },
-      "assigned_role": null,
       "layout": "table",
       "columns": [
         {
           "key": "no",
           "label": {
             "en": "No."
-          }
+          },
+          "width": 6,
+          "align": "center"
         },
         {
           "key": "indicator",
           "label": {
             "en": "Reporting Indicator"
-          }
+          },
+          "width": 70
         },
         {
           "key": "value",
           "label": {
             "en": "Number"
-          }
+          },
+          "width": 24
         }
       ],
       "rows": [
@@ -103,29 +108,33 @@
     {
       "id": "B",
       "key": "b",
+      "letter": "B",
       "title": {
-        "en": "B. PUBLIC CAMPUS MINISTRIES (PCM)"
+        "en": "PUBLIC CAMPUS MINISTRIES (PCM)"
       },
-      "assigned_role": null,
       "layout": "table",
       "columns": [
         {
           "key": "no",
           "label": {
             "en": "No."
-          }
+          },
+          "width": 6,
+          "align": "center"
         },
         {
           "key": "indicator",
           "label": {
             "en": "Reporting Indicator"
-          }
+          },
+          "width": 70
         },
         {
           "key": "value",
           "label": {
             "en": "Number"
-          }
+          },
+          "width": 24
         }
       ],
       "rows": [
@@ -156,29 +165,33 @@
     {
       "id": "C",
       "key": "c",
+      "letter": "C",
       "title": {
-        "en": "C. CHAPLAINCY MINISTRIES"
+        "en": "CHAPLAINCY MINISTRIES"
       },
-      "assigned_role": null,
       "layout": "table",
       "columns": [
         {
           "key": "no",
           "label": {
             "en": "No."
-          }
+          },
+          "width": 6,
+          "align": "center"
         },
         {
           "key": "indicator",
           "label": {
             "en": "Reporting Indicator"
-          }
+          },
+          "width": 70
         },
         {
           "key": "value",
           "label": {
             "en": "Number"
-          }
+          },
+          "width": 24
         }
       ],
       "rows": [
@@ -255,6 +268,6 @@
   "print": {
     "paper": "A4",
     "orientation": "portrait",
-    "template": "paper"
+    "font_pt": 10
   }
 }

@@ -44,6 +44,12 @@ final class SectionVisibility
         if ($giving !== [] && ! GivingAccess::canViewSubmission($user, $submission)) {
             $visible = array_values(array_diff($visible, $giving));
         }
+        // A sign-off section holds no answers, only who confirmed the report and when (D3): it goes
+        // with whatever part of the report the viewer sees, so routing never needs to name it.
+        $signOff = array_column(array_filter($definition['sections'] ?? [], fn ($s) => ($s['layout'] ?? null) === 'sign_off'), 'key');
+        if ($signOff !== [] && array_diff($visible, $signOff) !== []) {
+            $visible = array_values(array_unique([...$visible, ...$signOff]));
+        }
         if (count($visible) === count($keys)) {
             return [$definition, $answers];
         }

@@ -1,8 +1,9 @@
 {
+  "schema_version": 2,
   "key": "church_monthly",
   "display_name": "Quarterly Church Statistics (President's Office)",
   "title": {
-    "en": "QUARTERLY REPORT TO THE OFFICE CUC PRESIDENT – REPORT REQUIRED FROM ALL DISTRICTS",
+    "en": "QUARTERLY REPORT TO THE OFFICE OF THE CUC PRESIDENT – REPORT REQUIRED FROM ALL DISTRICTS",
     "lg": null
   },
   "instruction": {
@@ -11,9 +12,9 @@
   },
   "cycle": "quarterly",
   "subject_level": "district",
+  "entry_mode": "both",
   "applies_from": "2027-01-01",
   "owner_department": null,
-  "scope_switch": null,
   "row_statuses": true,
   "header": [
     {
@@ -41,11 +42,13 @@
         "en": "DISTRICT CHURCH STATISTICS"
       },
       "layout": "church_table",
+      "row_numbers": true,
       "row_label_column": {
         "key": "church_name",
         "label": {
           "en": "Church Name"
-        }
+        },
+        "width": 25.8
       },
       "column_groups": [
         {
@@ -103,196 +106,256 @@
       "columns": [
         {
           "key": "memberships",
+          "suggest_from": {
+            "form": "secretary_stats_q",
+            "path": "stats.3c"
+          },
           "label": {
             "en": "Membership at the beginning of the quarter"
           },
-          "label_source": "Memberships",
           "type": "integer",
           "required": true,
           "zero": "allowed",
           "min": 0,
-          "total": "sum"
+          "total": "sum",
+          "_notes": {
+            "label_source": "Memberships"
+          },
+          "width": 9
         },
         {
           "key": "ss_membership",
           "label": {
-            "en": "Total sabbath school membership"
+            "en": "Total Sabbath School membership"
           },
-          "label_source": "Total sabbath school membership",
           "type": "integer",
           "required": true,
           "zero": "allowed",
           "min": 0,
-          "total": "sum"
+          "total": "sum",
+          "_notes": {
+            "label_source": "Total sabbath school membership"
+          },
+          "width": 9
         },
         {
           "key": "tithe_ytd",
+          "suggest_from": {
+            "form": "church_tithe_q",
+            "path": "tithe.total_received"
+          },
           "label": {
             "en": "Tithe performance of the quarter"
           },
-          "label_source": "Tithe performance Jan – Sept 2026",
           "type": "currency",
           "required": true,
           "zero": "allowed",
           "min": 0,
-          "total": "sum"
+          "total": "sum",
+          "_notes": {
+            "label_source": "Tithe performance Jan – Sept 2026"
+          },
+          "width": 9
         },
         {
           "key": "offering_ytd",
           "label": {
             "en": "Offering Performance (quarter period {qs} – {qe} {y})"
           },
-          "label_source": "Offering Performance Jan – Sept 2026",
           "type": "currency",
           "required": true,
           "zero": "allowed",
           "min": 0,
-          "total": "sum"
+          "total": "sum",
+          "_notes": {
+            "label_source": "Offering Performance Jan – Sept 2026"
+          },
+          "width": 8.7
         },
         {
           "key": "kireka_ytd",
           "label": {
             "en": "Kireka Adventist Hospital {qs} – {qe} {y}"
           },
-          "label_source": "Kireka Adventist Hospital Jan – Sept 2026",
           "type": "currency",
           "required": true,
           "zero": "allowed",
           "min": 0,
-          "total": "sum"
+          "total": "sum",
+          "_notes": {
+            "label_source": "Kireka Adventist Hospital Jan – Sept 2026"
+          },
+          "width": 9.9
         },
         {
           "key": "camp_offering_ytd",
           "label": {
             "en": "Camp meeting Offering {y}"
           },
-          "label_source": "Camp meeting Offering 2026",
           "type": "currency",
           "required": true,
           "zero": "allowed",
           "min": 0,
           "running_total": true,
-          "total": "sum"
+          "total": "sum",
+          "_notes": {
+            "label_source": "Camp meeting Offering 2026"
+          },
+          "width": 8.7
         },
         {
           "key": "camp_expense_ytd",
           "label": {
             "en": "Camp meeting Expense {y}"
           },
-          "label_source": "Camp meeting Expense 2026",
           "type": "currency",
           "required": true,
           "zero": "allowed",
           "min": 0,
           "running_total": true,
-          "total": "sum"
+          "total": "sum",
+          "_notes": {
+            "label_source": "Camp meeting Expense 2026"
+          },
+          "width": 7.8
         },
         {
           "key": "tithe_returners",
           "label": {
             "en": "No. of Tithe returners by {qe} {y}"
           },
-          "label_source": "No. of Tithe returners by Sept 2026",
           "type": "integer",
           "required": true,
           "zero": "allowed",
           "min": 0,
-          "total": "sum"
+          "total": "sum",
+          "_notes": {
+            "label_source": "No. of Tithe returners by Sept 2026"
+          },
+          "width": 7.8
         },
         {
           "key": "offering_returners",
           "label": {
             "en": "No. of Offering returners by {qe} {y}"
           },
-          "label_source": "No. of Offering returners by Sept 2026",
           "type": "integer",
           "required": true,
           "zero": "allowed",
           "min": 0,
-          "total": "sum"
+          "total": "sum",
+          "_notes": {
+            "label_source": "No. of Offering returners by Sept 2026"
+          },
+          "width": 8.7
         },
         {
           "key": "small_groups",
           "label": {
             "en": "No. of Active Small Groups by {qe} {y}"
           },
-          "label_source": "No. of Active Small Groups by Sept 2026",
           "type": "integer",
           "required": true,
           "zero": "allowed",
           "min": 0,
-          "total": "sum"
+          "total": "sum",
+          "_notes": {
+            "label_source": "No. of Active Small Groups by Sept 2026"
+          },
+          "width": 8.1
         },
         {
           "key": "baptisms_ytd",
-          "label": {
-            "en": "No of Baptisms {qs} – {qe} {y}"
+          "suggest_from": {
+            "form": "secretary_stats_q",
+            "path": "stats.4a"
           },
-          "label_source": "No of Baptisms (Monthly) Jan – Sept",
+          "label": {
+            "en": "No. of Baptisms {qs} – {qe} {y}"
+          },
           "type": "integer",
           "required": true,
           "zero": "allowed",
           "min": 0,
-          "total": "sum"
+          "total": "sum",
+          "_notes": {
+            "label_source": "No of Baptisms (Monthly) Jan – Sept"
+          },
+          "width": 8.1
         },
         {
           "key": "lessons_next_qtr",
           "label": {
-            "en": "No of Lesson bought Quarterly for {nq}, Qtr"
+            "en": "No. of lesson quarterlies bought for the {nq} Qtr"
           },
-          "label_source": "No of Lesson bought Quarterly for 4th, Qtr",
           "type": "integer",
           "required": false,
           "zero": "allowed",
           "min": 0,
-          "total": "sum"
+          "total": "sum",
+          "_notes": {
+            "label_source": "No of Lesson bought Quarterly for 4th, Qtr"
+          },
+          "width": 8.1
         },
         {
           "key": "devotions_bought",
           "label": {
-            "en": "No of Morning Devotions bought Quarterly by {qe}"
+            "en": "No. of Morning Devotions bought Quarterly by {qe}"
           },
-          "label_source": "No of Morning Devotions bought Quarterly by Sept",
           "type": "integer",
           "required": false,
           "zero": "allowed",
           "min": 0,
-          "total": "sum"
+          "total": "sum",
+          "_notes": {
+            "label_source": "No of Morning Devotions bought Quarterly by Sept"
+          },
+          "width": 7.2
         },
         {
           "key": "stats_reports",
           "label": {
-            "en": "No of Quarterly Statistical reports Submitted by {qe}"
+            "en": "No. of Quarterly Statistical reports Submitted by {qe}"
           },
-          "label_source": "No of Quarterly Statistical reports Submitted by Sept",
           "type": "integer",
           "read_only": true,
-          "system_count": "stats_reports",
           "calc": "church_stat_count()",
-          "total": "sum"
+          "total": "sum",
+          "_notes": {
+            "label_source": "No of Quarterly Statistical reports Submitted by Sept",
+            "system_count": "stats_reports"
+          },
+          "width": 6.8
         },
         {
           "key": "dept_reports",
           "label": {
-            "en": "No of Departmental reports Submitted by {qe}"
+            "en": "No. of Departmental reports Submitted by {qe}"
           },
-          "label_source": "No of Departmental reports Submitted by Sept",
           "type": "integer",
           "read_only": true,
-          "system_count": "dept_reports",
-          "calc": "dept_reports_count()"
+          "calc": "dept_reports_count()",
+          "_notes": {
+            "label_source": "No of Departmental reports Submitted by Sept",
+            "system_count": "dept_reports"
+          },
+          "width": 6.7
         },
         {
           "key": "congregations_locator",
           "label": {
-            "en": "No of congregations uploaded on Church locator by {qe}"
+            "en": "No. of congregations uploaded on Church locator by {qe}"
           },
-          "label_source": "No of congregations uploaded on Church locator by Sept",
           "type": "integer",
           "required": false,
           "zero": "allowed",
           "min": 0,
-          "total": "sum"
+          "total": "sum",
+          "_notes": {
+            "label_source": "No of congregations uploaded on Church locator by Sept"
+          },
+          "width": 6.8
         }
       ],
       "row_checks": [
@@ -369,6 +432,10 @@
   "print": {
     "paper": "A4",
     "orientation": "landscape",
-    "template": "paper"
+    "font_pt": 8,
+    "margins_mm": 10
+  },
+  "_notes": {
+    "title_source": "QUARTERLY REPORT TO THE OFFICE CUC PRESIDENT – REPORT REQUIRED FROM ALL DISTRICTS"
   }
 }

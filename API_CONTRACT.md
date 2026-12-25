@@ -20,6 +20,305 @@ The agreed contract between `api/` and `app/`. The backend engineer documents ev
 | 2026-12-24 | p2 | `GET/PUT /admin/settings`, `POST /admin/settings/logo`, `GET /submissions/{id}/xlsx`, assembled and list `.xlsx`, `GET /districts/{id}/quarter`, weekly periods, `GET /dashboard` | Phase 2A review fixes: `dashboard.figures` and `exports.assembled_forms` options carry the eligible sources (L55); a figure reads a scalar field where the metric has no row and a table column from its totals row, a column without totals is refused; week-start transition weeks (8 or 6 days, no gap or overlap) with `applies_from` = their first day; next-period audit meta `pending_cancelled` / `pending_replaced`; the filled reference prefix is at most 32 characters; logo at most 2000 × 2000 px, SVG logos cleared by data step; Excel cells never become formulas; the quarter tab's missing months follow `send_gate_monthly_forms`. No field removed. | D53, D81, D82, L7, L55 |
 | 2026-12-24 | p2 | new `/admin/structure/*`, new `PUT /districts/{id}`; changed `GET/POST/PUT /churches`, `POST /admin/churches/import`, `GET /directory/registration`, `GET /directory/org`, `GET /i18n/en`, `GET/PUT /admin/translations` (`term`), `GET /admin/postings/to-fix`, every list of churches of a district or districts of a zone for a period | Phase 2B (see "Phase 2B: structure"): the IT admin's structure console (zones and stations, districts, churches, types: create, edit, move from a date with a preview, retire, restore, tree, history); dated placements decide which churches and districts a period lists; church and district types are a list (`church_type.<key>`, `district_type.<key>` terms); church `active` and district `status` are now derived from `retired_on` (still sent, same values). No field removed. | D29, D31, D38, D42, L17–L22, L62–L73 |
 | 2026-12-24 | p2 | `GET/POST/PUT /churches`, `/admin/structure/*` church objects, move previews, `POST /admin/structure/*/{id}/retire`, `.../restore`, `POST /admin/structure/types`, `POST /admin/churches/import`, `POST /forms/{key}/periods/{period}/draft`, `GET /my/forms`, `GET /me/summary`, `POST /admin/postings` (and transfer, user and org forms), `GET /admin/postings/to-fix`, `structure:apply-moves` | Phase 2B review fixes (see "Phase 2B: structure", decisions L81–L86): church `contact_*` null for people who neither maintain nor oversee the church (L81); previews refuse `church_name_taken` / `district_name_taken`; renames checked against pending moves; a parent retiring later is `parent_retired` for create, move and restore; `already_retired` only when retired on or before the date (an item retired from a later date may be retired earlier); `PUT /churches` all or nothing; import dry run refuses what the commit refuses (`error_codes` per row); church type key `congregations` reserved; `church_count.<type key>` for every church type and `congregations` = every listed church (L82); new drafts, postings and My Forms rows refused or left out for retired structure (`422 subject_retired`, `422 item_retired`, to-fix code `post_retired`, L83); My Forms and the summary find reports by subject; apply-moves hourly in each conference's time (L84); restoring an item whose retirement is still to come cancels it (`<kind>.retire_cancelled`, L86); move targets and parents offered by the app exclude any item with a `retired_on` (L85). No field removed. | D2, D29, D80, L17–L22, L62–L73, L81–L86 |
+| 2026-12-24 | p4 | `GET /forms/{key}`, `GET /submissions/{id}`, `POST /submissions/{id}/preview`, submit, `GET/PUT /design/forms/{key}[/draft]`; planned `GET /submissions/{id}/paper`, `GET /verify/{token}` | Phase 4 stage B1 (see "Phase 4"): every definition is returned as schema v2 (`schema_version`, `entry_mode` instead of `scope_switch`, section `letter`, `visible_to`/`assigned_role`/`print.template` removed, `label_source`/`system_count` under `_notes`, `choice` is `single_choice`); new types `month`, `rating`, `checkbox_group`, `static_text`; `visible_if`; new violations `invalid_option`, `invalid_month`, `invalid_rating` (errors) and `zero_not_allowed` (warning) with `code` and `path`; builder issues carry `code`. Planned shapes for the paper model and verification. | D3, D9, D13, D22, D30, D45, D53, D71, L106–L112 |
+| 2026-12-24 | p4 | `GET /forms/{key}`, `GET /submissions/{id}`, `GET /forms/{key}/periods/{period}/assembled.(pdf\|xlsx)`, `GET /my/forms`, `GET /districts/{id}/quarter`, `GET /submissions` (roster), `GET /dashboard`, `POST /admin/reminders`, `GET/PUT /admin/settings` (`exports.assembled_forms`) | Phase 4 stage B2 (see "Stage B2"): the 14 definitions republished as schema v2 (no answer key changed); `sign_off` sections on five forms, always shown with the rest of a report; Women's Ministries per district from the first quarter after publishing (L118), its zone quarters unchanged; the assembled export adds up a zone's districts and takes `?zone=` (the zone summary); period lists and counts follow the subject level of the period's version. No field removed. | D3, D36, D44, D45, D65, L108, L113, L114, L118 |
+| 2026-12-24 | p4 | new `GET /submissions/{id}/paper`, `GET /verify/{token}`, `GET /submissions/{id}/suggestions`; changed `GET /submissions/{id}/pdf`, `GET /submissions/{id}/xlsx`, `GET /forms/{key}/periods/{period}/assembled.(pdf\|xlsx)`, reference numbers | Phase 4 stage B3 (see "Stage B3"): the paper model is built and is what the PDF and Excel draw (table headers repeat on every page, the paper's own columns, dotted rows, sign-off blocks instead of the generic signature block, A4 in the form's orientation, the verify link in the footer); Excel laid out like the paper (merged group headers, totals, widths, money `#,##0` with the currency code, frozen and repeated header, values only). **Contract changes against the planned shapes:** an `edit` revision is a sent version too (it gets its own verify code and is a valid `revision`); additive keys `locale`, `block` and `caption` on section blocks, `money` on table columns, `num` and `money` on numeric cells and line items; a dotted row of a numbered table may carry its row number in the `_no` cell; the assembled export is the same model with `submission.status = "assembled"`. Reference numbers come from a per-conference, per-year counter (format unchanged). | D3, D9, D13, D30, D53, D72, L109, L111, L112, L113 |
+| 2026-12-24 | p4 | `GET /submissions/{id}/paper`, `GET /verify/{token}`, `GET /submissions/{id}/pdf`, `GET /submissions/{id}/xlsx`, `GET /submissions/{id}/suggestions`, `GET /forms/{key}`, `GET /submissions/{id}`, save, preview, submit | Phase 4 review fixes (see "Phase 4 review fixes"): stored versions published before v2 keep running (structural check only); `auto` fields print their `source`; percents print rounded with "%" (`percent`, `decimals` on the cell); a checkbox group prints every box (`ticks`); the form's own instructions and footnote print as `note` blocks with `section: null` and `role`; an unnumbered row's No. cell is an empty `value` cell; a stored `_totals` never prints as a row; `print_as: "row"` sections print as a one-row table; saved titles lose a duplicated section letter; suggestions apply the source's section cut, visible_if and the giving audit; ten definitions republished (D9 spellings, sign-off in place of typed names). | D2, D3, D9, D27, D30, D44, D45, L107, L109, L113 |
+| 2026-12-24 | p4 | `GET /submissions/{id}/paper`, `GET /verify/{token}`, `GET /submissions/{id}`, `GET /submissions/{id}/pdf`, `GET /submissions/{id}/xlsx`, save, preview, submit | Lead decisions L120–L132 (see "Phase 4 Lead decisions round"): the paper model gains `qr: {url, svg} \| null` (the D13 QR code, chillerlan/php-qrcode, D86), the PDF draws it in the footer of every page and the printed verify link is `FRONTEND_URL/verify/{token}`; `page.margins_mm.bottom` is at least 18; `GET /submissions/{id}` gains `received_by: {id, name} \| null`; `visible_if` and the formula language read the text "0" as truthy and a list-valued field as its list; hidden items count as blank in calculations; stewardship_q, development_h and womens_ministries_q republished (sign-off and labels). | D3, D13, D45, D86, L121–L125, L127–L129, L132 |
+| 2026-12-25 | p4 | `GET /submissions/{id}/paper`, `GET /verify/{token}`, `GET /submissions/{id}/pdf`, `PUT /submissions/{id}` (save), draft creation | Phase 4 review round 2 (see "Phase 4 review round 2"): a table block may carry `font_pt` (it prints smaller, at least 8 pt, when its figures do not fit across the page or its header is taller than a third of the page) and `repeat_header: false` (a header too tall to share a page with its first rows prints once); the room a wrapping header gets is shared by shortfall or evenly, whichever header is shorter; a sign-off `pastor` entry with no recorded confirmation prints the district pastor or associate who sent the version; a read-only field with a `prefill` (the register's church counts) is the server's: a save never takes the client's value, keeps the stored one and fills it again when it is blank. No field removed. | D3, D24, D44, L82, L124, L129 |
+| 2026-12-25 | p4 | `GET /submissions/{id}` and every answer that returns the full submission (draft creation, save, submit, return, received, review, edit, sign-off); `GET /submissions/{id}/paper`, `GET /verify/{token}`, `GET /submissions/{id}/pdf` | Phase 4 round 3 (see "Phase 4 round 3"): the submission adds `auto_values` {"<section>.<field>": text}, the server values of the `auto` fields with a `source`, as the print shows them (L135); every block of a church sheet of a `blocks` section (stewardship_q) may carry `font_pt` and `line_pt`, chosen so the church prints on one page (D9, D44); a sign-off never starts a page alone; a grid row label the definition gives no width takes the room the figures leave (fitted column weights). No field removed. | D9, D44, L129, L135 |
+
+## Phase 4: form definition v2, paper model and verification (2026-12-24)
+
+Design: `docs/p4/DESIGN.md` (L106 to L119). The format is in `docs/form-definition-v2.md`. Stages B1, B2 and B3 are built: `GET /submissions/{id}/paper`, `GET /verify/{token}` and `GET /submissions/{id}/suggestions` exist as described below (B3 notes in "Stage B3").
+
+### Definitions are schema v2 on every read (built)
+- **Where:** `GET /forms/{key}`, `GET /submissions/{id}`, `POST /submissions/{id}/preview`, intervention reads, `GET /design/forms` and `GET /design/forms/{key}` all return the definition upgraded to v2 (`schema_version: 2`). The stored version is never rewritten (D45).
+- **What changes for the app** (diff in `docs/form-definition-v2.md` section 13):
+  - **Entry mode:** `entry_mode` (`district` | `per_church` | `both`) replaces `scope_switch`. The builder's scope toggle must write `entry_mode` ("both" or "district").
+  - **Section titles:** a section may carry `letter` ("A"); `title` no longer starts with "A. ". Draw `letter + ". " + title`, but not when a saved translation of the title already starts with the letter.
+  - **Removed keys:** `visible_to`, `assigned_role` and `print.template` are gone. `label_source` and `system_count` are under `_notes`, so the district grid's columns now carry `_notes.label_source` instead of `label_source`.
+  - **Choices:**
+    - The client-only `choice` type becomes `single_choice`.
+    - `options` are `[{value, label}]`.
+    - `single_choice` is stored as text; `multi_choice` and `checkbox_group` are stored as a list of distinct texts.
+  - **New types:**
+    - `month` (`YYYY-MM`);
+    - `rating`: `min`, `max` and `step` default to 1, 5 and 1, and `labels` is `{min?, max?}` (end labels). The key is `labels`, not `end_labels`;
+    - `checkbox_group`;
+    - `static_text`: its text is in `text`, falling back to `label`. It has no answer, and anything sent for it is dropped.
+  - **`visible_if`:** on sections, fields, rows, items, columns and matrix rows. The item is visible while the condition is truthy; blank, false, 0, '' and an empty list hide it. An evaluation error shows the item. A column's condition is evaluated once per table, and a block's per block. A hidden item is not required, not checked and not printed, and its value is kept and saved as usual.
+  - **New paper keys** (rendered by the paper model, B3):
+    - `print` {`paper`, `orientation`, `font_pt`, `margins_mm`};
+    - section `page_break_before` and `keep_together`;
+    - column `width` and `align`;
+    - document `pages`;
+    - layout `sign_off` with `entries`.
+- **New violations** in `POST /submissions/{id}/preview`, submit and edits. Each carries `code` and `path` besides `id`, `severity`, `message` and `row`:
+  - `invalid_option.<path>` (error);
+  - `invalid_month.<path>` (error);
+  - `invalid_rating.<path>` (error);
+  - `zero_not_allowed.<path>` (**warning**). Acknowledge it by its `id` in `acknowledged_warnings` like any warning.
+  - Paths: `section.field`, `section.row.column`, `section.<index>.column`, and `section.block.…` inside blocks.
+  - A draft save never refuses a value. An unknown option typed offline is kept (D45), and the send refuses it with `422 check_failed`.
+- **`PUT /design/forms/{key}/draft`:**
+  - A v1 document is upgraded before it is stored.
+  - `422 definition_invalid` details are now `[{path, code, message}]`. Every issue is listed, with codes from `docs/form-definition-v2.md` section 10. `path` may be null.
+  - New drafts from `POST /design/forms` are stored as v2.
+- **Shared test cases:** `tests/definition-vectors.json`. The TypeScript upgrader and validator must pass them.
+
+### Stage B2: the definitions as v2, Women's per district (built; L108, L113, L114, L118)
+- **The 14 definitions** in `api/database/forms/` are schema v2 files. `FormSeeder` publishes each as a new version, as for any changed file; old versions, the reports and the open drafts on them stay on their version (D45). No field, row or column key changed, so every stored answer keeps its place; `tests/Unit/FormsV2MigrationTest.php` proves it against the files as they were (`api/tests/Fixtures/forms-v1/`).
+- **What the app sees in each definition:**
+  - `entry_mode` per L114: `both` for `church_monthly`, `church_tithe_q`, `monthly_financial`, `stewardship_q` and `secretary_stats_q`; `district` for the others.
+  - `print`: `{paper: "A4", orientation, font_pt}` (and `margins_mm: 10` on the widest grids). Landscape: `church_monthly`, `church_tithe_q`, `digital_media_q`, `land_q`, `monthly_financial`, `secretary_stats_q`, `womens_ministries_q` (D44).
+  - Column `width` (relative weights taken from the paper's table grid) on table, grid and repeating-table columns, and on `row_label_column` of church tables; `align: "center"` on the "No." column of the No. | Item | Value tables.
+  - Section `letter` split from the title where the paper prints "A. TITLE" (District Leader, Youth).
+  - New sections with `layout: "sign_off"` where the paper has its signature lines (D3): `district_monthly.n_sign_off` and `sabbath_school_q.l_sign_off` (submitter, "DISTRICT LEADER (PASTOR)" / "DISTRICT LEADER"), `development_h.sign_off` and `stewardship_q.sign_off` (submitter), `land_q.g_sign_off` (receiver, office use, `review_panel: true`). They hold no answers and nothing is saved for them.
+  - The certification statements of District Leader N and Sabbath School L are `static_text` (`text`), no longer `heading` rows. Development's "Churches" sub-heading is a `heading` row, and its items carry the paper's letters in `no` (a, b, c …). Church land F rows have no `no` (the paper has no No. column).
+  - Digital Media `column_groups` follow the paper's merged headers: watch hours and the two views columns stand alone; the organisation column has no group.
+  - L113 starting values (editable, filled while blank): `sabbath_school_q` G2 `monthly_sum('c.c5')` and G4 `monthly_sum('c.c9')`, beside the five that existed.
+- **Sign-off sections and routing:** a viewer who sees any section of a report also sees its `sign_off` sections (they hold only who confirmed and when), whatever the form's section routing names. Until the paper model (B3) draws them, the PDF and Excel leave them out.
+- **Women's Ministries (`womens_ministries_q`), per district (L118, D36, D65):**
+  - A new version with `subject_level: "district"` and `entry_mode: "district"`; its `report.entity` names the district (`source: "district.name"`). It has no `applies_from`, so it governs from the first quarter that starts after the day it is published. The quarter open at publishing, and every earlier one, stays a zone quarter.
+  - The zone version is kept in `api/database/forms/history/womens_ministries_q.v1.json`, so a fresh database gets the same chain (zone v1, district v2).
+  - `POST /forms/womens_ministries_q/periods/{period}/draft`: the period's version decides the subject. A zone quarter is drafted by the zone leader as before; a district quarter by the district pastor or associate. Anyone else gets `403` as for any form.
+  - `GET /forms/womens_ministries_q` returns the version governing today and the form row's `subject_level` (zone until the district version governs). A report's own payload carries its own version's definition.
+- **`GET /forms/{key}/periods/{period}/assembled.(pdf|xlsx)?zone=`** (changed):
+  - The period's version decides the sheet. A zone-level quarter: one row per zone, its zone report, as before (`?zone=` keeps only that zone's row). A district-level quarter: one row per zone adding up the sent reports of that zone's districts, labelled "<zone> (k of n districts)" while some are missing and "<zone> (not submitted)" when none is in; then the totals row.
+  - `zone` (optional, a zone id of the conference; not an integer: `422 validation_failed`; unknown: `404 not_found`): the zone summary (D36). For a district-level quarter it lists the zone's districts listed on the period's start, by name, each with its report or "(not submitted)", then the zone's total. The first column is headed with the district level name; `subject` is the zone's name. The file name gains `-<zone code>`.
+  - Never a late or on-time mark (D53). Permissions unchanged.
+- **Lists and counts about a period follow the subject level of the version governing that period** (not the form row, which follows today's): `GET /my/forms` (a form whose subject changed is listed under each level the caller fills, each period under its own level, so a zone leader still finds an open zone quarter and a pastor is never offered one), `GET /districts/{id}/quarter`, the grouped `GET /submissions` roster (district-level in that period), `GET /dashboard` (period summaries, submission status, district breakdown), `POST /admin/reminders`. The overdue sweep and reminders already did.
+- **`exports.assembled_forms`:** accepts a form that has, or had, a zone-level published version (the Women's report stays eligible after it moved to districts); the options list the same forms.
+
+### `GET /submissions/{id}/paper?locale=&revision=` (built, B3; L109, L110)
+- **What it is:** the one paper model that the PDF, Excel and the app's paper view all render (D9, D30). The app draws it on a fixed page and never reflows it.
+- **Access:** the same as `GET /submissions/{id}`.
+  - The viewer's section cut applies (routing and the D2 giving cut).
+  - A model that carries a giving section writes one `giving.view` audit row (context `paper`).
+  - Draft previews are allowed for the report's fillers ("Open full preview" before sending).
+  - Errors as for show: `403 forbidden`, `404 not_found`.
+- **`locale`:** an enabled language; English is the default, as on the paper.
+- **`revision`:** a sent version number (from `GET /submissions/{id}/revisions`): the `version` of a `submit`, `resubmit` or `edit` revision. The default is the current answers; for a submitted report they are its latest sent version, so `submission.revision` and the footer's verify code are those of the latest sent version (a draft or a returned report has none).
+  - Old revisions render with their own form version, so an edited report still shows what was sent.
+  - An unknown revision is `404 not_found`.
+- **Content rules:**
+  - Hidden items (`visible_if`) are left out.
+  - Label overlays (L11) and label tokens apply.
+  - Text is already formatted: money as `#,##0`, dates as `d/m/Y`, months as "October 2026", yes/no as "Yes"/"No", choices as option labels in the print language, ratings as "4 / 5", attachments as "Attached: <file name>".
+  - There is never a "late" or "on time" mark (D53).
+
+```json
+{ "paper": {
+    "model": 1,
+    "form": { "key": "district_monthly", "version": 3, "entry_mode": "district" },
+    "submission": { "id": 812, "status": "submitted", "revision": 2, "latest_revision": 2 },
+    "page": { "size": "A4", "orientation": "portrait", "font_pt": 10,
+              "margins_mm": { "top": 18, "right": 14, "bottom": 18, "left": 14 },
+              "width_mm": 210, "height_mm": 297 },
+    "letterhead": { "conference": "Central Uganda Conference", "lines": ["P.O. Box 22, Kampala", "info@example.org"],
+                    "logo_url": "https://…/storage/brand/1/logo.png", "office_use_label": "FOR CUC OFFICE USE" },
+    "title": "MONTHLY DISTRICT LEADER'S REPORT",
+    "subtitle": null,
+    "title_block": [ { "label": "DISTRICT", "value": "Makerere" },
+                     { "label": "MONTH / YEAR", "value": "November 2026" },
+                     { "label": "DISTRICT LEADER", "value": null } ],
+    "meta": { "period": "November 2026", "subject": "Makerere", "subject_level": "district",
+              "submitted_by": "Pastor Example", "submitted_at": "2026-11-30T14:05:00+03:00", "received_at": null },
+    "blocks": [
+      { "kind": "section_title", "section": "a", "letter": "A", "title": "GENERAL INFORMATION",
+        "instructions": null, "page_break_before": false, "keep_together": true, "review_panel": false },
+      { "kind": "lines", "section": "a", "items": [
+          { "no": "1", "label": "Number of organised churches", "value": "12" },
+          { "no": "2", "label": "Membership at the end of the month", "value": null },
+          { "no": null, "label": "OTHER", "value": null, "heading": true } ] },
+      { "kind": "section_title", "section": "b", "letter": "B", "title": "PASTORAL MINISTRY AND CHURCH VISITATION",
+        "instructions": null, "page_break_before": false, "keep_together": false, "review_panel": false },
+      { "kind": "table", "section": "b", "repeat_header": true,
+        "columns": [ { "key": "_no", "label": "No.", "width": 0.5, "align": "center" },
+                     { "key": "_label", "label": "Reporting Indicator", "width": 4, "align": "left" },
+                     { "key": "value", "label": "Number", "width": 1, "align": "right" } ],
+        "header_rows": [ [ { "text": "No.", "colspan": 1, "rowspan": 1 },
+                           { "text": "Reporting Indicator", "colspan": 1, "rowspan": 1 },
+                           { "text": "Number", "colspan": 1, "rowspan": 1 } ] ],
+        "rows": [ { "kind": "data", "cells": [ { "kind": "value", "text": "1" },
+                                               { "kind": "value", "text": "Homes visited" },
+                                               { "kind": "value", "text": "34" } ] },
+                  { "kind": "heading", "cells": [ { "kind": "heading", "text": "Hospital visits", "colspan": 3 } ] },
+                  { "kind": "data", "cells": [ { "kind": "value", "text": "2" },
+                                               { "kind": "value", "text": "Patients prayed for" },
+                                               { "kind": "dotted", "text": null } ] },
+                  { "kind": "dotted", "cells": [ { "kind": "dotted", "text": null }, { "kind": "dotted", "text": null },
+                                                 { "kind": "dotted", "text": null } ] } ],
+        "totals": { "cells": [ { "kind": "heading", "text": "TOTAL", "colspan": 2 },
+                               { "kind": "calc", "text": "34" } ] } },
+      { "kind": "narrative", "section": "j", "label": "Key achievements during the month",
+        "text": "Two baptisms at Kasubi.", "lines": 6 },
+      { "kind": "note", "section": "n", "text": "I declare that the information above is correct." },
+      { "kind": "sign_off", "section": "n", "entries": [
+          { "role": "submitter", "label": "District leader", "name": "Pastor Example", "at": "2026-11-30T14:05:00+03:00" },
+          { "role": "receiver", "label": "Received by", "name": null, "at": null } ] },
+      { "kind": "page_break" }
+    ],
+    "footer": { "reference_no": "CUC/DM/2026/00042", "version": 2,
+                "verify": { "code": "q8Zt3kLm0aB7xYc2Vd9eWf4gHi5jKl6M", "path": "/v/q8Zt3kLm0aB7xYc2Vd9eWf4gHi5jKl6M" },
+                "edited": { "count": 1, "at": "2026-12-02T09:10:00+03:00", "by": "Pastor Example" },
+                "text": "Central Uganda Conference — reporting system" },
+    "qr": { "url": "https://reports.example.org/verify/q8Zt3kLm0aB7xYc2Vd9eWf4gHi5jKl6M",
+            "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"qr-svg qrcode\" viewBox=\"0 0 41 41\" preserveAspectRatio=\"xMidYMid\">…</svg>" },
+    "warnings": [ { "id": "zero_not_allowed.a.a_members", "message": "Members is 0. Check the figure; acknowledge it if 0 is right.", "note": "New district" } ]
+} }
+```
+
+The fields of the model:
+
+| Field | Shape and rules |
+|---|---|
+| `model` | `1`, the version of this JSON shape. |
+| `form` | `{key, version, entry_mode}`: the form version the report is on. |
+| `submission` | `{id, status, revision, latest_revision}`. `revision` is the shown sent version, null for a draft or for the current answers of a report never sent. `latest_revision` is the newest sent version, or null. |
+| `page` | `{size: "A4", orientation, font_pt, margins_mm {top, right, bottom, left}, width_mm, height_mm}`. Defaults are filled from the definition's `print` (`docs/form-definition-v2.md` 8.1). `width_mm`/`height_mm` already follow the orientation (297 × 210 landscape). At CSS 96 dpi the page is 794 × 1123 px (L110). |
+| `letterhead` | `{conference, lines[], logo_url, office_use_label}`. `logo_url` is the same as `GET /config` (null: draw the bundled logo). Unset lines are left out. |
+| `title`, `subtitle` | Text in the print language; `subtitle` may be null. |
+| `title_block` | The definition's `header` items in order, `[{label, value}]`. A null `value` prints as a dotted line. |
+| `meta` | `{period, subject, subject_level: district\|zone\|church, submitted_by, submitted_at, received_at}`. Times are ISO 8601 in conference time, or null. Never a late mark. |
+| `blocks` | The print blocks in paper order; table below. |
+| `footer` | `{reference_no, version, verify, edited, text}`. `reference_no` is null on a draft. `version` is the shown sent version, or null. `verify` is `{code, path}` for a sent version: `code` is the 32-character token and `path` is `/v/<token>` (the app prefixes its own URL). It is null on a draft. `edited` is `{count, at, by}` after edits (D50), else null. `text` is the configured footer wording, or null. |
+| `qr` | `{url, svg}` or null (L132, D13, D86). `url` is `FRONTEND_URL/verify/<footer.verify.code>` (config `app.frontend_url`), the address the printed QR code and the printed verify link open. `svg` is a complete SVG document that encodes `url`: no XML prolog, no script, no event attribute, no link; a `viewBox` and no `width`/`height` (size it with the container); one white `rect` under black modules, quiet zone 2 modules, error correction M. Null when the shown version has no verify token (a draft, a returned report, current answers never sent, the assembled export). |
+| `warnings` | The warnings acknowledged at the shown send, `[{id, message, note}]`. `note` is the sender's note, or null. The list is empty when there are none. |
+
+Block kinds. Every block has `kind`; section blocks also carry `section`, the section key.
+
+| `kind` | Fields |
+|---|---|
+| `section_title` | `letter` (string or null), `title`, `instructions` (or null), `page_break_before`, `keep_together`, `review_panel` (bool; print `letterhead.office_use_label` beside it). |
+| `table` | `columns`, `header_rows`, `rows`, `totals`, `repeat_header` (true: the header rows repeat on every page; false only when the header and the first three rows cannot fit on one page, then the header prints once and the rows flow, R1), optional `font_pt` (the size the whole table prints in when it is smaller than `page.font_pt`, R1, D44). See the lists below. |
+| `lines` | `items: [{no, label, value, heading?}]`. A field section that does not number its items: one line per answer, label and value. A null `value` prints as a dotted line, and `heading: true` is a sub-heading line. A field section that numbers its items is a `table` block with the columns `_no`, `_label`, `value` instead. |
+| `narrative` | `label`, `text` (or null), `lines`: how many ruled lines the paper gives (empty space is dotted up to that count). |
+| `note` | `text`: a `static_text` element, a declaration's wording or the section instructions that the paper prints as a paragraph. |
+| `sign_off` | `entries: [{role, label, name, at}]` from the section's `entries`. `name` and `at` are the digital confirmation (D3), or null when it is still missing, which prints as a dotted line. The generic signature block no longer exists. |
+| `page_break` | No fields: the next block starts a new page (`page_break_before`, or a new page of `pages`). |
+
+Table block fields:
+- `columns: [{key, label, width, align}]`:
+  - `key` is the column key, plus `_no` for the item number and `_label` for the row label;
+  - `width` is a relative weight (the definition's `width`, default 1);
+  - `align` is `left`, `center` or `right`.
+- `header_rows: [[{text, colspan, rowspan}]]`: one or two rows. Column groups become a first row with `colspan`.
+- `rows: [{kind, cells}]`, where row `kind` is one of:
+  - `data`: one cell per column;
+  - `heading`: one heading cell spanning the table;
+  - `dotted`: an empty paper row, up to `printed_rows`, after the filled ones.
+- `cells: [{kind, text, colspan?}]`, where cell `kind` is one of:
+  - `value`: typed or stored text;
+  - `calc`: calculated;
+  - `dotted`: empty, prints a dotted line (`text` null);
+  - `heading`.
+- `totals`: `{cells}` or null.
+
+### `GET /verify/{token}` (built, B3; L112, D13)
+- **Sign-in:** required. Throttle `verify`: 30 a minute per user.
+- **The token:** 32 characters from `[A-Za-z0-9]`, one per sent version (each submit, resubmit or **edit** revision: an edit after sending is a new version of what was sent, D50, so the print made after it carries its own code). It is printed in the footer of that version. Optional `?locale=` as for the paper.
+- **Allowed** (the same scope, section visibility and giving audit as the paper view): `200`.
+
+```json
+{ "verify": { "submission_id": 812, "reference_no": "CUC/DM/2026/00042", "form": { "key": "district_monthly", "name": "Monthly District Leader's Report" },
+              "period": "November 2026", "subject": "Makerere",
+              "revision": 1, "latest_revision": 2, "is_latest": false, "sent_at": "2026-11-30T14:05:00+03:00" },
+  "paper": { "...": "the paper model of that revision, exactly as GET /submissions/{id}/paper?revision=1" } }
+```
+
+When `is_latest` is false, the app says: "This print is version 1; the latest is version 2."
+
+- **Anyone else**, and any unknown or malformed token: `404 {"error": {"code": "not_available", "message": "This report is not available to you."}}`. The same answer is given in both cases, with no details, so a token never reveals whether a report exists.
+- **Audit:** every successful verify is audited (`submission.verify`, the token is never logged).
+
+### Stage B3: the paper model, PDF, Excel, references, verification, fill from other reports (built; L109, L111, L112, L113, D72)
+- **One model:** `App\Services\Export\PaperData` builds the JSON above. `GET /submissions/{id}/pdf` (Blade and dompdf) and `GET /submissions/{id}/xlsx` draw it, and so does the app's paper view. `GET /submissions/{id}/paper` returns `{"paper": <model>}` with no other key.
+- **Additive keys** (the planned shapes are unchanged; the app may ignore these):
+  - `locale` at the top: the print language used.
+  - Section blocks carry `block`: the block key inside a `blocks` section (`_district` or a church row key), else null. A `blocks` section prints, per block, a `section_title` with `caption: true` and the church's name as `title`, then that block's inner sections (their blocks carry the same `block`); a `page_break` separates the blocks (the paper is one sheet per church). Every `section_title` has `caption` (false unless it is such a caption).
+  - Table `columns` carry `money` (bool): the column holds money (the definition's `currency`).
+  - Numeric `value` and `calc` cells, and numeric `lines` items, carry `num` (the number) and `money` (bool), for Excel number formats. `text` is still the printed text.
+  - A `dotted` row of a numbered table (`_no` column) carries its row number in the `_no` cell (`{kind: "value", text: "3"}`), as the paper numbers its empty rows.
+- **What each layout prints** (docs/form-definition-v2.md section 8):
+  - `fields`: numbered items (any item with `no`) are a `table` block `_no | _label | value` headed "No. | Item | Value"; otherwise `lines`. `static_text` is a `note`; `heading` an item with `heading: true` (or a heading row); `long_text` a `narrative` (3 ruled lines; 6 in a `narrative` section).
+  - `table`: the definition's own columns (3 columns: `_no`, `_label`, `value`; 2: `_label`, `value`), their labels, widths and alignment.
+  - `two_column_items`: one table, the left and right items side by side (`_no`, `_label`, `value`, `_no_r`, `_label_r`, `value_r`), no header row.
+  - `matrix`, `church_table`: the row label column (`row_label_column`), the typed columns, `column_groups` as a first header row (ungrouped columns span both rows), a `totals` row when a column has `total: "sum"` or `_totals` is stored. A church table numbers its rows (`_no`) when the section has `row_numbers: true`.
+  - `repeating_table`: a `_no` column (unless `row_numbers: false`), the filled rows, then dotted rows up to `printed_rows`; a `totals` row summing the columns with `total: "sum"`.
+  - `sign_off`: `entries` with the submitter (who sent the shown version, when), the treasurer and pastor confirmations (`SignOffService`, D3) and the receiver (`received_by`, `received_at`).
+  - Header items: `source` values `period.label`, `period.year`, `district.name`, `zone.name`, `church.name`, `pastor.name` (the sender), `submission.date`, `submission.received_date` (d/m/Y), else the stored answer.
+- **PDF:** A4 from `page.size`, the form's orientation, margins and `font_pt`; the table header (`<thead>`) repeats on every page; a fixed footer on every page: the configured footer wording, "— reference <no>, version <n>.", "Verify at <frontend url>/v/<token>." and the Edited badge; the QR image beside the letterhead once the QR library is in (D86; until then the link is text only; superseded by "Phase 4 Lead decisions round": the QR code is in the footer and the link is `/verify/<token>`). No generic signature or stamp block; never a late mark.
+- **Excel (`GET /submissions/{id}/xlsx` and the assembled `.xlsx`):** one sheet laid out like the paper from the same model: letterhead lines, title, title block and meta line merged across the sheet; each table in its columns with header rows (column groups as merged cells), heading, dotted and totals rows; column widths from the widest table's weights; money cells are numbers formatted `#,##0` and a money column's header gains the currency code (`money.default_currency`) unless it already names it; the widest table's header rows are frozen and repeated on every printed page when it is the first table; A4, the form's orientation, fit to one page wide, the form's margins. Values only: no formulas (L75, `TextSafeValueBinder`).
+- **Reference numbers (L112):** the format is unchanged (`PREFIX-YEAR-CYCLE-SUBJECT-SEQ`); `SEQ` comes from a counter per conference and per period year (`reference_counters`), taken under a row lock inside the send, so two reports sent at the same moment get different numbers. A year's counter starts after the highest number already printed for that year. Numbers already issued never change.
+- **`GET /verify/{token}`:** `verify.period` is the period label, `verify.subject` the subject line ("Church (District)", the district or the zone), `verify.sent_at` the time the shown version was made (conference time). A viewer routed to no section of the report (sign-off aside) gets `not_available` too.
+
+### `GET /submissions/{id}/suggestions` (built, B3; D72, L113)
+"Fill from other reports" for the President's report (`church_monthly`) and any form whose definition maps a column or field to another form's figure (`suggest_from`, docs/form-definition-v2.md 6.3).
+- **Access:** the report's fillers (`fill` rights, as for saving): else `403 forbidden`.
+- **Response:** `{"cells": [{"path": "stats.c12.memberships", "value": 55, "source": {"form_key": "secretary_stats_q", "reference_no": "CUC-2027-Q1-MAKERERE-0042"}}]}`.
+  - `path`: `section.row.column` for a church-table cell, `section.field` for a scalar.
+  - Only cells that are **blank now** are listed (null, `''` or an empty list; `0` is a value). Nothing is written: the app fills a suggested cell only while it is still blank, and the filler may change it (D72).
+  - The source is the named form's **submitted** report for the **same period** and the same district; a church-table column reads the source row of the same church (`_church_id`). Reports the caller may not see, drafts, returned reports, other districts and calculated target cells are never used. `cells` is empty when nothing applies.
+- **Mapped today** (`church_monthly`, from its next version, Q1 2027): `memberships` ← `secretary_stats_q` `stats.3c` (membership at the beginning of the quarter), `baptisms_ytd` ← `secretary_stats_q` `stats.4a`, `tithe_ytd` ← `church_tithe_q` `tithe.total_received`.
+
+### Phase 4 review fixes (built)
+- **Stored versions keep running (D45).** The engine checks a stored version on its structure only (docs/form-definition-v2.md section 1); publishing (the builder, `FormSeeder`) still runs every v2 rule. A version published before v2 with a choice that has no `options` saves, previews, sends and prints; its choice values are not checked against options.
+- **Paper model, additive keys** (the model stays `model: 1`):
+  - `note` blocks with `section: null` and `role`: `"instructions"` (the form's `instructions`/`instruction`, first block, under the title block) or `"footnote"` (the form's `notes`, last block). Section notes keep no `role`.
+  - Numeric `value`/`calc` cells and line items of a `percent` carry `percent: true` and `decimals` (int). `text` is rounded to `decimals` (default 1) with "%" ("85.7%"); other non-whole numbers print rounded to the element's `decimals` (default 2), trailing zeros dropped. `num` stays the stored number.
+  - A `checkbox_group` cell or line item carries `ticks: [{label, ticked}]`, every option in order; `text` is "☐ A   ☑ B   ☐ C". An unanswered group still prints its boxes (all ☐).
+  - The `_no` cell of a row without a number is `{kind: "value", text: ""}` (blank, not dotted).
+  - A `fields` section with `print_as: "row"` is one `table` block: a column per answer headed by its label, one `data` row (Women's per district).
+  - `auto` fields in sections print their server `source` (header `source` values), else the stored answer.
+  - Repeating tables never print a stored `_totals` (or any `_` key) as a row.
+  - Table `columns[].width` are the print weights **after fitting** (`App\Services\Export\ColumnFit`): a column whose share of the page is narrower than its longest word (a header word, or a figure such as "493,827,120", measured with the PDF's font) gets that width, taken from the columns with room to spare; when header words and figures together are wider than the page, the figures keep their width and the header words share what is left (they wrap); only when the figures alone are wider than the page do the columns share it by need. The app draws the weights as given, so its paper view keeps the PDF's proportions.
+  - A saved title translation that still starts with the section letter ("A. …") loses that prefix, in the paper model and in every definition sent to the app.
+- **PDF:** tables use a fixed layout (the column weights decide widths, long words and numbers wrap), so no column falls off the page (D44); a section title, a table header and its first three rows stay together, a totals row stays with the last row; line labels get one colon (none added after ':' or '.'); `@page` reads `page.size`.
+- **Excel:** a percent cell is the number with the format `0.0"%"` (its `decimals`).
+- **`GET /submissions/{id}/suggestions`:** the source is read as its paper view shows it to the caller: items hidden by the source's `visible_if` read as blank, and the caller's section cut applies (routing, D27, and the D2 giving cut). A mapping into a section the caller may not see suggests nothing. A suggestion taken from a giving section writes one `giving.view` audit row per source report (context `suggestions`).
+- **Definitions republished** (new versions through `FormSeeder`; reports on older versions keep theirs):
+  - D9 spellings from `docs/paper-forms/INVENTORY.md` #3 to #47 in `secretary_stats_q`, `church_tithe_q`, `stewardship_q`, `digital_media_q`, `church_monthly`, `personal_ministries_q`, `development_h`, `youth_q`, `womens_ministries_q` (the paper's wording stays in `_notes.label_source` / `_notes.title_source`).
+  - D3 sign-off in place of typed names: removed `district_monthly` `n.n_leader_name`, `sabbath_school_q` `l.l_leader_name`, `land_q` `g.signature`, `development_h` `sign.district_leader`, `stewardship_q` `church.*.sign.coordinator_name` and `church.*.sign.district_leader_name`. The declaration ticks of District Leader N and Sabbath School L are labelled "Confirmed" (the certification prints once, as `static_text`). Stewardship prints a sign-off (`submitter`, "District Leader") at the end of every church sheet, inside the `church` block (`church.*` inner section `sign_off`); the report-level `sign_off` section is gone.
+  - `district_monthly` A: `a_leader_name`, `a_district`, `a_zone`, `a_submission_date` read `pastor.name`, `district.name`, `zone.name`, `submission.date`.
+  - `youth_q` A numbered 1, 2, 3 (the second investitures row unnumbered).
+  - `womens_ministries_q`: `report` has `print_as: "row"`.
+
+### Phase 4 Lead decisions round (built; L120–L132)
+- **QR code (L132, D13, D86).** The paper model has a top-level `qr: {url, svg} | null` (field table above), in `GET /submissions/{id}/paper` and in `paper` of `GET /verify/{token}`. The app draws `svg` as it is (it is safe markup, black on white, sized by its container).
+  - **PDF:** the footer of every page is the QR code (14 mm square) beside the footer line (reference, version, "Verify at FRONTEND_URL/verify/<code>", Edited badge). The QR code is no longer drawn in the letterhead. To hold it, `page.margins_mm.bottom` is at least 18 mm (a form asking less, such as 10 mm, prints with 18 mm at the foot); the model carries the effective margin.
+  - **Excel:** no image; the footer note adds the line "QR code of this version: <url>".
+  - `footer.verify.path` stays `/v/<code>` (the app's verify page; `/verify/<code>` opens the same page).
+  - `FRONTEND_URL` is required in production (`docs/deployment.md`).
+- **`GET /submissions/{id}`** adds `received_by: {id, name} | null`: who marked the report received (the paper's "Date received"), null until then (L123).
+- **Truthiness (L121).** In formulas and `visible_if` the text `"0"` is truthy (a non-empty string), and `$key` of a list-valued field (`checkbox_group`, `multi_choice`) is its list: `[]` falsy, a non-empty list truthy. Shared cases: `tests/visibility-vectors.json` (root) and `tests/formula-vectors.json`.
+- **Hidden items in calculations (L122).** A calculated field, a calculated column and a table's `_totals` read hidden items (section, field, matrix row, column) as blank. Stored inputs keep their values (D45); the totals change back when the item shows.
+- **Definitions republished** (new versions through `FormSeeder`; keys unchanged, older reports keep their versions):
+  - `stewardship_q` (L124, D3): `church.*.sign.treasurer_name` removed; the inner `sign_off` after "Signatures and Rubber Stamp" has the entries `pastor` ("District Leader") and `treasurer` ("Local church Treasurer") in place of `submitter`.
+  - `development_h` (L125, L127): `projects.p_q` reads "fundraisers"; the Development Director and Treasurer stay typed names, the District Leader the only `sign_off` entry.
+  - `womens_ministries_q` (L127): "Reclaimed Members" and "Training Seminars" (keys `reclaimed`, `training_seminars`).
+- **Print rules (L129)** are written down for the app in `docs/form-definition-v2.md` 8.3a (page box, footer band, font and sizes, row heights, page-break rules).
+
+### Phase 4 review round 2 (built; R1, R3, R11)
+- **Table size and header height (R1, D44 "choose the smallest readable font").** `App\Services\Export\ColumnFit` measures each table with the PDF's font metrics. When the figures (the widest word of every cell and totals cell) do not fit across the body width at `page.font_pt`, or the header rows would be taller than a third of the body height, the table prints one point smaller, down to 8 pt; the table block then carries `font_pt` (header and cells alike). Absent `font_pt` means `page.font_pt`.
+  - When even at that size the header rows and the first three data rows are taller than the body height, the block has `repeat_header: false`: the header prints once, above the first rows, and the rows flow onto the next pages without it. Otherwise `repeat_header` is true and the header repeats on every page as before.
+  - When the header words and the figures together are wider than the page, the figures keep their width and the room left goes to the columns whose header must wrap either by each header's shortfall (as before) or evenly (each such column the same width, or its figures' width if wider), whichever gives the shorter header.
+  - Line pitch in the PDF: dompdf sets lines `line-height` (1.25) times the font's own height apart; DejaVu Sans is 1.28 em high, so a line is 1.6 x the size (16 pt at 10 pt, 12.8 pt at 8 pt). The estimate of a header's height uses this pitch.
+  - Effect on the 2026 `church_monthly` v1 reports (16 columns, landscape): the grid prints at 8 pt with its header and first churches on page 1 and the header on every page (report #5 of the acceptance data: the 40 churches on pages 1 to 4, each page with the header and rows, then the declaration and warnings on page 5; before: 6 pages, page 1 the title only, page 2 blank, a header taller than the page running over the footer on page 3, the churches from page 4).
+- **Sign-off `pastor` entry (R3, L124, D3, D24).** When no pastor confirmation is recorded (`SignOffService::summary`), the entry prints the person who sent the shown version, and when, if they held a district pastor or associate pastor posting of the report's district on the day they sent it. A recorded confirmation always wins. Today this fills the "District Leader" line of every church sheet of `stewardship_q` (a district report, which records no confirmation). The `treasurer` entry still prints only a recorded treasurer confirmation, so on `stewardship_q` it stays dotted (open question to the Lead).
+- **Read-only prefilled fields (R11, L82).** A field with `read_only: true` and a `prefill` (`district_monthly` A `a_organised_churches`, `a_companies`, `a_congregations`; `personal_ministries_q` `i15`) is a server value like a read-only `auto` field: `PUT /submissions/{id}` ignores a client value for it and keeps the stored one in every save mode (a full replace that leaves it out no longer drops it); when the stored value is blank (a draft an earlier save left without it), the save fills it again from the register for the period's start. Sent reports are never changed.
+
+
+### Phase 4 round 3 (built; L135, D9, D44)
+- **`auto_values` (L135).** `GET /submissions/{id}`, and every answer that returns the full submission (`submission` with `answers` and `definition`), adds `auto_values: {"<section key>.<field key>": string}`: for each `auto` field with a `source` in the fields, items or rows of a section the viewer sees (the definition as returned), the text the print shows for it (`App\Services\Export\PaperData::autoValues`, the same `source` values as the paper model): `pastor.name`/`submitter.name` (the sender of the latest sent version), `district.name`, `zone.name`, `church.name`, `period.label`, `period.year`, `submission.date` and `submission.received_date` (d/m/Y, conference time), `submission.reference`. A value the print leaves dotted is left out: a draft has no sender or send date yet, so on a draft `district_monthly` gives only `a.a_district` and `a.a_zone`. A form with no such field gives `{}` (an object, never a list). Header items (`definition.header`) are not included; they are the paper model's `title_block`.
+  - Example (a sent `district_monthly`): `"auto_values": {"a.a_leader_name": "Pr. John Ssali", "a.a_district": "Makerere", "a.a_zone": "Kampala North", "a.a_submission_date": "15/11/2026"}`.
+- **One sheet per church (D9, D44, L119 images defect 4).** The blocks of one entry of a `blocks` section (the same `block` key; one church of `stewardship_q`) form a sheet. `App\Services\Export\SheetFit` estimates its height with the PDF metrics (docs/form-definition-v2.md 8.3a). When it does not fit the room left on the page it starts on at `page.font_pt`, the sheet prints at the largest size from `page.font_pt - 1` down to 8 pt that fits, else at 8 pt with tighter lines (CSS line-height 1.0 instead of 1.25, a pitch of 1.28 x 8 = 10.24 pt). A sheet that fits at none of these prints at `page.font_pt`.
+  - Every block of a fitted sheet carries `font_pt` (number; a table keeps a smaller `font_pt` of its own) and `line_pt` (number, the line pitch in points: 1.6 x `font_pt` normally, 1.28 x `font_pt` with tighter lines). A section title prints at `font_pt + 1` (h2) or `font_pt` (h3), small text at max(6, `font_pt` - 2), the ruled lines of a narrative at round(0.6 x `font_pt`, 1) mm. Absent `font_pt` means `page.font_pt`; absent `line_pt` means 1.6 x the block's size.
+  - Effect: a stewardship report of 4 churches prints on 4 pages (before: 2 pages a church, the sign-off alone on the second). With the test data of `PaperPagingTest` (the demo answers) the first church, under the letterhead, prints at 8 pt with tighter lines and the others at 9 pt.
+- **A sign-off never starts a page alone.** The PDF moves a `sign_off` block to the next page with at least the last row or item before it (and, by the existing rules, that block's heading); a sign-off never splits. A sign-off section with its own title stays with the section before it.
+- **Grid row labels (ColumnFit).** In a `matrix` or `church_table` whose `row_label_column` has no `width`, the row-label column takes the room the other columns do not use (no other cell or header wraps more than before), up to its widest label, so labels such as "Stewardship Sabbath conducted" print on one line. The fitted widths are in the columns' `width` weights as before. A row label with a definition `width` (the paper's) is not widened.
+
 
 ## Phase 2B: structure (2026-12-24)
 
@@ -179,7 +478,7 @@ One list of keys. `stored` = where the value lives: `row` (a `settings` row, JSO
 | `languages.enabled` | languages | non-empty subset of `en, lg`, must hold the default | `["en"]` | yes | row | |
 | `languages.default` | languages | one of the enabled languages | — | yes | `conferences.default_language` | |
 | `dashboard.figures` | dashboard | figure sources, below | `{}` | no | row | |
-| `exports.assembled_forms` | exports | list of zone-subject form keys with a published version | `[]` | no | row | |
+| `exports.assembled_forms` | exports | list of form keys with a published version that is, or was, zone-subject (p4 B2) | `[]` | no | row | |
 | `session.idle_timeout_minutes` | session | integer 5–1440 | 120 | no | row | |
 | `backups.file_prefix` | backups | `/^[a-z0-9][a-z0-9-]{0,39}$/` | `"backup-"` | no | row | |
 | `backups.retention` | backups | integer 1–100 | 10 | no | row | |
@@ -298,7 +597,7 @@ New error codes: `409 already_sent {sent_by, sent_at}`, `409 draft_conflict {pat
 `postings[]` keeps its old meaning and shape (current district postings: pastor or associate, plus `id` and `post_type`), so existing clients that read `postings[0].district` keep working. New `all_postings[]` lists every current posting: `{id, post_type: district|church|zone|unit, position, district?, zone?, church?, unit?: {id, key, name, kind}, starts_on, ends_on}` (unit postings replace department memberships; zone postings replace `zone_leaderships`, which stays as a mirror of zone postings for one release). Adds `recipient_forms[]` (form keys the caller receives).
 
 ### Submissions (changed)
-- Payload adds: `subject: {type, district?, zone?, church?}`, `contributors[] {id, name}`, `first_sent {by, at} | null`, `sent {by, at} | null`, `edited {count, at, by} | null`, `edit_window_ends_at`, `sign_off {treasurer, pastor, finalised_at}` (each side `{by, at} | null`), `receipts[] {unit, source, at}`, `can {edit, request_edit, return, receive, waive, sign_off, review}`.
+- Payload adds: `subject: {type, district?, zone?, church?}`, `contributors[] {id, name}`, `first_sent {by, at} | null`, `sent {by, at} | null`, `edited {count, at, by} | null`, `edit_window_ends_at`, `sign_off {treasurer, pastor, finalised_at}` (each side `{by, at} | null`), `receipts[] {unit, source, at}`, `received_by {id, name} | null` (who marked it received, L123, added in phase 4), `can {edit, request_edit, return, receive, waive, sign_off, review}`.
 - Visibility: officers and officer assistants see every report; a departmental director sees a form's reports only when their unit is the form's owner, a recipient or a viewer (Seen by); section routing trims the sections they see. The IT admin and system owners see no report content (only `GET /admin/report-index` metadata and approved interventions). Per-member giving sections (`personal_data: "giving"`) are dropped for everyone outside D2 and every allowed read writes one `giving.view` audit entry.
 - `POST /forms/{key}/periods/{period}/draft` accepts `church_id` for church-level forms (required when the caller may fill more than one church: `422 church_required`). A period whose governing form version has another cycle is refused (422) (D70).
 - `PUT /submissions/{id}` accepts `resolved_paths[]` (paths the client re-sends after choosing in a conflict; they are written and reported in `draft.merged`). With `base_version`: paths another user changed after `base_version` are not written and come back as `409 draft_conflict`; the client re-sends the paths it wants to keep (with a newer `base_version`). Paths only one person changed merge silently. After a merge with another person's changes, or a resolved conflict, both people get `draft.merged` (`data.paths[] {path, by, at}`).
@@ -517,16 +816,16 @@ The caller's own submissions (legacy list for the My Data screen), newest first.
 All export endpoints require permission `reports.export` plus `ReportScope::canView` (or `view.all`) on the subject.
 
 ### `GET /submissions/{id}/pdf`
-A4 (orientation from the form definition's `print` key), paper-identical layout rendered from the definition — logo, reference number, submitted by/at, received date, acknowledged warnings with notes. `Content-Type: application/pdf`. `church_table` forms render landscape at small font.
+The paper model (Phase 4, "Stage B3") drawn as the paper: A4 in the definition's `print` orientation, font and margins; letterhead, title block, the paper's own columns with headers repeated on every page, sign-off blocks, acknowledged warnings with notes; footer with reference, version, verify link and the Edited badge. Optional `?locale=`. `Content-Type: application/pdf`.
 
 ### `GET /submissions/{id}/xlsx`
-Same structure as an `.xlsx` workbook (one sheet per section; `_totals` rows appended where the definition calculates them).
+The same paper model as one sheet laid out like the paper (Phase 4, "Stage B3", L111): merged group headers, totals rows, widths, money `#,##0` with the currency code, frozen and repeated header, A4 and orientation; values only. Optional `?locale=`.
 
 ### `GET /submissions/export.xlsx?<same filters as GET /submissions>`
 Filtered list export (rows: reference, form, period, district, zone, status, completeness, submitted/received dates). Chunked query. `status` is `draft` | `submitted` | `returned` | `received`; never late or on time (D53), though the `late` filter still selects rows.
 
-### `GET /forms/womens_ministries_q/periods/{period}/assembled.(pdf|xlsx)`
-Department print/export assembling the five zone rows (zone sort order: KMZ, CKZ, SKZ, EKZ, SBS) plus a totals row; missing zones appear as "(not submitted)". Requires `view.all` or `view.owned_forms` scope over the form.
+### `GET /forms/womens_ministries_q/periods/{period}/assembled.(pdf|xlsx)?zone=`
+Department print/export with one row per zone (zone sort order) plus a totals row; missing zones appear as "(not submitted)". From the Women's district version, a zone row adds up its districts and `?zone=` gives the zone summary with a row per district (see Phase 4, "Stage B2"). Requires `view.all` or `view.owned_forms` scope over the form.
 
 ## Attachments
 
@@ -637,12 +936,13 @@ Signed-in conference structure for pickers: `{ "zones": [{ "id", "code", "name",
 | `GET /design/forms` | Forms the caller may design: `{key,name,cycle,subject_level,department,status,published_version,draft_version,can_publish}` |
 | `POST /design/forms` `{key,title,title_lg?,cycle,subject_level,owner_department?,due_offset_days?,template?}` | Creates form (status `draft`) + draft version 1 from `GET /design/templates` or a blank shell |
 | `GET /design/forms/{key}` | `{published:{version,published_at,definition}, draft:{version,definition,updated_at}, applies_to:{id,label,starts_on}}` |
-| `PUT /design/forms/{key}/draft` `{definition}` | Validates and upserts the single draft version; 422 `{error.details:[{path,message}]}` with JSON paths like `sections[2].rows[4].calc` |
+| `PUT /design/forms/{key}/draft` `{definition}` | Upgrades to schema v2, validates and upserts the single draft version; 422 `{error.details:[{path,code,message}]}` with JSON paths like `sections[2].rows[4].calc` (codes: `docs/form-definition-v2.md` section 10) |
 | `POST /design/forms/{key}/publish` | Draft → published; applies to periods whose `starts_on` is after today (drafts in open periods keep the version current when the period opened) |
 | `DELETE /design/forms/{key}/draft` | Discard the unpublished draft |
 | `GET /design/templates` | Starter templates (`database/forms/templates/*.json`) |
 | `POST /design/formula/test` `{expr,answers?,prev?,church_counts?}` | `{value}` or `{error}` via the PHP evaluator |
 
 Section visibility: `GET /submissions/{id}` (definition + answers), `POST …/preview` and the
-PDF/XLSX exports drop sections whose `visible_to` doesn't match the viewer (fillers and
-`reports.view.all` see all).
+PDF/XLSX exports drop the sections not routed to the viewer (`form_audiences`, D27; fillers and
+`reports.view.all` see all). The v1 `visible_to` key is no longer read and is removed by the v2
+upgrader (Phase 4).

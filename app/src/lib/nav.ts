@@ -93,3 +93,11 @@ export function splitTabs(items: NavItem[]): { tabs: NavItem[]; more: NavItem[] 
   if (items.length <= MAX_TABS) return { tabs: items, more: [] };
   return { tabs: items.slice(0, MAX_TABS - 1), more: items.slice(MAX_TABS - 1) };
 }
+
+/**
+ * The floating "Continue" button (the most urgent form) is hidden where the user is already filling a form:
+ * it would float over the fixed Next button (phase 4 images).
+ */
+export function showsContinueButton(pathname: string): boolean {
+  return !/^\/forms(\/|$)/.test(pathname);
+}

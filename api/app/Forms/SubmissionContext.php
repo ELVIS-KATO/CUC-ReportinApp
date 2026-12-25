@@ -124,11 +124,15 @@ class SubmissionContext implements Context
         return $this->findScalar($this->answers, $key);
     }
 
-    /** Depth-first search for a scalar leaf with this key anywhere in the answers. */
+    /**
+     * Depth-first search for a field with this key anywhere in the answers: a scalar leaf, or the
+     * list a list-valued field holds (checkbox_group, multi_choice: the ticked values, L121). A
+     * list of row maps is a repeating table, not a field, and its cells are never searched.
+     */
     private function findScalar(array $answers, string $key): mixed
     {
         foreach ($answers as $k => $value) {
-            if ($k === $key && ! is_array($value)) {
+            if ($k === $key && (! is_array($value) || self::isValueList($value))) {
                 return $value;
             }
         }
@@ -146,6 +150,21 @@ class SubmissionContext implements Context
         }
 
         return null;
+    }
+
+    /** A list of plain values (a list-valued answer), empty included; a list of row maps is not. */
+    private static function isValueList(array $value): bool
+    {
+        if (! array_is_list($value)) {
+            return false;
+        }
+        foreach ($value as $item) {
+            if (is_array($item)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private function resolveColumn(string $table, string $column): ?array

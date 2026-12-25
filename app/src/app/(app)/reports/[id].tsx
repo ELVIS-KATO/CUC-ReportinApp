@@ -5,7 +5,9 @@ import { useTranslation } from 'react-i18next';
 
 import { Colors, FontSize, Fonts, Radius } from '../../../constants/theme';
 import { useRevisions, useSubmission, useWorkflowAction } from '../../../features/forms/api';
+import { PaperPanel } from '../../../features/forms/paper/PaperPanel';
 import { FormRenderer } from '../../../features/forms/renderer/FormRenderer';
+import { signOffConfirmations } from '../../../features/forms/signOff';
 import { formatDateTime } from '../../../lib/format';
 import { label } from '../../../features/forms/types';
 import { downloadExport } from '../../../features/reports/download';
@@ -18,6 +20,7 @@ import { Modal } from '../../../ui/Modal';
 import { NeuButton } from '../../../ui/NeuButton';
 import { Screen } from '../../../ui/Screen';
 import { SegmentedControl } from '../../../ui/SegmentedControl';
+import { printDateTime } from '../../../features/forms/paper/layout';
 import { StatusBadge } from '../../../ui/StatusBadge';
 import { ErrorState, OfflineBanner, SkeletonBlock } from '../../../ui/states';
 
@@ -85,7 +88,7 @@ export default function ReportDetailScreen() {
           <Text style={[styles.sub, { color: theme.textSoft }]}>
             {submission.period?.label} · {submission.district ?? submission.zone ?? ''} · {submission.reference_no ?? 'draft'}
           </Text>
-          {submission.received_at ? <Text style={[styles.sub, { color: theme.textSoft }]}>{t('reports.received', { date: submission.received_at })}</Text> : null}
+          {submission.received_at ? <Text style={[styles.sub, { color: theme.textSoft }]}>{submission.received_by ? t('reports.received_by', { date: printDateTime(submission.received_at) ?? '', name: submission.received_by.name }) : t('reports.received', { date: printDateTime(submission.received_at) ?? '' })}</Text> : null}
         </View>
         <StatusBadge status={submission.display_status} />
       </View>
@@ -138,9 +141,15 @@ export default function ReportDetailScreen() {
         </View>
       ) : null}
 
-      <GlassCard>
-        <FormRenderer definition={submission.definition!} answers={submission.answers ?? {}} readOnly />
-      </GlassCard>
+      <PaperPanel
+        submissionId={numId}
+        locale={exportLocale}
+        details={(
+          <GlassCard>
+            <FormRenderer definition={submission.definition!} answers={submission.answers ?? {}} readOnly confirmations={signOffConfirmations(submission)} autoValues={submission.auto_values} />
+          </GlassCard>
+        )}
+      />
 
       {(revisions ?? []).length > 0 ? (
         <GlassCard style={{ marginTop: 14 }}>
@@ -149,7 +158,7 @@ export default function ReportDetailScreen() {
             <View key={i} style={[styles.revRow, { borderBottomColor: theme.glassBorder }]}>
               <Text style={styles.revAction}>{r.action}</Text>
               <Text style={[styles.revMeta, { color: theme.textSoft }]}>
-                {r.actor?.name ?? 'system'} · {r.created_at}{r.note ? ` — ${r.note}` : ''}
+                {r.actor?.name ?? t('admin.system_actor')} · {formatDateTime(r.created_at, i18n.language, config.signed_in?.calendar.timezone)}{r.note ? ` — ${r.note}` : ''}
               </Text>
             </View>
           ))}

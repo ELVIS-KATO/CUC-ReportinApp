@@ -20,6 +20,7 @@ use App\Support\Access;
 use App\Support\CurrentConference;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
@@ -231,7 +232,7 @@ class DemoDataSeeder extends Seeder
                 if (! $period) {
                     continue;
                 }
-                if ($form->subject_level === 'zone') {
+                if ($form->subjectLevelFor($period) === 'zone') {
                     foreach (Zone::query()->orderBy('sort')->get() as $i => $zone) {
                         if (($i % 10) / 10 >= $coverage && $i !== 0) {
                             continue;
@@ -315,6 +316,7 @@ class DemoDataSeeder extends Seeder
             return;
         }
 
+        $notificationsBefore = (int) DB::table('app_notifications')->max('id');
         try {
             $violations = SubmissionService::preview($submission)['violations'] ?? [];
             $warningIds = array_column(array_filter($violations, fn ($v) => $v['severity'] === 'warning'), 'id');
@@ -334,9 +336,7 @@ class DemoDataSeeder extends Seeder
         if ($at->gt(now())) {
             $at = now()->subHours(rand(2, 50));
         }
-        $submission->submitted_at = $at;
-        $submission->is_late = $late;
-        $submission->save();
+        $submission = $this->backdateSend($submission, $at, $late, $notificationsBefore);
 
         if ($mod === 3) {
             // Returned for correction with a plausible officer note.
@@ -351,6 +351,55 @@ class DemoDataSeeder extends Seeder
         }
 
         $this->stats['submitted']++;
+    }
+
+    /**
+     * Move one just-made send to $at, with everything the send wrote at the same moment, so the
+     * demo shows one date per send: the submission's sent times, the send's history row, the
+     * treasurer's confirmation, the "report submitted" notifications and the metrics. The draft
+     * work (the submission's creation and its church rows) moves to a little before the send; the
+     * edit window keeps its length. Audit log rows are never changed: they record when the seeder
+     * ran. Demo data only.
+     */
+    private function backdateSend(Submission $submission, Carbon $at, bool $late, int $notificationsBefore): Submission
+    {
+        $sentAt = $submission->submitted_at;
+        $shift = fn ($value) => $value === null ? null : $at->copy()->addSeconds((int) $sentAt->diffInSeconds($value));
+        $started = $at->copy()->subHours(rand(2, 30));
+        $id = $submission->id;
+
+        DB::table('submissions')->where('id', $id)->update([
+            'submitted_at' => $at,
+            'first_submitted_at' => $shift($submission->first_submitted_at),
+            'edit_window_ends_at' => $shift($submission->edit_window_ends_at),
+            'finalised_at' => $shift($submission->finalised_at),
+            'is_late' => $late,
+            'created_at' => $started,
+            'updated_at' => $at,
+        ]);
+
+        // The send's history row (submit or resubmit), the latest version.
+        $version = DB::table('submission_revisions')->where('submission_id', $id)->max('version');
+        DB::table('submission_revisions')->where('submission_id', $id)->where('version', $version)
+            ->whereIn('action', ['submit', 'resubmit'])
+            ->update(['created_at' => $at, 'updated_at' => $at]);
+
+        // The treasurer's confirmation, which the send is (D3).
+        DB::table('submission_signoffs')->where('submission_id', $id)->whereNull('cleared_at')
+            ->where('user_id', $submission->submitted_by)
+            ->update(['signed_at' => $at, 'created_at' => $at, 'updated_at' => $at]);
+
+        DB::table('app_notifications')->where('id', '>', $notificationsBefore)
+            ->whereIn('type', ['report_submitted', 'report_resubmitted'])
+            ->where('data->submission_id', $id)
+            ->update(['created_at' => $at, 'updated_at' => $at]);
+
+        DB::table('metrics')->where('submission_id', $id)->update(['created_at' => $at, 'updated_at' => $at]);
+
+        DB::table('submission_rows')->where('submission_id', $id)
+            ->update(['row_updated_at' => $started, 'created_at' => $started, 'updated_at' => $started]);
+
+        return $submission->refresh();
     }
 
     private function returnNote(string $formKey): string
@@ -452,7 +501,7 @@ class DemoDataSeeder extends Seeder
     {
         $out = [];
         foreach ($section['rows'] ?? [] as $row) {
-            if (in_array($row['type'] ?? '', ['heading', 'blank'], true) || ! $this->editable($row)) {
+            if (! $this->editable($row)) {
                 continue;
             }
             $out[$row['key']] = $this->valueFor($row);
@@ -466,6 +515,9 @@ class DemoDataSeeder extends Seeder
     {
         $out = [];
         foreach ($section['rows'] ?? [] as $row) {
+            if (! is_string($row['key'] ?? null)) {
+                continue; // a heading row of the grid
+            }
             foreach ($section['columns'] ?? [] as $col) {
                 if (! $this->editable($col)) {
                     continue;
@@ -532,7 +584,9 @@ class DemoDataSeeder extends Seeder
     {
         $out = [];
         foreach ($section['items'] ?? [] as $item) {
-            $out[$item['key']] = $this->valueFor($item);
+            if (is_string($item['key'] ?? null)) {
+                $out[$item['key']] = $this->valueFor($item);
+            }
         }
 
         return $out;
@@ -561,13 +615,17 @@ class DemoDataSeeder extends Seeder
 
     // ------------------------------------------------------------- value heuristics
 
+    /**
+     * A typed input the reporter fills. Keyless markers (heading, blank, static_text) and
+     * computed or read-only items are never answers.
+     */
     private function editable(array $field): bool
     {
-        if (! empty($field['calc']) || ! empty($field['read_only'])) {
+        if (! is_string($field['key'] ?? null) || ! empty($field['calc']) || ! empty($field['read_only'])) {
             return false;
         }
 
-        return in_array($field['type'] ?? '', ['integer', 'decimal', 'percent', 'currency', 'text', 'long_text', 'date', 'choice', 'multi_choice', 'boolean', 'declaration', 'yes_no'], true);
+        return in_array($field['type'] ?? '', ['integer', 'decimal', 'percent', 'currency', 'text', 'long_text', 'date', 'choice', 'single_choice', 'multi_choice', 'checkbox_group', 'boolean', 'declaration', 'yes_no'], true);
     }
 
     private function valueFor(array $field, float $scale = 1.0): mixed
@@ -580,8 +638,8 @@ class DemoDataSeeder extends Seeder
             'integer' => $this->intValue($key, $scale),
             'decimal', 'percent' => rand(40, 98),
             'date' => now()->subDays(rand(3, 40))->toDateString(),
-            'choice' => $this->choiceValue($field),
-            'multi_choice' => [$this->choiceValue($field)],
+            'choice', 'single_choice' => $this->choiceValue($field),
+            'multi_choice', 'checkbox_group' => array_values(array_filter([$this->choiceValue($field)], fn ($v) => $v !== null)),
             'boolean' => rand(0, 100) < 80,
             'declaration' => true,
             'yes_no' => rand(0, 100) < 85 ? 'yes' : 'no',

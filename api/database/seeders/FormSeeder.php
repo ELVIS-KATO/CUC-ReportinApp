@@ -2,6 +2,8 @@
 
 namespace Database\Seeders;
 
+use App\Forms\DefinitionUpgrader;
+use App\Forms\DefinitionValidator;
 use App\Models\Conference;
 use App\Models\Department;
 use App\Models\Form;
@@ -9,6 +11,7 @@ use App\Models\FormVersion;
 use App\Support\CurrentConference;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 
 /**
  * Publishes every definition in database/forms/*.json for each conference. Idempotent: a form whose
@@ -19,7 +22,8 @@ use Illuminate\Support\Facades\DB;
  * monthly President's report before the quarterly one). They are published first, and only into a
  * form that has no version yet, so a fresh database gets the same version chain as production.
  * A definition may carry `applies_from` (Y-m-d, the first period it governs); without it a version
- * applies from the day after publishing. Cycle and subject level are stored on the version, and the
+ * applies from the day after publishing. database/forms/drafts/*.json are never read here (L117): a
+ * draft is published only by moving it to database/forms/ once its paper questions are answered. Cycle and subject level are stored on the version, and the
  * form row follows the version that governs today (Form::syncGoverningShape).
  */
 class FormSeeder extends Seeder
@@ -48,6 +52,12 @@ class FormSeeder extends Seeder
     /** @param array<string, mixed> $definition */
     private function publish(array $definition, bool $historical = false): void
     {
+        // L106: the file is stored as written; it must be valid once read as schema v2.
+        $issues = DefinitionValidator::issues(DefinitionUpgrader::toV2($definition));
+        if ($issues !== []) {
+            $first = $issues[0];
+            throw new InvalidArgumentException("Form '".($definition['key'] ?? '?')."' at ".($first['path'] ?? '(root)').": {$first['message']} ({$first['code']})");
+        }
         $checksum = hash('sha256', json_encode($definition, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
 
         DB::transaction(function () use ($definition, $checksum, $historical) {

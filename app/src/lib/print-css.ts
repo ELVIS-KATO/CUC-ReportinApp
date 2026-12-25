@@ -17,6 +17,7 @@ export function printCss(): string {
     '  html, body, #root { height: auto !important; min-height: 0 !important; overflow: visible !important; }',
     '  [data-print-flow] { height: auto !important; min-height: 0 !important; max-height: none !important; overflow: visible !important; flex: none !important; display: block !important; }',
     '  [data-chrome] { display: none !important; }',
+    '  [data-no-print] { display: none !important; }',
     `  [data-glass] { background-color: ${paper} !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; box-shadow: none !important; border-color: ${LightTheme.border} !important; }`,
     '}',
   ].join('\n');
@@ -49,4 +50,26 @@ export function subscribePrint(target: PrintTarget, onChange: (printing: boolean
     target.removeEventListener('beforeprint', before);
     target.removeEventListener('afterprint', after);
   };
+}
+
+/**
+ * Print stylesheet of the paper view (L110): only the paper prints. While the paper prints, the viewer mounts a
+ * copy of its pages directly under `body` (`data-paper-portal`) and marks the body (`data-paper-printing`); the
+ * whole app root is hidden for that print. `@page` carries A4 and the form's orientation; every sheet is exactly one
+ * printed page, drawn edge to edge (its margins are its own padding).
+ */
+export function paperPrintCss(orientation: 'portrait' | 'landscape'): string {
+  const landscape = orientation === 'landscape';
+  const w = landscape ? '297mm' : '210mm';
+  const h = landscape ? '210mm' : '297mm';
+  return [
+    `@page { size: A4 ${orientation}; margin: 0; }`,
+    '@media print {',
+    '  body[data-paper-printing] > #root { display: none !important; }',
+    '  body[data-paper-printing] { background: #ffffff !important; margin: 0 !important; }',
+    '  [data-paper-portal] { display: block !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }',
+    `  [data-paper-portal] [data-paper-page] { width: ${w} !important; height: ${h} !important; box-sizing: border-box; overflow: hidden !important; border: 0 !important; box-shadow: none !important; break-after: page; page-break-after: always; }`,
+    '  [data-paper-portal] [data-paper-page]:last-child { break-after: auto; page-break-after: auto; }',
+    '}',
+  ].join('\n');
 }

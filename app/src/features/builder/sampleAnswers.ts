@@ -23,7 +23,12 @@ function sampleValue(f: FieldDef): unknown {
       return '2026-01-15';
     case 'single_choice':
       return f.options?.[0]?.value ?? 'option_a';
+    case 'month':
+      return '2026-01';
+    case 'rating':
+      return f.max ?? 5;
     case 'multi_choice':
+    case 'checkbox_group':
       return [f.options?.[0]?.value ?? 'option_a'];
     case 'long_text':
     case 'text':
@@ -33,7 +38,7 @@ function sampleValue(f: FieldDef): unknown {
     case 'calculated':
     case 'heading':
     case 'blank':
-    case 'choice':
+    case 'static_text':
     default:
       return null;
   }

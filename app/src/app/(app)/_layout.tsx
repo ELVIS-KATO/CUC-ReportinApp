@@ -5,9 +5,10 @@ import { useTranslation } from 'react-i18next';
 import { FontSize, Fonts, Radius, elevation } from '../../constants/theme';
 import { useAuth } from '../../lib/auth';
 import { useConfig } from '../../lib/ConfigProvider';
-import { navFor, splitTabs, type NavItem } from '../../lib/nav';
+import { navFor, showsContinueButton, splitTabs, type NavItem } from '../../lib/nav';
 import { shellLayout } from '../../lib/responsive';
 import { tabLabelBreaks, tabLabelFit } from '../../lib/tab-label';
+import { rememberReturnTo } from '../../lib/return-to';
 import { homeFor } from '../../lib/session';
 import { useTheme } from '../../lib/theme';
 import { listenForPushTaps } from '../../lib/push';
@@ -60,7 +61,11 @@ export default function AppLayout() {
   }, []);
 
   if (loading) return null;
-  if (!user) return <Redirect href="/login" />;
+  if (!user) {
+    // The verify page (/v/<token>) asks for sign-in and brings the user back afterwards (D13).
+    rememberReturnTo(pathname);
+    return <Redirect href="/login" />;
+  }
   // A temporary password (D76), a pending or a closed account never reaches the shell.
   const home = homeFor(user);
   if (home !== '/(app)/dashboard') return <Redirect href={home as never} />;
@@ -195,7 +200,7 @@ export default function AppLayout() {
         ))}
       </Overlay>
 
-      {!wide && urgent ? (
+      {!wide && urgent && showsContinueButton(pathname) ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t('common.continue')}

@@ -1,4 +1,5 @@
 {
+  "schema_version": 2,
   "key": "church_tithe_q",
   "display_name": "District Tithe Performance Report",
   "title": {
@@ -7,15 +8,18 @@
   },
   "cycle": "quarterly",
   "subject_level": "district",
+  "entry_mode": "both",
   "owner_department": "stewardship_development_pgd",
-  "scope_switch": null,
   "header": [
     {
       "key": "quarter",
       "type": "auto",
       "source": "period.label",
       "label": {
-        "en": "quoter"
+        "en": "Quarter"
+      },
+      "_notes": {
+        "label_source": "quoter"
       }
     },
     {
@@ -34,13 +38,13 @@
       "title": {
         "en": "TITHE PERFORMANCE FOR THE QUARTER"
       },
-      "assigned_role": null,
       "layout": "church_table",
       "row_label_column": {
         "key": "church_name",
         "label": {
           "en": "Church Name"
-        }
+        },
+        "width": 25.6
       },
       "columns": [
         {
@@ -52,7 +56,8 @@
           "required": true,
           "zero": "allowed",
           "min": 0,
-          "total": "sum"
+          "total": "sum",
+          "width": 8.6
         },
         {
           "key": "m1_remitted",
@@ -63,7 +68,8 @@
           "required": true,
           "zero": "allowed",
           "min": 0,
-          "total": "sum"
+          "total": "sum",
+          "width": 9.3
         },
         {
           "key": "m2_received",
@@ -74,7 +80,8 @@
           "required": true,
           "zero": "allowed",
           "min": 0,
-          "total": "sum"
+          "total": "sum",
+          "width": 9.9
         },
         {
           "key": "m2_remitted",
@@ -85,7 +92,8 @@
           "required": true,
           "zero": "allowed",
           "min": 0,
-          "total": "sum"
+          "total": "sum",
+          "width": 8.1
         },
         {
           "key": "m3_received",
@@ -96,7 +104,8 @@
           "required": true,
           "zero": "allowed",
           "min": 0,
-          "total": "sum"
+          "total": "sum",
+          "width": 9
         },
         {
           "key": "m3_remitted",
@@ -107,7 +116,8 @@
           "required": true,
           "zero": "allowed",
           "min": 0,
-          "total": "sum"
+          "total": "sum",
+          "width": 7.8
         },
         {
           "key": "total_received",
@@ -116,7 +126,8 @@
           },
           "type": "currency",
           "calc": "$m1_received + $m2_received + $m3_received",
-          "total": "sum"
+          "total": "sum",
+          "width": 9.7
         },
         {
           "key": "total_remitted",
@@ -125,7 +136,8 @@
           },
           "type": "currency",
           "calc": "$m1_remitted + $m2_remitted + $m3_remitted",
-          "total": "sum"
+          "total": "sum",
+          "width": 8.1
         },
         {
           "key": "outstanding",
@@ -134,7 +146,8 @@
           },
           "type": "currency",
           "calc": "$total_received - $total_remitted",
-          "total": "sum"
+          "total": "sum",
+          "width": 8.1
         },
         {
           "key": "quarterly_target",
@@ -145,7 +158,8 @@
           "required": false,
           "min": 0,
           "prefill": "target",
-          "total": "sum"
+          "total": "sum",
+          "width": 8.1
         },
         {
           "key": "pct_of_target",
@@ -153,7 +167,8 @@
             "en": "Percent of Target"
           },
           "type": "percent",
-          "calc": "pct($total_received, $quarterly_target)"
+          "calc": "pct($total_received, $quarterly_target)",
+          "width": 7.2
         },
         {
           "key": "prev_total",
@@ -163,7 +178,8 @@
           "type": "currency",
           "read_only": true,
           "carry_forward": true,
-          "carry_from": "total_received"
+          "carry_from": "total_received",
+          "width": 6.7
         },
         {
           "key": "change_pct",
@@ -171,7 +187,8 @@
             "en": "Change on Previous Quarter, percent"
           },
           "type": "percent",
-          "calc": "pct($total_received - $prev_total, $prev_total)"
+          "calc": "pct($total_received - $prev_total, $prev_total)",
+          "width": 6.7
         },
         {
           "key": "remarks",
@@ -179,7 +196,8 @@
             "en": "Remarks"
           },
           "type": "text",
-          "required": false
+          "required": false,
+          "width": 6.7
         }
       ],
       "row_checks": [
@@ -215,7 +233,6 @@
       "title": {
         "en": "DECLARATION"
       },
-      "assigned_role": null,
       "layout": "fields",
       "fields": [
         {
@@ -242,6 +259,7 @@
   "print": {
     "paper": "A4",
     "orientation": "landscape",
-    "template": "paper"
+    "font_pt": 8,
+    "margins_mm": 10
   }
 }

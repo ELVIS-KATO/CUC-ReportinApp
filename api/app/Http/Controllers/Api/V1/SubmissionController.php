@@ -15,6 +15,7 @@ use App\Models\SubmissionRevision;
 use App\Models\User;
 use App\Models\Zone;
 use App\Services\AuditLogger;
+use App\Services\Export\PaperData;
 use App\Services\GivingAccess;
 use App\Services\NotificationService;
 use App\Services\ReceiptService;
@@ -395,7 +396,8 @@ class SubmissionController extends Controller
         }
         $form = Form::query()->where('key', $filters['form'])->first();
         $period = Period::query()->find((int) $filters['period']);
-        if (! $form || ! $period || $form->subject_level !== 'district') {
+        // District-level in that period: the version governing it decides (D65, L118).
+        if (! $form || ! $period || $form->subjectLevelFor($period) !== 'district') {
             return null;
         }
         // The structure listed on the period's start (L17): its districts, and their zones then.
@@ -726,6 +728,8 @@ class SubmissionController extends Controller
             $out['answers'] = $answers;
             // Saved form-label translations are an overlay on read (L11); the version never changes.
             $out['definition'] = LabelTokens::apply(FormLabels::overlay($definition, $s->form->key, (int) $s->conference_id), $s->period);
+            // L135: what the print fills into the auto fields, so the fill screen shows the same.
+            $out['auto_values'] = (object) PaperData::autoValues($s, $definition);
             $visibleKeys = array_column($definition['sections'] ?? [], 'key');
             $out['attachments'] = $s->attachments
                 ->filter(fn ($a) => SectionVisibility::canSeeAttachment(request()->user(), $s, (string) $a->field_key, $visibleKeys))
@@ -739,6 +743,8 @@ class SubmissionController extends Controller
             $person = fn (?User $u, $at) => $u ? ['by' => ['id' => $u->id, 'name' => $u->name], 'at' => $at?->toIso8601String()] : null;
             $out['first_sent'] = $person($s->firstSubmitter, $s->first_submitted_at);
             $out['sent'] = $person($s->submitter, $s->submitted_at);
+            // L123: who received it, for the Details view and the print's receiver sign-off.
+            $out['received_by'] = $s->received_by && $s->receiver ? ['id' => $s->receiver->id, 'name' => $s->receiver->name] : null;
             $out['contributors'] = DraftFieldEdit::query()->where('submission_id', $s->id)->with('user:id,name')->get()
                 ->pluck('user')->filter()->unique('id')->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name])->values()->all();
             $out['edit_window_ends_at'] = $s->edit_window_ends_at?->toIso8601String();

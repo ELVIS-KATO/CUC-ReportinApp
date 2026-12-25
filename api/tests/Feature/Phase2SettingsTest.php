@@ -13,6 +13,7 @@ use App\Models\Submission;
 use App\Models\User;
 use App\Notifications\TemporaryPasswordNotification;
 use App\Services\Export\PaperData;
+use App\Services\Export\PaperPrint;
 use App\Services\PeriodService;
 use App\Services\ReportingRules;
 use App\Services\SubmissionService;
@@ -225,8 +226,8 @@ test('the letterhead and wording settings change GET /config, the PDF and the Ex
     $submission = p2Report($this, 'secretary_stats_q', 'Makerere', 'stats.6', 10);
     p2Fresh();
     $data = app(CurrentConference::class)->within($this->cuc()->id, fn () => PaperData::build($submission->fresh(), null));
-    $pdf = view('reports.submission', $data)->render();
-    $xlsx = view('reports.submission-xlsx', $data)->render();
+    $pdf = app(CurrentConference::class)->within($this->cuc()->id, fn () => view('reports.submission', $data)->render());
+    $xlsx = app(CurrentConference::class)->within($this->cuc()->id, fn () => paperSheetText($data));
     expect($pdf)->toContain('P.O. Box 123, Kampala')->toContain('office@example.test')
         ->toContain('Printed by CUC (Central Uganda Conference) — reference')
         ->not->toContain('CUC reporting system')
@@ -243,9 +244,9 @@ test('the default CUC prints read exactly as before phase 2', function () {
     $submission = p2Report($this, 'secretary_stats_q', 'Wakiso', 'stats.6', 10);
     p2Fresh();
     $data = app(CurrentConference::class)->within($this->cuc()->id, fn () => PaperData::build($submission->fresh(), null));
-    $pdf = view('reports.submission', $data)->render();
-    expect($data['conference'])->toBe('Central Uganda Conference')
-        ->and($data['letterhead'])->toBe([])
+    $pdf = app(CurrentConference::class)->within($this->cuc()->id, fn () => view('reports.submission', $data)->render());
+    expect($data['letterhead']['conference'])->toBe('Central Uganda Conference')
+        ->and($data['letterhead']['lines'])->toBe([])
         ->and($pdf)->toContain('Generated from the CUC reporting system — reference P2-')
         ->toContain('<b>District:</b>');
 });
@@ -278,11 +279,12 @@ test('a level name saved as a term changes /i18n and the printed forms; missing 
     $submission = p2Report($this, 'secretary_stats_q', 'Makerere', 'stats.6', 10);
     p2Fresh();
     $en = app(CurrentConference::class)->within($this->cuc()->id, fn () => PaperData::build($submission->fresh(), null, 'en'));
-    expect(view('reports.submission', $en)->render())->toContain('<b>Parish:</b>')
-        ->and(view('reports.submission-xlsx', $en)->render())->toContain('Parish:');
+    expect(app(CurrentConference::class)->within($this->cuc()->id, fn () => view('reports.submission', $en)->render()))->toContain('<b>Parish:</b>')
+        ->and(app(CurrentConference::class)->within($this->cuc()->id, fn () => paperSheetText($en)))->toContain('Parish:');
     // Luganda print: no Luganda for "district" saved, so the English term is used.
     $lg = app(CurrentConference::class)->within($this->cuc()->id, fn () => PaperData::build($submission->fresh(), null, 'lg'));
-    expect($lg['level_names']['district'])->toBe('Parish')->and($lg['level_names']['zone'])->toBe('Zooni');
+    $levels = app(CurrentConference::class)->within($this->cuc()->id, fn () => PaperPrint::extras($lg)['level_names']);
+    expect($levels['district'])->toBe('Parish')->and($levels['zone'])->toBe('Zooni');
 
     $audit = AuditLog::query()->where('action', 'translations.update')->latest('id')->firstOrFail();
     expect($audit->meta['namespace'])->toBe('term')->and($audit->meta['changes'][0]['key'])->toBe('level.zone.one');
@@ -325,9 +327,9 @@ test('a form label translation is an overlay on the form, the report and its pri
 
     p2Fresh();
     $lg = app(CurrentConference::class)->within($this->cuc()->id, fn () => PaperData::build($submission->fresh(), null, 'lg'));
-    expect(json_encode($lg['sections']))->toContain('Bammemba bonna');
+    expect(json_encode($lg['blocks']))->toContain('Bammemba bonna');
     $en = app(CurrentConference::class)->within($this->cuc()->id, fn () => PaperData::build($submission->fresh(), null, 'en'));
-    expect(json_encode($en['sections']))->not->toContain('Bammemba bonna');
+    expect(json_encode($en['blocks']))->not->toContain('Bammemba bonna');
 
     expect(DB::table('form_versions')->where('form_id', $form->id)->count())->toBe($versions)
         ->and(DB::table('form_versions')->where('id', $form->current_version_id)->value('definition'))->toBe($definitionBefore);
@@ -788,7 +790,8 @@ test('Excel exports never turn a value into a formula; numbers stay numbers (S3)
         ->and($type('+1'))->toBe('s')
         ->and($type('-1'))->toBe('s')
         ->and($type('=HYPERLINK("http://example.test","x")'))->toBe('s')
-        ->and(collect($cells)->first(fn ($c) => str_starts_with($c[0], '@x'))[1] ?? null)->toBe('s')
+        // The level name prints inside the meta line ("Period: … · @x: Makerere …"), as text.
+        ->and(collect($cells)->first(fn ($c) => str_contains($c[0], '@x: '))[1] ?? null)->toBe('s')
         ->and($type('7'))->toBe('n');
 
     // The binder itself, as every export uses it (config excel.value_binder.default).

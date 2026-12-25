@@ -1,13 +1,22 @@
-import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 
 import { FontSize, Radius } from '../../../constants/theme';
+import { useConfig } from '../../../lib/ConfigProvider';
+import { formatDateTime } from '../../../lib/format';
 import { useTheme } from '../../../lib/theme';
 import { useTerms } from '../../../i18n/useTerms';
 import { NeuButton } from '../../../ui/NeuButton';
 import { NeuSelect } from '../../../ui/NeuSelect';
 import { SegmentedControl } from '../../../ui/SegmentedControl';
+import { groupDigits } from '../numberFormat';
+import { senderPreview, withAutoValue, type AutoValues } from '../autoValues';
+import { fillLayout } from '../fillLayout';
+import { isVisible, visibleItems } from '../visibility';
+import { confirmationText, type Confirmations } from '../signOff';
+import { sectionHeadingText } from '../sectionLabel';
 import { label, type Answers, type FieldDef, type FormDefinition, type RowDef, type SectionDef } from '../types';
 import { FieldControl } from './FieldControl';
 
@@ -25,6 +34,9 @@ export type RendererProps = {
   onToggleNa?: (path: string, fieldKey: string) => void;
   onlySectionKey?: string; // phone stepper renders one section at a time
   churches?: { id: number; name: string }[]; // for blocks/church_table labelling fallback
+  senderName?: string; // the signed-in user: previewed on an auto field the print fills with the sender (a draft has none yet)
+  autoValues?: AutoValues; // L135: values the server fills in for read-only auto fields ("<section>.<field>")
+  confirmations?: Confirmations; // sign_off sections: who confirmed, from the submission (the server stores no answers for them)
 };
 
 /**
@@ -33,7 +45,7 @@ export type RendererProps = {
  */
 export function FormRenderer(props: RendererProps) {
   const sections = (props.definition.sections ?? []).filter(
-    (s) => !s.review_panel && (!props.onlySectionKey || s.key === props.onlySectionKey),
+    (s) => !s.review_panel && (!props.onlySectionKey || s.key === props.onlySectionKey) && isVisible(s.visible_if, undefined, props.answers),
   );
   return (
     <View>
@@ -51,7 +63,7 @@ function SectionRenderer({ section, ...props }: RendererProps & { section: Secti
 
   return (
     <View style={styles.section}>
-      <Text style={[styles.sectionTitle, { color: theme.accent }]}>{label(section.title)}</Text>
+      <Text style={[styles.sectionTitle, { color: theme.accent }]}>{sectionHeadingText(section)}</Text>
       {section.instructions ? <Text style={[styles.instructions, { color: theme.textSoft }]}>{label(section.instructions)}</Text> : null}
       {section.layout === 'blocks' ? (
         <BlocksSection section={section} blockAnswers={answers ?? {}} {...props} />
@@ -60,6 +72,17 @@ function SectionRenderer({ section, ...props }: RendererProps & { section: Secti
       )}
     </View>
   );
+}
+
+/** The sender's name previewed on an auto field the print fills with the sender (a draft has none yet). */
+function senderHint(f: FieldDef, path: string, props: Pick<RendererProps, 'autoValues' | 'senderName'>, t: TFunction): string | undefined {
+  const name = senderPreview(f, props.autoValues, path, props.senderName);
+  return name ? t('forms.auto_sender_preview', { name }) : undefined;
+}
+
+/** A totals figure as the cells show it: grouped by thousands, a dash when empty. */
+function totalShown(v: unknown, lang?: string): string {
+  return v === null || v === undefined || v === '' ? '—' : groupDigits(String(v), lang);
 }
 
 /** Field label + control, shared by every layout. */
@@ -75,6 +98,7 @@ function Field({
   na,
   onToggleNa,
   compact,
+  hint,
 }: {
   field: FieldDef;
   value: unknown;
@@ -85,6 +109,7 @@ function Field({
   na?: boolean;
   onToggleNa?: () => void;
   compact?: boolean;
+  hint?: string;
 }) {
   const { t } = useTranslation();
   const { theme } = useTheme();
@@ -93,7 +118,7 @@ function Field({
   const isMissing = missing?.has(`${prefix}.${field.key}`) === true;
   return (
     <View style={styles.field}>
-      {fieldLabel ? (
+      {fieldLabel && field.type !== 'static_text' ? (
         <Text style={[styles.fieldLabel, { color: theme.text }]}>
           {(field.no ? `${field.no}. ` : '') + fieldLabel}
           {required ? <Text style={[styles.required, { color: theme.danger }]}> *</Text> : null}
@@ -109,6 +134,7 @@ function Field({
         onToggleNa={onToggleNa}
         error={errors?.[`${prefix}.${field.key}`] ?? (isMissing ? t('common.required') : undefined)}
         compact={compact}
+        hint={hint}
       />
     </View>
   );
@@ -121,17 +147,19 @@ function SectionBody({
   prefix,
   ...props
 }: { section: SectionDef; data: any; set: (k: string, v: unknown) => void; prefix: string } & RendererProps) {
+  const { t } = useTranslation();
+  const hintFor = (f: FieldDef, path: string) => senderHint(f, path, props, t);
   switch (section.layout) {
     case 'fields':
     case 'narrative':
     case 'declaration':
       return (
         <View>
-          {(section.fields ?? []).map((f) => (
+          {visibleItems(section.fields ?? [], data, props.answers).map((f) => (
             <Field
               key={f.key}
               field={f}
-              value={data?.[f.key]}
+              value={withAutoValue(data?.[f.key], props.autoValues, `${prefix}.${f.key}`)}
               onChange={(v) => set(f.key, v)}
               prefix={prefix}
               readOnly={props.readOnly}
@@ -140,14 +168,16 @@ function SectionBody({
               missing={props.missing}
               na={props.naFlags?.[f.key]}
               onToggleNa={props.onToggleNa ? () => props.onToggleNa!(`${prefix}.${f.key}`, f.key) : undefined}
+              hint={hintFor(f, `${prefix}.${f.key}`)}
             />
           ))}
         </View>
       );
 
     case 'two_column_items': {
-      const left = (section.items ?? []).filter((i) => i.column !== 'right');
-      const right = (section.items ?? []).filter((i) => i.column === 'right');
+      const items = visibleItems(section.items ?? [], data, props.answers);
+      const left = items.filter((i) => i.column !== 'right');
+      const right = items.filter((i) => i.column === 'right');
       return (
         <View style={styles.twoCol}>
           {[left, right].map((col, idx) => (
@@ -156,7 +186,7 @@ function SectionBody({
                 <Field
                   key={f.key}
                   field={f}
-                  value={data?.[f.key]}
+                  value={withAutoValue(data?.[f.key], props.autoValues, `${prefix}.${f.key}`)}
                   onChange={(v) => set(f.key, v)}
                   prefix={prefix}
                   readOnly={props.readOnly}
@@ -165,6 +195,7 @@ function SectionBody({
                   missing={props.missing}
                   na={props.naFlags?.[f.key]}
                   onToggleNa={props.onToggleNa ? () => props.onToggleNa!(`${prefix}.${f.key}`, f.key) : undefined}
+                  hint={hintFor(f, `${prefix}.${f.key}`)}
                 />
               ))}
             </View>
@@ -176,7 +207,7 @@ function SectionBody({
     case 'table':
       return (
         <View>
-          {(section.rows ?? []).map((row, rowIdx) => {
+          {visibleItems(section.rows ?? [], data, props.answers).map((row, rowIdx) => {
             if (row.type === 'heading' || row.type === 'blank') {
               return row.type === 'heading' ? (
                 <TableHeading key={row.key ?? `heading-${rowIdx}`} row={row} />
@@ -191,6 +222,9 @@ function SectionBody({
         </View>
       );
 
+    case 'sign_off':
+      return <SignOff section={section} confirmations={props.confirmations} />;
+
     case 'matrix':
       return <GridTable section={section} data={data} set={set} prefix={prefix} {...props} />;
 
@@ -203,6 +237,29 @@ function SectionBody({
     default:
       return null;
   }
+}
+
+/**
+ * sign_off: the digital confirmations that replace the paper's signature lines (D3). The server keeps
+ * no answers for this section; who confirmed comes from the submission (`confirmations`).
+ */
+function SignOff({ section, confirmations }: { section: SectionDef; confirmations?: Confirmations }) {
+  const { t, i18n } = useTranslation();
+  const { theme } = useTheme();
+  const { config } = useConfig();
+  const timeZone = config.signed_in?.calendar.timezone;
+  return (
+    <View>
+      {(section.entries ?? []).map((e) => (
+        <View key={e.role} style={[styles.signRow, { borderColor: theme.border }]}>
+          <Text style={[styles.fieldLabel, { color: theme.textSoft }]}>{label(e.label) || e.role}</Text>
+          <Text style={[styles.signValue, { color: theme.text }]}>
+            {confirmationText(confirmations?.[e.role], (iso) => formatDateTime(iso, i18n.language, timeZone)) ?? t('forms.not_confirmed')}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
 }
 
 /** Bold sub-heading row inside a table layout. */
@@ -226,16 +283,34 @@ function TableRow({ row, data, set, prefix, section, ...props }: { row: RowDef; 
       <View style={styles.tableRowControl}>
         <FieldControl
           field={row}
-          value={data?.[row.key]}
+          value={withAutoValue(data?.[row.key], props.autoValues, `${prefix}.${row.key}`)}
           onChange={(v) => set(row.key, v)}
           readOnly={props.readOnly}
           na={props.naFlags?.[row.key]}
           onToggleNa={props.onToggleNa ? () => props.onToggleNa!(`${prefix}.${row.key}`, row.key) : undefined}
           locked={isLocked(props, prefix, row.key)}
           error={props.errors?.[`${prefix}.${row.key}`] ?? (props.missing?.has(`${prefix}.${row.key}`) ? t('common.required') : undefined)}
+          hint={senderHint(row, `${prefix}.${row.key}`, props, t)}
           compact
         />
       </View>
+    </View>
+  );
+}
+
+/** Below the tablet width a table is a card per row (as the church cards): every column shows, none is cut off. */
+function usePhone(): boolean {
+  const { width } = useWindowDimensions();
+  return fillLayout(width).fixedChrome;
+}
+
+/** One labelled control inside a phone card. */
+function CardField({ column, children }: { column: FieldDef; children: ReactNode }) {
+  const { theme } = useTheme();
+  return (
+    <View style={styles.cardField}>
+      <Text style={[styles.cardLabel, { color: theme.textSoft }]}>{(column.no ? `${column.no}. ` : '') + label(column.label)}</Text>
+      {children}
     </View>
   );
 }
@@ -250,14 +325,16 @@ function cellLocked(props: RendererProps, sectionKey: string, rowKey: string, co
 
 /** matrix + fixed-row grid. */
 function GridTable({ section, data, set, prefix, ...props }: { section: SectionDef; data: any; set: (k: string, v: unknown) => void; prefix: string } & RendererProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { theme } = useTheme();
   const headColor = theme.accent;
-  const columns = section.columns ?? [];
+  // A column rule is decided once per table, not per row (contract; matches the server).
+  const columns = visibleItems(section.columns ?? [], undefined, props.answers);
   const rows = section.rows ?? [];
   const totalsRow = data?._totals;
   const hasTotals = columns.some((c) => c.total === 'sum' || c.calc);
 
+  const phone = usePhone();
   const cell = (rowKey: string, column: FieldDef) => (
     <FieldControl
       field={column}
@@ -266,9 +343,32 @@ function GridTable({ section, data, set, prefix, ...props }: { section: SectionD
       readOnly={props.readOnly}
       locked={cellLocked(props, section.key, rowKey, column.key, column.read_only)}
       error={props.errors?.[`${prefix}.${rowKey}.${column.key}`]}
-      compact
+      compact={!phone}
     />
   );
+
+  if (phone) {
+    return (
+      <View>
+        {visibleItems(rows, undefined, props.answers).map((row) => (
+          <View key={row.key} style={[styles.card, { borderColor: theme.border, backgroundColor: theme.surface1 }]}>
+            <Text style={[styles.cardTitle, { color: headColor }]}>{label(row.label)}</Text>
+            {columns.map((c) => <CardField key={c.key} column={c}>{cell(row.key, c)}</CardField>)}
+          </View>
+        ))}
+        {hasTotals && totalsRow ? (
+          <View style={[styles.card, styles.totalCard, { borderColor: theme.border, backgroundColor: theme.surface1 }]}>
+            <Text style={[styles.cardTitle, { color: headColor }]}>{label(section.totals_label) || t('forms.total')}</Text>
+            {columns.map((c) => (
+              <CardField key={c.key} column={c}>
+                <Text style={[styles.totalValue, { color: headColor }]}>{totalShown(totalsRow[c.key], i18n.language)}</Text>
+              </CardField>
+            ))}
+          </View>
+        ) : null}
+      </View>
+    );
+  }
 
   return (
     <ScrollView horizontal>
@@ -279,7 +379,7 @@ function GridTable({ section, data, set, prefix, ...props }: { section: SectionD
             <Text key={c.key} style={[styles.gridHead, { color: headColor, borderBottomColor: theme.border }]}>{label(c.label)}</Text>
           ))}
         </View>
-        {rows.map((row) => (
+        {visibleItems(rows, undefined, props.answers).map((row) => (
           <View key={row.key} style={styles.gridRow}>
             <Text style={[styles.gridRowLabel, styles.gridCell, { color: theme.text }]}>{label(row.label)}</Text>
             {columns.map((c) => (
@@ -292,7 +392,7 @@ function GridTable({ section, data, set, prefix, ...props }: { section: SectionD
             <Text style={[styles.gridRowLabel, styles.gridCell, styles.totalText, { color: headColor, borderBottomColor: theme.border }]}>{label(section.totals_label) || t('forms.total')}</Text>
             {columns.map((c) => (
               <View key={c.key} style={styles.gridCellWrap}>
-                <Text style={[styles.totalText, { color: headColor, borderBottomColor: theme.border }]}>{totalsRow[c.key] ?? '—'}</Text>
+                <Text style={[styles.totalText, { color: headColor, borderBottomColor: theme.border }]}>{totalShown(totalsRow[c.key], i18n.language)}</Text>
               </View>
             ))}
           </View>
@@ -307,16 +407,19 @@ function GridTable({ section, data, set, prefix, ...props }: { section: SectionD
  *  set as a vertical form with next/previous navigation. Both modes write the
  *  same cell paths, so the choice is a pure entry aid and never affects data. */
 function ChurchTable({ section, data, prefix, ...props }: { section: SectionDef; data: any; prefix: string } & RendererProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const terms = useTerms();
   const { theme } = useTheme();
   const headColor = theme.accent;
-  const columns = section.columns ?? [];
+  const columns = visibleItems(section.columns ?? [], undefined, props.answers);
   const groups = section.column_groups ?? [];
   const grouped = new Set(groups.flatMap((g) => g.columns));
   const rowKeys = Object.keys(data ?? {}).filter((k) => k !== '_totals' && k !== '_meta');
   const totalsRow = data?._totals;
-  const [mode, setMode] = useState<'district' | 'per_church'>('district');
+  const phone = usePhone();
+  // A phone starts one church at a time: the district grid is wider than the screen.
+  const [chosen, setMode] = useState<'district' | 'per_church' | null>(null);
+  const mode = chosen ?? (phone && !props.readOnly ? 'per_church' : 'district');
   const [selectedRow, setSelectedRow] = useState<string | null>(null);
 
   if (section.card_layout) {
@@ -396,7 +499,7 @@ function ChurchTable({ section, data, prefix, ...props }: { section: SectionDef;
           <View style={styles.gridRow}>
             <View style={styles.gridRowLabel} />
             {groups.map((g, i) => (
-              <Text key={i} style={[styles.gridHead, { width: g.columns.length * 110, textAlign: 'center', color: headColor, borderBottomColor: theme.border }]}>
+              <Text key={i} style={[styles.gridHead, { width: g.columns.filter((k) => columns.some((c) => c.key === k)).length * 110, textAlign: 'center', color: headColor, borderBottomColor: theme.border }]}>
                 {label(g.label)}
               </Text>
             ))}
@@ -438,7 +541,7 @@ function ChurchTable({ section, data, prefix, ...props }: { section: SectionDef;
             <Text style={[styles.gridRowLabel, styles.gridCell, styles.totalText, { color: headColor, borderBottomColor: theme.border }]}>{label(section.totals_label) || t('forms.total')}</Text>
             {columns.map((c) => (
               <View key={c.key} style={styles.gridCellWrap}>
-                <Text style={[styles.totalText, { color: headColor, borderBottomColor: theme.border }]}>{totalsRow[c.key] ?? '—'}</Text>
+                <Text style={[styles.totalText, { color: headColor, borderBottomColor: theme.border }]}>{totalShown(totalsRow[c.key], i18n.language)}</Text>
               </View>
             ))}
           </View>
@@ -518,11 +621,50 @@ function RepeatingTable({ section, data, prefix, ...props }: { section: SectionD
   const { t } = useTranslation();
   const { theme } = useTheme();
   const headColor = theme.accent;
-  const columns = section.columns ?? [];
+  const columns = visibleItems(section.columns ?? [], undefined, props.answers);
   const rows: any[] = Array.isArray(data) ? data : [];
   const printed = section.printed_rows ?? 0;
   const shown = Math.max(rows.length, Math.min(printed, 1)); // at least one editable row
   const list = rows.length >= shown ? rows : [...rows, ...Array.from({ length: shown - rows.length }, () => ({}))];
+  const phone = usePhone();
+
+  if (phone) {
+    return (
+      <View>
+        {list.map((row, i) => (
+          <View key={i} style={[styles.card, { borderColor: theme.border, backgroundColor: theme.surface1 }]}>
+            <View style={styles.cardHead}>
+              <Text style={[styles.cardTitle, styles.cardHeadTitle, { color: headColor }]}>{t('forms.row_card', { n: i + 1 })}</Text>
+              {!props.readOnly ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${t('forms.remove_row')} ${i + 1}`}
+                  onPress={() => props.onRemoveRow?.(section.key, i)}
+                  style={styles.removeRow}
+                >
+                  <Text style={[styles.removeRowText, { color: theme.danger }]}>×</Text>
+                </Pressable>
+              ) : null}
+            </View>
+            {columns.map((c) => (
+              <CardField key={c.key} column={c}>
+                <FieldControl
+                  field={c}
+                  value={row?.[c.key]}
+                  onChange={(v) => props.onChange?.(`${prefix}.${i}.${c.key}`, v)}
+                  readOnly={props.readOnly}
+                  locked={c.read_only || cellLocked(props, section.key, String(i), c.key)}
+                  error={props.errors?.[`${prefix}.${i}.${c.key}`]}
+                />
+              </CardField>
+            ))}
+          </View>
+        ))}
+        {!props.readOnly ? <NeuButton title={t('forms.add_row')} variant="secondary" onPress={() => props.onAddRow?.(section.key)} /> : null}
+        {printed > 0 ? <Text style={[styles.printedNote, { color: theme.textSoft }]}>{t('forms.printed_rows', { count: printed })}</Text> : null}
+      </View>
+    );
+  }
 
   return (
     <View>
@@ -617,15 +759,16 @@ function BlockBody({ section, block, prefix, ...props }: { section: SectionDef; 
   const { theme } = useTheme();
   return (
     <View>
-      {(section.block_sections ?? []).map((inner) => (
+      {visibleItems(section.block_sections ?? [], undefined, block).map((inner) => (
         <View key={inner.key} style={{ marginTop: 10 }}>
-          <Text style={[styles.blockSectionTitle, { color: theme.accent }]}>{label(inner.title)}</Text>
+          <Text style={[styles.blockSectionTitle, { color: theme.accent }]}>{sectionHeadingText(inner)}</Text>
           <SectionBody
             section={inner}
             data={block[inner.key]}
             set={(k, v) => props.onChange?.(`${prefix}.${inner.key}.${k}`, v)}
             prefix={`${prefix}.${inner.key}`}
             {...props}
+            answers={block}
           />
         </View>
       ))}
@@ -642,6 +785,8 @@ const styles = StyleSheet.create({
   required: { },
   twoCol: { flexDirection: 'row', gap: 16, flexWrap: 'wrap' },
   twoColCell: { flex: 1, minWidth: 260 },
+  signRow: { borderBottomWidth: 1, paddingVertical: 8, marginBottom: 4 },
+  signValue: { fontSize: FontSize.sm, fontWeight: '600' },
   rowHeading: { fontSize: FontSize.base, fontWeight: '700', marginTop: 8, marginBottom: 4 },
   tableRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginBottom: 8 },
   tableRowLabel: { flex: 1, paddingTop: 10 },
@@ -694,6 +839,9 @@ const styles = StyleSheet.create({
   cardGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   cardCell: { flexBasis: '47%', flexGrow: 1, minWidth: 140 },
   cardCalc: { marginTop: 10 },
+  cardField: { marginBottom: 10 },
+  cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  cardHeadTitle: { flex: 1, marginBottom: 6 },
   cardLabel: { fontSize: FontSize.xs, fontWeight: '600', marginBottom: 4 },
   totalValue: { fontSize: FontSize.sm, fontWeight: '700', paddingVertical: 8 },
 });

@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { FontSize, Radius } from '../../../../constants/theme';
 import { usePreview, useSubmission, useSubmit } from '../../../../features/forms/api';
+import { PaperPanel } from '../../../../features/forms/paper/PaperPanel';
 import { FormRenderer } from '../../../../features/forms/renderer/FormRenderer';
 import { pickAndUploadAttachment } from '../../../../features/forms/upload';
 import { label, type Answers, type FormDefinition, type Violation } from '../../../../features/forms/types';
@@ -25,7 +26,7 @@ function keyFigures(definition: FormDefinition | undefined, answers: Answers | u
 
   for (const s of definition.sections) {
     if (out.length >= 4) break;
-    const letter = s.id ?? '';
+    const letter = s.letter ?? s.id ?? '';
     const data = answers[s.key];
     if (data && typeof data === 'object' && !Array.isArray(data)) {
       const totals = (data as Record<string, unknown>)._totals;
@@ -165,11 +166,18 @@ export default function PreviewScreen() {
             </Pressable>
             {showFull ? (
               <View style={{ marginTop: 8 }}>
-                <FormRenderer
-                  definition={submission.definition!}
-                  answers={result.answers}
-                  readOnly
-                  missing={missing}
+                <PaperPanel
+                  submissionId={numId}
+                  details={(
+                    <FormRenderer
+                      definition={submission.definition!}
+                      answers={result.answers}
+                      readOnly
+                      missing={missing}
+                      autoValues={submission.auto_values}
+                      senderName={user?.name}
+                    />
+                  )}
                 />
               </View>
             ) : null}

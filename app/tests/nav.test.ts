@@ -74,3 +74,14 @@ describe('splitTabs', () => {
     expect(more.length).toBe(items.length - (MAX_TABS - 1));
   });
 });
+
+describe('showsContinueButton', () => {
+  it('is hidden on the fill screen so it never covers the Next button', async () => {
+    const { showsContinueButton } = await import('../src/lib/nav');
+    expect(showsContinueButton('/forms/12')).toBe(false);
+    expect(showsContinueButton('/forms/new')).toBe(false);
+    expect(showsContinueButton('/')).toBe(true);
+    expect(showsContinueButton('/reports/12')).toBe(true);
+    expect(showsContinueButton('/my-forms')).toBe(true);
+  });
+});

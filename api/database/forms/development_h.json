@@ -1,17 +1,18 @@
 {
+  "schema_version": 2,
   "key": "development_h",
   "display_name": "Development Department Bi-annual Report",
   "title": {
     "en": "Church Development Department Bi-annual Report",
     "lg": null
   },
-  "cycle": "biannual",
-  "subject_level": "district",
-  "owner_department": "stewardship_development_pgd",
-  "scope_switch": null,
   "instructions": {
     "en": "This report/record entails church property and developments and should be filled with accuracy as it will be the actual representation of an entity"
   },
+  "cycle": "biannual",
+  "subject_level": "district",
+  "entry_mode": "district",
+  "owner_department": "stewardship_development_pgd",
   "header": [
     {
       "key": "district",
@@ -37,7 +38,6 @@
       "title": {
         "en": "Organization"
       },
-      "assigned_role": null,
       "layout": "fields",
       "fields": [
         {
@@ -52,6 +52,7 @@
         },
         {
           "key": "organised",
+          "no": "a",
           "label": {
             "en": "Number of Organized churches"
           },
@@ -62,6 +63,7 @@
         },
         {
           "key": "companies",
+          "no": "b",
           "label": {
             "en": "Number of Companies"
           },
@@ -72,6 +74,7 @@
         },
         {
           "key": "branches",
+          "no": "c",
           "label": {
             "en": "Number of Sabbath School branches"
           },
@@ -88,11 +91,17 @@
       "title": {
         "en": "Structures"
       },
-      "assigned_role": null,
       "layout": "fields",
       "fields": [
         {
+          "type": "heading",
+          "label": {
+            "en": "Churches"
+          }
+        },
+        {
           "key": "st_complete",
+          "no": "a",
           "label": {
             "en": "Number of churches with complete church buildings"
           },
@@ -103,6 +112,7 @@
         },
         {
           "key": "st_incomplete",
+          "no": "b",
           "label": {
             "en": "Number of churches with incomplete church structure"
           },
@@ -113,6 +123,7 @@
         },
         {
           "key": "st_only_land",
+          "no": "c",
           "label": {
             "en": "Number of churches with only land"
           },
@@ -123,6 +134,7 @@
         },
         {
           "key": "st_renting",
+          "no": "d",
           "label": {
             "en": "Number of churches renting"
           },
@@ -139,21 +151,24 @@
       "title": {
         "en": "Lands"
       },
-      "assigned_role": null,
       "layout": "fields",
       "fields": [
         {
           "key": "l_total",
           "label": {
-            "en": "Total number of churches owned lands"
+            "en": "Total number of church-owned lands"
           },
           "type": "integer",
           "required": true,
           "zero": "allowed",
-          "min": 0
+          "min": 0,
+          "_notes": {
+            "label_source": "Total number of churches owned lands"
+          }
         },
         {
           "key": "l_titles",
+          "no": "a",
           "label": {
             "en": "Number of lands with titles"
           },
@@ -164,6 +179,7 @@
         },
         {
           "key": "l_kabaka",
+          "no": "b",
           "label": {
             "en": "Number of churches on Kabaka Land"
           },
@@ -174,6 +190,7 @@
         },
         {
           "key": "l_agreements",
+          "no": "c",
           "label": {
             "en": "Number of lands with agreements only"
           },
@@ -184,6 +201,7 @@
         },
         {
           "key": "l_nodocs",
+          "no": "d",
           "label": {
             "en": "Number of lands without any documents"
           },
@@ -200,11 +218,11 @@
       "title": {
         "en": "Worker's houses"
       },
-      "assigned_role": null,
       "layout": "fields",
       "fields": [
         {
           "key": "w_complete",
+          "no": "a",
           "label": {
             "en": "Number of organized churches with a complete worker's house"
           },
@@ -215,6 +233,7 @@
         },
         {
           "key": "w_incomplete",
+          "no": "b",
           "label": {
             "en": "Number of organized churches with an incomplete worker's house"
           },
@@ -225,6 +244,7 @@
         },
         {
           "key": "w_without",
+          "no": "c",
           "label": {
             "en": "Number of organized churches without a worker's house"
           },
@@ -235,6 +255,7 @@
         },
         {
           "key": "w_renting",
+          "no": "d",
           "label": {
             "en": "Number of organized churches renting a worker's house"
           },
@@ -251,26 +272,29 @@
       "title": {
         "en": "Church Projects"
       },
-      "assigned_role": null,
       "layout": "table",
       "columns": [
         {
           "key": "no",
           "label": {
             "en": "No."
-          }
+          },
+          "width": 6,
+          "align": "center"
         },
         {
           "key": "indicator",
           "label": {
             "en": "Indicator"
-          }
+          },
+          "width": 70
         },
         {
           "key": "value",
           "label": {
             "en": "Number"
-          }
+          },
+          "width": 24
         }
       ],
       "rows": [
@@ -278,188 +302,239 @@
           "no": "a",
           "key": "p_a",
           "label": {
-            "en": "Number of church based Primary Schools"
+            "en": "Number of church-based Primary Schools"
           },
           "type": "integer",
           "required": true,
           "zero": "allowed",
-          "min": 0
+          "min": 0,
+          "_notes": {
+            "label_source": "Number of church based Primary Schools"
+          }
         },
         {
           "no": "b",
           "key": "p_b",
           "label": {
-            "en": "Number of church based/government aided Primary schools"
+            "en": "Number of church-based/government aided Primary schools"
           },
           "type": "integer",
           "required": true,
           "zero": "allowed",
-          "min": 0
+          "min": 0,
+          "_notes": {
+            "label_source": "Number of church based/government aided Primary schools"
+          }
         },
         {
           "no": "c",
           "key": "p_c",
           "label": {
-            "en": "Number of church related Primary Schools"
+            "en": "Number of church-related Primary Schools"
           },
           "type": "integer",
           "required": true,
           "zero": "allowed",
-          "min": 0
+          "min": 0,
+          "_notes": {
+            "label_source": "Number of church related Primary Schools"
+          }
         },
         {
           "no": "d",
           "key": "p_d",
           "label": {
-            "en": "Number of church based Secondary Schools"
+            "en": "Number of church-based Secondary Schools"
           },
           "type": "integer",
           "required": true,
           "zero": "allowed",
-          "min": 0
+          "min": 0,
+          "_notes": {
+            "label_source": "Number of church based Secondary Schools"
+          }
         },
         {
           "no": "e",
           "key": "p_e",
           "label": {
-            "en": "Number of church based/government aided Secondary schools"
+            "en": "Number of church-based/government aided Secondary schools"
           },
           "type": "integer",
           "required": true,
           "zero": "allowed",
-          "min": 0
+          "min": 0,
+          "_notes": {
+            "label_source": "Number of church based/government aided Secondary schools"
+          }
         },
         {
           "no": "f",
           "key": "p_f",
           "label": {
-            "en": "Number of church related Secondary Schools"
+            "en": "Number of church-related Secondary Schools"
           },
           "type": "integer",
           "required": true,
           "zero": "allowed",
-          "min": 0
+          "min": 0,
+          "_notes": {
+            "label_source": "Number of church related Secondary Schools"
+          }
         },
         {
           "no": "g",
           "key": "p_g",
           "label": {
-            "en": "Number of church based Vocational Schools"
+            "en": "Number of church-based Vocational Schools"
           },
           "type": "integer",
           "required": true,
           "zero": "allowed",
-          "min": 0
+          "min": 0,
+          "_notes": {
+            "label_source": "Number of church based Vocational Schools"
+          }
         },
         {
           "no": "h",
           "key": "p_h",
           "label": {
-            "en": "Number of church based/government aided Vocational schools"
+            "en": "Number of church-based/government aided Vocational schools"
           },
           "type": "integer",
           "required": true,
           "zero": "allowed",
-          "min": 0
+          "min": 0,
+          "_notes": {
+            "label_source": "Number of church based/government aided Vocational schools"
+          }
         },
         {
           "no": "i",
           "key": "p_i",
           "label": {
-            "en": "Number of church related Vocational Schools"
+            "en": "Number of church-related Vocational Schools"
           },
           "type": "integer",
           "required": true,
           "zero": "allowed",
-          "min": 0
+          "min": 0,
+          "_notes": {
+            "label_source": "Number of church related Vocational Schools"
+          }
         },
         {
           "no": "j",
           "key": "p_j",
           "label": {
-            "en": "Number of church based Tertiary Schools"
+            "en": "Number of church-based Tertiary Schools"
           },
           "type": "integer",
           "required": true,
           "zero": "allowed",
-          "min": 0
+          "min": 0,
+          "_notes": {
+            "label_source": "Number of church based Tertiary Schools"
+          }
         },
         {
           "no": "k",
           "key": "p_k",
           "label": {
-            "en": "Number of church based/government aided Tertiary schools"
+            "en": "Number of church-based/government aided Tertiary schools"
           },
           "type": "integer",
           "required": true,
           "zero": "allowed",
-          "min": 0
+          "min": 0,
+          "_notes": {
+            "label_source": "Number of church based/government aided Tertiary schools"
+          }
         },
         {
           "no": "l",
           "key": "p_l",
           "label": {
-            "en": "Number of church related Tertiary Schools"
+            "en": "Number of church-related Tertiary Schools"
           },
           "type": "integer",
           "required": true,
           "zero": "allowed",
-          "min": 0
+          "min": 0,
+          "_notes": {
+            "label_source": "Number of church related Tertiary Schools"
+          }
         },
         {
           "no": "m",
           "key": "p_m",
           "label": {
-            "en": "Number of church based health facilities"
+            "en": "Number of church-based health facilities"
           },
           "type": "integer",
           "required": true,
           "zero": "allowed",
-          "min": 0
+          "min": 0,
+          "_notes": {
+            "label_source": "Number of church based health facilities"
+          }
         },
         {
           "no": "n",
           "key": "p_n",
           "label": {
-            "en": "Number of church based/government aided health facility"
+            "en": "Number of church-based/government aided health facilities"
           },
           "type": "integer",
           "required": true,
           "zero": "allowed",
-          "min": 0
+          "min": 0,
+          "_notes": {
+            "label_source": "Number of church based/government aided health facility"
+          }
         },
         {
           "no": "o",
           "key": "p_o",
           "label": {
-            "en": "Number of church related health facility"
+            "en": "Number of church-related health facilities"
           },
           "type": "integer",
           "required": true,
           "zero": "allowed",
-          "min": 0
+          "min": 0,
+          "_notes": {
+            "label_source": "Number of church related health facility"
+          }
         },
         {
           "no": "p",
           "key": "p_p",
           "label": {
-            "en": "Number Local church development (major and minor) fundraisings conducted"
+            "en": "Number of local church development (major and minor) fundraisers conducted"
           },
           "type": "integer",
           "required": true,
           "zero": "allowed",
-          "min": 0
+          "min": 0,
+          "_notes": {
+            "label_source": "Number Local church development (major and minor) fundraisings conducted"
+          }
         },
         {
           "no": "q",
           "key": "p_q",
           "label": {
-            "en": "Total amount generated from local church development fundraisings"
+            "en": "Total amount generated from local church development fundraisers"
           },
           "type": "currency",
           "required": true,
           "zero": "allowed",
-          "min": 0
+          "min": 0,
+          "_notes": {
+            "label_source": "Total amount generated from local church development fundraisings"
+          }
         },
         {
           "no": "r",
@@ -476,19 +551,25 @@
           "no": "s",
           "key": "p_s",
           "label": {
-            "en": "List the projects ran by churches in your district"
+            "en": "List the projects run by churches in your district"
           },
           "type": "long_text",
-          "required": false
+          "required": false,
+          "_notes": {
+            "label_source": "List the projects ran by churches in your district"
+          }
         },
         {
           "no": "t",
           "key": "p_t",
           "label": {
-            "en": "List the projects / business ran by members but brings together church members"
+            "en": "List the projects/businesses run by members that bring church members together"
           },
           "type": "long_text",
-          "required": false
+          "required": false,
+          "_notes": {
+            "label_source": "List the projects / business ran by members but brings together church members"
+          }
         }
       ]
     },
@@ -498,11 +579,11 @@
       "title": {
         "en": "Members status"
       },
-      "assigned_role": null,
       "layout": "fields",
       "fields": [
         {
           "key": "m_p7",
+          "no": "a",
           "label": {
             "en": "Number of baptized members with basic education (P.7)"
           },
@@ -513,6 +594,7 @@
         },
         {
           "key": "m_nop7",
+          "no": "b",
           "label": {
             "en": "Number of baptized members without basic education (P.7)"
           },
@@ -523,6 +605,7 @@
         },
         {
           "key": "m_self",
+          "no": "c",
           "label": {
             "en": "Number of baptized members in self-employment"
           },
@@ -533,6 +616,7 @@
         },
         {
           "key": "m_under",
+          "no": "d",
           "label": {
             "en": "Number of baptized members under employment"
           },
@@ -543,6 +627,7 @@
         },
         {
           "key": "m_nojob",
+          "no": "e",
           "label": {
             "en": "Number of baptized members without a job"
           },
@@ -559,7 +644,6 @@
       "title": {
         "en": "Development Oriented Seminars"
       },
-      "assigned_role": null,
       "layout": "repeating_table",
       "printed_rows": 10,
       "min_rows": 0,
@@ -570,7 +654,8 @@
             "en": "Dates"
           },
           "type": "text",
-          "required": true
+          "required": true,
+          "width": 12.9
         },
         {
           "key": "type",
@@ -578,7 +663,8 @@
             "en": "Type of Seminar"
           },
           "type": "text",
-          "required": true
+          "required": true,
+          "width": 21.5
         },
         {
           "key": "scope",
@@ -586,7 +672,8 @@
             "en": "Church/District/Zone"
           },
           "type": "text",
-          "required": true
+          "required": true,
+          "width": 24.3
         },
         {
           "key": "facilitator",
@@ -594,7 +681,8 @@
             "en": "Facilitator"
           },
           "type": "text",
-          "required": true
+          "required": true,
+          "width": 19.6
         },
         {
           "key": "attendance",
@@ -603,7 +691,8 @@
           },
           "type": "integer",
           "required": true,
-          "min": 0
+          "min": 0,
+          "width": 16.3
         }
       ]
     },
@@ -613,7 +702,6 @@
       "title": {
         "en": "SIGNATORIES"
       },
-      "assigned_role": null,
       "layout": "fields",
       "fields": [
         {
@@ -633,20 +721,24 @@
           "required": true
         },
         {
-          "key": "district_leader",
-          "label": {
-            "en": "DISTRICT LEADER: (Name)"
-          },
-          "type": "text",
-          "required": true
-        },
-        {
           "key": "declaration",
           "label": {
             "en": "I certify this report is accurate"
           },
           "type": "declaration",
           "required": true
+        }
+      ]
+    },
+    {
+      "key": "sign_off",
+      "layout": "sign_off",
+      "entries": [
+        {
+          "role": "submitter",
+          "label": {
+            "en": "DISTRICT LEADER"
+          }
         }
       ]
     }
@@ -673,7 +765,7 @@
       "severity": "error",
       "expr": "max($l_titles, $l_kabaka, $l_agreements, $l_nodocs) > $l_total",
       "message": {
-        "en": "A lands item cannot exceed the total number of churches owned lands."
+        "en": "A lands item cannot exceed the total number of church-owned lands."
       }
     },
     {
@@ -681,7 +773,7 @@
       "severity": "warning",
       "expr": "($l_titles + $l_agreements + $l_nodocs) != $l_total",
       "message": {
-        "en": "Titles + agreements only + without documents differs from the total churches owned lands (land on Kabaka land can also hold a title or agreement)."
+        "en": "Titles + agreements only + without documents differs from the total church-owned lands (land on Kabaka land can also hold a title or agreement)."
       }
     },
     {
@@ -712,6 +804,6 @@
   "print": {
     "paper": "A4",
     "orientation": "portrait",
-    "template": "paper"
+    "font_pt": 10
   }
 }

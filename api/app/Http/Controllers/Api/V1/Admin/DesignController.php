@@ -3,11 +3,14 @@
 namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Exceptions\AppException;
+use App\Forms\Calculator;
+use App\Forms\Definition;
 use App\Forms\DefinitionDiff;
 use App\Forms\DefinitionUpgrader;
 use App\Forms\Formula\ArrayContext;
 use App\Forms\Formula\Evaluator;
 use App\Forms\Formula\FormulaException;
+use App\Http\Controllers\Api\V1\ConfigController;
 use App\Http\Controllers\Controller;
 use App\Models\Department;
 use App\Models\Form;
@@ -19,6 +22,7 @@ use App\Models\ReportingPolicy;
 use App\Models\Submission;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\Export\PaperData;
 use App\Services\Forms\FormChecks;
 use App\Services\Forms\FormFile;
 use App\Services\Forms\FormImpact;
@@ -33,6 +37,8 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use InvalidArgumentException;
+use TypeError;
 
 /**
  * Form builder (forms.design: the IT admin, D19; N12, recommended: directors no longer design their
@@ -414,6 +420,43 @@ class DesignController extends Controller
         ], 201);
     }
 
+    /**
+     * The paper preview (B10, L151): the paper model (L109) of a definition, by default the
+     * unpublished version's, else the current one's, filled with sample answers and marked
+     * "Sample": no reference, no verify code, no QR code. The calculated fields are worked out as a
+     * save would. Nothing is stored and nothing is audited.
+     */
+    public function paperPreview(Request $request, Form $form): JsonResponse
+    {
+        $this->mustDesign($request->user(), $form);
+        if (strlen((string) $request->getContent()) > FormFile::MAX_BYTES) {
+            throw AppException::invalid('validation_failed', 'definition');
+        }
+        $conferenceId = (int) $form->conference_id;
+        $input = $request->validate([
+            'definition' => ['nullable', 'array'],
+            'answers' => ['nullable', 'array'],
+            'locale' => ['nullable', 'string', Rule::in(ConfigController::languages($conferenceId)['enabled'])],
+        ]);
+        $version = $form->draftVersion() ?? $form->currentVersion ?? throw AppException::invalid('no_draft', 'definition');
+        $definition = DefinitionUpgrader::toV2($input['definition'] ?? $version->definition ?? []);
+        $definition['key'] = $form->key;
+        $blocking = FormChecks::structural($definition);
+        if ($blocking !== []) {
+            return FormChecks::invalid($blocking);
+        }
+        $cycle = in_array($definition['cycle'] ?? null, ReportingRules::CYCLES, true) ? $definition['cycle'] : $form->cycle;
+
+        return response()->json(['paper' => PaperData::fromDefinition($definition, self::sampleAnswers($definition, $input['answers'] ?? []), [
+            'form_key' => $form->key,
+            'conference_id' => $conferenceId,
+            'version' => (int) $version->version,
+            'locale' => $input['locale'] ?? 'en',
+            // Label tokens ({m}, {y}, {qs} …) print the current period of the definition's cycle.
+            'period' => FormImpact::currentPeriod($cycle, $conferenceId),
+        ])]);
+    }
+
     public function discardDraft(Request $request, Form $form): JsonResponse
     {
         $this->mustDesign($request->user(), $form);
@@ -464,6 +507,19 @@ class DesignController extends Controller
         }
 
         return response()->json(['value' => $value, 'error' => null]);
+    }
+
+    /**
+     * Sample answers with the calculated fields worked out, as a save does (the client is never
+     * trusted). Answers the engine cannot read are previewed as they were typed.
+     */
+    private static function sampleAnswers(array $definition, array $answers): array
+    {
+        try {
+            return Calculator::recalculate(new Definition($definition), $answers);
+        } catch (InvalidArgumentException|FormulaException|TypeError) {
+            return $answers;
+        }
     }
 
     private function mustDesign(User $user, Form $form): void

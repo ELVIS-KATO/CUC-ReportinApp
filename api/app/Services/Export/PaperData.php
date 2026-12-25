@@ -5,6 +5,7 @@ namespace App\Services\Export;
 use App\Forms\LabelTokens;
 use App\Forms\Rating;
 use App\Forms\Visibility;
+use App\Models\Period;
 use App\Models\Posting;
 use App\Models\Submission;
 use App\Models\SubmissionRevision;
@@ -77,6 +78,24 @@ final class PaperData
     public static function build(Submission $submission, ?User $viewer = null, string $locale = 'en', ?SubmissionRevision $revision = null, string $context = 'export'): array
     {
         return self::inLocale($locale, fn () => self::model($submission, $viewer, $locale, $revision, $context));
+    }
+
+    /**
+     * The paper model of a definition filled with sample answers (B10, L151: the builder's paper
+     * preview). The same blocks, letterhead and page as a report's print (L109), marked `sample`,
+     * with no report, subject, sender, reference, verify code or QR code. Hidden items (visible_if),
+     * label overlays (L11) and label tokens of the period apply; there is no viewer, so no section
+     * cut and no giving audit: the answers are typed sample figures, never a report. Nothing is read
+     * from a report and nothing is stored.
+     *
+     * @param  array{form_key: string, conference_id: int, version: int, locale?: string, period?: ?Period}  $ctx
+     * @return array<string, mixed>
+     */
+    public static function fromDefinition(array $definition, array $answers, array $ctx): array
+    {
+        $locale = $ctx['locale'] ?? 'en';
+
+        return self::inLocale($locale, fn () => self::sampleModel($definition, $answers, $ctx, $locale));
     }
 
     /** A label in the print's language, falling back to English. */
@@ -282,6 +301,102 @@ final class PaperData
             ],
             'qr' => self::qr($shown?->verify_token),
             'warnings' => self::warnings($send),
+        ];
+    }
+
+    /**
+     * fromDefinition(): the model of a sample. An unsaved report stands in for the server sources,
+     * so only the period's are filled; every other source and every sign-off line prints dotted.
+     *
+     * @return array<string, mixed>
+     */
+    private static function sampleModel(array $definition, array $answers, array $ctx, string $locale): array
+    {
+        $conferenceId = (int) $ctx['conference_id'];
+        $formKey = (string) $ctx['form_key'];
+        $period = $ctx['period'] ?? null;
+        $level = in_array($definition['subject_level'] ?? null, ['district', 'zone', 'church'], true) ? $definition['subject_level'] : 'district';
+
+        $definition = Visibility::trim($definition, $answers);
+        $definition = FormLabels::overlay($definition, $formKey, $conferenceId);
+        $definition = LabelTokens::apply($definition, $period);
+        $letterhead = Letterhead::for($conferenceId, $locale);
+        $page = self::page($definition);
+
+        $submission = (new Submission)->forceFill(['conference_id' => $conferenceId, 'status' => 'draft', 'subject_type' => $level]);
+        foreach (['period' => $period, 'district' => null, 'zone' => null, 'church' => null, 'submitter' => null] as $relation => $value) {
+            $submission->setRelation($relation, $value);
+        }
+        $context = [
+            'submission' => $submission,
+            'submitted_by' => null,
+            'submitted_at' => null,
+            'submitter_id' => null,
+            'memo' => new ArrayObject,
+            'receiver' => null,
+            'received_at' => null,
+            'conference_id' => $conferenceId,
+            'office_use_label' => $letterhead['office_use_label'],
+            'sample' => true,
+        ];
+
+        $previousPage = self::$page;
+        self::$page = $page;
+        try {
+            $blocks = [...self::formNote($definition, ['instructions', 'instruction'], 'instructions'), ...self::blocks($definition, $answers, $context),
+                ...self::formNote($definition, ['notes'], 'footnote')];
+        } finally {
+            self::$page = $previousPage;
+        }
+        $title = self::label($definition['title'] ?? null) ?: $formKey;
+        $subtitle = self::nullable(self::label($definition['subtitle'] ?? null));
+        $titleBlock = array_values(array_map(
+            fn (array $item) => ['label' => self::label($item['label'] ?? null), 'value' => self::headerValue($item, $answers, $context)],
+            array_filter($definition['header'] ?? [], fn ($item) => is_array($item) && ! in_array($item['type'] ?? null, ['heading', 'blank'], true)),
+        ));
+        $blocks = SheetFit::fit($blocks, $page, [
+            'logo' => Letterhead::logo($conferenceId) !== null,
+            'lines' => count($letterhead['letterhead']),
+            'title' => $title,
+            'subtitle' => $subtitle,
+            'title_block' => count($titleBlock),
+            'meta_lines' => 2,
+        ], $locale);
+
+        return [
+            'model' => self::MODEL,
+            'sample' => true,
+            'locale' => $locale,
+            'form' => ['key' => $formKey, 'version' => (int) $ctx['version'], 'entry_mode' => $definition['entry_mode'] ?? 'district'],
+            'submission' => ['id' => null, 'status' => 'sample', 'revision' => null, 'latest_revision' => null],
+            'page' => $page,
+            'letterhead' => [
+                'conference' => $letterhead['conference'],
+                'lines' => $letterhead['letterhead'],
+                'logo_url' => SettingsService::logoUrl(Settings::instance()->conference($conferenceId)?->logo_path),
+                'office_use_label' => $letterhead['office_use_label'],
+            ],
+            'title' => $title,
+            'subtitle' => $subtitle,
+            'title_block' => $titleBlock,
+            'meta' => [
+                'period' => $period?->label ?? '',
+                'subject' => '',
+                'subject_level' => $level,
+                'submitted_by' => null,
+                'submitted_at' => null,
+                'received_at' => null,
+            ],
+            'blocks' => $blocks,
+            'footer' => [
+                'reference_no' => null,
+                'version' => null,
+                'verify' => null,
+                'edited' => null,
+                'text' => self::nullable($letterhead['footer_text']),
+            ],
+            'qr' => null,
+            'warnings' => [],
         ];
     }
 
@@ -953,7 +1068,8 @@ final class PaperData
                 continue;
             }
             $role = (string) ($entry['role'] ?? '');
-            [$name, $at] = match ($role) {
+            // A sample (the builder's preview) has no confirmations: every line prints dotted.
+            [$name, $at] = ! empty($context['sample']) ? [null, null] : match ($role) {
                 'submitter' => [$context['submitted_by'], $context['submitted_at']],
                 'receiver' => [$context['receiver'], $context['received_at']],
                 'treasurer', 'pastor' => (function () use (&$summary, $submission, $role, $context) {

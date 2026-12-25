@@ -220,7 +220,7 @@ These answer what the build and review agents asked.
 **L130. The paper model is not cached offline.**
 - Offline, the report opens in the Details view with an offline banner. The paper view needs the server's figures (D13 verify).
 
-**L131. The youth_q membership matrix stays where it is until the owner answers P35**, because moving it changes answer paths.
+**L131. The youth_q membership matrix stays where it is until the owner answers P35**, because moving it changes answer paths. *Ended by D87 (25 December 2026): the matrix moves to item 3, as on the paper.*
 
 **L132. QR code (D86).**
 - `chillerlan/php-qrcode` draws an SVG that encodes `FRONTEND_URL/verify/{token}`. It is printed in the PDF footer and the Excel footer note, and sent in the paper model as `qr: {url, svg}`. The app draws that SVG in the paper view.

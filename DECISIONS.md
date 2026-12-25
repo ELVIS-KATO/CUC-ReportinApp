@@ -155,6 +155,18 @@ Copy these into `DECISIONS.md` in phase 0 as D1 to D14. Do not ask them again. A
 - **D85. Targeted tests per phase, one full run at the end.** The full Pest suite takes 30 to 60 minutes on this machine. From phase 2B on, a phase runs only the tests of what it changed (its new and changed test files, plus the files that cover the code it touched); tests that passed in an earlier phase are not run again. The whole suite (Pest, Vitest, `tsc`, lint, audits, e2e) runs once after the last phase, and every failure found then is fixed before release. Each pull request says which test files ran and with what result.
 - **D86. QR code on printed reports.** Add `chillerlan/php-qrcode` (6.0.1, MIT or Apache-2.0, about 564 KB with its one dependency, SVG output, needs only `ext-mbstring`) to the API to draw the D13 QR code on every printed report and PDF. The QR opens the report's verified copy (L112). Answers the library question of L112.
 
+## Answers, 25 December 2026
+
+- **D87 (P35). Investitures and inductions are separate, and each has figures.** The owner's answer: an investiture and an induction are separate functions, and both need figures. The owner asked the Lead to settle the rest as the youth department would want it, from the data the form collects. In `youth_q`, item 4 (A7 on the paper) keeps the paper's wording as its heading, "Investitures and Inductions held including the number", and asks:
+  - **Services held this quarter in the district:** investiture services held, and induction services held. These are two numbers, not one per club, because one service often invests several clubs.
+  - **Persons, by club:** the rows are Adventurer, Pathfinder, Ambassador, and Master Guide and Senior Youth Leader. The columns are Invested and Inducted, with a calculated total row. There is no Young Adult row: that ministry has no classes to be invested in.
+  - **Counting rule, given as help text:** count the services held in the district. Count the district's own young people, including those invested at a conference or union event (for example a Master Guide investiture at camp meeting). The conference totals then add up without counting anyone twice.
+  - **Checks, warnings only:**
+    - persons invested but no investiture service, and the same for inductions;
+    - more persons invested or inducted in a club than its members in item 3 (for Master Guides and Senior Youth Leaders, than item 2).
+  - **Why:** with persons by club, the department can read each club's investiture rate (persons invested ÷ members) and growth (persons inducted ÷ members) against item 3, follow the Master Guide pipeline against item 2, and compile its returns to the union.
+  - **Order:** the membership matrix moves to item 3, as on the paper. This ends L131. The keys `a4_held` and `a4_persons` are replaced.
+
 ## Lead decisions (D84), pending the owner's review
 
 - **L1–L16 (phase 2).** Recorded with their reasons in `docs/p2/DESIGN.md`: two pull requests (settings, then structure); a typed settings registry with values in the database; wording tokens; fund columns as an empty setting until phase 11; UGX denominations from the paper; one conference clock; fiscal year and week start from the next period; idle timeout read from its setting; dashboard figure sources; one translations overlay table that never creates form versions; translations cached on the device; "missing Luganda" rule; role rights stay in code (D2, D19); build-time brand file for the native app name; a public and a signed-in `GET /config`.

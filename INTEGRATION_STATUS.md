@@ -22,7 +22,7 @@ What is done, in progress and open. Every agent updates this at the end of its w
 - `composer audit`: no advisories. `python tools/verify_forms.py`: 0 problems.
 
 ### Open
-- **P35 (owner)**: youth_q "Investitures and Inductions held including the number" (one value or two?). The youth_q matrix waits for it (L131).
+- **P35 answered (D87, 25 December 2026)**: youth_q item 4 becomes investiture and induction services held, plus persons invested and inducted by club, and the membership matrix moves to item 3. The change to `api/database/forms/youth_q.json` is queued for after the phase 5 build.
 - Owner review of L106–L140.
 - Luganda for the new keys (`docs/luganda-review.md`). `api/lang/lg/` does not exist yet, so prints in Luganda fall back to English (D43).
 - The paper model is not cached offline; the Details view is the fallback (L130).

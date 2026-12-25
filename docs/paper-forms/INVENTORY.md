@@ -824,7 +824,7 @@ The source of truth for rebuilding each reporting form so that its print view ma
 
 - Every item is a sentence with no answer line. Values are integers, apart from A6, a breakdown by club and gender, and A7, a count of events plus a count of persons.
 - **Q (P34):** A6. The definition builds a matrix of Adventurer / Pathfinder / Ambassador / Young Adult × Male / Female. Confirm those four rows; the paper's A4 also mentions "Clubs/Ministries".
-- **Q (P35):** A7. "Investitures and Inductions held including the number": the definition splits it into two rows, both numbered "4". Should it be two values (events held, and persons invested or inducted)?
+- **Q (P35):** A7. "Investitures and Inductions held including the number": the definition splits it into two rows, both numbered "4". Should it be two values (events held, and persons invested or inducted)? **Answered by D87:** investitures and inductions are separate. Each has services held in the district and persons by club (Adventurer, Pathfinder, Ambassador, Master Guide and Senior Youth Leader).
 - **Q (P36):** C monthly items 1–4 (numbers of schools) are fairly static facts. Should they be asked every month?
 
 **Signature, stamp and footer:** none.
@@ -1469,7 +1469,7 @@ What the photos show:
 | P32 | #12 | Which months close each half-year? |
 | P33 | #13 | The paper has no header fields. Accept the app-added District/Period/Submitted by? |
 | P34 | #13 | Confirm the A6 club list (Adventurer/Pathfinder/Ambassador/Young Adult) × Male/Female. |
-| P35 | #13 | A7 "Investitures and Inductions held including the number": two values (events and persons)? |
+| P35 | #13 | A7 "Investitures and Inductions held including the number": two values (events and persons)? **Answered: D87.** |
 | P36 | #13 | C monthly items 1–4 (numbers of schools) are static. Ask every month? |
 | P37 | #14–16 | Paper size of the Health sheets (A4 or Letter): cannot be measured from photos. |
 | P38 | #14 | The role of the person in "Signed by" (Health Ministries Director?). |

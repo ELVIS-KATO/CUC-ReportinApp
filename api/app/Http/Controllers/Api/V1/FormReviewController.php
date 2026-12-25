@@ -12,9 +12,12 @@ use App\Models\User;
 use App\Services\Forms\FormImpact;
 use App\Services\Forms\FormPresenter;
 use App\Services\Forms\FormReviewFlow;
+use App\Services\Forms\HomeCards;
+use App\Services\Forms\HomeStats;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 
 /**
  * The owner's review of a form version (B4; D27, L141, L148): owner members (forms.request and a
@@ -56,9 +59,13 @@ class FormReviewController extends Controller
     /** One version as the owner reviews it: the definition, what changed and what publishing touches. */
     public function show(Request $request, int $versionId): JsonResponse
     {
+        $locale = $request->validate([
+            'locale' => ['nullable', 'string', Rule::in(ConfigController::languages((int) $request->user()->conference_id)['enabled'])],
+        ])['locale'] ?? 'en';
         [$form, $version] = $this->reviewable($request->user(), $versionId);
         $previous = $form->governingVersion();
         $previous = $previous && $previous->id !== $version->id ? $previous : null;
+        $homeStats = FormPresenter::homeStats($form);
 
         return response()->json([
             'form' => FormPresenter::summary($form),
@@ -69,9 +76,9 @@ class FormReviewController extends Controller
             'impact' => FormImpact::of($form, $version),
             'audiences' => FormPresenter::audiences($form),
             'staged_settings' => $version->staged_settings,
-            'home_stats' => FormPresenter::homeStats($form),
-            // B11 draws the Home cards; until then there are none to preview.
-            'home_cards' => [],
+            'home_stats' => $homeStats,
+            // The Home as it will look: the staged statistics when the version carries some, else the live ones.
+            'home_cards' => HomeCards::forForm($form, self::shownStats($version->staged_settings['home_stats'] ?? null, $homeStats), $locale),
             'request' => $version->request ? FormPresenter::request($version->request) : null,
             'approvals' => $version->approvals()->with(['decider', 'unit'])->get()->reverse()
                 ->map(fn (FormVersionApproval $a) => FormPresenter::approval($a, $version))->values(),
@@ -99,6 +106,24 @@ class FormReviewController extends Controller
         $approval = FormReviewFlow::decide($form, $version, $request->user(), FormVersionApproval::CHANGES_REQUESTED, false, $input['note']);
 
         return response()->json(['approval' => FormPresenter::approval($approval->fresh(['decider', 'unit']), $version->fresh())], 201);
+    }
+
+    /**
+     * The statistics a Home shows, in `sort` order: the active rows of the staged list when there
+     * is one, else of the live list.
+     *
+     * @param  list<array<string, mixed>>  $live
+     * @return list<array<string, mixed>>
+     */
+    private static function shownStats(mixed $staged, array $live): array
+    {
+        $rows = is_array($staged)
+            ? array_values(array_filter(array_map(fn ($row, $i) => HomeStats::normalize($row, $i), array_values($staged), array_keys(array_values($staged)))))
+            : $live;
+        $rows = array_values(array_filter($rows, fn (array $row) => $row['active'] === true));
+        usort($rows, fn (array $a, array $b) => ((int) ($a['sort'] ?? 0)) <=> ((int) ($b['sort'] ?? 0)));
+
+        return $rows;
     }
 
     /**

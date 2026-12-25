@@ -7,14 +7,20 @@ use App\Forms\MetricFields;
 use App\Models\Form;
 use App\Models\FormHomeStat;
 use App\Models\FormVersion;
+use App\Models\FormVersionApproval;
+use App\Models\User;
+use App\Services\AuditLogger;
 use App\Services\GivingAccess;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 /**
- * The checks of a form's Home statistics (D41, L149; API_CONTRACT.md "PUT /design/forms/{key}/home-stats"):
- * a statistic names a numeric metric field of the unpublished version or of a published version,
- * never a field of a giving section (D2), and a table column only when it has a totals row.
+ * A form's Home statistics (D41, L149; API_CONTRACT.md "PUT /design/forms/{key}/home-stats"), kept
+ * outside the version like the ticks and edited by the IT admin. A statistic names a numeric metric
+ * field of the unpublished version or of a published version, never a field of a giving section
+ * (D2), and a table column only when it has a totals row. Every change is audited with before and
+ * after; statistics staged on a version (an import) apply when its owner approves it.
  */
 final class HomeStats
 {
@@ -205,5 +211,57 @@ final class HomeStats
             'sort' => $sort,
             'active' => $active,
         ];
+    }
+
+    /**
+     * Replace the form's statistics with the rows: a row with the field and kind of a kept one keeps
+     * its id, the others are soft-deleted. Audited `form.home_stats.update` with before and after
+     * (and the approval that applied them).
+     *
+     * @param  list<array<string, mixed>>  $rows  validated() or lenient() rows
+     * @return list<array<string, mixed>> the statistics now
+     */
+    public static function replace(Form $form, array $rows, User $by, ?int $approvalId = null): array
+    {
+        $before = FormPresenter::homeStats($form);
+        DB::transaction(function () use ($form, $rows) {
+            $existing = FormHomeStat::query()->where('form_id', $form->id)->orderBy('id')->lockForUpdate()->get();
+            $kept = [];
+            foreach ($rows as $row) {
+                $match = $existing->first(fn (FormHomeStat $s) => ! isset($kept[$s->id]) && $s->field_key === $row['field_key'] && $s->kind === $row['kind']);
+                $values = ['label' => $row['label'], 'total' => $row['total'], 'sort' => $row['sort'], 'active' => $row['active']];
+                if ($match !== null) {
+                    $match->update($values);
+                    $kept[$match->id] = true;
+                } else {
+                    $created = FormHomeStat::query()->create(['form_id' => $form->id, 'field_key' => $row['field_key'], 'kind' => $row['kind']] + $values);
+                    $kept[$created->id] = true;
+                }
+            }
+            foreach ($existing as $stat) {
+                if (! isset($kept[$stat->id])) {
+                    $stat->delete();
+                }
+            }
+        });
+        $after = FormPresenter::homeStats($form);
+        AuditLogger::record('form.home_stats.update', $form->conference_id, $by->id, 'form', $form->id,
+            ['before' => $before, 'after' => $after] + ($approvalId !== null ? ['approval_id' => $approvalId] : []));
+
+        return $after;
+    }
+
+    /**
+     * The owner approved the version: the statistics staged on it (an import) replace the form's,
+     * checked again against the form as it is now (refused rows are dropped), audited with the approval.
+     */
+    public static function applyStaged(Form $form, FormVersion $version, FormVersionApproval $approval, User $by): void
+    {
+        $staged = $version->staged_settings['home_stats'] ?? null;
+        if (! is_array($staged)) {
+            return;
+        }
+        [$rows] = self::lenient(self::fields($form), $staged);
+        self::replace($form, $rows, $by, $approval->id);
     }
 }

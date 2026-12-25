@@ -271,6 +271,9 @@ Route::middleware(['auth:sanctum', 'conference'])->group(function () {
             Route::get('design/forms/{form:key}/export', [Admin\DesignController::class, 'export']);
             // B10 (L151): the paper model of sample answers; nothing is stored.
             Route::post('design/forms/{form:key}/paper-preview', [Admin\DesignController::class, 'paperPreview']);
+            // B11 (D41, L149): the Home statistics and their cards; never a giving field.
+            Route::put('design/forms/{form:key}/home-stats', [Admin\DesignController::class, 'homeStats']);
+            Route::post('design/forms/{form:key}/home-preview', [Admin\DesignController::class, 'homePreview']);
             Route::put('design/forms/{form:key}/draft', [Admin\DesignController::class, 'saveDraft']);
             Route::post('design/forms/{form:key}/submit-review', [Admin\DesignController::class, 'submitReview']);
             Route::post('design/forms/{form:key}/withdraw-review', [Admin\DesignController::class, 'withdrawReview']);

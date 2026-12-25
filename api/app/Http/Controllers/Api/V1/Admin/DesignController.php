@@ -30,6 +30,8 @@ use App\Services\Forms\FormPresenter;
 use App\Services\Forms\FormRetirement;
 use App\Services\Forms\FormReviewFlow;
 use App\Services\Forms\FormTransfer;
+use App\Services\Forms\HomeCards;
+use App\Services\Forms\HomeStats;
 use App\Services\Forms\VersionMove;
 use App\Services\ReportingRules;
 use Illuminate\Http\JsonResponse;
@@ -455,6 +457,28 @@ class DesignController extends Controller
             // Label tokens ({m}, {y}, {qs} …) print the current period of the definition's cycle.
             'period' => FormImpact::currentPeriod($cycle, $conferenceId),
         ])]);
+    }
+
+    /** B11 (D41, L149): the list replaces the form's Home statistics; audited with before and after. */
+    public function homeStats(Request $request, Form $form): JsonResponse
+    {
+        $this->mustDesign($request->user(), $form);
+        $input = $request->validate(HomeStats::rules());
+        $rows = HomeStats::validated($form, $input['stats']);
+
+        return response()->json(['stats' => HomeStats::replace($form, $rows, $request->user())]);
+    }
+
+    /** B11: the cards the statistics would draw, from real metrics or a sample. Nothing is stored. */
+    public function homePreview(Request $request, Form $form): JsonResponse
+    {
+        $this->mustDesign($request->user(), $form);
+        $input = $request->validate(HomeStats::rules() + [
+            'locale' => ['nullable', 'string', Rule::in(ConfigController::languages((int) $form->conference_id)['enabled'])],
+        ]);
+        $rows = HomeStats::validated($form, $input['stats']);
+
+        return response()->json(['cards' => HomeCards::forForm($form, $rows, $input['locale'] ?? 'en')]);
     }
 
     public function discardDraft(Request $request, Form $form): JsonResponse

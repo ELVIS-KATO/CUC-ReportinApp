@@ -4,7 +4,7 @@ import { Platform, StyleSheet, Text, View, type StyleProp, type TextStyle, type 
 import { SvgXml } from 'react-native-svg';
 
 import { Fonts, Paper } from '../../../constants/theme';
-import { TITLE_DOTS_EM, titleBlockRows, CELL_PAD_Y, CELL_WRAP_PAD_PX, LINE_ROW_PAD_Y, LINES_BOTTOM_PX, wholeText, LINES_TOP_PX, TABLE_BOTTOM_PX, collapse, firstRowTop, headerTop, signOffCellPx, wrapLike, wrapRuns, LETTER_SPACING_EM, LINE_HEIGHT, blockMetrics, dottedCellPx, spacingEm, crispQr, fontSizes, headerColumns, mmToPx, narrativeCharsPerLine, narrativeRuledLines, placeRow, qrSize, fitColumnPercents, printDateTime, sectionHeading, tableFontPt, type PaperUnit } from './layout';
+import { TITLE_DOTS_EM, titleBlockRows, CELL_PAD_Y, CELL_WRAP_PAD_PX, LINE_ROW_PAD_Y, LINES_BOTTOM_PX, wholeText, LINES_TOP_PX, TABLE_BOTTOM_PX, collapse, firstRowTop, headerTop, signOffCellPx, wrapLike, wrapRuns, LETTER_SPACING_EM, LINE_HEIGHT, blockMetrics, dottedCellPx, spacingEm, crispQr, fontSizes, headerColumns, mmToPx, ptToPx, narrativeCharsPerLine, narrativeRuledLines, placeRow, qrSize, fitColumnPercents, printDateTime, sectionHeading, tableFontPt, type PaperUnit } from './layout';
 import { footerLine, metaLines, type PaperT } from './text';
 import type { BlockSize, PaperColumn, PaperModel, PaperTick, TableBlock } from './types';
 
@@ -89,7 +89,7 @@ function makeStyles(fs: PaperCtx['fs'], fontPt: number, lh: number = LINE_HEIGHT
     dots: { flex: 1, minWidth: 40, height: fs.base * 1.1, borderBottomWidth: rule, borderStyle: 'dotted', borderColor: Paper.dots },
     meta: { marginBottom: 6 },
     h2: { ...bld(fs.section), textTransform: 'uppercase', marginTop: 9, marginBottom: 3 },
-    h2caption: { ...bld(fs.section), borderBottomWidth: 1, borderBottomColor: Paper.grid, marginTop: 9, marginBottom: 3, paddingBottom: 1 },
+    h2caption: { ...bld(fs.section), textTransform: 'uppercase', borderBottomWidth: 1, borderBottomColor: Paper.grid, marginTop: 9, marginBottom: 3, paddingBottom: 1 },
     h3: { ...bld(fs.base), marginTop: 7, marginBottom: 2 },
     office: { ...reg(fs.small), color: Paper.muted, textTransform: 'none' },
     instructions: { ...reg(fs.base), fontStyle: 'italic', marginBottom: 3 },
@@ -98,10 +98,13 @@ function makeStyles(fs: PaperCtx['fs'], fontPt: number, lh: number = LINE_HEIGHT
     closing: { borderBottomWidth: rule },
     th: { backgroundColor: Paper.cellHead, justifyContent: 'center' },
     thText: { ...bld(fs.base), textAlign: 'center' },
-    cellDotted: { height: dottedCellPx(fontPt), borderBottomWidth: rule, borderStyle: 'dotted', borderColor: Paper.dots },
+    // An empty row of a table is blank on the PDF (td.dotted has a height and no rule): only the height is kept.
+    cellDotted: { height: dottedCellPx(fontPt) },
     lineRow: { flexDirection: 'row', alignItems: 'flex-end', paddingVertical: LINE_ROW_PAD_Y, paddingRight: 4 },
     lineLabel: { width: '55%' },
     lineValue: { flex: 1, borderBottomWidth: rule, borderStyle: 'dotted', borderColor: Paper.dots, minHeight: fs.base * lh },
+    // A filled value's rule is 0.4 pt #999 on the PDF (.val). Browsers draw a border thinner than a device pixel as one device pixel, so the row is as high as with the 1 px rule of an empty one.
+    lineValueFilled: { borderBottomWidth: ptToPx(0.4), borderColor: '#999999' },
     ruled: { height: mmToPx(Math.round(fontPt * 6) / 10), borderBottomWidth: rule, borderStyle: 'dotted', borderColor: Paper.dots },
     signRow: { flexDirection: 'row', alignItems: 'flex-end', paddingTop: 4, paddingBottom: 2 },
     footer: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
@@ -148,9 +151,25 @@ function cellText(text: string | null | undefined, percent: number, ctx: PaperCt
 }
 const NO_WRAP: TextStyle = Platform.OS === 'web' ? ({ whiteSpace: 'pre' } as TextStyle) : {};
 
+/**
+ * A text the paper cuts inside words. On the web the visible pieces are hidden from assistive technology and from selection, and
+ * a visually hidden (clipped, not display:none) copy of the whole text takes their place, so find-in-page and copy get whole
+ * words ('Previous', 'Quarter'), as a reader of the paper expects (R4-5). On native the label carries the whole text.
+ */
 function PreBroken({ text, broken, style }: { text: string | null | undefined; broken: string; style: StyleProp<TextStyle> }) {
-  return <Text style={style} {...wholeText(text, broken)}>{broken}</Text>;
+  const whole = wholeText(text, broken);
+  if (Platform.OS !== 'web' || !whole.accessibilityLabel) return <Text style={style} {...whole}>{broken}</Text>;
+  return (
+    <Text style={style}>
+      <Text aria-hidden style={HIDDEN_PIECES}>{broken}</Text>
+      <Text style={VISUALLY_HIDDEN}>{whole.accessibilityLabel}</Text>
+    </Text>
+  );
 }
+const HIDDEN_PIECES = (Platform.OS === 'web' ? { userSelect: 'none' } : {}) as TextStyle;
+const VISUALLY_HIDDEN = (Platform.OS === 'web'
+  ? { position: 'absolute', width: 1, height: 1, margin: -1, padding: 0, borderWidth: 0, overflow: 'hidden', clip: 'rect(0, 0, 0, 0)', whiteSpace: 'nowrap' }
+  : {}) as TextStyle;
 
 function alignStyle(column: PaperColumn | undefined): TextStyle {
   return { textAlign: column?.align ?? 'left' };
@@ -185,8 +204,18 @@ export function UnitView({ unit, ctx, s: base, closing = false, pageTop = false,
                 <View key={r} style={s.tbRow}>
                   {row.map(({ item, percent }, i) => (
                     <View key={i} style={[s.tbItem, { width: `${percent}%` }]}>
-                      <Text style={spaced(s.bold, `${item.label}: `, true)}>{item.label}: </Text>
-                      {item.value !== null && item.value !== '' ? <Text style={[spaced(s.text, item.value), { flexShrink: 1 }]}>{item.value}</Text> : <Dots s={s} width={TITLE_DOTS_EM * ctx.fs.base} />}
+                      {item.value !== null && item.value !== '' ? (
+                        // The label and the value flow as one text, as in the PDF's table cell: a value that does not fit goes to the next line whole.
+                        <Text style={[s.text, { flexShrink: 1 }]}>
+                          <Text style={[s.bold, spaced(s.bold, `${item.label}: `, true)]}>{item.label}: </Text>
+                          <Text style={spaced(s.text, item.value)}>{item.value}</Text>
+                        </Text>
+                      ) : (
+                        <>
+                          <Text style={[spaced(s.bold, `${item.label}: `, true), NO_WRAP]}>{item.label}: </Text>
+                          <Dots s={s} width={TITLE_DOTS_EM * ctx.fs.base} />
+                        </>
+                      )}
                     </View>
                   ))}
                 </View>
@@ -231,17 +260,17 @@ export function UnitView({ unit, ctx, s: base, closing = false, pageTop = false,
       const cols = headerColumns(unit.table.columns, unit.table.header_rows, tableShares(unit.table, ctx));
       const thPx = StyleSheet.flatten(s.thText)?.fontSize ?? 0;
       return (
-        <View style={[s.gridRow, { marginTop: headerTop(pageTop, afterTitle) }]}>
+        <View style={[s.gridRow, { marginTop: headerTop(pageTop, afterTitle) }]} {...({ dataSet: { paperHeaderRow: '1' } } as object)}>
           {cols.map((c, i) => (
             <View key={i} style={[s.gridCell, s.th, { width: `${c.percent}%`, padding: 0, paddingHorizontal: 0, paddingVertical: 0 }]}>
               {c.children.length === 0 ? (
                 <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 3, paddingVertical: CELL_PAD_Y }}>
-                  <Text style={[spaced(s.thText, c.text, true), NO_WRAP]} {...wholeText(c.text, cellText(c.text, c.percent, ctx, thPx, true))}>{cellText(c.text, c.percent, ctx, thPx, true)}</Text>
+                  <PreBroken text={c.text} broken={cellText(c.text, c.percent, ctx, thPx, true)} style={[spaced(s.thText, c.text, true), NO_WRAP]} />
                 </View>
               ) : (
                 <>
                   <View style={{ borderBottomWidth: 1, borderColor: Paper.grid, paddingHorizontal: 3, paddingVertical: CELL_PAD_Y }}>
-                    <Text style={[spaced(s.thText, c.text, true), NO_WRAP]} {...wholeText(c.text, cellText(c.text, c.percent, ctx, thPx, true))}>{cellText(c.text, c.percent, ctx, thPx, true)}</Text>
+                    <PreBroken text={c.text} broken={cellText(c.text, c.percent, ctx, thPx, true)} style={[spaced(s.thText, c.text, true), NO_WRAP]} />
                   </View>
                   <View style={{ flexDirection: 'row', flex: 1 }}>
                     {c.children.map((k, j) => (
@@ -249,7 +278,7 @@ export function UnitView({ unit, ctx, s: base, closing = false, pageTop = false,
                         key={j}
                         style={[{ width: `${(k.percent / c.percent) * 100}%`, paddingHorizontal: 3, paddingVertical: CELL_PAD_Y, justifyContent: 'center' }, j < c.children.length - 1 ? { borderRightWidth: 1, borderColor: Paper.grid } : null]}
                       >
-                        <Text style={[spaced(s.thText, k.text, true), NO_WRAP]} {...wholeText(k.text, cellText(k.text, k.percent, ctx, thPx, true))}>{cellText(k.text, k.percent, ctx, thPx, true)}</Text>
+                        <PreBroken text={k.text} broken={cellText(k.text, k.percent, ctx, thPx, true)} style={[spaced(s.thText, k.text, true), NO_WRAP]} />
                       </View>
                     ))}
                   </View>
@@ -269,7 +298,7 @@ export function UnitView({ unit, ctx, s: base, closing = false, pageTop = false,
       const outer: ViewStyle = { marginTop: firstRowTop(unit.first, afterTitle), marginBottom: unit.last ? TABLE_BOTTOM_PX : 0 };
       return (
         <View style={outer}>
-          <View style={[s.gridRow, closing ? s.closing : null]}>
+          <View style={[s.gridRow, closing ? s.closing : null]} {...({ dataSet: { paperRow: '1' } } as object)}>
             {placed.map((p, i) => {
               const col = unit.table.columns[p.start];
               const kind = p.cell.kind;
@@ -299,7 +328,7 @@ export function UnitView({ unit, ctx, s: base, closing = false, pageTop = false,
             return (
         <View style={[s.lineRow, { marginTop: unit.first ? LINES_TOP_PX : 0, marginBottom: unit.last ? LINES_BOTTOM_PX : 0 }]}>
           <Text style={[s.text, s.lineLabel]}>{item.no ? `${item.no}. ` : ''}{item.label}{item.label !== '' ? ':' : ''}</Text>
-          <View style={s.lineValue}>
+          <View style={[s.lineValue, item.value !== null && item.value !== '' ? s.lineValueFilled : null]}>
             {item.ticks && item.ticks.length > 0 ? <Ticks ticks={item.ticks} s={s} t={t} /> : item.value !== null && item.value !== '' ? <Text style={s.text}>{item.value}</Text> : null}
           </View>
         </View>
@@ -341,16 +370,19 @@ export function UnitView({ unit, ctx, s: base, closing = false, pageTop = false,
             const nameLines = e.name ? wrapRuns([{ text: nameText, px: base }, { text: ` ${note}`, px: small }], signOffCellPx(ctx.width, 0.38), false) : [];
             return (
               <View key={i} style={s.signRow}>
-                <Text style={[spaced(s.bold, e.label, true), NO_WRAP, { width: '34%', paddingRight: 6 }]} {...wholeText(e.label, label)}>{label}</Text>
+                <PreBroken text={e.label} broken={label} style={[spaced(s.bold, e.label, true), NO_WRAP, { width: '34%', paddingRight: 6 }]} />
                 <View style={{ width: '38%', paddingRight: 6 }}>
                   {e.name ? (
                     <Text style={[spaced(s.text, nameText), NO_WRAP]} accessibilityLabel={`${nameText} ${note}`}>
-                      {nameLines.map((line, k) => (
-                        <Text key={k}>
-                          {k > 0 ? '\n' : ''}
-                          {line.map((r, j) => (r.px === small && small !== base ? <Text key={j} style={spaced(s.small, note)}>{r.text}</Text> : <Text key={j}>{r.text}</Text>))}
-                        </Text>
-                      ))}
+                      <Text aria-hidden={Platform.OS === 'web' ? true : undefined} style={HIDDEN_PIECES}>
+                        {nameLines.map((line, k) => (
+                          <Text key={k}>
+                            {k > 0 ? '\n' : ''}
+                            {line.map((r, j) => (r.px === small && small !== base ? <Text key={j} style={spaced(s.small, note)}>{r.text}</Text> : <Text key={j}>{r.text}</Text>))}
+                          </Text>
+                        ))}
+                      </Text>
+                      {Platform.OS === 'web' ? <Text style={VISUALLY_HIDDEN}>{`${nameText} ${note}`}</Text> : null}
                     </Text>
                   ) : (
                     <View style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
@@ -361,7 +393,7 @@ export function UnitView({ unit, ctx, s: base, closing = false, pageTop = false,
                 </View>
                 <View style={{ width: '28%' }}>
                   {e.at ? (
-                    <Text style={[spaced(s.text, dateText), NO_WRAP]} {...wholeText(dateText, date)}>{date}</Text>
+                    <PreBroken text={dateText} broken={date} style={[spaced(s.text, dateText), NO_WRAP]} />
                   ) : (
                     <View style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
                       <Text style={[s.text, { flexShrink: 0 }]}>{t('paper.date')}: </Text>

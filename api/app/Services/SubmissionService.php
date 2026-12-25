@@ -26,6 +26,7 @@ use App\Models\SubmissionRevision;
 use App\Models\SubmissionRow;
 use App\Models\Target;
 use App\Models\User;
+use App\Services\Forms\VersionMove;
 use App\Services\Structure\StructureTimeline;
 use App\Support\Settings\FigureSources;
 use App\Support\Settings\Settings;
@@ -141,6 +142,11 @@ final class SubmissionService
             ->where('subject_key', self::subjectKeyOf($subject))->first();
         $submission = $existing();
         if (! $submission) {
+            // L145: a retired form takes no new report for a period it is closed for; a draft
+            // already started is found above and can still be saved, synced and sent (D45).
+            if (! $form->isOpenFor($period)) {
+                throw AppException::invalid('form_retired', 'period');
+            }
             // No new work on retired structure (L83): only subjects listed on the period's start.
             if (! self::subjectListed($subject, $start, (int) $user->conference_id)) {
                 throw AppException::invalid('subject_retired');
@@ -480,13 +486,20 @@ final class SubmissionService
      * @param  array<string, bool>  $naFlags
      * @param  list<string>|null  $resolvedPaths
      */
-    public static function saveDraft(Submission $submission, array $clientAnswers, array $naFlags = [], ?User $editor = null, ?array $changedPaths = null, ?int $baseVersion = null, ?array $resolvedPaths = null): Submission
+    public static function saveDraft(Submission $submission, array $clientAnswers, array $naFlags = [], ?User $editor = null, ?array $changedPaths = null, ?int $baseVersion = null, ?array $resolvedPaths = null, ?int $formVersion = null): Submission
     {
         abort_if($submission->status === 'submitted', 422, 'A submitted report cannot be edited.');
 
-        $result = DB::transaction(function () use ($submission, $clientAnswers, $naFlags, $editor, $changedPaths, $baseVersion, $resolvedPaths) {
+        $result = DB::transaction(function () use ($submission, $clientAnswers, $naFlags, $editor, $changedPaths, $baseVersion, $resolvedPaths, $formVersion) {
             $submission = Submission::withoutGlobalScope('conference')->lockForUpdate()->findOrFail($submission->id);
             $newVersion = $submission->answers_version + 1;
+            // D45, L146: a save made (offline) against the version the draft moved from is merged
+            // by key into the version it is on now, never refused because the form changed.
+            $offline = $formVersion !== null ? VersionMove::mapSave($submission, $formVersion, $clientAnswers, $changedPaths) : null;
+            if ($offline !== null) {
+                $clientAnswers = $offline['answers'];
+                $changedPaths = $offline['paths'];
+            }
             $conflicts = [];
             $mergedWith = collect();
 
@@ -530,6 +543,11 @@ final class SubmissionService
             [$prevAnswers, $churchCounts, $statsMetrics, $monthlySums, $extras] = self::contextData($submission);
             $recalculated = Calculator::recalculate($definition, $sanitised, $prevAnswers, $churchCounts, $statsMetrics, $monthlySums, $extras);
             $completeness = Completeness::measure($definition, $recalculated, $naFlags);
+            if (($offline['removed'] ?? []) !== []) {
+                // The old screen's answers to fields the new version dropped stay with the others (unread).
+                $from = (string) $offline['from'];
+                $recalculated['_meta']['removed'][$from] = array_replace($recalculated['_meta']['removed'][$from] ?? [], $offline['removed']);
+            }
 
             $submission->answers = $recalculated;
             $submission->answers_version = $newVersion;
@@ -1430,6 +1448,12 @@ final class SubmissionService
      *
      * @return array<string, mixed>
      */
+    /** The answers as a save keeps them for the definition (undeclared, calculated and read-only values dropped). */
+    public static function sanitiseAnswers(Definition $definition, array $clientAnswers, Submission $submission): array
+    {
+        return self::sanitise($definition, $clientAnswers, $submission);
+    }
+
     private static function sanitise(Definition $definition, array $clientAnswers, Submission $submission): array
     {
         $out = [];

@@ -28,8 +28,22 @@ beforeEach(function () {
         'user_id' => $this->departmental->id,
         'created_at' => now(), 'updated_at' => now(),
     ]);
+    // Phase 5 (L141): the owner's director approves a version before it is published.
+    $this->postToUnit($this->departmental, 'personal_ministry_amr_men');
     Auth::forgetGuards();
 });
+
+/** Phase 5 (L142, L148): send the draft for review and have the owner approve it unchanged. */
+function designApproved(string $key, array $adminHeaders): void
+{
+    postJson("/api/v1/design/forms/{$key}/submit-review", [], $adminHeaders)->assertOk();
+    Auth::forgetGuards();
+    $draft = Form::withoutGlobalScope('conference')->where('key', $key)->firstOrFail()->versions()
+        ->withoutGlobalScope('conference')->whereNull('published_at')->latest('version')->firstOrFail();
+    postJson("/api/v1/form-reviews/{$draft->id}/approve", ['checksum' => $draft->checksum, 'applies_to_current_period' => false],
+        test()->tokenHeaders(test()->departmental))->assertCreated();
+    Auth::forgetGuards();
+}
 
 // ---------- access ----------
 
@@ -92,6 +106,7 @@ it('applies a published version only to periods that have not opened', function 
     $definition['sections'][1]['rows'][0]['label']['en'] = 'Builder-edited label';
     putJson('/api/v1/design/forms/sabbath_school_q/draft', ['definition' => $definition], $officer)->assertOk();
     Auth::forgetGuards();
+    designApproved('sabbath_school_q', $officer);
     $pub = postJson('/api/v1/design/forms/sabbath_school_q/publish', [], $officer)->assertOk();
     expect($pub->json('version'))->toBeGreaterThan(1);
 
@@ -169,6 +184,7 @@ it('does not let the seeder clobber a builder-published version', function () {
     $definition['sections'][1]['rows'][0]['label']['en'] = 'Builder label survives reseed';
     putJson('/api/v1/design/forms/sabbath_school_q/draft', ['definition' => $definition], $officer)->assertOk();
     Auth::forgetGuards();
+    designApproved('sabbath_school_q', $officer);
     postJson('/api/v1/design/forms/sabbath_school_q/publish', [], $officer)->assertOk();
     $builderVersion = $form->fresh()->current_version_id;
 

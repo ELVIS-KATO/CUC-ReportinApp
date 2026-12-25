@@ -9,7 +9,7 @@
   "cycle": "monthly",
   "subject_level": "district",
   "entry_mode": "district",
-  "owner_department": null,
+  "owner_department": "president",
   "header": [
     {
       "key": "month_year",

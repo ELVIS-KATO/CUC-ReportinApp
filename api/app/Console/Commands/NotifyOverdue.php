@@ -54,7 +54,8 @@ class NotifyOverdue extends Command
             return;
         }
 
-        $forms = Form::query()->where('status', 'published')->with('versions')->get();
+        // Readable forms, then only the periods each is open for (L145: a retired form is chased no more).
+        $forms = Form::query()->readable()->with('versions')->get();
         $allDistricts = District::query()->with('zone')->get();
         $allZones = Zone::query()->get();
         $officers = $this->officers();
@@ -64,7 +65,7 @@ class NotifyOverdue extends Command
             $on = $period->starts_on->toDateString();
             $districts = $allDistricts->whereIn('id', StructureTimeline::listedDistrictIds($on))->values();
             foreach ($forms as $form) {
-                $version = $form->versionForPeriod($period);
+                $version = $form->isOpenFor($period) ? $form->versionForPeriod($period) : null;
                 if (! $version || ! $form->dueOn($period)->endOfDay()->isPast()) {
                     continue;
                 }

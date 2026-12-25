@@ -74,7 +74,8 @@ class NotifyReminders extends Command
             ->where('created_at', '>=', now()->subDays(2))->get(['data'])
             ->map(fn (AppNotification $n) => $n->data['key'] ?? null)->filter()->flip()->map(fn () => true)->all();
 
-        $forms = Form::query()->where('status', 'published')->with('versions')->get();
+        // Readable forms, then only the periods each is open for (L145: a retired form is chased no more).
+        $forms = Form::query()->readable()->with('versions')->get();
         $allDistricts = District::query()->get();
         $allZones = Zone::query()->get();
 
@@ -84,7 +85,7 @@ class NotifyReminders extends Command
             $districts = $allDistricts->whereIn('id', StructureTimeline::listedDistrictIds($on))->values();
             $zones = $allZones->whereIn('id', StructureTimeline::listedZoneIds($on))->values();
             foreach ($forms as $form) {
-                $version = $form->versionForPeriod($period);
+                $version = $form->isOpenFor($period) ? $form->versionForPeriod($period) : null;
                 if (! $version) {
                     continue;
                 }

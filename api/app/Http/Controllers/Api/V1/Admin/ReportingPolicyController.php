@@ -43,7 +43,7 @@ class ReportingPolicyController extends Controller
         $cycle = $form?->cycle ?? $input['cycle'];
         $from = ReportingRules::nextEffectiveFrom($cycle);
         $periods = Period::query()->where('cycle', $cycle)->where('starts_on', '>=', $from)->orderBy('starts_on')->limit(4)->get(['id', 'label']);
-        $forms = $form ? [$form->key] : Form::query()->where('status', 'published')->where('cycle', $cycle)->orderBy('key')->pluck('key')->all();
+        $forms = $form ? [$form->key] : Form::query()->readable()->where('cycle', $cycle)->orderBy('key')->pluck('key')->all();
 
         return response()->json([
             'effective_from' => $from,

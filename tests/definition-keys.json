@@ -1,0 +1,2405 @@
+{
+  "version": 1,
+  "spec": "docs/form-definition-v2.md",
+  "about": "Every schema v2 key, per level: the document, a section (common keys plus the keys of each layout), an element per type, a table column, and the nested objects. Pest checks the list against DefinitionValidator and the spec; Vitest checks that the builder property registry (app/src/features/builder/properties.ts) has an entry for every key (docs/p5/DESIGN.md 4.1). kind: label ({en, lg} or text), text, key ([a-z0-9_]+), bool, number, integer, enum (values; open: true means a pattern list), formula, date (YYYY-MM-DD), unit_key (a department or office key), margins (a number for every side, or object:margins), notes (free maintainer notes, never read), list:<object or value> (section_key, column_key and text are lists of strings), object:<object>, sections, elements. required: the strict validator needs it; required_one_of: one of the named keys. Keys starting with \"_\" other than _notes are maintainer notes too and are not listed. Removed v1 keys (removed_key) are in removed. Where the same key has other rules on other levels (min and max on a rating are its scale), the level decides. A choice column takes options, a rating column step and labels (when_type).",
+  "document": [
+    {
+      "key": "schema_version",
+      "kind": "enum",
+      "values": [
+        2
+      ],
+      "required": true,
+      "system": true
+    },
+    {
+      "key": "key",
+      "kind": "key",
+      "required": true
+    },
+    {
+      "key": "title",
+      "kind": "label",
+      "required": true
+    },
+    {
+      "key": "display_name",
+      "kind": "text"
+    },
+    {
+      "key": "subtitle",
+      "kind": "label"
+    },
+    {
+      "key": "description",
+      "kind": "label"
+    },
+    {
+      "key": "instruction",
+      "kind": "label"
+    },
+    {
+      "key": "instructions",
+      "kind": "label"
+    },
+    {
+      "key": "notes",
+      "kind": "label"
+    },
+    {
+      "key": "cycle",
+      "kind": "enum",
+      "values": [
+        "weekly",
+        "monthly",
+        "quarterly",
+        "biannual",
+        "annual"
+      ],
+      "required": true
+    },
+    {
+      "key": "subject_level",
+      "kind": "enum",
+      "values": [
+        "district",
+        "zone"
+      ],
+      "required": true
+    },
+    {
+      "key": "entry_mode",
+      "kind": "enum",
+      "values": [
+        "district",
+        "per_church",
+        "both"
+      ],
+      "required": true
+    },
+    {
+      "key": "owner_department",
+      "kind": "unit_key",
+      "required_for": "review and publish"
+    },
+    {
+      "key": "applies_from",
+      "kind": "date"
+    },
+    {
+      "key": "due_rule",
+      "kind": "object:due_rule"
+    },
+    {
+      "key": "requires_sign_off",
+      "kind": "bool"
+    },
+    {
+      "key": "filler",
+      "kind": "enum",
+      "values": [
+        "pastorate",
+        "treasury"
+      ],
+      "default": "pastorate"
+    },
+    {
+      "key": "row_statuses",
+      "kind": "bool"
+    },
+    {
+      "key": "header",
+      "kind": "elements"
+    },
+    {
+      "key": "sections",
+      "kind": "sections",
+      "required": true
+    },
+    {
+      "key": "checks",
+      "kind": "list:check"
+    },
+    {
+      "key": "pages",
+      "kind": "list:page"
+    },
+    {
+      "key": "print",
+      "kind": "object:print"
+    },
+    {
+      "key": "_notes",
+      "kind": "notes"
+    }
+  ],
+  "section": {
+    "common": [
+      {
+        "key": "key",
+        "kind": "key",
+        "required": true
+      },
+      {
+        "key": "id",
+        "kind": "text"
+      },
+      {
+        "key": "layout",
+        "kind": "enum",
+        "values": [
+          "fields",
+          "narrative",
+          "two_column_items",
+          "table",
+          "matrix",
+          "church_table",
+          "repeating_table",
+          "blocks",
+          "sign_off"
+        ],
+        "required": true
+      },
+      {
+        "key": "letter",
+        "kind": "text",
+        "pattern": "^[A-Z0-9]{1,3}$"
+      },
+      {
+        "key": "title",
+        "kind": "label"
+      },
+      {
+        "key": "instructions",
+        "kind": "label"
+      },
+      {
+        "key": "visible_if",
+        "kind": "formula"
+      },
+      {
+        "key": "page_break_before",
+        "kind": "bool"
+      },
+      {
+        "key": "keep_together",
+        "kind": "bool"
+      },
+      {
+        "key": "review_panel",
+        "kind": "bool"
+      },
+      {
+        "key": "personal_data",
+        "kind": "enum",
+        "values": [
+          "giving"
+        ]
+      },
+      {
+        "key": "_notes",
+        "kind": "notes"
+      }
+    ],
+    "layouts": {
+      "fields": [
+        {
+          "key": "fields",
+          "kind": "elements"
+        },
+        {
+          "key": "print_as",
+          "kind": "enum",
+          "values": [
+            "row"
+          ]
+        }
+      ],
+      "narrative": [
+        {
+          "key": "fields",
+          "kind": "elements"
+        }
+      ],
+      "two_column_items": [
+        {
+          "key": "items",
+          "kind": "elements"
+        }
+      ],
+      "table": [
+        {
+          "key": "columns",
+          "kind": "list:table_column"
+        },
+        {
+          "key": "rows",
+          "kind": "elements"
+        }
+      ],
+      "matrix": [
+        {
+          "key": "rows",
+          "kind": "list:matrix_row"
+        },
+        {
+          "key": "columns",
+          "kind": "list:column"
+        },
+        {
+          "key": "column_groups",
+          "kind": "list:column_group"
+        },
+        {
+          "key": "row_label_column",
+          "kind": "object:row_label_column"
+        },
+        {
+          "key": "totals_label",
+          "kind": "label"
+        },
+        {
+          "key": "row_checks",
+          "kind": "list:check"
+        }
+      ],
+      "church_table": [
+        {
+          "key": "columns",
+          "kind": "list:column"
+        },
+        {
+          "key": "column_groups",
+          "kind": "list:column_group"
+        },
+        {
+          "key": "row_label_column",
+          "kind": "object:row_label_column"
+        },
+        {
+          "key": "totals_label",
+          "kind": "label"
+        },
+        {
+          "key": "card_layout",
+          "kind": "bool"
+        },
+        {
+          "key": "require_church_rows",
+          "kind": "bool"
+        },
+        {
+          "key": "row_numbers",
+          "kind": "bool",
+          "default": false
+        },
+        {
+          "key": "row_checks",
+          "kind": "list:check"
+        }
+      ],
+      "repeating_table": [
+        {
+          "key": "columns",
+          "kind": "list:column"
+        },
+        {
+          "key": "column_groups",
+          "kind": "list:column_group"
+        },
+        {
+          "key": "printed_rows",
+          "kind": "integer",
+          "min": 0
+        },
+        {
+          "key": "min_rows",
+          "kind": "integer",
+          "min": 0
+        },
+        {
+          "key": "derive_rows",
+          "kind": "object:derive_rows"
+        },
+        {
+          "key": "row_numbers",
+          "kind": "bool",
+          "default": true
+        },
+        {
+          "key": "row_checks",
+          "kind": "list:check"
+        }
+      ],
+      "blocks": [
+        {
+          "key": "block_sections",
+          "kind": "sections",
+          "no_layouts": [
+            "blocks",
+            "church_table"
+          ]
+        },
+        {
+          "key": "block_checks",
+          "kind": "list:check"
+        }
+      ],
+      "sign_off": [
+        {
+          "key": "entries",
+          "kind": "list:sign_off_entry",
+          "required": true
+        }
+      ]
+    }
+  },
+  "element": {
+    "types": {
+      "integer": [
+        {
+          "key": "key",
+          "kind": "key",
+          "required": true
+        },
+        {
+          "key": "no",
+          "kind": "text"
+        },
+        {
+          "key": "label",
+          "kind": "label",
+          "required": true
+        },
+        {
+          "key": "type",
+          "kind": "enum",
+          "values": [
+            "integer",
+            "decimal",
+            "percent",
+            "currency",
+            "text",
+            "long_text",
+            "date",
+            "month",
+            "yes_no",
+            "single_choice",
+            "multi_choice",
+            "checkbox_group",
+            "rating",
+            "static_text",
+            "attachment",
+            "auto",
+            "calculated",
+            "declaration"
+          ],
+          "default": "integer"
+        },
+        {
+          "key": "required",
+          "kind": "bool"
+        },
+        {
+          "key": "na",
+          "kind": "bool"
+        },
+        {
+          "key": "read_only",
+          "kind": "bool"
+        },
+        {
+          "key": "visible_if",
+          "kind": "formula"
+        },
+        {
+          "key": "default_expr",
+          "kind": "formula"
+        },
+        {
+          "key": "prefill",
+          "kind": "enum",
+          "values": [
+            "church_count.<type>",
+            "last_membership",
+            "districts_in_zone",
+            "user.name",
+            "period.label",
+            "target"
+          ],
+          "open": true
+        },
+        {
+          "key": "suggest_from",
+          "kind": "object:suggest_from"
+        },
+        {
+          "key": "_notes",
+          "kind": "notes"
+        },
+        {
+          "key": "zero",
+          "kind": "enum",
+          "values": [
+            "allowed",
+            "not_allowed"
+          ],
+          "default": "allowed"
+        },
+        {
+          "key": "min",
+          "kind": "number"
+        },
+        {
+          "key": "max",
+          "kind": "number"
+        },
+        {
+          "key": "calc",
+          "kind": "formula"
+        }
+      ],
+      "decimal": [
+        {
+          "key": "key",
+          "kind": "key",
+          "required": true
+        },
+        {
+          "key": "no",
+          "kind": "text"
+        },
+        {
+          "key": "label",
+          "kind": "label",
+          "required": true
+        },
+        {
+          "key": "type",
+          "kind": "enum",
+          "values": [
+            "integer",
+            "decimal",
+            "percent",
+            "currency",
+            "text",
+            "long_text",
+            "date",
+            "month",
+            "yes_no",
+            "single_choice",
+            "multi_choice",
+            "checkbox_group",
+            "rating",
+            "static_text",
+            "attachment",
+            "auto",
+            "calculated",
+            "declaration"
+          ],
+          "default": "integer"
+        },
+        {
+          "key": "required",
+          "kind": "bool"
+        },
+        {
+          "key": "na",
+          "kind": "bool"
+        },
+        {
+          "key": "read_only",
+          "kind": "bool"
+        },
+        {
+          "key": "visible_if",
+          "kind": "formula"
+        },
+        {
+          "key": "default_expr",
+          "kind": "formula"
+        },
+        {
+          "key": "prefill",
+          "kind": "enum",
+          "values": [
+            "church_count.<type>",
+            "last_membership",
+            "districts_in_zone",
+            "user.name",
+            "period.label",
+            "target"
+          ],
+          "open": true
+        },
+        {
+          "key": "suggest_from",
+          "kind": "object:suggest_from"
+        },
+        {
+          "key": "_notes",
+          "kind": "notes"
+        },
+        {
+          "key": "zero",
+          "kind": "enum",
+          "values": [
+            "allowed",
+            "not_allowed"
+          ],
+          "default": "allowed"
+        },
+        {
+          "key": "min",
+          "kind": "number"
+        },
+        {
+          "key": "max",
+          "kind": "number"
+        },
+        {
+          "key": "calc",
+          "kind": "formula"
+        },
+        {
+          "key": "decimals",
+          "kind": "integer",
+          "min": 0,
+          "max": 6
+        }
+      ],
+      "percent": [
+        {
+          "key": "key",
+          "kind": "key",
+          "required": true
+        },
+        {
+          "key": "no",
+          "kind": "text"
+        },
+        {
+          "key": "label",
+          "kind": "label",
+          "required": true
+        },
+        {
+          "key": "type",
+          "kind": "enum",
+          "values": [
+            "integer",
+            "decimal",
+            "percent",
+            "currency",
+            "text",
+            "long_text",
+            "date",
+            "month",
+            "yes_no",
+            "single_choice",
+            "multi_choice",
+            "checkbox_group",
+            "rating",
+            "static_text",
+            "attachment",
+            "auto",
+            "calculated",
+            "declaration"
+          ],
+          "default": "integer"
+        },
+        {
+          "key": "required",
+          "kind": "bool"
+        },
+        {
+          "key": "na",
+          "kind": "bool"
+        },
+        {
+          "key": "read_only",
+          "kind": "bool"
+        },
+        {
+          "key": "visible_if",
+          "kind": "formula"
+        },
+        {
+          "key": "default_expr",
+          "kind": "formula"
+        },
+        {
+          "key": "prefill",
+          "kind": "enum",
+          "values": [
+            "church_count.<type>",
+            "last_membership",
+            "districts_in_zone",
+            "user.name",
+            "period.label",
+            "target"
+          ],
+          "open": true
+        },
+        {
+          "key": "suggest_from",
+          "kind": "object:suggest_from"
+        },
+        {
+          "key": "_notes",
+          "kind": "notes"
+        },
+        {
+          "key": "zero",
+          "kind": "enum",
+          "values": [
+            "allowed",
+            "not_allowed"
+          ],
+          "default": "allowed"
+        },
+        {
+          "key": "min",
+          "kind": "number"
+        },
+        {
+          "key": "max",
+          "kind": "number"
+        },
+        {
+          "key": "calc",
+          "kind": "formula"
+        },
+        {
+          "key": "decimals",
+          "kind": "integer",
+          "min": 0,
+          "max": 6
+        }
+      ],
+      "currency": [
+        {
+          "key": "key",
+          "kind": "key",
+          "required": true
+        },
+        {
+          "key": "no",
+          "kind": "text"
+        },
+        {
+          "key": "label",
+          "kind": "label",
+          "required": true
+        },
+        {
+          "key": "type",
+          "kind": "enum",
+          "values": [
+            "integer",
+            "decimal",
+            "percent",
+            "currency",
+            "text",
+            "long_text",
+            "date",
+            "month",
+            "yes_no",
+            "single_choice",
+            "multi_choice",
+            "checkbox_group",
+            "rating",
+            "static_text",
+            "attachment",
+            "auto",
+            "calculated",
+            "declaration"
+          ],
+          "default": "integer"
+        },
+        {
+          "key": "required",
+          "kind": "bool"
+        },
+        {
+          "key": "na",
+          "kind": "bool"
+        },
+        {
+          "key": "read_only",
+          "kind": "bool"
+        },
+        {
+          "key": "visible_if",
+          "kind": "formula"
+        },
+        {
+          "key": "default_expr",
+          "kind": "formula"
+        },
+        {
+          "key": "prefill",
+          "kind": "enum",
+          "values": [
+            "church_count.<type>",
+            "last_membership",
+            "districts_in_zone",
+            "user.name",
+            "period.label",
+            "target"
+          ],
+          "open": true
+        },
+        {
+          "key": "suggest_from",
+          "kind": "object:suggest_from"
+        },
+        {
+          "key": "_notes",
+          "kind": "notes"
+        },
+        {
+          "key": "zero",
+          "kind": "enum",
+          "values": [
+            "allowed",
+            "not_allowed"
+          ],
+          "default": "allowed"
+        },
+        {
+          "key": "min",
+          "kind": "number"
+        },
+        {
+          "key": "max",
+          "kind": "number"
+        },
+        {
+          "key": "calc",
+          "kind": "formula"
+        }
+      ],
+      "calculated": [
+        {
+          "key": "key",
+          "kind": "key",
+          "required": true
+        },
+        {
+          "key": "no",
+          "kind": "text"
+        },
+        {
+          "key": "label",
+          "kind": "label",
+          "required": true
+        },
+        {
+          "key": "type",
+          "kind": "enum",
+          "values": [
+            "integer",
+            "decimal",
+            "percent",
+            "currency",
+            "text",
+            "long_text",
+            "date",
+            "month",
+            "yes_no",
+            "single_choice",
+            "multi_choice",
+            "checkbox_group",
+            "rating",
+            "static_text",
+            "attachment",
+            "auto",
+            "calculated",
+            "declaration"
+          ],
+          "default": "integer"
+        },
+        {
+          "key": "visible_if",
+          "kind": "formula"
+        },
+        {
+          "key": "suggest_from",
+          "kind": "object:suggest_from"
+        },
+        {
+          "key": "_notes",
+          "kind": "notes"
+        },
+        {
+          "key": "calc",
+          "kind": "formula",
+          "required": true
+        },
+        {
+          "key": "blank_as_zero",
+          "kind": "bool"
+        },
+        {
+          "key": "decimals",
+          "kind": "integer",
+          "min": 0,
+          "max": 6
+        }
+      ],
+      "text": [
+        {
+          "key": "key",
+          "kind": "key",
+          "required": true
+        },
+        {
+          "key": "no",
+          "kind": "text"
+        },
+        {
+          "key": "label",
+          "kind": "label",
+          "required": true
+        },
+        {
+          "key": "type",
+          "kind": "enum",
+          "values": [
+            "integer",
+            "decimal",
+            "percent",
+            "currency",
+            "text",
+            "long_text",
+            "date",
+            "month",
+            "yes_no",
+            "single_choice",
+            "multi_choice",
+            "checkbox_group",
+            "rating",
+            "static_text",
+            "attachment",
+            "auto",
+            "calculated",
+            "declaration"
+          ],
+          "default": "integer"
+        },
+        {
+          "key": "required",
+          "kind": "bool"
+        },
+        {
+          "key": "na",
+          "kind": "bool"
+        },
+        {
+          "key": "read_only",
+          "kind": "bool"
+        },
+        {
+          "key": "visible_if",
+          "kind": "formula"
+        },
+        {
+          "key": "default_expr",
+          "kind": "formula"
+        },
+        {
+          "key": "prefill",
+          "kind": "enum",
+          "values": [
+            "church_count.<type>",
+            "last_membership",
+            "districts_in_zone",
+            "user.name",
+            "period.label",
+            "target"
+          ],
+          "open": true
+        },
+        {
+          "key": "suggest_from",
+          "kind": "object:suggest_from"
+        },
+        {
+          "key": "_notes",
+          "kind": "notes"
+        }
+      ],
+      "long_text": [
+        {
+          "key": "key",
+          "kind": "key",
+          "required": true
+        },
+        {
+          "key": "no",
+          "kind": "text"
+        },
+        {
+          "key": "label",
+          "kind": "label",
+          "required": true
+        },
+        {
+          "key": "type",
+          "kind": "enum",
+          "values": [
+            "integer",
+            "decimal",
+            "percent",
+            "currency",
+            "text",
+            "long_text",
+            "date",
+            "month",
+            "yes_no",
+            "single_choice",
+            "multi_choice",
+            "checkbox_group",
+            "rating",
+            "static_text",
+            "attachment",
+            "auto",
+            "calculated",
+            "declaration"
+          ],
+          "default": "integer"
+        },
+        {
+          "key": "required",
+          "kind": "bool"
+        },
+        {
+          "key": "na",
+          "kind": "bool"
+        },
+        {
+          "key": "read_only",
+          "kind": "bool"
+        },
+        {
+          "key": "visible_if",
+          "kind": "formula"
+        },
+        {
+          "key": "default_expr",
+          "kind": "formula"
+        },
+        {
+          "key": "prefill",
+          "kind": "enum",
+          "values": [
+            "church_count.<type>",
+            "last_membership",
+            "districts_in_zone",
+            "user.name",
+            "period.label",
+            "target"
+          ],
+          "open": true
+        },
+        {
+          "key": "suggest_from",
+          "kind": "object:suggest_from"
+        },
+        {
+          "key": "_notes",
+          "kind": "notes"
+        }
+      ],
+      "date": [
+        {
+          "key": "key",
+          "kind": "key",
+          "required": true
+        },
+        {
+          "key": "no",
+          "kind": "text"
+        },
+        {
+          "key": "label",
+          "kind": "label",
+          "required": true
+        },
+        {
+          "key": "type",
+          "kind": "enum",
+          "values": [
+            "integer",
+            "decimal",
+            "percent",
+            "currency",
+            "text",
+            "long_text",
+            "date",
+            "month",
+            "yes_no",
+            "single_choice",
+            "multi_choice",
+            "checkbox_group",
+            "rating",
+            "static_text",
+            "attachment",
+            "auto",
+            "calculated",
+            "declaration"
+          ],
+          "default": "integer"
+        },
+        {
+          "key": "required",
+          "kind": "bool"
+        },
+        {
+          "key": "na",
+          "kind": "bool"
+        },
+        {
+          "key": "read_only",
+          "kind": "bool"
+        },
+        {
+          "key": "visible_if",
+          "kind": "formula"
+        },
+        {
+          "key": "default_expr",
+          "kind": "formula"
+        },
+        {
+          "key": "prefill",
+          "kind": "enum",
+          "values": [
+            "church_count.<type>",
+            "last_membership",
+            "districts_in_zone",
+            "user.name",
+            "period.label",
+            "target"
+          ],
+          "open": true
+        },
+        {
+          "key": "suggest_from",
+          "kind": "object:suggest_from"
+        },
+        {
+          "key": "_notes",
+          "kind": "notes"
+        }
+      ],
+      "month": [
+        {
+          "key": "key",
+          "kind": "key",
+          "required": true
+        },
+        {
+          "key": "no",
+          "kind": "text"
+        },
+        {
+          "key": "label",
+          "kind": "label",
+          "required": true
+        },
+        {
+          "key": "type",
+          "kind": "enum",
+          "values": [
+            "integer",
+            "decimal",
+            "percent",
+            "currency",
+            "text",
+            "long_text",
+            "date",
+            "month",
+            "yes_no",
+            "single_choice",
+            "multi_choice",
+            "checkbox_group",
+            "rating",
+            "static_text",
+            "attachment",
+            "auto",
+            "calculated",
+            "declaration"
+          ],
+          "default": "integer"
+        },
+        {
+          "key": "required",
+          "kind": "bool"
+        },
+        {
+          "key": "na",
+          "kind": "bool"
+        },
+        {
+          "key": "read_only",
+          "kind": "bool"
+        },
+        {
+          "key": "visible_if",
+          "kind": "formula"
+        },
+        {
+          "key": "default_expr",
+          "kind": "formula"
+        },
+        {
+          "key": "prefill",
+          "kind": "enum",
+          "values": [
+            "church_count.<type>",
+            "last_membership",
+            "districts_in_zone",
+            "user.name",
+            "period.label",
+            "target"
+          ],
+          "open": true
+        },
+        {
+          "key": "suggest_from",
+          "kind": "object:suggest_from"
+        },
+        {
+          "key": "_notes",
+          "kind": "notes"
+        }
+      ],
+      "yes_no": [
+        {
+          "key": "key",
+          "kind": "key",
+          "required": true
+        },
+        {
+          "key": "no",
+          "kind": "text"
+        },
+        {
+          "key": "label",
+          "kind": "label",
+          "required": true
+        },
+        {
+          "key": "type",
+          "kind": "enum",
+          "values": [
+            "integer",
+            "decimal",
+            "percent",
+            "currency",
+            "text",
+            "long_text",
+            "date",
+            "month",
+            "yes_no",
+            "single_choice",
+            "multi_choice",
+            "checkbox_group",
+            "rating",
+            "static_text",
+            "attachment",
+            "auto",
+            "calculated",
+            "declaration"
+          ],
+          "default": "integer"
+        },
+        {
+          "key": "required",
+          "kind": "bool"
+        },
+        {
+          "key": "na",
+          "kind": "bool"
+        },
+        {
+          "key": "read_only",
+          "kind": "bool"
+        },
+        {
+          "key": "visible_if",
+          "kind": "formula"
+        },
+        {
+          "key": "default_expr",
+          "kind": "formula"
+        },
+        {
+          "key": "prefill",
+          "kind": "enum",
+          "values": [
+            "church_count.<type>",
+            "last_membership",
+            "districts_in_zone",
+            "user.name",
+            "period.label",
+            "target"
+          ],
+          "open": true
+        },
+        {
+          "key": "suggest_from",
+          "kind": "object:suggest_from"
+        },
+        {
+          "key": "_notes",
+          "kind": "notes"
+        }
+      ],
+      "declaration": [
+        {
+          "key": "key",
+          "kind": "key",
+          "required": true
+        },
+        {
+          "key": "no",
+          "kind": "text"
+        },
+        {
+          "key": "label",
+          "kind": "label",
+          "required": true
+        },
+        {
+          "key": "type",
+          "kind": "enum",
+          "values": [
+            "integer",
+            "decimal",
+            "percent",
+            "currency",
+            "text",
+            "long_text",
+            "date",
+            "month",
+            "yes_no",
+            "single_choice",
+            "multi_choice",
+            "checkbox_group",
+            "rating",
+            "static_text",
+            "attachment",
+            "auto",
+            "calculated",
+            "declaration"
+          ],
+          "default": "integer"
+        },
+        {
+          "key": "required",
+          "kind": "bool"
+        },
+        {
+          "key": "na",
+          "kind": "bool"
+        },
+        {
+          "key": "read_only",
+          "kind": "bool"
+        },
+        {
+          "key": "visible_if",
+          "kind": "formula"
+        },
+        {
+          "key": "default_expr",
+          "kind": "formula"
+        },
+        {
+          "key": "prefill",
+          "kind": "enum",
+          "values": [
+            "church_count.<type>",
+            "last_membership",
+            "districts_in_zone",
+            "user.name",
+            "period.label",
+            "target"
+          ],
+          "open": true
+        },
+        {
+          "key": "suggest_from",
+          "kind": "object:suggest_from"
+        },
+        {
+          "key": "_notes",
+          "kind": "notes"
+        }
+      ],
+      "attachment": [
+        {
+          "key": "key",
+          "kind": "key",
+          "required": true
+        },
+        {
+          "key": "no",
+          "kind": "text"
+        },
+        {
+          "key": "label",
+          "kind": "label",
+          "required": true
+        },
+        {
+          "key": "type",
+          "kind": "enum",
+          "values": [
+            "integer",
+            "decimal",
+            "percent",
+            "currency",
+            "text",
+            "long_text",
+            "date",
+            "month",
+            "yes_no",
+            "single_choice",
+            "multi_choice",
+            "checkbox_group",
+            "rating",
+            "static_text",
+            "attachment",
+            "auto",
+            "calculated",
+            "declaration"
+          ],
+          "default": "integer"
+        },
+        {
+          "key": "required",
+          "kind": "bool"
+        },
+        {
+          "key": "na",
+          "kind": "bool"
+        },
+        {
+          "key": "read_only",
+          "kind": "bool"
+        },
+        {
+          "key": "visible_if",
+          "kind": "formula"
+        },
+        {
+          "key": "default_expr",
+          "kind": "formula"
+        },
+        {
+          "key": "prefill",
+          "kind": "enum",
+          "values": [
+            "church_count.<type>",
+            "last_membership",
+            "districts_in_zone",
+            "user.name",
+            "period.label",
+            "target"
+          ],
+          "open": true
+        },
+        {
+          "key": "suggest_from",
+          "kind": "object:suggest_from"
+        },
+        {
+          "key": "_notes",
+          "kind": "notes"
+        }
+      ],
+      "single_choice": [
+        {
+          "key": "key",
+          "kind": "key",
+          "required": true
+        },
+        {
+          "key": "no",
+          "kind": "text"
+        },
+        {
+          "key": "label",
+          "kind": "label",
+          "required": true
+        },
+        {
+          "key": "type",
+          "kind": "enum",
+          "values": [
+            "integer",
+            "decimal",
+            "percent",
+            "currency",
+            "text",
+            "long_text",
+            "date",
+            "month",
+            "yes_no",
+            "single_choice",
+            "multi_choice",
+            "checkbox_group",
+            "rating",
+            "static_text",
+            "attachment",
+            "auto",
+            "calculated",
+            "declaration"
+          ],
+          "default": "integer"
+        },
+        {
+          "key": "required",
+          "kind": "bool"
+        },
+        {
+          "key": "na",
+          "kind": "bool"
+        },
+        {
+          "key": "read_only",
+          "kind": "bool"
+        },
+        {
+          "key": "visible_if",
+          "kind": "formula"
+        },
+        {
+          "key": "default_expr",
+          "kind": "formula"
+        },
+        {
+          "key": "prefill",
+          "kind": "enum",
+          "values": [
+            "church_count.<type>",
+            "last_membership",
+            "districts_in_zone",
+            "user.name",
+            "period.label",
+            "target"
+          ],
+          "open": true
+        },
+        {
+          "key": "suggest_from",
+          "kind": "object:suggest_from"
+        },
+        {
+          "key": "_notes",
+          "kind": "notes"
+        },
+        {
+          "key": "options",
+          "kind": "list:option",
+          "required": true
+        }
+      ],
+      "multi_choice": [
+        {
+          "key": "key",
+          "kind": "key",
+          "required": true
+        },
+        {
+          "key": "no",
+          "kind": "text"
+        },
+        {
+          "key": "label",
+          "kind": "label",
+          "required": true
+        },
+        {
+          "key": "type",
+          "kind": "enum",
+          "values": [
+            "integer",
+            "decimal",
+            "percent",
+            "currency",
+            "text",
+            "long_text",
+            "date",
+            "month",
+            "yes_no",
+            "single_choice",
+            "multi_choice",
+            "checkbox_group",
+            "rating",
+            "static_text",
+            "attachment",
+            "auto",
+            "calculated",
+            "declaration"
+          ],
+          "default": "integer"
+        },
+        {
+          "key": "required",
+          "kind": "bool"
+        },
+        {
+          "key": "na",
+          "kind": "bool"
+        },
+        {
+          "key": "read_only",
+          "kind": "bool"
+        },
+        {
+          "key": "visible_if",
+          "kind": "formula"
+        },
+        {
+          "key": "default_expr",
+          "kind": "formula"
+        },
+        {
+          "key": "prefill",
+          "kind": "enum",
+          "values": [
+            "church_count.<type>",
+            "last_membership",
+            "districts_in_zone",
+            "user.name",
+            "period.label",
+            "target"
+          ],
+          "open": true
+        },
+        {
+          "key": "suggest_from",
+          "kind": "object:suggest_from"
+        },
+        {
+          "key": "_notes",
+          "kind": "notes"
+        },
+        {
+          "key": "options",
+          "kind": "list:option",
+          "required": true
+        }
+      ],
+      "checkbox_group": [
+        {
+          "key": "key",
+          "kind": "key",
+          "required": true
+        },
+        {
+          "key": "no",
+          "kind": "text"
+        },
+        {
+          "key": "label",
+          "kind": "label",
+          "required": true
+        },
+        {
+          "key": "type",
+          "kind": "enum",
+          "values": [
+            "integer",
+            "decimal",
+            "percent",
+            "currency",
+            "text",
+            "long_text",
+            "date",
+            "month",
+            "yes_no",
+            "single_choice",
+            "multi_choice",
+            "checkbox_group",
+            "rating",
+            "static_text",
+            "attachment",
+            "auto",
+            "calculated",
+            "declaration"
+          ],
+          "default": "integer"
+        },
+        {
+          "key": "required",
+          "kind": "bool"
+        },
+        {
+          "key": "na",
+          "kind": "bool"
+        },
+        {
+          "key": "read_only",
+          "kind": "bool"
+        },
+        {
+          "key": "visible_if",
+          "kind": "formula"
+        },
+        {
+          "key": "default_expr",
+          "kind": "formula"
+        },
+        {
+          "key": "prefill",
+          "kind": "enum",
+          "values": [
+            "church_count.<type>",
+            "last_membership",
+            "districts_in_zone",
+            "user.name",
+            "period.label",
+            "target"
+          ],
+          "open": true
+        },
+        {
+          "key": "suggest_from",
+          "kind": "object:suggest_from"
+        },
+        {
+          "key": "_notes",
+          "kind": "notes"
+        },
+        {
+          "key": "options",
+          "kind": "list:option",
+          "required": true
+        }
+      ],
+      "rating": [
+        {
+          "key": "key",
+          "kind": "key",
+          "required": true
+        },
+        {
+          "key": "no",
+          "kind": "text"
+        },
+        {
+          "key": "label",
+          "kind": "label",
+          "required": true
+        },
+        {
+          "key": "type",
+          "kind": "enum",
+          "values": [
+            "integer",
+            "decimal",
+            "percent",
+            "currency",
+            "text",
+            "long_text",
+            "date",
+            "month",
+            "yes_no",
+            "single_choice",
+            "multi_choice",
+            "checkbox_group",
+            "rating",
+            "static_text",
+            "attachment",
+            "auto",
+            "calculated",
+            "declaration"
+          ],
+          "default": "integer"
+        },
+        {
+          "key": "required",
+          "kind": "bool"
+        },
+        {
+          "key": "na",
+          "kind": "bool"
+        },
+        {
+          "key": "read_only",
+          "kind": "bool"
+        },
+        {
+          "key": "visible_if",
+          "kind": "formula"
+        },
+        {
+          "key": "default_expr",
+          "kind": "formula"
+        },
+        {
+          "key": "prefill",
+          "kind": "enum",
+          "values": [
+            "church_count.<type>",
+            "last_membership",
+            "districts_in_zone",
+            "user.name",
+            "period.label",
+            "target"
+          ],
+          "open": true
+        },
+        {
+          "key": "suggest_from",
+          "kind": "object:suggest_from"
+        },
+        {
+          "key": "_notes",
+          "kind": "notes"
+        },
+        {
+          "key": "min",
+          "kind": "number",
+          "default": 1
+        },
+        {
+          "key": "max",
+          "kind": "number",
+          "default": 5
+        },
+        {
+          "key": "step",
+          "kind": "number",
+          "default": 1
+        },
+        {
+          "key": "labels",
+          "kind": "object:rating_labels"
+        }
+      ],
+      "auto": [
+        {
+          "key": "key",
+          "kind": "key",
+          "required": true
+        },
+        {
+          "key": "no",
+          "kind": "text"
+        },
+        {
+          "key": "label",
+          "kind": "label",
+          "required": true
+        },
+        {
+          "key": "type",
+          "kind": "enum",
+          "values": [
+            "integer",
+            "decimal",
+            "percent",
+            "currency",
+            "text",
+            "long_text",
+            "date",
+            "month",
+            "yes_no",
+            "single_choice",
+            "multi_choice",
+            "checkbox_group",
+            "rating",
+            "static_text",
+            "attachment",
+            "auto",
+            "calculated",
+            "declaration"
+          ]
+        },
+        {
+          "key": "source",
+          "kind": "enum",
+          "values": [
+            "period.label",
+            "period.year",
+            "district.name",
+            "zone.name",
+            "church.name",
+            "pastor.name",
+            "submission.date",
+            "submission.received_date",
+            "submission.reference"
+          ],
+          "required": true
+        },
+        {
+          "key": "prefill",
+          "kind": "text"
+        },
+        {
+          "key": "read_only",
+          "kind": "bool"
+        },
+        {
+          "key": "required",
+          "kind": "bool"
+        },
+        {
+          "key": "visible_if",
+          "kind": "formula"
+        },
+        {
+          "key": "_notes",
+          "kind": "notes"
+        }
+      ],
+      "static_text": [
+        {
+          "key": "key",
+          "kind": "key",
+          "required": true
+        },
+        {
+          "key": "type",
+          "kind": "enum",
+          "values": [
+            "integer",
+            "decimal",
+            "percent",
+            "currency",
+            "text",
+            "long_text",
+            "date",
+            "month",
+            "yes_no",
+            "single_choice",
+            "multi_choice",
+            "checkbox_group",
+            "rating",
+            "static_text",
+            "attachment",
+            "auto",
+            "calculated",
+            "declaration"
+          ]
+        },
+        {
+          "key": "text",
+          "kind": "label",
+          "required_one_of": [
+            "text",
+            "label"
+          ]
+        },
+        {
+          "key": "label",
+          "kind": "label",
+          "required_one_of": [
+            "text",
+            "label"
+          ]
+        },
+        {
+          "key": "visible_if",
+          "kind": "formula"
+        },
+        {
+          "key": "_notes",
+          "kind": "notes"
+        }
+      ],
+      "heading": [
+        {
+          "key": "key",
+          "kind": "key"
+        },
+        {
+          "key": "no",
+          "kind": "text"
+        },
+        {
+          "key": "label",
+          "kind": "label",
+          "required": true
+        },
+        {
+          "key": "type",
+          "kind": "enum",
+          "values": [
+            "heading"
+          ]
+        },
+        {
+          "key": "_notes",
+          "kind": "notes"
+        }
+      ],
+      "blank": [
+        {
+          "key": "type",
+          "kind": "enum",
+          "values": [
+            "blank"
+          ]
+        },
+        {
+          "key": "_notes",
+          "kind": "notes"
+        }
+      ]
+    },
+    "containers": {
+      "items": [
+        {
+          "key": "column",
+          "kind": "enum",
+          "values": [
+            "left",
+            "right"
+          ],
+          "default": "left"
+        }
+      ]
+    },
+    "matrix_row": [
+      {
+        "key": "key",
+        "kind": "key",
+        "required": true
+      },
+      {
+        "key": "no",
+        "kind": "text"
+      },
+      {
+        "key": "label",
+        "kind": "label",
+        "required": true
+      },
+      {
+        "key": "visible_if",
+        "kind": "formula"
+      },
+      {
+        "key": "_notes",
+        "kind": "notes"
+      }
+    ]
+  },
+  "column": {
+    "typed": [
+      {
+        "key": "key",
+        "kind": "key",
+        "required": true
+      },
+      {
+        "key": "label",
+        "kind": "label",
+        "required": true
+      },
+      {
+        "key": "type",
+        "kind": "enum",
+        "values": [
+          "integer",
+          "decimal",
+          "percent",
+          "currency",
+          "text",
+          "long_text",
+          "date",
+          "month",
+          "yes_no",
+          "single_choice",
+          "multi_choice",
+          "checkbox_group",
+          "rating",
+          "attachment",
+          "auto",
+          "calculated",
+          "declaration"
+        ],
+        "default": "integer"
+      },
+      {
+        "key": "required",
+        "kind": "bool"
+      },
+      {
+        "key": "na",
+        "kind": "bool"
+      },
+      {
+        "key": "read_only",
+        "kind": "bool"
+      },
+      {
+        "key": "zero",
+        "kind": "enum",
+        "values": [
+          "allowed",
+          "not_allowed"
+        ],
+        "default": "allowed"
+      },
+      {
+        "key": "min",
+        "kind": "number"
+      },
+      {
+        "key": "max",
+        "kind": "number"
+      },
+      {
+        "key": "calc",
+        "kind": "formula"
+      },
+      {
+        "key": "default_expr",
+        "kind": "formula"
+      },
+      {
+        "key": "blank_as_zero",
+        "kind": "bool"
+      },
+      {
+        "key": "decimals",
+        "kind": "integer",
+        "min": 0,
+        "max": 6
+      },
+      {
+        "key": "prefill",
+        "kind": "text"
+      },
+      {
+        "key": "total",
+        "kind": "enum",
+        "values": [
+          "sum"
+        ]
+      },
+      {
+        "key": "width",
+        "kind": "number",
+        "min_exclusive": 0,
+        "default": 1
+      },
+      {
+        "key": "align",
+        "kind": "enum",
+        "values": [
+          "left",
+          "center",
+          "right"
+        ]
+      },
+      {
+        "key": "visible_if",
+        "kind": "formula"
+      },
+      {
+        "key": "options",
+        "kind": "list:option",
+        "when_type": [
+          "single_choice",
+          "multi_choice",
+          "checkbox_group"
+        ]
+      },
+      {
+        "key": "step",
+        "kind": "number",
+        "when_type": [
+          "rating"
+        ]
+      },
+      {
+        "key": "labels",
+        "kind": "object:rating_labels",
+        "when_type": [
+          "rating"
+        ]
+      },
+      {
+        "key": "_notes",
+        "kind": "notes"
+      }
+    ],
+    "church_table": [
+      {
+        "key": "carry_forward",
+        "kind": "bool"
+      },
+      {
+        "key": "carry_from",
+        "kind": "text"
+      },
+      {
+        "key": "running_total",
+        "kind": "bool"
+      },
+      {
+        "key": "suggest_from",
+        "kind": "object:suggest_from"
+      }
+    ],
+    "table_header": [
+      {
+        "key": "key",
+        "kind": "key",
+        "required": true
+      },
+      {
+        "key": "label",
+        "kind": "label",
+        "required": true
+      },
+      {
+        "key": "width",
+        "kind": "number",
+        "min_exclusive": 0,
+        "default": 1
+      },
+      {
+        "key": "align",
+        "kind": "enum",
+        "values": [
+          "left",
+          "center",
+          "right"
+        ]
+      },
+      {
+        "key": "_notes",
+        "kind": "notes"
+      }
+    ]
+  },
+  "objects": {
+    "print": [
+      {
+        "key": "paper",
+        "kind": "enum",
+        "values": [
+          "A4"
+        ],
+        "default": "A4"
+      },
+      {
+        "key": "orientation",
+        "kind": "enum",
+        "values": [
+          "portrait",
+          "landscape"
+        ],
+        "default": "portrait"
+      },
+      {
+        "key": "font_pt",
+        "kind": "number",
+        "min": 8,
+        "default": 10
+      },
+      {
+        "key": "margins_mm",
+        "kind": "margins"
+      }
+    ],
+    "margins": [
+      {
+        "key": "top",
+        "kind": "number",
+        "min": 0,
+        "default": 18
+      },
+      {
+        "key": "right",
+        "kind": "number",
+        "min": 0,
+        "default": 14
+      },
+      {
+        "key": "bottom",
+        "kind": "number",
+        "min": 0,
+        "default": 18
+      },
+      {
+        "key": "left",
+        "kind": "number",
+        "min": 0,
+        "default": 14
+      }
+    ],
+    "page": [
+      {
+        "key": "no",
+        "kind": "integer",
+        "required": true,
+        "min": 1
+      },
+      {
+        "key": "title",
+        "kind": "label"
+      },
+      {
+        "key": "sections",
+        "kind": "list:section_key",
+        "required": true
+      }
+    ],
+    "check": [
+      {
+        "key": "id",
+        "kind": "text",
+        "required": true
+      },
+      {
+        "key": "severity",
+        "kind": "enum",
+        "values": [
+          "error",
+          "warning"
+        ],
+        "required": true
+      },
+      {
+        "key": "expr",
+        "kind": "formula",
+        "required": true
+      },
+      {
+        "key": "message",
+        "kind": "label"
+      }
+    ],
+    "option": [
+      {
+        "key": "value",
+        "kind": "text",
+        "required": true
+      },
+      {
+        "key": "label",
+        "kind": "label",
+        "required": true
+      }
+    ],
+    "rating_labels": [
+      {
+        "key": "min",
+        "kind": "label"
+      },
+      {
+        "key": "max",
+        "kind": "label"
+      }
+    ],
+    "column_group": [
+      {
+        "key": "label",
+        "kind": "label"
+      },
+      {
+        "key": "columns",
+        "kind": "list:column_key",
+        "required": true
+      },
+      {
+        "key": "_notes",
+        "kind": "notes"
+      }
+    ],
+    "row_label_column": [
+      {
+        "key": "key",
+        "kind": "key"
+      },
+      {
+        "key": "label",
+        "kind": "label"
+      },
+      {
+        "key": "width",
+        "kind": "number",
+        "min_exclusive": 0
+      }
+    ],
+    "sign_off_entry": [
+      {
+        "key": "role",
+        "kind": "enum",
+        "values": [
+          "submitter",
+          "treasurer",
+          "pastor",
+          "receiver"
+        ],
+        "required": true
+      },
+      {
+        "key": "label",
+        "kind": "label",
+        "required": true
+      }
+    ],
+    "derive_rows": [
+      {
+        "key": "from",
+        "kind": "text",
+        "required": true
+      },
+      {
+        "key": "copy",
+        "kind": "list:text"
+      }
+    ],
+    "due_rule": [
+      {
+        "key": "offset_days",
+        "kind": "integer",
+        "min": 0,
+        "max": 60
+      }
+    ],
+    "suggest_from": [
+      {
+        "key": "form",
+        "kind": "key",
+        "required": true
+      },
+      {
+        "key": "path",
+        "kind": "text",
+        "required": true
+      }
+    ]
+  },
+  "removed": {
+    "document": [
+      "scope_switch",
+      "visible_to",
+      "assigned_role"
+    ],
+    "print": [
+      "template"
+    ],
+    "section": [
+      "visible_to",
+      "assigned_role"
+    ],
+    "element": [
+      "label_source",
+      "system_count"
+    ]
+  }
+}

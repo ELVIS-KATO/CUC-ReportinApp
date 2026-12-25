@@ -27,6 +27,408 @@ The agreed contract between `api/` and `app/`. The backend engineer documents ev
 | 2026-12-24 | p4 | `GET /submissions/{id}/paper`, `GET /verify/{token}`, `GET /submissions/{id}`, `GET /submissions/{id}/pdf`, `GET /submissions/{id}/xlsx`, save, preview, submit | Lead decisions L120–L132 (see "Phase 4 Lead decisions round"): the paper model gains `qr: {url, svg} \| null` (the D13 QR code, chillerlan/php-qrcode, D86), the PDF draws it in the footer of every page and the printed verify link is `FRONTEND_URL/verify/{token}`; `page.margins_mm.bottom` is at least 18; `GET /submissions/{id}` gains `received_by: {id, name} \| null`; `visible_if` and the formula language read the text "0" as truthy and a list-valued field as its list; hidden items count as blank in calculations; stewardship_q, development_h and womens_ministries_q republished (sign-off and labels). | D3, D13, D45, D86, L121–L125, L127–L129, L132 |
 | 2026-12-25 | p4 | `GET /submissions/{id}/paper`, `GET /verify/{token}`, `GET /submissions/{id}/pdf`, `PUT /submissions/{id}` (save), draft creation | Phase 4 review round 2 (see "Phase 4 review round 2"): a table block may carry `font_pt` (it prints smaller, at least 8 pt, when its figures do not fit across the page or its header is taller than a third of the page) and `repeat_header: false` (a header too tall to share a page with its first rows prints once); the room a wrapping header gets is shared by shortfall or evenly, whichever header is shorter; a sign-off `pastor` entry with no recorded confirmation prints the district pastor or associate who sent the version; a read-only field with a `prefill` (the register's church counts) is the server's: a save never takes the client's value, keeps the stored one and fills it again when it is blank. No field removed. | D3, D24, D44, L82, L124, L129 |
 | 2026-12-25 | p4 | `GET /submissions/{id}` and every answer that returns the full submission (draft creation, save, submit, return, received, review, edit, sign-off); `GET /submissions/{id}/paper`, `GET /verify/{token}`, `GET /submissions/{id}/pdf` | Phase 4 round 3 (see "Phase 4 round 3"): the submission adds `auto_values` {"<section>.<field>": text}, the server values of the `auto` fields with a `source`, as the print shows them (L135); every block of a church sheet of a `blocks` section (stewardship_q) may carry `font_pt` and `line_pt`, chosen so the church prints on one page (D9, D44); a sign-off never starts a page alone; a grid row label the definition gives no width takes the room the figures leave (fitted column weights). No field removed. | D9, D44, L129, L135 |
+| 2026-12-25 | p5 | new `/design/forms/{key}/duplicate`, `…/submit-review`, `…/withdraw-review`, `…/impact`, `…/retire`, `…/unretire`, `…/export`, `…/paper-preview`, `…/home-preview`, `…/home-stats`, `POST /design/forms/import`, `/design/requests*`, `/form-requests*`, `/form-reviews*`; changed `GET/POST /design/forms`, `GET /design/forms/{key}`, `PUT …/draft`, `POST …/publish`, `DELETE …/draft`, `PUT /admin/forms/{key}/audiences`, `GET /dashboard`, `GET /forms`, `GET /forms/{key}`, `GET /my/forms`, draft creation, `PUT /submissions/{id}`, the submission payload | Phase 5 contract, planned (see "Phase 5"): version states draft, in review and published, with the owner's approval bound to the checksum before every publish; drafts save on the structural checks and return every issue with `severity` and `meta`; form requests with paper scans; retirement with "open" and "readable" lists (`422 form_retired`); D45 move of open drafts with the owner's choice and the impact counts; ticks only with an owner request or a staged approval; duplicate, export and import with a canonical-JSON checksum; the paper preview; Home statistics and `home_stats` on the department dashboard; audit before and after. Correction: publish takes no body and `applies_from` comes from the draft definition (L152; the Phase 1 note said `{applies_from?}`). No field removed. | D2, D4, D19, D24, D27, D40, D41, D43, D45, D51, L141–L159 |
+
+## Phase 5: form builder, owner requests and approval, retirement, Home statistics (planned, 2026-12-25)
+
+Design: `docs/p5/DESIGN.md` (Lead decisions L141 to L159). **Status: B1 to B8 built (2026-12-25): version states and the immutability guard, the P5 validation codes, draft saves on the structural checks with `form_draft_saves` and the keyed diff, submit, withdraw, approve, request changes, the publish gate and `impact`; form requests with their scans, accept and decline (B5); retirement and unretirement with the open and readable lists (B6); the D45 move of open drafts with the offline merge (B7); ticks with an owner request or staged for the owner's approval (B8). Not built yet: B9 to B11 (duplicate, export and import, paper and Home previews, Home statistics). Until B11, staged `home_stats` are shown in the review but not applied at approval, and `home_cards` is `[]`.** Each other subsection is still the plan. Each subsection names its build step (B1 to B11, design section 9). Requirements: D2, D4, D19, D24, D27, D41, D43, D45, D51. The definition format is `docs/form-definition-v2.md`; its section 10 lists the new validation codes. Shared test files: `tests/definition-vectors.json` (cases named `p5 …`), `tests/definition-keys.json`, `tests/form-export-vectors.json`.
+
+Errors use the baseline envelope `{error: {code, message, details}}`. Times are ISO 8601 in conference time. A unit is a row of `departments`: a department (`kind: department`) or an officer's office (`kind: office`). `unit_key` is its `key`.
+
+### Who may do what (L141, L142, L147, L155, D19, D27)
+- **IT admin** (`forms.design`): every `/design/*` endpoint. Everyone else gets `403 forbidden` there. The IT admin never approves anything.
+- **Owner member:** a user who holds `forms.request` and has a current posting to the owning unit (`forms.department_id`, `User::currentUnitIds()`). Today that is the departmental director of the owning department, or the officer of the owning office.
+  - Owner members make requests for their unit, see versions of their unit's forms from "in review" on, and approve or ask for changes.
+  - Any owner member may approve; there is no second approver (L141).
+  - Nobody approves a version they submitted for review (`403 forbidden`).
+- **`/form-requests*` and `/form-reviews*`** need `forms.request` (else `403 forbidden`) and membership of the unit concerned (else `403 forbidden`). A request about an existing form from a unit that is not its owner is `403 not_owner` (L155).
+- **Settings ticks** (`form_audiences.manage`, the IT admin) change only with an owner request or an owner approval (L147, below).
+
+### Version states (B1, B4)
+
+- A version's `state` is `draft`, `in_review` or `published`.
+- A form's `status` is `draft` (never published), `published` or `retired` (B6).
+- A form has at most one unpublished version (`draft` or `in_review`).
+
+| From → to | Endpoint | Who | Refused with |
+|---|---|---|---|
+| (none) → draft | `POST /design/forms`, `…/duplicate`, `/design/forms/import`, `PUT …/draft` on a form with no unpublished version | IT admin | `422 key_taken`, `409 draft_exists` |
+| draft → draft | `PUT /design/forms/{key}/draft` | IT admin | `409 draft_in_review`, `422 definition_invalid` (structural only, L143) |
+| draft → in_review | `POST /design/forms/{key}/submit-review` | IT admin | `422 no_draft`, `409 draft_in_review`, `422 definition_invalid`, `422 owner_request_required` |
+| in_review → draft | `POST /design/forms/{key}/withdraw-review` | IT admin | `422 no_draft`, `409 not_in_review` |
+| in_review → draft | `POST /form-reviews/{versionId}/request-changes` | owner member | `409 not_in_review` |
+| in_review, approved | `POST /form-reviews/{versionId}/approve` | owner member | `409 not_in_review`, `409 approval_stale` |
+| in_review → published | `POST /design/forms/{key}/publish` | IT admin | `409 not_approved`, `409 approval_stale`, `422 definition_invalid`, `422 invalid_applies_from` |
+
+- An approval binds the version's `checksum` (L148). Any later change gives a new checksum, so the version needs a new approval (`409 approval_stale` on publish). A save is refused while the version is in review anyway (`409 draft_in_review`).
+- A published version is never changed or deleted. Any attempt is `409 version_immutable` (D45, L106).
+- `DELETE /design/forms/{key}/draft` (existing) also answers `409 draft_in_review` while the version is in review. It stays a soft delete.
+
+### Shared shapes
+
+- **Issue** (every list of definition issues): `{path, code, message, severity, meta?}`.
+  - `path` is a JSON-ish path (`sections[2].fields[0].label`) or null.
+  - `code` is from `docs/form-definition-v2.md` section 10.
+  - `severity` is `error` (blocks review and publish) or `warning` (never blocks; today only `missing_translation`, L154).
+  - `meta` is present for `unknown_reference` (`{ref}`), `circular_formula` (`{cycle: [node, …]}`) and `missing_translation` (`{locale}`).
+  - The `422 definition_invalid` details list errors only. Clients that read only `{path, code, message}` keep working.
+- **Unit:** `{key, name, kind}`. **User:** `{id, name}`.
+- **Summary** (`GET /design/forms` rows, and `form` in the answers below): the existing keys (`key, name, cycle, subject_level, department, department_key, status, published_version, published_at, draft_version, can_publish`) plus:
+  - `status`: now also `retired`;
+  - `state`: the builder's badge. `retired` when the form is retired; else `in_review` when its unpublished version is in review; else `draft` when it has an unpublished version; else `published`;
+  - `draft_state`: `draft | in_review | null`, the state of the unpublished version;
+  - `retired_from`: `YYYY-MM-DD | null`;
+  - `open_request_id`: the newest request about this form with status `open`, `building`, `in_review` or `approved`, or null;
+  - `approval`: the latest approval of the unpublished version, `{decision, at, by_unit: Unit, current}`, or null. `current` is true when its checksum equals the version's checksum;
+  - `can_publish`: now true only when the unpublished version is in review with a current `approved` approval.
+- **Version row:** `{version, state, checksum, published_at, applies_from, cycle, subject_level, created_by: User | null, submitted_at, submitted_by: User | null, request_id}`.
+- **Approval:** `{id, version, checksum, decision: "approved" | "changes_requested", applies_to_current_period, note, decided_by: User, unit: Unit, decided_at, current}`. Approvals are append-only (B1, M5).
+- **Request:** `{id, kind: "new" | "change" | "retire" | "settings", status, unit: Unit, form: {key, name} | null, title, details, requested_by: User, created_at, decided_by: User | null, decided_at, decision_note, files: [RequestFile], version: {version, state} | null}`.
+  - **Status flow:**
+    - `open`: made by the owner unit;
+    - `building`: accepted by the IT admin;
+    - `in_review`: a version linked to it is submitted for review;
+    - `approved`: the owner approved that version;
+    - `published`: the version is published, or the retirement, unretirement or ticks change it asked for is applied.
+  - **Side exits:** `declined` (by the IT admin, with a note) and `withdrawn` (by the owner unit).
+  - A request in `declined`, `withdrawn` or `published` is closed: any further action is `409 request_closed`.
+  - Changes requested on a linked version, or a withdrawn review, move the request back to `building`.
+- **RequestFile:** `{id, name, mime, size, uploaded_by: User, uploaded_at}`. `name` is the uploaded file's name.
+- **Impact** (D45, B4): `{first_version, current_period: {id, label, starts_on} | null, next_period: {id, label, starts_on} | null, choices: {next_period: {drafts_moved: 0, drafts_stay, reports_unchanged}, current_period: {drafts_moved, returned_stay, reports_unchanged}}}`.
+  - Periods are of the version's own cycle, not the form row's (fixes `appliesTo()`).
+  - `first_version` is true when the form has no published version. The version then applies from the start (L159), and both choices give the same result.
+  - `drafts_stay` and `drafts_moved` count the open drafts of the current period. `returned_stay` counts its returned reports and `reports_unchanged` its sent reports; neither ever moves (L146).
+- **Diff entry** (reviews and audit, B3): `{path, kind: "added" | "removed" | "changed" | "moved", before, after}`.
+  - Paths address keyed lists by key, not by position: `sections[b].fields[b2].label.en`, `sections[g].columns[c1].width`, `checks[k1].expr`, `sections[c].fields[c1].options[yes].label`.
+  - Lists without keys are addressed by index: `pages[0]`, `sections[n].entries[1]`.
+  - `before` and `after` are the JSON values at that path (null for added or removed). For `moved` they are the old and new positions.
+- **Audiences:** the existing `GET /admin/forms/{key}/audiences` payload `{owner, recipients, viewers}`.
+- **HomeStat** (D41, B11): `{id, field_key, kind: "kpi" | "line" | "bars_zone" | "bars_district" | "donut", label: {en, lg?}, total: "sum" | "average" | "latest", sort, active}`. `field_key` is a metric key, `<section>.<field>` or `<section>.<column>`.
+- **HomeCard:** `{id, form_key, field_key, kind, label, total, value, previous, period: {id, label} | null, unit, series: [{label, value}], by: [{name, value}], sample}`.
+  - `label` is text in the caller's language.
+  - `unit` is the conference currency code for a `currency` figure, else null.
+  - `sample` is true only in a builder preview without real data.
+
+### Builder (`forms.design`; B1, B3, B4, B6, B9, B10, B11)
+
+**`GET /design/forms`** → `{data: [Summary]}`.
+
+**`POST /design/forms`** `{key, title, title_lg?, cycle, subject_level, owner_department?, due_offset_days?, template?, request_id?}` → `201` with the detail below.
+- `key` must be free in the conference, soft-deleted forms included: `422 key_taken` (before: an unscoped `unique` rule). A key that is not `[a-z0-9_]{1,64}` is `422 validation_failed`.
+- `request_id`: a `new` request with status `open` or `building`. The form's owner becomes the request's unit, and the request moves to `building`. Another kind, a closed request or one of another conference is `422 owner_request_required`.
+
+**`GET /design/forms/{key}`** → the existing detail (`Summary` plus `published`, `draft`, `applies_to`), plus:
+- `draft` adds `state`, `checksum`, `submitted_at`, `submitted_by`, `request_id` and `staged_settings: {audiences?, home_stats?} | null`. Staged settings come from an imported file or from ticks staged for the owner's approval (L147); they apply when the owner approves the version;
+- `versions: [Version row]`, newest first;
+- `approvals: [Approval]`, newest first, every version;
+- `retired: {from, at, by: User, request_id} | null`;
+- `home_stats: [HomeStat]`;
+- `audiences: Audiences`;
+- `requests: [Request]`: the requests about this form, newest first.
+
+**`PUT /design/forms/{key}/draft`** `{definition}` → `{version, state: "draft", checksum, saved_at, issues: [Issue]}`.
+- The document is upgraded to v2 and saved when it passes the **structural** checks (L143); otherwise `422 definition_invalid`.
+- `issues` lists everything the strict, review and warning checks find, so a half-built draft can be saved.
+- `409 draft_in_review` while the version is in review.
+- Each save first appends the definition it replaces to `form_draft_saves` (M6). It writes `form.draft.save` with the changed paths (audit below).
+
+**`POST /design/forms/{key}/duplicate`** `{key, title, title_lg?, from_version?, owner_unit_key?}` → `201 {form: Summary}`.
+- Copies one version's definition into a new form, as version 1 in `draft`. `from_version` defaults to the version that governs today, else the newest.
+- `definition.key`, `title` and `owner_department` are rewritten. The owner defaults to the source's (L150).
+- Ticks and Home statistics are not copied (L150).
+- Errors: `422 key_taken`; `404 not_found` (unknown `from_version`); `422 validation_failed` (unknown `owner_unit_key`).
+
+**`POST /design/forms/{key}/submit-review`** `{note?, request_id?}` → `{version, state: "in_review", checksum, submitted_at}`.
+- Runs the strict and the review checks (`missing_owner`, `unknown_owner`). Any error is `422 definition_invalid`, with the issues in `details`.
+- `request_id` (optional) links a request of the form's owner unit, of kind `new` or `change` and status `open` or `building`; the request moves to `in_review`. Any other request is `422 owner_request_required`.
+- The first version of a new form (no published version) needs a linked `new` request, on the form or given here (L142). Otherwise `422 owner_request_required`.
+- Errors: `422 no_draft`; `409 draft_in_review` when the version is already in review.
+- The owner members get the in-app notification `form_review_requested` `{form_key, version_id}`.
+
+**`POST /design/forms/{key}/withdraw-review`** → `{version, state: "draft"}`.
+- Errors: `422 no_draft`, `409 not_in_review`.
+- A linked request moves back to `building`.
+
+**`GET /design/forms/{key}/impact?version=`** → `Impact`.
+- `version` defaults to the unpublished version.
+- Errors: `422 no_draft` when there is none; `404 not_found` for an unknown version.
+
+**`POST /design/forms/{key}/publish`** (no body) → `{version, applies_from, applies_to: {id, label, starts_on} | null, applies_to_current_period, moved_drafts}`.
+- **Gate:** the version must be in review, with a latest approval `approved` whose checksum equals the version's. Otherwise `409 not_approved` (no approval, or changes requested) or `409 approval_stale` (approved, then changed).
+- **`applies_from` comes from the draft definition (L152), never from the request.** The request has no body, and a body is ignored. A definition `applies_from` earlier than the current period's start is `422 invalid_applies_from`.
+- **When the version applies:**
+  - the first version of a form applies from the start (L159);
+  - for a later version the approval's `applies_to_current_period` decides (D45; only the owner sets it):
+    - false (the default): from the first period of the version's cycle that starts after today, or from the definition's `applies_from` when that is later;
+    - true: from the current period, and the open drafts of the current period move to the new version (B7, counted in `moved_drafts`).
+- `applies_to` is the first period the version governs (null when that period is not generated yet).
+- The strict and review checks run again (`422 definition_invalid`).
+- A linked request moves to `published`. Staged settings were already applied at approval.
+
+**`POST /design/forms/{key}/retire`** `{request_id, from_period_id?}` → `{status: "retired", retired_from}` (B6, L145).
+- `request_id` must name a `retire` request of the form's owner unit with status `open`, `building` or `approved`; otherwise `422 owner_request_required`. The request moves to `published`.
+- `from_period_id` is a period of the form's cycle that has not ended. It defaults to the next period's start. An earlier or unknown period is `422 invalid_period`.
+- Errors: `409 not_published` (never published), `409 already_retired`.
+
+**`POST /design/forms/{key}/unretire`** `{request_id}` → `{status: "published", retired_from: null}`.
+- The request must be of kind `retire` or `change`, from the owner unit, with status `open`, `building` or `approved`; otherwise `422 owner_request_required`.
+- Error: `409 not_retired`.
+
+**`GET /design/forms/{key}/export?version=`** → the file `<key>.v<n>.cucform.json`, as `application/json` with `Content-Disposition: attachment`.
+- `version` defaults to the newest version (the unpublished one when there is one).
+- The format is below. Error: `404 not_found` for an unknown version.
+
+**`POST /design/forms/import`** multipart `{file, mode: "new" | "draft_of", key?}` → `201 {form: Summary, issues: [Issue], warnings: [{code, key?, field_key?}]}`. The checks are below. An import never publishes.
+
+**`POST /design/forms/{key}/paper-preview`** `{definition?, answers?, locale?}` → `{paper}` (B10, L151).
+- `paper` is the paper model of `GET /submissions/{id}/paper`. It is drawn from `definition` (default: the unpublished version, else the current one) and `answers` (default `{}`).
+- It carries `sample: true` at the top level, `submission: {id: null, status: "sample", revision: null, latest_revision: null}`, null `footer.reference_no`, `footer.version` and `footer.verify`, `qr: null` and `warnings: []`. The app draws a "Sample" mark.
+- `definition` must pass the structural checks (`422 definition_invalid`). `locale` is an enabled language (default English). The body is at most 1 MB.
+- Nothing is stored and nothing is audited: the answers are typed sample figures, never a report.
+
+**`POST /design/forms/{key}/home-preview`** `{stats: [HomeStat without id]}` → `{cards: [HomeCard]}`.
+- The checks are those of the PUT below. Nothing is stored.
+- Cards use the conference's real metrics when the form has submitted reports, else a sample series with `sample: true`.
+
+**`PUT /design/forms/{key}/home-stats`** `{stats: [{field_key, kind, label: {en, lg?}, total, sort?, active?}]}` (at most 20) → `{stats: [HomeStat]}` (B11, L149).
+- The list replaces the form's Home statistics. Rows left out are soft-deleted; kept rows (matched by `field_key` and `kind`) keep their `id`.
+- **Checks:**
+  - each `field_key` must be a metric key of the unpublished version or of any published version: `422 unknown_field`;
+  - a field in a section with `personal_data: "giving"`: `422 giving_not_allowed` (D2);
+  - a table column without `"total": "sum"`: `422 no_total_row`;
+  - `details: {index, field_key}` names the first refused row; other shape errors are `422 validation_failed`.
+- Audited as `form.home_stats.update` with before and after.
+
+**`GET /design/requests?status=&kind=`** → `{data: [Request]}`: every request of the conference, newest first.
+
+**`POST /design/requests/{id}/accept`** → `{request}`: `open` → `building`. From any other status: `409 request_closed`.
+
+**`POST /design/requests/{id}/decline`** `{note}` (required, at most 2000 characters) → `{request}`.
+- `open` or `building` → `declined`; from any other status: `409 request_closed`.
+- The requesting unit's members get `form_request_decided`.
+
+Unchanged: `GET /design/templates`, `POST /design/formula/test`.
+
+### Requests (`forms.request`; B5, D4, L155)
+
+**`GET /form-requests`** → `{data: [Request]}`: the requests of the caller's current units, newest first.
+
+**`POST /form-requests`** `{kind, unit_key, form_key?, title, details}` → `201 {request}`.
+- `unit_key` must be one of the caller's current units, else `403 forbidden`.
+- `kind: new`: `form_key` must be absent.
+- `change`, `retire`, `settings`: `form_key` is required (`422 validation_failed`) and must be a form of the conference (`422 unknown_form`). `unit_key` must be its owner (`403 not_owner`, L155).
+- `title` (at most 200 characters) and `details` (at most 5000) are required.
+- The IT admins get `form_request_made` `{request_id}`.
+
+**`POST /form-requests/{id}/files`** multipart `file` → `201 {file: RequestFile}`.
+- JPEG, PNG or PDF, at most 5 MB (the attachment limit): else `422 validation_failed`.
+- At most 10 files a request: `422 too_many_files`.
+- Stored privately, with its SHA-256 checksum.
+- Only members of the request's unit, while the request is `open` or `building`: else `403 forbidden` or `409 request_closed`.
+
+**`GET /form-requests/{id}/files/{file}`** → the file stream.
+- Allowed for members of the request's unit and for `forms.design`; others get `403 forbidden`.
+- Unknown file: `404 not_found`.
+
+**`DELETE /form-requests/{id}/files/{file}`** → `{ok: true}`.
+- A soft delete, only while the request is `open` (else `409 request_closed`), by members of the request's unit.
+
+**`POST /form-requests/{id}/withdraw`** → `{request}`.
+- `open`, `building`, `in_review` or `approved` → `withdrawn`. A linked version in review goes back to `draft` (audited as `form.review.withdraw` with `request_id`).
+- From any other status: `409 request_closed`.
+- A withdrawn or declined request no longer carries its version: a first version then needs another `new` request to be submitted (`422 owner_request_required`).
+
+**As built (B5):**
+- Order of the refusals: `404 not_found` (unknown request or file), `403 forbidden` (not a member of the request's unit), `409 request_closed`, `422 validation_failed`, `422 too_many_files`.
+- A "member of the unit" holds `forms.request`, is no IT admin or system owner, and has a current unit posting there (the owner-member rule of L141, applied to the requesting unit).
+- `name` is the uploaded file name without its path or control characters, at most 255 characters. A removed file is soft-deleted; its stored copy is kept (nothing is deleted).
+- `accept` and `decline` set `decided_by` and `decided_at`; only `decline` sets `decision_note` and tells the unit (`form_request_decided`, to every current member of the unit).
+- Audit `meta`: `form_request.create` adds `kind`, `unit` and `form` (keys); `form_request.decline` adds `note`.
+
+### Reviews (`forms.request` plus owner membership; B4, L141, L148)
+
+**`GET /form-reviews`** → `{data: [{version_id, form: {key, name}, version, state, checksum, submitted_at, submitted_by: User, request: {id, kind, title} | null, approval: Approval | null}]}`: the versions in review of forms the caller's units own, oldest first.
+
+**`GET /form-reviews/{versionId}`** → `{form: Summary, version: Version row, definition, previous_definition, diff: [Diff entry], impact: Impact, audiences: Audiences, staged_settings, home_stats: [HomeStat], home_cards: [HomeCard], request: Request | null, approvals: [Approval]}`.
+- The owner sees a version from "in review" on (L148). A version never submitted for review is `404 not_found`. A version of a form the caller's units do not own is `403 forbidden`.
+- `previous_definition` is the version that governs today. It is null for a new form, whose `diff` is `[]`.
+
+**`POST /form-reviews/{versionId}/approve`** `{checksum, applies_to_current_period, note?}` → `201 {approval}`.
+- `checksum` must equal the version's current checksum: else `409 approval_stale`.
+- `applies_to_current_period` is a required boolean: the D45 choice (off by default in the app).
+- Refused with `403 forbidden` for the IT admin, for the user who submitted the version, and for anyone who is not an owner member. `409 not_in_review`.
+- **Effects:**
+  - the version stays `in_review`, now with a current approval;
+  - a linked request moves to `approved`;
+  - staged settings are applied, audited as `form_audiences.update` / `form.home_stats.update` with `approval_id`;
+  - the IT admins get `form_review_decided`.
+
+**`POST /form-reviews/{versionId}/request-changes`** `{note}` (required) → `201 {approval}` with `decision: "changes_requested"`.
+- The version goes back to `draft`, and a linked request moves to `building`.
+- The refusals are those of approve, without the checksum check.
+- The IT admins get `form_review_decided`.
+
+### Ticks: `PUT /admin/forms/{key}/audiences` (changed; B8, D27, L147)
+- **The body adds `request_id` or `stage`.** Exactly one is needed, else `422 owner_request_required`.
+  - `request_id`: a request of the form's owner unit, of kind `settings` or `change`, with status `open`, `building` or `approved`. The change applies at once; a `settings` request moves to `published`.
+  - `stage: true`: the change is kept on the form's unpublished version (`staged_settings.audiences`), shown in the review, and applied when the owner approves that version. With no unpublished version: `422 no_draft`.
+- The server always adds the owner and the recipients as viewers, so leaving them out cannot untick them.
+- `section_key` is checked against the sections of the current version and of the unpublished version, so a new form can take section ticks.
+- The answer and `GET` are unchanged, plus `staged: {recipients, viewers} | null`.
+- Audited as `form_audiences.update` with before, after and `request_id` (or `staged: true`).
+- Ticks never give anyone giving by name (D2): sections with `personal_data: "giving"` stay cut for everyone outside D2, whatever is ticked.
+
+**As built (B8):**
+- **Error order:** the row shapes (`422 validation_failed`); exactly one of `request_id` and `stage` (`422 owner_request_required`); with `stage`, `422 no_draft` and `409 draft_in_review` (the owner reviews what is staged, so staged ticks cannot change while the version is in review; withdraw the review first); an unknown `unit_key` or `section_key`, or a `zone_leaders` row in `recipients` (`422 validation_failed`, field `unit_key`, `section_key` or `audience`); with `request_id`, a request that is unknown, of another form (`form_id`) or unit, of another kind or closed (`422 owner_request_required`).
+- **Stored rows:** the owner unit (whole form) and every recipient row are stored as viewer rows, so `GET` lists them under `viewers`.
+- **`staged`** has the shape of the live lists, `{recipients: [Row], viewers: [Row]}` with `Row = {unit_key, unit, audience, section_key}`, owner and recipients already added. Staging again replaces the staged ticks; other staged settings (`home_stats`) are kept. `GET /design/forms/{key}` (`draft.staged_settings.audiences`), `GET /form-reviews/{versionId}` (`staged_settings.audiences`, `audiences.staged`) show the same.
+- **At approval** (not at publish), the staged ticks replace the live ones; units or sections that no longer exist are dropped then. The staged copy stays on the version.
+- **Requests:** a `settings` request moves to `published` with the change (no separate request audit; `form_audiences.update` carries `request_id`). A `change` request keeps its status: it goes on to a version.
+- **Audit `form_audiences.update`:** with a request `{before, after, request_id}`, where before and after are the `GET` payload; when staging `{before, after: <staged>, staged: true, version}`; at approval `{before, after, approval_id}`, the actor being the owner member who approved.
+- **What a ticked unit receives:** section ticks cut the submission payload, the paper model, the PDF, the Excel export, the preview and the attachments alike (`SectionVisibility`). A newly ticked unit opens the reports already sent; an unticked unit gets `403`.
+
+### Retired forms on other endpoints (B6, L145)
+- **Open for a period** (published, or retired with the period starting before `retired_from`): `GET /forms` (the fillable lists), `GET /my/forms`, the reminder and overdue runs, and `POST /admin/reminders`.
+- **Readable** (published or retired): `GET /forms/{key}` (adds `status` and `retired_from`), every report read and export, `GET /dashboard`, recipient lists, `GET /admin/overview`, reporting policies and district reports.
+- `POST /forms/{key}/periods/{period}/draft`: a new draft for a period the form is not open for is `422 form_retired`. An existing draft can still be saved, synced offline and sent (D45).
+- Nothing is deleted.
+
+**As built (B6):**
+- `GET /forms` lists the forms open today (published, or retired from a later date). `?include_retired=1` lists every readable form instead, for lists of old reports (the Reports filters and the request form should pass it). Each row adds `status` and `retired_from`.
+- `GET /my/forms`, the district quarter page (`GET /districts/{id}/quarter`) and the "reports due" tile of `GET /me/summary` read the readable forms, then offer a period only when the form is open for it or a report of it was already started (so a draft started before the retirement can be finished, D45).
+- `POST /admin/reminders` for a period the form is not open for: `422 form_retired`. The admin overview's `next_reminder_on` skips such periods; its `forms.published` counts readable forms.
+- `retire` and `unretire` move the request to `published` (audited in `form.retire` / `form.unretire` with `request_id`). The request must be about this form (`form_id`). `unretire` clears `retired_from`, `retired_at`, `retired_by` and `retire_request_id`; the audit keeps the old values.
+- `from_period_id` default: the next period of the form's cycle; when it is not generated yet, the day after the current period ends.
+- Error order: `409 not_published` (never published), `409 already_retired`, `422 owner_request_required`, `422 invalid_period`.
+- A structure move that re-homes a draft (StructureDrafts) is not a new report and is not refused.
+
+### Moving open drafts to a new version (B7, D45, L146)
+- When a publish applies to the current period, every open draft of that period moves to the new version.
+  - Answers are copied by key.
+  - The old answers are kept in a revision of kind `version_move`, listed by `GET /submissions/{id}/revisions`. Answers to removed fields also stay in the stored answers, unread.
+- The submission payload adds:
+  - `form_version`: the number of the version the report is on;
+  - `version_moved: {from_version, to_version, new_fields: [path], at} | null`. `answers._meta.new_fields` holds the same paths for the fill screen's highlight.
+- The fillers get `form_version_moved` `{submission_id, from_version, to_version}`.
+- `PUT /submissions/{id}` adds an optional `form_version`. A save made against the old version (offline) is merged by key into the moved draft. It is never refused because the form changed.
+- Returned and sent reports never move.
+
+**As built (B7):**
+- **Which drafts move:** status `draft`, in the current period of the new version's cycle, on another version of the same subject level, and only when the version governs that period (a definition `applies_from` after the period's start moves nothing). `impact.choices.current_period.drafts_moved` counts exactly these, so it equals `moved_drafts`.
+- **Copy by key:** a scalar field by its key wherever its section now is (field keys are form-wide); a matrix row by row key, a church-table row by its church row key (with `_church_id` and `_church_name`), a repeating-table row by position, each cell by column key; a `blocks` section block by block by the same rules. Totals are recalculated. A section whose layout family changes (table, list, blocks, fields) starts empty.
+- **Removed answers:** kept in the stored answers under `answers._meta.removed["<from_version>"]` as `{"<old path>": value}` (paths such as `a.a3`, `m.r2`, `m.r1.y`, `rt.0.amt`, `church.church_7.inner.f`). No read returns them: the submission payload, the preview and every export strip `_meta.removed`. Later saves keep them.
+- **The revision copy:** a revision with `action: "version_move"` (listed by `GET /submissions/{id}/revisions`; it is not a sent version, so it has no verify token and no `?revision=` paper). Its snapshot holds the whole report as it was (`answers`, `status: "draft"`, `form_version_id`, `form_version`, `to_version`, `removed: [path]`, `removed_giving: [path]`).
+- **D2:** an answer of a section with `personal_data: "giving"` is never copied into a section that is not one, and the removed answers of a giving section are kept in the revision copy only (`removed_giving`), never in `_meta.removed`.
+- **The payload:** `form_version` and `version_moved` are on the submission detail (with answers). `version_moved.new_fields` and `answers._meta.new_fields` list `section` for a new table or blocks section, `section.field` for a new field, `section.column` for a new column and `section.row` for a new matrix row; inside a blocks section `section.<inner path>`. `answers._meta.version_moved = {from_version, to_version, at}` is server-owned. `answers_version` goes up by one at the move.
+- **The fillers:** the subject's reporters (as for a returned report) and everyone who edited the shared draft get `form_version_moved` `{submission_id, from_version, to_version}`; the text names the form, subject and period, never a figure.
+- **The offline merge** (`form_version` is a published version other than the draft's): the client's answers are cleaned against that version, re-keyed as above, and saved against the current one.
+  - With `changed_paths`: each path is re-keyed (`b.b1` becomes `c.b1` when row `b1` moved to section `c`); a path of a removed field is dropped from the save, and the client's value for it goes to `_meta.removed["<that version>"]`. The conflict rules of `base_version` apply as before.
+  - Without `changed_paths`: the document is merged leaf by leaf (a repeating table counts as one leaf), so the fields the new version added keep what is stored.
+  - An unknown `form_version`, or the draft's own, is a normal save.
+- Audit `submission.version_move` meta is exactly `{from_version, to_version, kept_copy_revision_id, new_fields}`; the actor is the IT admin who published. `form.publish` carries `moved_drafts`.
+
+### Dashboard (B11, D41)
+`GET /dashboard` adds `home_stats: [HomeCard]` when `role_view` is `department`: the active Home statistics of the forms owned by the caller's units, in `sort` order. The key is absent for other views.
+- **Kinds:**
+  - `kpi`: `value` is the current period's figure and `previous` the previous period's;
+  - `line`: `series`, one point per period of the current fiscal year up to now;
+  - `bars_zone`, `bars_district`, `donut`: `by`, one entry per zone (bars_zone, donut) or per district (bars_district), for the latest period with reports.
+- **Totals:**
+  - `sum` adds the figure over the submitted reports;
+  - `average` is their mean;
+  - `latest` takes each subject's most recent submitted figure at or before the period and adds them up (a stock, such as membership).
+- Only submitted reports count, read from the `metrics` table across the conference.
+- Giving fields can never be chosen, so no card shows giving (D2).
+
+### Export and import (B9, design section 6)
+
+The file is UTF-8 JSON of at most 1 MB:
+```json
+{ "format": "cuc-form", "format_version": 1, "exported_at": "2026-12-25T10:00:00+03:00", "app_version": "1.0.0",
+  "form": { "key": "youth_m", "display_name": null },
+  "version": { "version": 3, "state": "published", "applies_from": null },
+  "definition": { "schema_version": 2, "key": "youth_m", "...": "..." },
+  "checksum": "<sha256 of the canonical JSON of definition>",
+  "settings": { "owner_unit_key": "youth_chaplaincy_music",
+                "audiences": [{ "relation": "recipient", "audience": "unit", "unit_key": "youth_chaplaincy_music", "section_key": null }],
+                "home_stats": [{ "field_key": "a.a1", "kind": "kpi", "label": { "en": "Societies" }, "total": "sum", "sort": 1, "active": true }],
+                "translations": { "lg": { "sections[1].title": "ENKUNGAANA" } } } }
+```
+- **Content:** no user ids, names, conference ids or answers (D40). Units are referenced by key. `translations` holds the L11 overlay texts for the version's label paths.
+- **Checksum:** the lowercase hex SHA-256 of the UTF-8 bytes of the canonical JSON of `definition` only. So export, import and export again give the same checksum.
+- **Canonical JSON:**
+  - no whitespace;
+  - object keys sorted by Unicode code point at every depth (PHP `ksort(SORT_STRING)`), lists in their order;
+  - an empty object is written `[]`;
+  - strings as `json_encode` with `JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES` writes them (U+2028 and U+2029 are escaped);
+  - whole numbers without a fraction, and `-0` as `0`.
+  - The cases and their scope are in `tests/form-export-vectors.json`, run by Pest and Vitest.
+- **Import checks, in order:**
+  1. Size and type: `422 file_too_large` (over 1 MB); `422 invalid_file` (not `application/json` or `text/plain`).
+  2. Parse: not JSON, not an object, or nested deeper than 64 levels: `422 invalid_file`.
+  3. `format` must be `cuc-form` and `format_version` 1, else `422 unsupported_format`.
+  4. Checksum: `422 checksum_mismatch`.
+  5. Upgrade with `toV2` (v1 definitions are accepted).
+  6. The structural checks block (`422 definition_invalid`). Strict, review and warning issues come back in `issues`.
+  7. Key:
+     - `mode=new` needs a free key (`422 key_taken`). `key` overrides it and rewrites `definition.key`.
+     - `mode=draft_of` needs `key`, an existing form of the conference (`404 not_found`) with no unpublished version (`409 draft_exists`). The definition's key becomes that form's.
+  8. Units: unknown unit keys are dropped with `warnings: [{code: "unknown_unit", key}]`. The owner is `settings.owner_unit_key`, else the definition's `owner_department`, when known.
+  9. Home statistics are checked as in the PUT. Refused rows are dropped with `warnings: [{code, field_key}]` (`unknown_field`, `giving_not_allowed`, `no_total_row`).
+- The import creates a draft only: version 1 of a new form, or the next version of the form. Audiences and Home statistics from the file are staged on it (`staged_settings`) and apply only when the owner approves it.
+
+### Audit (B3 and each step; design section 7)
+- Every row keeps `meta = {before, after, …}` in `audit_logs.meta` (no schema change).
+- `GET /admin/audit-logs` rows already carry `meta`; the app shows it in the detail drawer (F10).
+- Definitions hold no answers, so no figure and no giving reaches the audit log.
+
+| Action | `meta` |
+|---|---|
+| `form.create`, `form.duplicate`, `form.import` | `{after: {key, owner, version, checksum}, from?: {form, version}, file_checksum?, request_id?}` |
+| `form.draft.save` | `{version, seq, changes: [Diff entry], truncated?}`: at most 200 entries or 32 KB (then `truncated: true`); the full text stays in `form_draft_saves` |
+| `form.draft.discard` | `{version}` (existing) |
+| `form.review.submit`, `form.review.withdraw` | `{version, checksum, before: {state}, after: {state}, request_id?}` |
+| `form.review.approve`, `form.review.request_changes` | `{version, checksum, applies_to_current_period, note}` |
+| `form.publish` | `{version, before: {current_version, status}, after: {current_version, status}, changes: [Diff entry], moved_drafts}` |
+| `form.retire`, `form.unretire` | `{before: {status, retired_from}, after: {status, retired_from}, request_id}` |
+| `form_audiences.update` | `{before, after, request_id?, staged?, approval_id?}` |
+| `form.home_stats.update` | `{before: [HomeStat], after: [HomeStat], approval_id?}` |
+| `form_request.create`, `.accept`, `.decline`, `.withdraw`, `.file_add`, `.file_remove` | `{before: {status}, after: {status}, file?: {name, checksum}}` |
+| `form.export` | `{version, checksum}` |
+| `submission.version_move` | `{from_version, to_version, kept_copy_revision_id, new_fields}` |
+
+### Notifications (new types)
+- `form_request_made`: to the IT admins.
+- `form_request_decided`: to the requesting unit.
+- `form_review_requested`: to the owner members.
+- `form_review_decided`: to the IT admins.
+- `form_version_moved`: to the report's fillers.
+
+### Error codes (new in phase 5)
+
+| Code | Status | Where |
+|---|---|---|
+| `definition_invalid` | 422 | save (structural checks), submit-review, publish, import, paper-preview. `details: [Issue]`, errors only |
+| `draft_in_review` | 409 | save or discard while the version is in review; submit-review twice |
+| `not_in_review` | 409 | withdraw-review, approve or request-changes on a version not in review |
+| `no_draft` | 422 | submit-review, withdraw-review, publish, impact, staged ticks, with no unpublished version (existing code) |
+| `not_approved` | 409 | publish without a current approval |
+| `approval_stale` | 409 | approve with an old checksum; publish after a change |
+| `version_immutable` | 409 | any change to a published version |
+| `invalid_applies_from` | 422 | publish (existing code) |
+| `owner_request_required` | 422 | create with an unusable `request_id`; submit-review of a first version without a `new` request; retire; unretire; ticks without a request or `stage` |
+| `not_owner` | 403 | a request about an existing form from a unit that is not its owner |
+| `key_taken` | 422 | create, duplicate, import `mode=new` |
+| `draft_exists` | 409 | import `mode=draft_of` on a form with an unpublished version |
+| `form_retired` | 422 | a new draft for a period the form is not open for |
+| `not_published`, `already_retired`, `not_retired` | 409 | retire, unretire |
+| `invalid_period` | 422 | retire `from_period_id` |
+| `request_closed` | 409 | any action on a declined, withdrawn or published request; deleting a file once the request is no longer `open` |
+| `too_many_files` | 422 | the 11th file of a request |
+| `unknown_form` | 422 | a request naming no form of the conference (existing code) |
+| `file_too_large`, `invalid_file`, `unsupported_format`, `checksum_mismatch` | 422 | import |
+| `unknown_field`, `giving_not_allowed`, `no_total_row` | 422 | home-stats and home-preview (warnings on import) |
+| `unknown_unit` | warning | import |
 
 ## Phase 4: form definition v2, paper model and verification (2026-12-24)
 
@@ -676,7 +1078,7 @@ New error codes: `409 already_sent {sent_by, sent_at}`, `409 draft_conflict {pat
 - `GET/PUT /admin/settings` and `GET /my/forms` `meta`: `due_offset_days`, `reminder_days_before`, `reminder_days_after` are now a shortcut over the monthly cycle's `due_rule` and `reminders` policies. `PUT` writes those policies for every cycle (effective from each cycle's next period, audited `reporting_policy.update`); no `settings` row is written. Reminder lists hold at most one value each (the window ends); an empty list means none on that side; both empty switch reminders off.
 - `reminders` policy value accepts optional `enabled: bool` (default true); `start_days_before` and `continue_days_after` must be ≥ 0.
 - Forms' due date comes only from the reporting policies (form scope, else cycle); the old `forms.due_rule` column is no longer read. `POST /design/forms {due_offset_days?}` writes a form-scope `due_rule` policy.
-- `POST /design/forms/{key}/publish {applies_from?}`: `applies_from` must be `Y-m-d` and not earlier than the start of the current period of the form's cycle (`422 invalid_applies_from`). `requires_sign_off` and `filler` are taken from the published definition.
+- `POST /design/forms/{key}/publish` (no body; corrected in phase 5, L152): `applies_from` is read from the draft definition, never from the request. It must be `Y-m-d` and not earlier than the start of the current period of the form's cycle (`422 invalid_applies_from`). `requires_sign_off` and `filler` are taken from the published definition.
 - `POST /registrations/{user}/reject`: 404 when the user has a pending church (treasurer) claim; those are rejected in `/treasurer-registrations`.
 - `POST /announcements/{id}/read` and `GET /announcements/{id}/attachment`: 404 unless the announcement is addressed to the caller, not hidden, and published (or the caller's own draft). Legacy role audiences written with the old role keys (`conference_admin`, `platform_owner`) are matched to the new keys.
 - `GET /forms/womens_ministries_q/periods/{period}/assembled.(pdf|xlsx)`: needs `reports.view.all`, or `reports.view.seen_by` with the caller's unit among the form's viewers. Label tokens (`{qs}`, `{qe}`, `{m}`, `{y}`, `{nq}` ...) are filled in single-report and assembled exports as on screen.
@@ -936,8 +1338,8 @@ Signed-in conference structure for pickers: `{ "zones": [{ "id", "code", "name",
 | `GET /design/forms` | Forms the caller may design: `{key,name,cycle,subject_level,department,status,published_version,draft_version,can_publish}` |
 | `POST /design/forms` `{key,title,title_lg?,cycle,subject_level,owner_department?,due_offset_days?,template?}` | Creates form (status `draft`) + draft version 1 from `GET /design/templates` or a blank shell |
 | `GET /design/forms/{key}` | `{published:{version,published_at,definition}, draft:{version,definition,updated_at}, applies_to:{id,label,starts_on}}` |
-| `PUT /design/forms/{key}/draft` `{definition}` | Upgrades to schema v2, validates and upserts the single draft version; 422 `{error.details:[{path,code,message}]}` with JSON paths like `sections[2].rows[4].calc` (codes: `docs/form-definition-v2.md` section 10) |
-| `POST /design/forms/{key}/publish` | Draft → published; applies to periods whose `starts_on` is after today (drafts in open periods keep the version current when the period opened) |
+| `PUT /design/forms/{key}/draft` `{definition}` | Upgrades to schema v2, validates and upserts the single draft version; 422 `{error.details:[{path,code,message}]}` with JSON paths like `sections[2].rows[4].calc` (codes: `docs/form-definition-v2.md` section 10). Phase 5: saved on the structural checks, with every other issue returned (see "Phase 5") |
+| `POST /design/forms/{key}/publish` (no body) | Draft → published; applies to periods whose `starts_on` is after today (drafts in open periods keep the version current when the period opened). `applies_from` comes from the draft definition (L152). Phase 5 adds the owner's approval gate and the D45 choice: see "Phase 5" |
 | `DELETE /design/forms/{key}/draft` | Discard the unpublished draft |
 | `GET /design/templates` | Starter templates (`database/forms/templates/*.json`) |
 | `POST /design/formula/test` `{expr,answers?,prev?,church_counts?}` | `{value}` or `{error}` via the PHP evaluator |

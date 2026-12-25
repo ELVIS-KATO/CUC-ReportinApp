@@ -1,7 +1,7 @@
 {
   "version": 1,
   "spec": "docs/form-definition-v2.md",
-  "about": "Shared by Pest (api/tests/Unit/DefinitionVectorsTest.php) and Vitest. validation: input is upgraded with toV2, then validated as a whole form; errors lists the distinct issue codes (order does not matter). upgrades: toV2(v1) deep-equals v2 (object key order does not matter) and toV2(v2) deep-equals v2.",
+  "about": "Shared by Pest (api/tests/Unit/DefinitionVectorsTest.php) and Vitest. validation: input is upgraded with toV2, then validated as a whole form; errors lists the distinct error codes (order does not matter). Optional, phase 5: mode \"publish\" runs the review and publish checks too (missing_owner, unknown_owner), with unit_keys the existing department and office keys; without mode only the strict checks run. expect.warnings, when present, lists the distinct warning codes (missing_translation, for each locale in locales, default [\"lg\"]); absent, warnings are not compared. expect.issues, when present, is the exact list of issues (order does not matter) as {code, path, severity} plus meta when given: the errors, and the warnings when expect.warnings is present. Cases named \"p5 ...\" need the phase 5 checks (B2 in PHP, the TypeScript mirror in the app). upgrades: toV2(v1) deep-equals v2 (object key order does not matter) and toV2(v2) deep-equals v2.",
   "validation": [
     {
       "name": "minimal v2 definition",
@@ -3460,6 +3460,1671 @@
       },
       "expect": {
         "valid": true
+      }
+    },
+    {
+      "name": "p5 missing_label: a field without a label",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "title": {
+              "en": "S"
+            },
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "missing_label"
+        ],
+        "issues": [
+          {
+            "code": "missing_label",
+            "path": "sections[0].fields[0].label",
+            "severity": "error"
+          }
+        ]
+      }
+    },
+    {
+      "name": "p5 missing_label: a blank English label and a label with Luganda only",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "title": {
+              "en": "S"
+            },
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "  "
+                }
+              },
+              {
+                "key": "b",
+                "type": "text",
+                "label": {
+                  "lg": "Ekintu"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "missing_label"
+        ],
+        "issues": [
+          {
+            "code": "missing_label",
+            "path": "sections[0].fields[0].label",
+            "severity": "error"
+          },
+          {
+            "code": "missing_label",
+            "path": "sections[0].fields[1].label",
+            "severity": "error"
+          }
+        ]
+      }
+    },
+    {
+      "name": "p5 missing_label: a section title written with empty English",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "title": {
+              "en": ""
+            },
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "missing_label"
+        ],
+        "issues": [
+          {
+            "code": "missing_label",
+            "path": "sections[0].title",
+            "severity": "error"
+          }
+        ]
+      }
+    },
+    {
+      "name": "p5 missing_label: a document title with Luganda only",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "",
+          "lg": "Lipoota"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "title": {
+              "en": "S"
+            },
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "missing_label"
+        ],
+        "issues": [
+          {
+            "code": "missing_label",
+            "path": "title.en",
+            "severity": "error"
+          }
+        ]
+      }
+    },
+    {
+      "name": "p5 missing_label: a matrix row, a typed column and a heading row without labels",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "m",
+            "layout": "matrix",
+            "title": {
+              "en": "M"
+            },
+            "rows": [
+              {
+                "key": "r1",
+                "label": {
+                  "en": "Row 1"
+                }
+              },
+              {
+                "key": "r2"
+              }
+            ],
+            "columns": [
+              {
+                "key": "c1",
+                "type": "integer",
+                "label": {
+                  "en": "C1"
+                }
+              },
+              {
+                "key": "c2",
+                "type": "integer"
+              }
+            ]
+          },
+          {
+            "key": "tb",
+            "layout": "table",
+            "title": {
+              "en": "TB"
+            },
+            "columns": [
+              {
+                "key": "item",
+                "label": {
+                  "en": "Item"
+                }
+              },
+              {
+                "key": "value",
+                "label": {
+                  "en": "Number"
+                }
+              }
+            ],
+            "rows": [
+              {
+                "type": "heading"
+              },
+              {
+                "key": "x",
+                "type": "integer",
+                "label": {
+                  "en": "X"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "missing_label"
+        ],
+        "issues": [
+          {
+            "code": "missing_label",
+            "path": "sections[0].rows[1].label",
+            "severity": "error"
+          },
+          {
+            "code": "missing_label",
+            "path": "sections[0].columns[1].label",
+            "severity": "error"
+          },
+          {
+            "code": "missing_label",
+            "path": "sections[1].rows[0].label",
+            "severity": "error"
+          }
+        ]
+      }
+    },
+    {
+      "name": "p5 missing_label: a header item without a label",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "header": [
+          {
+            "key": "district",
+            "type": "auto",
+            "source": "district.name"
+          }
+        ],
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "title": {
+              "en": "S"
+            },
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "missing_label"
+        ],
+        "issues": [
+          {
+            "code": "missing_label",
+            "path": "header[0].label",
+            "severity": "error"
+          }
+        ]
+      }
+    },
+    {
+      "name": "p5 labels: a section without a title, a blank row and a sign_off section without a title are valid",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          },
+          {
+            "key": "tb",
+            "layout": "table",
+            "title": {
+              "en": "TB"
+            },
+            "columns": [
+              {
+                "key": "item",
+                "label": {
+                  "en": "Item"
+                }
+              },
+              {
+                "key": "value",
+                "label": {
+                  "en": "Number"
+                }
+              }
+            ],
+            "rows": [
+              {
+                "key": "x",
+                "type": "integer",
+                "label": {
+                  "en": "X"
+                }
+              },
+              {
+                "type": "blank"
+              },
+              {
+                "key": "y",
+                "type": "integer",
+                "label": {
+                  "en": "Y"
+                }
+              }
+            ]
+          },
+          {
+            "key": "sign",
+            "layout": "sign_off",
+            "entries": [
+              {
+                "role": "submitter",
+                "label": {
+                  "en": "District pastor"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": true,
+        "issues": []
+      }
+    },
+    {
+      "name": "p5 unknown_reference: a calc names a field the form does not have",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "title": {
+              "en": "S"
+            },
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              },
+              {
+                "key": "b",
+                "type": "calculated",
+                "label": {
+                  "en": "B"
+                },
+                "calc": "$a + $zz"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "unknown_reference"
+        ],
+        "issues": [
+          {
+            "code": "unknown_reference",
+            "path": "sections[0].fields[1].calc",
+            "severity": "error",
+            "meta": {
+              "ref": "zz"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "p5 unknown_reference: a form check names an unknown column and an unknown table",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "checks": [
+          {
+            "id": "k1",
+            "severity": "error",
+            "expr": "sumcol($g.zz) > sumcol($nope.c1)",
+            "message": {
+              "en": "Check"
+            }
+          }
+        ],
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "title": {
+              "en": "S"
+            },
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          },
+          {
+            "key": "g",
+            "layout": "repeating_table",
+            "title": {
+              "en": "G"
+            },
+            "columns": [
+              {
+                "key": "c1",
+                "type": "integer",
+                "label": {
+                  "en": "C1"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "unknown_reference"
+        ],
+        "issues": [
+          {
+            "code": "unknown_reference",
+            "path": "checks[0].expr",
+            "severity": "error",
+            "meta": {
+              "ref": "g.zz"
+            }
+          },
+          {
+            "code": "unknown_reference",
+            "path": "checks[0].expr",
+            "severity": "error",
+            "meta": {
+              "ref": "nope.c1"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "p5 unknown_reference: a default_expr and a section visible_if",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "title": {
+              "en": "S"
+            },
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                },
+                "default_expr": "$other"
+              }
+            ]
+          },
+          {
+            "key": "t2",
+            "layout": "fields",
+            "title": {
+              "en": "T2"
+            },
+            "visible_if": "$missing_flag",
+            "fields": [
+              {
+                "key": "b",
+                "type": "integer",
+                "label": {
+                  "en": "B"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "unknown_reference"
+        ],
+        "issues": [
+          {
+            "code": "unknown_reference",
+            "path": "sections[0].fields[0].default_expr",
+            "severity": "error",
+            "meta": {
+              "ref": "other"
+            }
+          },
+          {
+            "code": "unknown_reference",
+            "path": "sections[1].visible_if",
+            "severity": "error",
+            "meta": {
+              "ref": "missing_flag"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "p5 unknown_reference: a matrix cell with an unknown row and a row check with an unknown column",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "m",
+            "layout": "matrix",
+            "title": {
+              "en": "M"
+            },
+            "rows": [
+              {
+                "key": "r1",
+                "label": {
+                  "en": "Row 1"
+                }
+              }
+            ],
+            "columns": [
+              {
+                "key": "v",
+                "type": "integer",
+                "label": {
+                  "en": "V"
+                }
+              }
+            ]
+          },
+          {
+            "key": "g",
+            "layout": "church_table",
+            "title": {
+              "en": "G"
+            },
+            "columns": [
+              {
+                "key": "c1",
+                "type": "integer",
+                "label": {
+                  "en": "C1"
+                }
+              }
+            ],
+            "row_checks": [
+              {
+                "id": "rk",
+                "severity": "warning",
+                "expr": "$c1 > $c9",
+                "message": {
+                  "en": "Row check"
+                }
+              }
+            ]
+          },
+          {
+            "key": "s",
+            "layout": "fields",
+            "title": {
+              "en": "S"
+            },
+            "fields": [
+              {
+                "key": "x",
+                "type": "calculated",
+                "label": {
+                  "en": "X"
+                },
+                "calc": "$m[r9].v"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "unknown_reference"
+        ],
+        "issues": [
+          {
+            "code": "unknown_reference",
+            "path": "sections[1].row_checks[0].expr",
+            "severity": "error",
+            "meta": {
+              "ref": "c9"
+            }
+          },
+          {
+            "code": "unknown_reference",
+            "path": "sections[2].fields[0].calc",
+            "severity": "error",
+            "meta": {
+              "ref": "m[r9].v"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "p5 references: row scope, whole columns, cells, totals, prev() and host function text are valid",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "checks": [
+          {
+            "id": "k1",
+            "severity": "warning",
+            "expr": "$tot < stats_metric('stats.6')",
+            "message": {
+              "en": "Check"
+            }
+          }
+        ],
+        "sections": [
+          {
+            "key": "g",
+            "layout": "church_table",
+            "title": {
+              "en": "G"
+            },
+            "columns": [
+              {
+                "key": "c1",
+                "type": "integer",
+                "label": {
+                  "en": "C1"
+                },
+                "total": "sum"
+              },
+              {
+                "key": "c2",
+                "type": "calculated",
+                "label": {
+                  "en": "C2"
+                },
+                "calc": "$c1 * 2",
+                "total": "sum"
+              }
+            ],
+            "row_checks": [
+              {
+                "id": "rk",
+                "severity": "warning",
+                "expr": "$c2 < $c1",
+                "message": {
+                  "en": "Row check"
+                }
+              }
+            ]
+          },
+          {
+            "key": "m",
+            "layout": "matrix",
+            "title": {
+              "en": "M"
+            },
+            "rows": [
+              {
+                "key": "r1",
+                "label": {
+                  "en": "Row 1"
+                }
+              },
+              {
+                "key": "r2",
+                "label": {
+                  "en": "Row 2"
+                },
+                "visible_if": "$a > 0"
+              }
+            ],
+            "columns": [
+              {
+                "key": "v",
+                "type": "integer",
+                "label": {
+                  "en": "V"
+                },
+                "total": "sum"
+              }
+            ]
+          },
+          {
+            "key": "s",
+            "layout": "fields",
+            "title": {
+              "en": "S"
+            },
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                },
+                "default_expr": "monthly_sum('nowhere.at_all')"
+              },
+              {
+                "key": "tot",
+                "type": "calculated",
+                "label": {
+                  "en": "Total"
+                },
+                "calc": "sumcol($g.c2) + sum($m.v) + $m[r1].v + $m[_totals].v + $g[_totals].c1 + prev($tot)"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": true,
+        "issues": []
+      }
+    },
+    {
+      "name": "p5 circular_formula: a calculated field that reads itself",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "title": {
+              "en": "S"
+            },
+            "fields": [
+              {
+                "key": "a",
+                "type": "calculated",
+                "label": {
+                  "en": "A"
+                },
+                "calc": "$a + 1"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "circular_formula"
+        ],
+        "issues": [
+          {
+            "code": "circular_formula",
+            "path": "sections[0].fields[0]",
+            "severity": "error",
+            "meta": {
+              "cycle": [
+                "a"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "p5 circular_formula: a three-node cycle",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "title": {
+              "en": "S"
+            },
+            "fields": [
+              {
+                "key": "a",
+                "type": "calculated",
+                "label": {
+                  "en": "A"
+                },
+                "calc": "$b"
+              },
+              {
+                "key": "b",
+                "type": "calculated",
+                "label": {
+                  "en": "B"
+                },
+                "calc": "$c"
+              },
+              {
+                "key": "c",
+                "type": "calculated",
+                "label": {
+                  "en": "C"
+                },
+                "calc": "$a + 1"
+              },
+              {
+                "key": "d",
+                "type": "integer",
+                "label": {
+                  "en": "D"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "circular_formula"
+        ],
+        "issues": [
+          {
+            "code": "circular_formula",
+            "path": "sections[0].fields[0]",
+            "severity": "error",
+            "meta": {
+              "cycle": [
+                "a",
+                "b",
+                "c"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "p5 circular_formula: two columns of one table that read each other",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "g",
+            "layout": "repeating_table",
+            "title": {
+              "en": "G"
+            },
+            "columns": [
+              {
+                "key": "c1",
+                "type": "calculated",
+                "label": {
+                  "en": "C1"
+                },
+                "calc": "$c2"
+              },
+              {
+                "key": "c2",
+                "type": "calculated",
+                "label": {
+                  "en": "C2"
+                },
+                "calc": "$c1 + 1"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "circular_formula"
+        ],
+        "issues": [
+          {
+            "code": "circular_formula",
+            "path": "sections[0].columns[0]",
+            "severity": "error",
+            "meta": {
+              "cycle": [
+                "g.c1",
+                "g.c2"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "p5 circular_formula: a calculation and a visible_if that feed each other (L122)",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "title": {
+              "en": "S"
+            },
+            "fields": [
+              {
+                "key": "x",
+                "type": "integer",
+                "label": {
+                  "en": "X"
+                },
+                "visible_if": "$total > 0"
+              },
+              {
+                "key": "total",
+                "type": "calculated",
+                "label": {
+                  "en": "Total"
+                },
+                "calc": "$x"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "circular_formula"
+        ],
+        "issues": [
+          {
+            "code": "circular_formula",
+            "path": "sections[0].fields[0]",
+            "severity": "error",
+            "meta": {
+              "cycle": [
+                "x",
+                "total"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "p5 circular_formula: a starting value and a calculation that feed each other",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "title": {
+              "en": "S"
+            },
+            "fields": [
+              {
+                "key": "d",
+                "type": "integer",
+                "label": {
+                  "en": "D"
+                },
+                "default_expr": "$e"
+              },
+              {
+                "key": "e",
+                "type": "calculated",
+                "label": {
+                  "en": "E"
+                },
+                "calc": "$d * 2"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "circular_formula"
+        ],
+        "issues": [
+          {
+            "code": "circular_formula",
+            "path": "sections[0].fields[0]",
+            "severity": "error",
+            "meta": {
+              "cycle": [
+                "d",
+                "e"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "p5 no cycle: a chain, prev() of itself and a check that reads a calculated field are valid",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "checks": [
+          {
+            "id": "k1",
+            "severity": "error",
+            "expr": "$c < $a",
+            "message": {
+              "en": "Check"
+            }
+          }
+        ],
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "title": {
+              "en": "S"
+            },
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              },
+              {
+                "key": "b",
+                "type": "calculated",
+                "label": {
+                  "en": "B"
+                },
+                "calc": "$a"
+              },
+              {
+                "key": "c",
+                "type": "calculated",
+                "label": {
+                  "en": "C"
+                },
+                "calc": "$b + prev($c)"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": true,
+        "issues": []
+      }
+    },
+    {
+      "name": "p5 missing_owner: no owner_department (review and publish)",
+      "mode": "publish",
+      "unit_keys": [
+        "women_children",
+        "president"
+      ],
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "title": {
+              "en": "S"
+            },
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "missing_owner"
+        ],
+        "issues": [
+          {
+            "code": "missing_owner",
+            "path": "owner_department",
+            "severity": "error"
+          }
+        ]
+      }
+    },
+    {
+      "name": "p5 missing_owner: owner_department null (review and publish)",
+      "mode": "publish",
+      "unit_keys": [
+        "women_children",
+        "president"
+      ],
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "owner_department": null,
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "title": {
+              "en": "S"
+            },
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "missing_owner"
+        ],
+        "issues": [
+          {
+            "code": "missing_owner",
+            "path": "owner_department",
+            "severity": "error"
+          }
+        ]
+      }
+    },
+    {
+      "name": "p5 unknown_owner: a key that is no department or office (review and publish)",
+      "mode": "publish",
+      "unit_keys": [
+        "women_children",
+        "president"
+      ],
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "owner_department": "nobody",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "title": {
+              "en": "S"
+            },
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "unknown_owner"
+        ],
+        "issues": [
+          {
+            "code": "unknown_owner",
+            "path": "owner_department",
+            "severity": "error"
+          }
+        ]
+      }
+    },
+    {
+      "name": "p5 unknown_owner: two owners in a list (review and publish)",
+      "mode": "publish",
+      "unit_keys": [
+        "women_children",
+        "president"
+      ],
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "owner_department": [
+          "women_children",
+          "president"
+        ],
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "title": {
+              "en": "S"
+            },
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": false,
+        "errors": [
+          "unknown_owner"
+        ],
+        "issues": [
+          {
+            "code": "unknown_owner",
+            "path": "owner_department",
+            "severity": "error"
+          }
+        ]
+      }
+    },
+    {
+      "name": "p5 owner: an office key is a valid owner (review and publish)",
+      "mode": "publish",
+      "unit_keys": [
+        "women_children",
+        "president"
+      ],
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "owner_department": "president",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "title": {
+              "en": "S"
+            },
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": true,
+        "issues": []
+      }
+    },
+    {
+      "name": "p5 owner: the strict check without the review mode does not read the owner",
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "owner_department": "nobody",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "title": {
+              "en": "S"
+            },
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "A"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": true,
+        "issues": []
+      }
+    },
+    {
+      "name": "p5 missing_translation: labels without Luganda are warnings, never errors (L154)",
+      "locales": [
+        "lg"
+      ],
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "checks": [
+          {
+            "id": "k1",
+            "severity": "warning",
+            "expr": "$a > 100",
+            "message": {
+              "en": "Too many"
+            }
+          }
+        ],
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "title": {
+              "en": "S",
+              "lg": "S lg"
+            },
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "Members",
+                  "lg": "Abannyonyi"
+                }
+              },
+              {
+                "key": "b",
+                "type": "integer",
+                "label": "Visitors"
+              },
+              {
+                "key": "c",
+                "type": "single_choice",
+                "label": {
+                  "en": "Kind",
+                  "lg": "Ekika"
+                },
+                "options": [
+                  {
+                    "value": "y",
+                    "label": {
+                      "en": "Yes",
+                      "lg": "Yee"
+                    }
+                  },
+                  {
+                    "value": "n",
+                    "label": {
+                      "en": "No"
+                    }
+                  }
+                ]
+              },
+              {
+                "key": "n12",
+                "type": "integer",
+                "label": {
+                  "en": "12"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": true,
+        "warnings": [
+          "missing_translation"
+        ],
+        "issues": [
+          {
+            "code": "missing_translation",
+            "path": "title",
+            "severity": "warning",
+            "meta": {
+              "locale": "lg"
+            }
+          },
+          {
+            "code": "missing_translation",
+            "path": "sections[0].fields[1].label",
+            "severity": "warning",
+            "meta": {
+              "locale": "lg"
+            }
+          },
+          {
+            "code": "missing_translation",
+            "path": "sections[0].fields[2].options[1].label",
+            "severity": "warning",
+            "meta": {
+              "locale": "lg"
+            }
+          },
+          {
+            "code": "missing_translation",
+            "path": "checks[0].message",
+            "severity": "warning",
+            "meta": {
+              "locale": "lg"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "p5 missing_translation: no warning when every label has Luganda",
+      "locales": [
+        "lg"
+      ],
+      "input": {
+        "schema_version": 2,
+        "key": "t",
+        "title": {
+          "en": "Test",
+          "lg": "Okugezesa"
+        },
+        "cycle": "monthly",
+        "subject_level": "district",
+        "entry_mode": "district",
+        "sections": [
+          {
+            "key": "s",
+            "layout": "fields",
+            "title": {
+              "en": "S",
+              "lg": "S lg"
+            },
+            "fields": [
+              {
+                "key": "a",
+                "type": "integer",
+                "label": {
+                  "en": "Members",
+                  "lg": "Abannyonyi"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "valid": true,
+        "warnings": [],
+        "issues": []
       }
     }
   ],

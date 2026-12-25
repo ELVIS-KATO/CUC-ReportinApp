@@ -19,6 +19,8 @@ import { MILLION, toMillions } from '../../lib/money';
 import { useTheme } from '../../lib/theme';
 import { ChartCard } from '../../ui/ChartCard';
 import { GlassCard } from '../../ui/GlassCard';
+import { HomeStatCard } from '../../ui/HomeStatCard';
+import { RequestsLink } from '../../features/requests/RequestsLink';
 import { KpiCard } from '../../ui/KpiCard';
 import { MiniRing } from '../../ui/MiniRing';
 import { Modal } from '../../ui/Modal';
@@ -296,6 +298,8 @@ export default function Dashboard() {
 
       {view === 'department' ? byFormChart : null}
 
+      {view === 'department' ? (data?.home_stats ?? []).map((c, i) => <HomeStatCard key={`home-${c.id ?? i}`} card={c} />) : null}
+
       {titheZones.length > 0 ? (
         <ChartCard
           title={titheMillions ? t(currencyKey('dashboard.tithe_zone_title', currency.code), { currency: currency.code }) : t(currencyKey('dashboard.tithe_zone_title_plain', currency.code), { currency: currency.code })}
@@ -484,6 +488,7 @@ export default function Dashboard() {
       {!isLoading && !error && data && !hasContent ? (
         <EmptyState title={t('dashboard.empty_title')} hint={t('dashboard.empty_hint')} />
       ) : null}
+      {view === 'department' || view === 'conference' ? <RequestsLink /> : null}
       {wide ? wideBody : view === 'district' ? districtBody : legacyBody}
 
       <Modal visible={picker === 'period'} title={t('dashboard.pick_period')} onClose={() => setPicker(null)}>

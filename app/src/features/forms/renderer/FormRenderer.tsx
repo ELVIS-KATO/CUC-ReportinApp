@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 
@@ -7,6 +7,7 @@ import { FontSize, Radius } from '../../../constants/theme';
 import { useConfig } from '../../../lib/ConfigProvider';
 import { formatDateTime } from '../../../lib/format';
 import { useTheme } from '../../../lib/theme';
+import { useViewportWidth } from '../../../lib/viewport';
 import { useTerms } from '../../../i18n/useTerms';
 import { NeuButton } from '../../../ui/NeuButton';
 import { NeuSelect } from '../../../ui/NeuSelect';
@@ -300,8 +301,7 @@ function TableRow({ row, data, set, prefix, section, ...props }: { row: RowDef; 
 
 /** Below the tablet width a table is a card per row (as the church cards): every column shows, none is cut off. */
 function usePhone(): boolean {
-  const { width } = useWindowDimensions();
-  return fillLayout(width).fixedChrome;
+  return fillLayout(useViewportWidth()).fixedChrome;
 }
 
 /** One labelled control inside a phone card. */

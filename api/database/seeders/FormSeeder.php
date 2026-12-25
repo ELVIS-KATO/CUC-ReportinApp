@@ -25,6 +25,10 @@ use InvalidArgumentException;
  * applies from the day after publishing. database/forms/drafts/*.json are never read here (L117): a
  * draft is published only by moving it to database/forms/ once its paper questions are answered. Cycle and subject level are stored on the version, and the
  * form row follows the version that governs today (Form::syncGoverningShape).
+ *
+ * Phase 5: a current file must pass the review checks (strict plus an existing owner unit, L144),
+ * so the departments and offices are seeded first; a history file only the structural checks. A
+ * seeded version is stored with state `published`.
  */
 class FormSeeder extends Seeder
 {
@@ -52,8 +56,13 @@ class FormSeeder extends Seeder
     /** @param array<string, mixed> $definition */
     private function publish(array $definition, bool $historical = false): void
     {
-        // L106: the file is stored as written; it must be valid once read as schema v2.
-        $issues = DefinitionValidator::issues(DefinitionUpgrader::toV2($definition));
+        // L106: the file is stored as written; it must be valid once read as schema v2. A current
+        // file passes the review checks a builder publish passes (strict plus owner, L144); a
+        // history file is a frozen earlier version and is held to the structural checks only.
+        $v2 = DefinitionUpgrader::toV2($definition);
+        $issues = $historical
+            ? DefinitionValidator::structural($v2)
+            : DefinitionValidator::review($v2, Department::query()->pluck('key')->all());
         if ($issues !== []) {
             $first = $issues[0];
             throw new InvalidArgumentException("Form '".($definition['key'] ?? '?')."' at ".($first['path'] ?? '(root)').": {$first['message']} ({$first['code']})");
@@ -90,6 +99,13 @@ class FormSeeder extends Seeder
 
                 return;
             }
+            // Nor publish past an unpublished builder version (draft or in review): it holds the
+            // next version number, and the IT admin's work on it would be overtaken.
+            if ($form->draftVersion() !== null) {
+                $this->command?->line("  skipped {$definition['key']} (an unpublished version is open in the form builder)");
+
+                return;
+            }
 
             $version = FormVersion::query()->create([
                 'form_id' => $form->id,
@@ -99,6 +115,7 @@ class FormSeeder extends Seeder
                 'cycle' => $definition['cycle'],
                 'subject_level' => $definition['subject_level'],
                 'published_at' => now(),
+                'state' => FormVersion::STATE_PUBLISHED,
                 'applies_from' => $definition['applies_from'] ?? null,
             ]);
             $form->update([

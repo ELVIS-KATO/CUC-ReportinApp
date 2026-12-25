@@ -359,8 +359,70 @@ The validator reports every issue it finds, not only the first. Codes:
 | `invalid_check`, `missing_check_id`, `missing_check_severity`, `missing_check_expr`, `invalid_severity` | `checks[k]…` | |
 | `invalid_pages`, `invalid_page`, `duplicate_page_no`, `unknown_page_section`, `section_in_two_pages`, `section_not_in_page` | `pages…` | |
 | `missing_sign_off_entries`, `invalid_sign_off_entry`, `invalid_sign_off_role` | `sections[i].entries…` | |
+| `missing_label` | `title.en`, `sections[i].title`, `….label`, `header[j].label` | **Phase 5 (planned, B2).** An empty English label (section 10.1). |
+| `unknown_reference` | the formula's path (`….calc`, `….default_expr`, `….visible_if`, `checks[k].expr`, `sections[i].row_checks[k].expr`) | **Phase 5 (planned, B2).** A field reference names nothing in the form. `meta: {ref}` (section 10.1). |
+| `circular_formula` | the element path of the cycle's first node (`sections[i].fields[j]`, `sections[i].columns[j]`) | **Phase 5 (planned, B2).** Calculations, starting values and conditions that depend on each other. `meta: {cycle: [node, …]}` (section 10.1). |
+| `missing_owner`, `unknown_owner` | `owner_department` | **Phase 5 (planned, B2).** Review and publish checks only (D27, section 10.1). |
+| `missing_translation` | the label's path (`title`, `….label`, `….text`, `….options[k].label`, `checks[k].message` …) | **Phase 5 (planned, B2). A warning, never an error** (L154). `meta: {locale}`. |
 
 Unknown keys are allowed: the format is open for notes and future additions. Only the removed v1 keys are refused.
+
+### 10.1 Phase 5 checks (planned, B2; L143, L144, L154)
+
+The validator gains two calls besides `issues()` and `structural()`:
+- **Review and publish checks.** They run when a version is submitted for review, when it is published, and in the builder's `issues` on save. They are the strict checks plus `missing_owner` and `unknown_owner`, given the keys of the conference's existing departments and offices.
+- **Warnings.** They are given the enabled languages other than English (today `lg`). They are returned beside the issues with `severity: "warning"` and never block anything.
+
+`issues()` (strict) gains `missing_label`, `unknown_reference` and `circular_formula`. `structural()` is unchanged, so stored versions keep loading (L120), and a draft saves on `structural()` alone (L143). Every issue may carry `severity` (`error` unless stated) and `meta`.
+
+**`missing_label`**
+- The document title: present (else `missing_title`), but with empty English text (`{"en": ""}`, or Luganda only). Path `title.en`.
+- A section title written with empty English text. Path `sections[i].title`. A section **without** a `title` key is valid: the paper prints none, as on the sign-off sections.
+- Every element with an empty or missing English `label`: fields, items, table rows, matrix rows, `heading` rows, every column (typed and table header columns) and `header` items. Path `….label`.
+- Not checked: `blank` rows, and `static_text`, which has its own `missing_text`. Options, rating end labels, page titles and sign-off entries keep their existing codes.
+- "Empty" means blank after trimming. A label is a text or `{en, …}` (section 2).
+
+**`unknown_reference`**
+- Checked in `calc`, `default_expr`, `visible_if` and check `expr` (form checks, `row_checks`, `block_checks`).
+- References are read from the parsed formula; a formula that does not parse is only `invalid_formula`.
+- `$key` must name:
+  - a field, item or table row of the form (inner block sections included);
+  - a `header` item; or
+  - a column of any matrix, church table or repeating table (row scope).
+  - Matrix row keys alone are not values.
+- `$t.c` must name a matrix, church table or repeating table section `t` with a column `c`.
+- `$t[r].c` is checked like `$t.c`. In a matrix, `r` must also be one of its row keys or `_totals`. Church-table rows (churches) and repeating-table indexes are not checked.
+- References inside `prev(...)` and `prev_year(...)` are checked too. The text arguments of host and cross-form functions (`monthly_sum('e.e1')`, `stats_metric('stats.6')`) are not.
+- One issue per distinct reference per formula. `meta.ref` is the reference as written after `$`: `"zz"`, `"g.zz"`, `"m[r9].v"`.
+
+**`circular_formula`**
+- **Nodes:** each field (by key) and each column of a matrix, church table or repeating table (`section.column`).
+- **Edges:** item A depends on node B when B is referenced in A's `calc`, `default_expr` or `visible_if` (visibility feeds calculations, L122).
+  - A section's `visible_if` is an edge from every field and column in the section (inner block sections included).
+  - A matrix row's `visible_if` is an edge from every column of its matrix.
+  - Inside a table's column formulas, `$c` naming a column of the same table is that column's node (row scope); otherwise it is the field's.
+- **Not edges:** references inside `prev()` and `prev_year()` (they read another period), and check expressions (checks compute nothing).
+- **Reports:** one issue per strongly connected group of nodes that holds a cycle, a node that references itself included.
+  - `meta.cycle` lists the group's nodes in document order.
+  - The path is the element path of the first of them (`sections[0].fields[0]`).
+
+**`missing_owner`, `unknown_owner`** (review and publish only, D27)
+- `owner_department` absent, null or empty: `missing_owner`.
+- Not exactly one key of an existing department or office of the conference (an unknown key, a list, a number): `unknown_owner`.
+- Path `owner_department`.
+
+**`missing_translation`** (warning)
+- Covers every label the Translations tab lists:
+  - the document's `title`, `subtitle`, `description`, `instruction`, `instructions` and `notes`;
+  - section `title` and `instructions`;
+  - element and column `label`, `static_text` `text`, option labels and rating end labels;
+  - `column_groups` labels, `row_label_column` labels and `totals_label`;
+  - page titles, sign-off entry labels and check messages.
+- A label given as plain text, or an object without a non-empty text for the locale, is missing.
+- Labels whose English holds no letter once `{tokens}` are removed ("12", "No.", "%") need no translation and are skipped.
+- One issue per label per locale, with `meta: {locale}`.
+
+The cases are in `tests/definition-vectors.json` (named `p5 …`). Their runners take an optional `mode: "publish"` with `unit_keys`, `locales`, `expect.warnings` and `expect.issues` (exact issues with `path`, `severity` and `meta`); the file's `about` explains them.
 
 `structural()` (section 1) reports only `missing_key`, `missing_cycle`, `missing_sections`, `unknown_cycle`, `invalid_sections`, `invalid_section`, `missing_section_key`, `duplicate_section_key`, `missing_layout`, `unknown_layout`, `blocks_nesting`, `invalid_field`, `missing_field_key`, `duplicate_field_key`, `invalid_column`, `missing_column_key`, `unknown_type`, `invalid_formula` (on `calc` and `expr`) and the check codes.
 

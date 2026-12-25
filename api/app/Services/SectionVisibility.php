@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Submission;
 use App\Models\User;
+use App\Services\Forms\VersionMove;
 
 /**
  * What a viewer sees of a report (D2, D27, D68, D74). Two independent cuts:
@@ -33,6 +34,8 @@ final class SectionVisibility
      */
     public static function filter(array $definition, array $answers, User $user, Submission $submission): array
     {
+        // L146: the answers a version move kept for fields the version no longer asks for are never read.
+        $answers = VersionMove::unread($answers);
         $keys = array_column($definition['sections'] ?? [], 'key');
         $visible = $keys;
 

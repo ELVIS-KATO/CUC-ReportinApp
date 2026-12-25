@@ -23,7 +23,8 @@ class DemoReset extends Command
         'attachments', 'draft_field_edits', 'submission_revisions', 'corrections', 'metrics',
         'submission_receipts', 'submission_changes', 'submission_signoffs', 'edit_requests', 'interventions',
         'app_notifications', 'announcement_reads', 'announcements', 'submissions', 'period_waivers', 'targets',
-        'periods', 'reporting_policies', 'form_audiences', 'form_versions', 'forms', 'device_tokens', 'delegations', 'officer_assistants',
+        'periods', 'reporting_policies', 'form_home_stats', 'form_draft_saves', 'form_version_approvals', 'form_audiences',
+        'form_versions', 'form_request_files', 'form_requests', 'forms', 'device_tokens', 'delegations', 'officer_assistants',
         'department_users', 'zone_leaders', 'postings', 'church_placements', 'district_placements', 'churches', 'districts', 'zones', 'structure_types',
         'departments', 'currencies', 'translations', 'settings', 'backups', 'audit_logs', 'users',
     ];
@@ -52,7 +53,7 @@ class DemoReset extends Command
     {
         DB::transaction(function () use ($conference) {
             $id = $conference->id;
-            DB::table('forms')->where('conference_id', $id)->update(['current_version_id' => null]);
+            DB::table('forms')->where('conference_id', $id)->update(['current_version_id' => null, 'retire_request_id' => null]);
             foreach (self::TABLES as $table) {
                 DB::table($table)->where('conference_id', $id)->delete();
             }

@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Models\Zone;
 use App\Services\AuditLogger;
 use App\Services\Export\PaperData;
+use App\Services\Forms\VersionMove;
 use App\Services\GivingAccess;
 use App\Services\NotificationService;
 use App\Services\ReceiptService;
@@ -61,6 +62,8 @@ class SubmissionController extends Controller
             'base_version' => ['nullable', 'integer', 'min:1'],
             'resolved_paths' => ['nullable', 'array'],
             'resolved_paths.*' => ['string', 'regex:/^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+){0,3}$/'],
+            // D45: the version number the client filled against (an offline save after a move).
+            'form_version' => ['nullable', 'integer', 'min:1'],
         ]);
         $submission = SubmissionService::saveDraft(
             $submission,
@@ -70,6 +73,7 @@ class SubmissionController extends Controller
             $input['changed_paths'] ?? null,
             isset($input['base_version']) ? (int) $input['base_version'] : null,
             $input['resolved_paths'] ?? null,
+            isset($input['form_version']) ? (int) $input['form_version'] : null,
         );
 
         return response()->json(['submission' => $this->present($submission, true)]);
@@ -99,6 +103,8 @@ class SubmissionController extends Controller
     {
         $this->canView($request, $submission);
         $result = SubmissionService::preview($submission);
+        // L146: answers the version no longer asks for are kept but never read back.
+        $result['answers'] = VersionMove::unread($result['answers']);
 
         // Section visibility: hidden sections' answers and "missing" markers drop out.
         if (! SectionVisibility::canSeeAll($request->user(), $submission)) {
@@ -726,6 +732,9 @@ class SubmissionController extends Controller
             [$definition, $answers] = SectionVisibility::filter(
                 $s->formVersion->definition, $s->answers ?? [], request()->user(), $s);
             $out['answers'] = $answers;
+            // D45, L146: the version the report is on, and the move to it with the new fields.
+            $out['form_version'] = $s->formVersion->version;
+            $out['version_moved'] = VersionMove::summary($s->answers ?? []);
             // Saved form-label translations are an overlay on read (L11); the version never changes.
             $out['definition'] = LabelTokens::apply(FormLabels::overlay($definition, $s->form->key, (int) $s->conference_id), $s->period);
             // L135: what the print fills into the auto fields, so the fill screen shows the same.

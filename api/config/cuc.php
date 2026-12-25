@@ -15,6 +15,9 @@ return [
     'edit_grant_hours' => ['default' => 24, 'max' => 168],
 
     // D31, D63, N2 (recommended, unconfirmed: a warning, not a block): the usual number of holders per post.
+    // Phase 5 (design section 6): the version written into a form export file (`app_version`).
+    'app_version' => env('CUC_APP_VERSION', '1.0.0'),
+
     'usual_pattern' => [
         'zone' => ['zone_leader' => 1],
         'district' => ['district_pastor' => 1],

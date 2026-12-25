@@ -13,11 +13,15 @@ use Illuminate\Http\Request;
 
 class FormController extends Controller
 {
-    /** Published forms with the periods a reporter can file for (open or due windows). */
+    /**
+     * Forms open for new reports today (L145: published, or retired from a later date). With
+     * `?include_retired=1` every readable form, retired ones included, for lists of old reports.
+     */
     public function index(Request $request): JsonResponse
     {
+        $request->validate(['include_retired' => ['nullable', 'boolean']]);
         $forms = Form::query()
-            ->where('status', 'published')
+            ->when($request->boolean('include_retired'), fn ($q) => $q->readable(), fn ($q) => $q->openNow())
             ->whereNotNull('current_version_id')
             ->orderBy('key')
             ->get();
@@ -32,6 +36,8 @@ class FormController extends Controller
             'subject_level' => $f->subject_level,
             'department' => $f->department?->name,
             'owned' => $f->department_id !== null && $ownedDepartments->contains($f->department_id),
+            'status' => $f->status,
+            'retired_from' => $f->retired_from?->toDateString(),
         ])->values();
 
         // ?grouped=1: selector grouped under Monthly / Quarterly / Bi-annual, always present; Weekly
@@ -73,6 +79,8 @@ class FormController extends Controller
                 'cycle' => $form->cycle,
                 'subject_level' => $form->subject_level,
                 'version' => $version->version,
+                'status' => $form->status,
+                'retired_from' => $form->retired_from?->toDateString(),
             ],
             // Saved form-label translations are an overlay on read (L11); the version never changes.
             'definition' => FormLabels::overlay(is_array($version->definition) ? $version->definition : [], $form->key, (int) $form->conference_id),

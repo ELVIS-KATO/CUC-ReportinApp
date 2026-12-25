@@ -97,9 +97,9 @@ test('publishing holds a definition to every v2 rule; the engine runs a stored v
     $old = [
         'schema_version' => 2, 'key' => 'old', 'title' => ['en' => 'OLD'], 'subject_level' => 'district', 'cycle' => 'monthly', 'entry_mode' => 'district',
         'sections' => [['key' => 's', 'layout' => 'fields', 'fields' => [
-            ['key' => 'c', 'type' => 'single_choice'],
-            ['key' => 'n', 'type' => 'integer', 'min' => '0'],
-            ['key' => 'd', 'type' => 'integer', 'default_expr' => 'sum('],
+            ['key' => 'c', 'type' => 'single_choice', 'label' => ['en' => 'Choice']],
+            ['key' => 'n', 'type' => 'integer', 'min' => '0', 'label' => ['en' => 'Number']],
+            ['key' => 'd', 'type' => 'integer', 'default_expr' => 'sum(', 'label' => ['en' => 'Start']],
         ]]],
     ];
     expect(array_column(DefinitionValidator::issues($old), 'code'))->toBe(['missing_options', 'invalid_range', 'invalid_formula'])

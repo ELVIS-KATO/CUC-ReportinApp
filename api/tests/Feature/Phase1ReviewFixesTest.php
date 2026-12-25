@@ -658,13 +658,26 @@ test('publishing in the builder syncs filler and sign-off, refuses a bad applies
     $form = Form::withoutGlobalScope('conference')->where('key', 'youth_q')->firstOrFail();
     $definition = rfWithin(fn () => $form->currentVersion->definition);
 
-    $this->putJson('/api/v1/design/forms/youth_q/draft', ['definition' => ['applies_from' => '2027-13-01'] + $definition], rfh($admin))
-        ->assertStatus(422)->assertJsonPath('error.code', 'definition_invalid');
+    // Phase 5 (L143): a draft saves on the structural checks; a bad date comes back as an issue
+    // and blocks submitting it for review.
+    $saved = $this->putJson('/api/v1/design/forms/youth_q/draft', ['definition' => ['applies_from' => '2027-13-01'] + $definition], rfh($admin))->assertOk();
+    expect(collect($saved->json('issues'))->pluck('code')->all())->toContain('invalid_applies_from');
+    $this->postJson('/api/v1/design/forms/youth_q/submit-review', [], rfh($admin))->assertStatus(422)->assertJsonPath('error.code', 'definition_invalid');
     $this->putJson('/api/v1/design/forms/youth_q/draft', ['definition' => ['applies_from' => '2020-01-01'] + $definition], rfh($admin))->assertOk();
+    $owner = $this->makeUser('departmental_director');
+    $this->postToUnit($owner, 'youth_chaplaincy_music');
+    $approve = function () use ($admin, $owner, $form) {
+        $this->postJson('/api/v1/design/forms/youth_q/submit-review', [], rfh($admin))->assertOk();
+        $draft = rfWithin(fn () => $form->fresh()->draftVersion());
+        $this->postJson("/api/v1/form-reviews/{$draft->id}/approve", ['checksum' => $draft->checksum, 'applies_to_current_period' => false], rfh($owner))->assertCreated();
+    };
+    $approve();
     $this->postJson('/api/v1/design/forms/youth_q/publish', [], rfh($admin))->assertStatus(422)->assertJsonPath('error.code', 'invalid_applies_from');
+    $this->postJson('/api/v1/design/forms/youth_q/withdraw-review', [], rfh($admin))->assertOk();
 
     $next = ['applies_from' => null, 'requires_sign_off' => true, 'filler' => 'pastorate', 'due_rule' => ['offset_days' => 12]] + $definition;
     $this->putJson('/api/v1/design/forms/youth_q/draft', ['definition' => $next], rfh($admin))->assertOk();
+    $approve();
     $this->postJson('/api/v1/design/forms/youth_q/publish', [], rfh($admin))->assertOk();
     $fresh = $form->fresh();
     expect($fresh->requires_sign_off)->toBeTrue()

@@ -224,10 +224,15 @@ test('the form builder stores drafts as v2 and reports issues with codes', funct
     $bad = $definition;
     $bad['sections'][0]['rows'][] = ['key' => 'pick_bad', 'type' => 'single_choice', 'label' => ['en' => 'Pick']];
     $bad['print'] = ['font_pt' => 6];
-    $response = $this->putJson('/api/v1/design/forms/youth_q/draft', ['definition' => $bad], v2Headers($admin))
-        ->assertStatus(422)->assertJsonPath('error.code', 'definition_invalid');
-    expect(array_column($response->json('error.details'), 'code'))->toEqualCanonicalizing(['invalid_font_pt', 'missing_options'])
-        ->and(array_column($response->json('error.details'), 'path'))->toContain('print.font_pt');
+    // Phase 5 (L143): a draft saves on the structural checks; the strict issues come back with it.
+    $response = $this->putJson('/api/v1/design/forms/youth_q/draft', ['definition' => $bad], v2Headers($admin))->assertOk();
+    $errors = collect($response->json('issues'))->where('severity', 'error');
+    expect($errors->pluck('code')->all())->toEqualCanonicalizing(['invalid_font_pt', 'missing_options'])
+        ->and($errors->pluck('path')->all())->toContain('print.font_pt');
+    $structural = $bad;
+    $structural['sections'][0]['rows'][] = ['type' => 'integer', 'label' => ['en' => 'No key']];
+    $this->putJson('/api/v1/design/forms/youth_q/draft', ['definition' => $structural], v2Headers($admin))
+        ->assertStatus(422)->assertJsonPath('error.code', 'definition_invalid')->assertJsonPath('error.details.0.code', 'missing_field_key');
 });
 
 test('the upgrader runs once per read and never changes a v2 row', function () {

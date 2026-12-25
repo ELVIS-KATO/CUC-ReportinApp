@@ -111,7 +111,8 @@ export function useOrgDirectory(options: { includeRetired?: boolean } = {}) {
   });
 }
 
-export type Department = { id: number; key: string; name: string; members: number };
+/** `kind` is department or office (an officer's office, D27); older responses may omit it. */
+export type Department = { id: number; key: string; name: string; members: number; kind?: 'department' | 'office' | string };
 
 export function useDepartments() {
   return useQuery({
@@ -181,6 +182,17 @@ export function useTargets(form?: string) {
   });
 }
 
+export type AuditLogRow = {
+  id: number;
+  action: string;
+  subject_type: string | null;
+  subject_id: string | null;
+  created_at: string;
+  user?: { name: string } | null;
+  /** `{before, after, ...}` (docs/p5/DESIGN.md 7); null on older rows. */
+  meta?: Record<string, unknown> | null;
+};
+
 export function useAuditLogs(params: { action?: string; user_id?: number; page?: number }) {
   const qs = new URLSearchParams();
   if (params.action) qs.set('action', params.action);
@@ -188,7 +200,7 @@ export function useAuditLogs(params: { action?: string; user_id?: number; page?:
   qs.set('page', String(params.page ?? 1));
   return useQuery({
     queryKey: ['admin-audit', params],
-    queryFn: () => api<{ data: { id: number; action: string; subject_type: string | null; subject_id: string | null; created_at: string; user?: { name: string } | null }[]; meta: { last_page: number } }>(`admin/audit-logs?${qs}`),
+    queryFn: () => api<{ data: AuditLogRow[]; meta: { last_page: number } }>(`admin/audit-logs?${qs}`),
   });
 }
 

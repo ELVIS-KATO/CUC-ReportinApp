@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { FontSize, Fonts, Radius, type Theme } from '../../../constants/theme';
 import { useTheme } from '../../../lib/theme';
+import { useViewportWidth } from '../../../lib/viewport';
 import { Combobox } from '../../../ui/Combobox';
 import { fieldBox } from '../../../ui/field';
 import { NeuCheckbox } from '../../../ui/NeuCheckbox';
@@ -34,7 +35,7 @@ export function FieldControl({ field, value, onChange, onToggleNa, na, locked, r
   const { t, i18n } = useTranslation();
   const { theme } = useTheme();
   const [focused, setFocused] = useState(false);
-  const { width } = useWindowDimensions();
+  const width = useViewportWidth();
   const layout = fillLayout(width);
   const type = normType(field.type);
   const inputHeight = compact && !layout.fixedChrome ? 40 : layout.inputMinHeight;

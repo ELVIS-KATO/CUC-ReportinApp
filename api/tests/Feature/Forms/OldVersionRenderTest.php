@@ -29,14 +29,17 @@ function b2pIn(callable $fn): mixed
     return app(CurrentConference::class)->within(test()->cuc()->id, $fn);
 }
 
-/** The definition published as FormSeeder publishes a file, under the test key. */
-function b2pPublish(string $path): FormVersion
+/**
+ * The definition published as FormSeeder publishes a file, under the test key. The frozen v1 file
+ * is published the way the seeder publishes a history file (structural checks only, L144).
+ */
+function b2pPublish(string $path, bool $historical = false): FormVersion
 {
     $definition = json_decode((string) file_get_contents($path), true, flags: JSON_THROW_ON_ERROR);
     $definition['key'] = B2P_KEY;
 
-    return b2pIn(function () use ($definition) {
-        (new ReflectionMethod(FormSeeder::class, 'publish'))->invoke(new FormSeeder, $definition);
+    return b2pIn(function () use ($definition, $historical) {
+        (new ReflectionMethod(FormSeeder::class, 'publish'))->invoke(new FormSeeder, $definition, $historical);
 
         $form = Form::query()->where('key', B2P_KEY)->firstOrFail();
 
@@ -113,7 +116,7 @@ function b2pOutputs(Submission $submission, User $viewer): array
 }
 
 test('a report sent on v1 renders the same after v2 is published; new drafts get v2, open v1 drafts stay and send', function () {
-    $v1 = b2pPublish(__DIR__.'/../../Fixtures/forms-v1/district_monthly.json');
+    $v1 = b2pPublish(__DIR__.'/../../Fixtures/forms-v1/district_monthly.json', true);
     $form = $v1->form;
     $october = b2pMonth(10);
     expect($v1->version)->toBe(1)
@@ -170,7 +173,7 @@ test('a report sent on v1 renders the same after v2 is published; new drafts get
 });
 
 test('a v1 report reads as v2 through the version it was filled on (L106)', function () {
-    $v1 = b2pPublish(__DIR__.'/../../Fixtures/forms-v1/district_monthly.json');
+    $v1 = b2pPublish(__DIR__.'/../../Fixtures/forms-v1/district_monthly.json', true);
     $read = b2pIn(fn () => FormVersion::query()->findOrFail($v1->id))->definition;
 
     expect($read['schema_version'])->toBe(2)

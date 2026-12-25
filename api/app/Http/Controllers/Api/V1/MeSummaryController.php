@@ -172,7 +172,8 @@ class MeSummaryController extends Controller
         foreach ($wanted as [$form, $period, $subject]) {
             $submission = $first->get($form->id);
             // Not due when nothing can start: the subject is not listed on the period's start (L83).
-            if (! $submission && ! SubmissionService::subjectListed($subject, $period->starts_on->toDateString(), (int) $user->conference_id)) {
+            if (! $submission && (! $form->isOpenFor($period)
+                || ! SubmissionService::subjectListed($subject, $period->starts_on->toDateString(), (int) $user->conference_id))) {
                 continue;
             }
             if ($submission) {

@@ -11,6 +11,7 @@ use App\Models\Period;
 use App\Models\Submission;
 use App\Models\User;
 use App\Models\Zone;
+use App\Services\Forms\HomeCards;
 use App\Services\Structure\StructureTimeline;
 use App\Support\ConferenceClock;
 use App\Support\FiscalCalendar;
@@ -100,14 +101,17 @@ final class DashboardService
         return $source['field'] !== null ? $source['form'] : null;
     }
 
-    /** @return array<string, mixed> */
-    public static function build(User $user, ?Period $period = null, ?int $zoneFilter = null, ?string $scope = null): array
+    /**
+     * @param  string  $locale  the language of the Home statistics' labels (D41)
+     * @return array<string, mixed>
+     */
+    public static function build(User $user, ?Period $period = null, ?int $zoneFilter = null, ?string $scope = null, string $locale = 'en'): array
     {
-        return $user->withPostingMemo(fn () => (new self($user))->run($period, $zoneFilter, $scope));
+        return $user->withPostingMemo(fn () => (new self($user))->run($period, $zoneFilter, $scope, $locale));
     }
 
     /** @return array<string, mixed> */
-    private function run(?Period $period, ?int $zoneFilter, ?string $scope): array
+    private function run(?Period $period, ?int $zoneFilter, ?string $scope, string $locale): array
     {
         $view = $this->roleView($scope);
         $period ??= $this->currentQuarterPeriod();
@@ -145,8 +149,31 @@ final class DashboardService
             'districts' => in_array($view, ['zone', 'conference'], true)
                 ? $this->districtBreakdown($forms, $districtIds)
                 : null,
+            'home_stats' => $view === 'department' ? $this->homeStats($forms, $districtIds, $zoneIds, $period, $locale) : null,
             // District scope only: pastors see their own district and its churches, nothing else.
         ], fn ($v) => $v !== null);
+    }
+
+    /**
+     * The Home statistics of the forms the department owns (D41, L149): their active cards over the
+     * view's scope, as of the end of the chosen quarter (or today, when that is earlier).
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function homeStats(Collection $forms, Collection $districtIds, Collection $zoneIds, ?Period $period, string $locale): array
+    {
+        $conferenceId = (int) $this->user->conference_id;
+        $today = ConferenceClock::today($conferenceId);
+        $end = $period?->ends_on->toDateString();
+        $anchor = $end !== null && $end < $today ? $end : $today;
+        $ids = $districtIds->flip();
+
+        return HomeCards::forDashboard(
+            $forms,
+            $this->districts->filter(fn ($d) => isset($ids[$d->id]))->values(),
+            $this->zones->whereIn('id', $zoneIds)->values(),
+            $anchor, $locale, $conferenceId,
+        );
     }
 
     /** The structure on the date (L17): each district's zone then and whether it is listed. */
@@ -232,7 +259,8 @@ final class DashboardService
 
     private function publishedForms(): Collection
     {
-        return $this->forms->where('status', 'published')->values();
+        // Readable (L145): a retired form's old reports still count on every dashboard.
+        return $this->forms->whereIn('status', Form::READABLE)->values();
     }
 
     /** Any-status form row by key (the figure forms need not be published). */

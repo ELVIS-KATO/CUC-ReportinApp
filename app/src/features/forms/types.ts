@@ -60,6 +60,11 @@ export type FieldDef = {
   blank_as_zero?: boolean;
   /** decimal, percent, calculated: places the print rounds to (0 to 6, L128). Default 1 for a percent, 2 otherwise. */
   decimals?: number;
+  /** v2 keys the builder edits (docs/form-definition-v2.md 6.1, tests/definition-keys.json). */
+  carry_from?: string;
+  running_total?: boolean;
+  suggest_from?: { form: string; path: string };
+  _notes?: string;
 };
 
 export type ColumnDef = FieldDef;
@@ -105,7 +110,13 @@ export type SectionDef = {
   min_rows?: number;
   totals_label?: Label;
   block_sections?: SectionDef[];
-  derive_rows?: { from: string; columns?: Record<string, string> };
+  derive_rows?: { from: string; columns?: Record<string, string>; copy?: string[] };
+  personal_data?: 'giving';
+  row_numbers?: boolean;
+  require_church_rows?: boolean;
+  row_checks?: unknown[];
+  block_checks?: unknown[];
+  _notes?: string;
 };
 
 export type FormDefinition = {
@@ -122,6 +133,19 @@ export type FormDefinition = {
   /** Optional numbered pages of the paper (D22). */
   pages?: { no: number; title?: Label; sections: string[] }[];
   checks?: unknown[];
+  display_name?: string | null;
+  subtitle?: Label;
+  description?: Label;
+  instruction?: Label;
+  instructions?: Label;
+  notes?: Label;
+  applies_from?: string | null;
+  due_rule?: { offset_days?: number } | null;
+  requires_sign_off?: boolean;
+  filler?: 'pastorate' | 'treasury';
+  row_statuses?: boolean;
+  header?: FieldDef[];
+  _notes?: string;
   /** The paper layout (D9, D30): a landscape form suggests turning the phone. */
   print?: { paper?: 'A4'; orientation?: 'portrait' | 'landscape'; font_pt?: number; margins_mm?: number | { top?: number; right?: number; bottom?: number; left?: number } };
 };

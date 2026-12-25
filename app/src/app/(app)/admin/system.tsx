@@ -4,7 +4,8 @@ import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-na
 import { useTranslation } from 'react-i18next';
 
 import { Colors, FontSize } from '../../../constants/theme';
-import { useAuditLogs, type CsvPreviewRow } from '../../../features/admin/api';
+import { useAuditLogs, type AuditLogRow, type CsvPreviewRow } from '../../../features/admin/api';
+import { AuditDetail } from '../../../features/admin/AuditDetail';
 import { pickFileWeb, postFile } from '../../../features/admin/upload';
 import { importRowMessages } from '../../../features/structure/model';
 import { api } from '../../../lib/api';
@@ -49,6 +50,7 @@ function AuditTab() {
   const [action, setAction] = useState('');
   const [page, setPage] = useState(1);
   const { data, isLoading } = useAuditLogs({ action: action || undefined, page });
+  const [open, setOpen] = useState<AuditLogRow | null>(null);
 
   return (
     <>
@@ -62,11 +64,14 @@ function AuditTab() {
       />
       {isLoading ? <SkeletonBlock lines={5} /> : null}
       {(data?.data ?? []).map((l) => (
-        <GlassCard key={l.id} style={styles.row}>
-          <Text style={[styles.name, { color: theme.text }]}>{l.action}</Text>
-          <Text style={[styles.meta, { color: theme.textSoft }]}>{l.user?.name ?? t('admin.system_actor')}{l.subject_type ? ` · ${l.subject_type}#${l.subject_id}` : ''} · {l.created_at}</Text>
-        </GlassCard>
+        <Pressable key={l.id} accessibilityRole="button" accessibilityLabel={`${l.action}: ${t('builder.audit.open')}`} onPress={() => setOpen(l)}>
+          <GlassCard style={styles.row}>
+            <Text style={[styles.name, { color: theme.text }]}>{l.action}</Text>
+            <Text style={[styles.meta, { color: theme.textSoft }]}>{l.user?.name ?? t('admin.system_actor')}{l.subject_type ? ` · ${l.subject_type}#${l.subject_id}` : ''} · {l.created_at}</Text>
+          </GlassCard>
+        </Pressable>
       ))}
+      <AuditDetail row={open} onClose={() => setOpen(null)} />
       <View style={styles.btnRow}>
         <NeuButton title={t('common.prev')} disabled={page <= 1} onPress={() => setPage((p) => p - 1)} />
         <Text style={[styles.meta, { color: theme.textSoft }]}>{t('common.page_x_of_y', { page, total: data?.meta?.last_page ?? 1 })}</Text>

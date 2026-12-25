@@ -14,7 +14,7 @@
   "subject_level": "district",
   "entry_mode": "both",
   "applies_from": "2027-01-01",
-  "owner_department": null,
+  "owner_department": "president",
   "row_statuses": true,
   "header": [
     {

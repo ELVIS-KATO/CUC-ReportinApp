@@ -15,6 +15,8 @@ use App\Http\Controllers\Api\V1\DistrictController;
 use App\Http\Controllers\Api\V1\DistrictReportsController;
 use App\Http\Controllers\Api\V1\ExportController;
 use App\Http\Controllers\Api\V1\FormController;
+use App\Http\Controllers\Api\V1\FormRequestController;
+use App\Http\Controllers\Api\V1\FormReviewController;
 use App\Http\Controllers\Api\V1\InterventionController;
 use App\Http\Controllers\Api\V1\MeSummaryController;
 use App\Http\Controllers\Api\V1\MyFormsController;
@@ -244,15 +246,47 @@ Route::middleware(['auth:sanctum', 'conference'])->group(function () {
             Route::delete('admin/announcements/{announcement}', [Admin\CommsAdminController::class, 'destroyAnnouncement'])->whereNumber('announcement');
         });
         Route::post('admin/reminders', [Admin\CommsAdminController::class, 'sendReminder'])->middleware('permission:reminders.send');
+        // Phase 5: the owner's review of a form version (forms.request plus owner membership, L141).
+        Route::middleware('permission:forms.request')->group(function () {
+            Route::get('form-reviews', [FormReviewController::class, 'index']);
+            Route::get('form-reviews/{versionId}', [FormReviewController::class, 'show'])->whereNumber('versionId');
+            Route::post('form-reviews/{versionId}/approve', [FormReviewController::class, 'approve'])->whereNumber('versionId');
+            Route::post('form-reviews/{versionId}/request-changes', [FormReviewController::class, 'requestChanges'])->whereNumber('versionId');
+            // B5 (D4, L155): the unit's requests to the IT admin, with paper scans.
+            Route::get('form-requests', [FormRequestController::class, 'index']);
+            Route::post('form-requests', [FormRequestController::class, 'store']);
+            Route::post('form-requests/{id}/files', [FormRequestController::class, 'storeFile'])->whereNumber('id');
+            Route::delete('form-requests/{id}/files/{file}', [FormRequestController::class, 'destroyFile'])->whereNumber(['id', 'file']);
+            Route::post('form-requests/{id}/withdraw', [FormRequestController::class, 'withdraw'])->whereNumber('id');
+        });
+        // A request's scan: for the requesting unit and for the IT admin (checked in the controller).
+        Route::get('form-requests/{id}/files/{file}', [FormRequestController::class, 'showFile'])->whereNumber(['id', 'file']);
         Route::middleware('permission:forms.design')->group(function () {
             Route::get('design/forms', [Admin\DesignController::class, 'forms']);
             Route::post('design/forms', [Admin\DesignController::class, 'storeForm']);
+            // B9 (design section 6): a form file is imported only ever as a draft.
+            Route::post('design/forms/import', [Admin\DesignController::class, 'import']);
             Route::get('design/forms/{form:key}', [Admin\DesignController::class, 'show']);
+            Route::post('design/forms/{form:key}/duplicate', [Admin\DesignController::class, 'duplicate']);
+            Route::get('design/forms/{form:key}/export', [Admin\DesignController::class, 'export']);
+            // B10 (L151): the paper model of sample answers; nothing is stored.
+            Route::post('design/forms/{form:key}/paper-preview', [Admin\DesignController::class, 'paperPreview']);
+            // B11 (D41, L149): the Home statistics and their cards; never a giving field.
+            Route::put('design/forms/{form:key}/home-stats', [Admin\DesignController::class, 'homeStats']);
+            Route::post('design/forms/{form:key}/home-preview', [Admin\DesignController::class, 'homePreview']);
             Route::put('design/forms/{form:key}/draft', [Admin\DesignController::class, 'saveDraft']);
+            Route::post('design/forms/{form:key}/submit-review', [Admin\DesignController::class, 'submitReview']);
+            Route::post('design/forms/{form:key}/withdraw-review', [Admin\DesignController::class, 'withdrawReview']);
+            Route::get('design/forms/{form:key}/impact', [Admin\DesignController::class, 'impact']);
             Route::post('design/forms/{form:key}/publish', [Admin\DesignController::class, 'publish']);
+            Route::post('design/forms/{form:key}/retire', [Admin\DesignController::class, 'retire']);
+            Route::post('design/forms/{form:key}/unretire', [Admin\DesignController::class, 'unretire']);
             Route::delete('design/forms/{form:key}/draft', [Admin\DesignController::class, 'discardDraft']);
             Route::get('design/templates', [Admin\DesignController::class, 'templates']);
             Route::post('design/formula/test', [Admin\DesignController::class, 'testFormula']);
+            Route::get('design/requests', [Admin\DesignRequestController::class, 'index']);
+            Route::post('design/requests/{id}/accept', [Admin\DesignRequestController::class, 'accept'])->whereNumber('id');
+            Route::post('design/requests/{id}/decline', [Admin\DesignRequestController::class, 'decline'])->whereNumber('id');
         });
         // Phase 2B: CUC's structure managed by the IT admin (D29, D38, D42, L17-L22).
         Route::middleware('permission:structure.manage')->prefix('admin/structure')->group(function () {

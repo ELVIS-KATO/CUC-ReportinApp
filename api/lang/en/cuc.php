@@ -99,6 +99,10 @@ return [
         'key_taken' => 'A form with this key already exists (keys are never reused).',
         'draft_exists' => 'This form already has an unpublished version.',
         'request_closed' => 'This request is closed.',
+        'too_many_files' => 'A request takes at most 10 files.',
+        'form_retired' => 'This form is retired for that period, so no new report can be started. A report already started can still be finished and sent.',
+        'not_published' => 'This form has never been published.',
+        'invalid_period' => 'Choose a period of the form\'s cycle that has not ended.',
     ],
 
     'password_reset' => [
@@ -201,6 +205,18 @@ return [
         'form_review_decided' => [
             'title' => ':form version :version: :decision',
             'body' => ':unit: :note',
+        ],
+        'form_request_made' => [
+            'title' => 'New form request: :title',
+            'body' => ':unit asks for a :kind request.',
+        ],
+        'form_request_decided' => [
+            'title' => 'Your form request was :decision',
+            'body' => ':title. :note',
+        ],
+        'form_version_moved' => [
+            'title' => ':form changed',
+            'body' => 'Your draft for :subject (:period) now uses version :to_version of the form. New fields are highlighted.',
         ],
         'intervention_decided' => [
             'title' => 'Technical access :decision',

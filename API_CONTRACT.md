@@ -31,7 +31,7 @@ The agreed contract between `api/` and `app/`. The backend engineer documents ev
 
 ## Phase 5: form builder, owner requests and approval, retirement, Home statistics (planned, 2026-12-25)
 
-Design: `docs/p5/DESIGN.md` (Lead decisions L141 to L159). **Status: B1 to B4 built (2026-12-25): version states and the immutability guard, the P5 validation codes, draft saves on the structural checks with `form_draft_saves` and the keyed diff, submit, withdraw, approve, request changes, the publish gate and `impact`. Not built yet: B5 to B11 (requests, retirement, duplicate, export and import, the D45 move of drafts, ticks, paper and Home previews, Home statistics). Until B7, `moved_drafts` is always 0 and no draft moves; until B8 and B11, staged settings are shown in the review but not applied at approval; until B11, `home_cards` is `[]`.** Each other subsection is still the plan. Each subsection names its build step (B1 to B11, design section 9). Requirements: D2, D4, D19, D24, D27, D41, D43, D45, D51. The definition format is `docs/form-definition-v2.md`; its section 10 lists the new validation codes. Shared test files: `tests/definition-vectors.json` (cases named `p5 …`), `tests/definition-keys.json`, `tests/form-export-vectors.json`.
+Design: `docs/p5/DESIGN.md` (Lead decisions L141 to L159). **Status: B1 to B5 built (2026-12-25): version states and the immutability guard, the P5 validation codes, draft saves on the structural checks with `form_draft_saves` and the keyed diff, submit, withdraw, approve, request changes, the publish gate and `impact`; form requests with their scans, accept and decline (B5). Not built yet: B6 to B11 (retirement, duplicate, export and import, the D45 move of drafts, ticks, paper and Home previews, Home statistics). Until B7, `moved_drafts` is always 0 and no draft moves; until B8 and B11, staged settings are shown in the review but not applied at approval; until B11, `home_cards` is `[]`.** Each other subsection is still the plan. Each subsection names its build step (B1 to B11, design section 9). Requirements: D2, D4, D19, D24, D27, D41, D43, D45, D51. The definition format is `docs/form-definition-v2.md`; its section 10 lists the new validation codes. Shared test files: `tests/definition-vectors.json` (cases named `p5 …`), `tests/definition-keys.json`, `tests/form-export-vectors.json`.
 
 Errors use the baseline envelope `{error: {code, message, details}}`. Times are ISO 8601 in conference time. A unit is a row of `departments`: a department (`kind: department`) or an officer's office (`kind: office`). `unit_key` is its `key`.
 
@@ -234,8 +234,16 @@ Unchanged: `GET /design/templates`, `POST /design/formula/test`.
 - A soft delete, only while the request is `open` (else `409 request_closed`), by members of the request's unit.
 
 **`POST /form-requests/{id}/withdraw`** → `{request}`.
-- `open`, `building`, `in_review` or `approved` → `withdrawn`. A linked version in review goes back to `draft`.
+- `open`, `building`, `in_review` or `approved` → `withdrawn`. A linked version in review goes back to `draft` (audited as `form.review.withdraw` with `request_id`).
 - From any other status: `409 request_closed`.
+- A withdrawn or declined request no longer carries its version: a first version then needs another `new` request to be submitted (`422 owner_request_required`).
+
+**As built (B5):**
+- Order of the refusals: `404 not_found` (unknown request or file), `403 forbidden` (not a member of the request's unit), `409 request_closed`, `422 validation_failed`, `422 too_many_files`.
+- A "member of the unit" holds `forms.request`, is no IT admin or system owner, and has a current unit posting there (the owner-member rule of L141, applied to the requesting unit).
+- `name` is the uploaded file name without its path or control characters, at most 255 characters. A removed file is soft-deleted; its stored copy is kept (nothing is deleted).
+- `accept` and `decline` set `decided_by` and `decided_at`; only `decline` sets `decision_note` and tells the unit (`form_request_decided`, to every current member of the unit).
+- Audit `meta`: `form_request.create` adds `kind`, `unit` and `form` (keys); `form_request.decline` adds `note`.
 
 ### Reviews (`forms.request` plus owner membership; B4, L141, L148)
 

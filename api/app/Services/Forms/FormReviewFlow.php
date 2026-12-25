@@ -191,6 +191,10 @@ final class FormReviewFlow
             }
         } else {
             $request = $draft->request_id ? FormRequest::query()->whereKey($draft->request_id)->first() : null;
+            // A request the unit withdrew (or the IT admin declined) no longer carries the version.
+            if ($request?->isClosed()) {
+                $request = null;
+            }
             if ($request === null && $first) {
                 $request = FormRequest::query()->where('form_id', $form->id)->where('kind', 'new')
                     ->whereIn('status', self::LINKABLE)->orderByDesc('id')->first();

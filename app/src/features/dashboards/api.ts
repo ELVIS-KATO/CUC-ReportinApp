@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 
 import { api } from '../../lib/api';
+import type { HomeCard } from '../builder/api';
 
 export type Dashboard = {
   role_view: 'district' | 'zone' | 'conference' | 'department' | 'delegated';
@@ -30,6 +31,8 @@ export type Dashboard = {
   membership_by_zone?: { zone_id: number; code: string; name: string; membership: number; share_pct: number }[];
   tithe_by_church?: { church_id: number; name: string; received: number; remitted: number }[];
   membership_by_church?: { church_id: number; name: string; membership: number }[];
+  /** D41: the department's chosen Home statistics, only for role_view 'department'. */
+  home_stats?: HomeCard[];
 };
 
 export function useDashboard(params?: { period?: number; zone?: number; scope?: 'district' | 'zone' }) {

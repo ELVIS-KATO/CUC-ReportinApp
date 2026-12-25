@@ -127,6 +127,8 @@ final class FormReviewFlow
                 if ($request && ! $request->isClosed()) {
                     $request->update(['status' => FormRequest::APPROVED]);
                 }
+                // L147: ticks staged on the version apply once its owner approves it.
+                FormAudiences::applyStaged($form, $version, $approval, $user);
             } else {
                 $version->update(['state' => FormVersion::STATE_DRAFT]);
                 self::requestBack($version);

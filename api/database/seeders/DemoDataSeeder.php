@@ -20,6 +20,7 @@ use App\Support\Access;
 use App\Support\CurrentConference;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
@@ -315,6 +316,7 @@ class DemoDataSeeder extends Seeder
             return;
         }
 
+        $notificationsBefore = (int) DB::table('app_notifications')->max('id');
         try {
             $violations = SubmissionService::preview($submission)['violations'] ?? [];
             $warningIds = array_column(array_filter($violations, fn ($v) => $v['severity'] === 'warning'), 'id');
@@ -334,9 +336,7 @@ class DemoDataSeeder extends Seeder
         if ($at->gt(now())) {
             $at = now()->subHours(rand(2, 50));
         }
-        $submission->submitted_at = $at;
-        $submission->is_late = $late;
-        $submission->save();
+        $submission = $this->backdateSend($submission, $at, $late, $notificationsBefore);
 
         if ($mod === 3) {
             // Returned for correction with a plausible officer note.
@@ -351,6 +351,55 @@ class DemoDataSeeder extends Seeder
         }
 
         $this->stats['submitted']++;
+    }
+
+    /**
+     * Move one just-made send to $at, with everything the send wrote at the same moment, so the
+     * demo shows one date per send: the submission's sent times, the send's history row, the
+     * treasurer's confirmation, the "report submitted" notifications and the metrics. The draft
+     * work (the submission's creation and its church rows) moves to a little before the send; the
+     * edit window keeps its length. Audit log rows are never changed: they record when the seeder
+     * ran. Demo data only.
+     */
+    private function backdateSend(Submission $submission, Carbon $at, bool $late, int $notificationsBefore): Submission
+    {
+        $sentAt = $submission->submitted_at;
+        $shift = fn ($value) => $value === null ? null : $at->copy()->addSeconds((int) $sentAt->diffInSeconds($value));
+        $started = $at->copy()->subHours(rand(2, 30));
+        $id = $submission->id;
+
+        DB::table('submissions')->where('id', $id)->update([
+            'submitted_at' => $at,
+            'first_submitted_at' => $shift($submission->first_submitted_at),
+            'edit_window_ends_at' => $shift($submission->edit_window_ends_at),
+            'finalised_at' => $shift($submission->finalised_at),
+            'is_late' => $late,
+            'created_at' => $started,
+            'updated_at' => $at,
+        ]);
+
+        // The send's history row (submit or resubmit), the latest version.
+        $version = DB::table('submission_revisions')->where('submission_id', $id)->max('version');
+        DB::table('submission_revisions')->where('submission_id', $id)->where('version', $version)
+            ->whereIn('action', ['submit', 'resubmit'])
+            ->update(['created_at' => $at, 'updated_at' => $at]);
+
+        // The treasurer's confirmation, which the send is (D3).
+        DB::table('submission_signoffs')->where('submission_id', $id)->whereNull('cleared_at')
+            ->where('user_id', $submission->submitted_by)
+            ->update(['signed_at' => $at, 'created_at' => $at, 'updated_at' => $at]);
+
+        DB::table('app_notifications')->where('id', '>', $notificationsBefore)
+            ->whereIn('type', ['report_submitted', 'report_resubmitted'])
+            ->where('data->submission_id', $id)
+            ->update(['created_at' => $at, 'updated_at' => $at]);
+
+        DB::table('metrics')->where('submission_id', $id)->update(['created_at' => $at, 'updated_at' => $at]);
+
+        DB::table('submission_rows')->where('submission_id', $id)
+            ->update(['row_updated_at' => $started, 'created_at' => $started, 'updated_at' => $started]);
+
+        return $submission->refresh();
     }
 
     private function returnNote(string $formKey): string

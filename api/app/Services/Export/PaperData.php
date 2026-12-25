@@ -238,7 +238,7 @@ final class PaperData
             'subtitle' => $subtitle,
             'title_block' => count($titleBlock),
             'meta_lines' => 2,
-        ]);
+        ], $locale);
 
         return [
             'model' => self::MODEL,

@@ -310,3 +310,46 @@ test('a grid row label the definition gives no width takes the room the figures 
         // The month columns keep room for their figures and headers.
         ->and(min(array_slice($points($grown), 1)))->toBeGreaterThan(60.0);
 });
+
+test('a sign-off row is estimated with the words the print shows, in the print\'s language (R3-4)', function (string $locale, ?string $confirmed) {
+    if ($confirmed !== null) {
+        app('translator')->addLines(['print.confirmed' => $confirmed], $locale, 'cuc');
+    }
+    $model = ppIn(fn () => PaperData::build(ppMonthlyV1(1)->fresh(), $this->makeUser('president'), $locale));
+    $page = $model['page'];
+    $size = (float) $page['font_pt'];
+    $width = ($page['width_mm'] - $page['margins_mm']['left'] - $page['margins_mm']['right']) * 72 / 25.4;
+    $words = SheetFit::words($locale);
+    $cell = 0.38 * $width - 6 * 0.75;
+
+    // A name whose line fits the cell with the old English " (Confirmed)" but wraps with the
+    // label the print really shows (before: the estimate was one line short, images defect 6).
+    $long = 'Christopher Mukasa Ssemwogerere Kiwanuka Nakimera Lubega Kawalya Ssekandi Namutebi Kizza Mulindwa';
+    $name = null;
+    foreach (range(4, mb_strlen($long)) as $n) {
+        $try = rtrim(mb_substr($long, 0, $n));
+        if (ColumnFit::lines("Name: {$try} (Confirmed)", $cell, $size, false) === 1
+            && ColumnFit::linesOfRuns([["{$words['name']}: {$try}", $size], [" ({$words['confirmed']})", max(6, $size - 2)]], $cell, false) >= 2) {
+            $name = $try;
+            break;
+        }
+    }
+    expect($name)->not->toBeNull();
+
+    $entries = [
+        ['role' => 'treasurer', 'label' => 'Local church Treasurer', 'name' => null, 'at' => null],
+        ['role' => 'pastor', 'label' => 'District Leader', 'name' => $name, 'at' => '2026-10-31T09:15:00+03:00'],
+    ];
+    $model['blocks'] = [['kind' => 'sign_off', 'section' => 'sign', 'block' => null, 'entries' => $entries]];
+    $frames = collect(ppPdf($model)['frames']);
+    // The labels print at the foot of their rows: the distance between them is the second row.
+    $printed = $frames->firstWhere('text', 'District Leader')['bottom'] - $frames->firstWhere('text', 'Local church Treasurer')['bottom'];
+    [, $estimated] = SheetFit::block(['kind' => 'sign_off', 'entries' => [$entries[1]]], $page, $width, $size, SheetFit::LINE, $words);
+    $pitch = SheetFit::pitch($size, false);
+
+    expect($estimated)->toBeGreaterThan(2 * $pitch)
+        ->and(abs($printed - $estimated))->toBeLessThan($pitch / 2, "printed {$printed} pt, estimated {$estimated} pt");
+})->with([
+    'English, the label the print shows' => ['en', null],
+    'a translated label that wraps further' => ['lg', 'Kyakakasibwa mu nkola ya CUC ku lunaku lwe lipoota eno yaweerezebwako'],
+]);

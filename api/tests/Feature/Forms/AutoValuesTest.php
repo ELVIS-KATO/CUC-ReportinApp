@@ -1,13 +1,17 @@
 <?php
 
+use App\Models\Department;
 use App\Models\Form;
 use App\Models\Period;
+use App\Models\Posting;
 use App\Models\Submission;
 use App\Models\SubmissionRevision;
 use App\Models\User;
 use App\Services\Export\PaperData;
+use App\Support\ConferenceClock;
 use App\Support\CurrentConference;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Spatie\Permission\PermissionRegistrar;
 
 /*
@@ -122,4 +126,66 @@ test('the Women\'s report gives the entity name; a form without auto fields give
     $youth = avReport('youth_m', 'monthly', 'submitted', $this->makeUser('district_pastor', $district));
     $response = $this->getJson("/api/v1/submissions/{$youth->id}", avHeaders($president))->assertOk();
     expect($response->getContent())->toContain('"auto_values":{}');
+});
+
+test('a viewer cut from a section gets no auto values from it, as its print has none (L135, D27, R3-8)', function () {
+    $district = $this->district('Makerere');
+    $sent = avReport('district_monthly', 'monthly', 'submitted', $this->makeUser('district_pastor', $district));
+
+    // Personal Ministries is routed to A, C and F: it gets A's values.
+    $seesA = $this->makeUser('departmental_director');
+    $this->postToUnit($seesA, 'personal_ministry_amr_men');
+    $this->getJson("/api/v1/submissions/{$sent->id}", avHeaders($seesA))->assertOk()
+        ->assertJson(['submission' => ['auto_values' => ['a.a_district' => $district->name, 'a.a_zone' => $district->zone->name]]]);
+
+    // Education is routed to A and G; without its A row it sees G only, and gets nothing from A.
+    $cut = $this->makeUser('departmental_director');
+    $this->postToUnit($cut, 'education_parl');
+    avIn(fn () => DB::table('form_audiences')->where('form_id', $sent->form_id)->where('section_key', 'a')
+        ->where('department_id', Department::query()->where('key', 'education_parl')->value('id'))->delete());
+
+    $response = $this->getJson("/api/v1/submissions/{$sent->id}", avHeaders($cut))->assertOk();
+    expect(collect($response->json('submission.definition.sections'))->pluck('key')->all())->not->toContain('a')
+        ->and($response->getContent())->toContain('"auto_values":{}');
+    $printed = avIn(fn () => PaperData::build($sent, $cut));
+    expect(collect($printed['blocks'])->pluck('section')->filter()->unique()->values()->all())->not->toContain('a');
+});
+
+test('a returned, resubmitted and edited report names the sender of the latest send, as its print (L135, L133, R3-8)', function () {
+    $district = $this->district('Makerere');
+    $pastor = $this->makeUser('district_pastor', $district);
+    $associate = $this->makeUser('district_pastor', $district, Posting::ASSOCIATE_PASTOR);
+    $president = $this->makeUser('president');
+    $sent = avReport('district_monthly', 'monthly', 'submitted', $pastor);
+    $leader = fn (Submission $s) => [
+        $this->getJson("/api/v1/submissions/{$s->id}", avHeaders($president))->assertOk()->json('submission.auto_values'),
+        avPrinted($s->fresh(), 'a'),
+    ];
+
+    // Returned: the report is the pastor's last send until it is sent again.
+    $returned = $this->postJson("/api/v1/submissions/{$sent->id}/return", ['note' => 'Please check the members.'], avHeaders($president))
+        ->assertOk()->json('submission');
+    expect($returned['status'])->toBe('returned')->and($returned['auto_values']['a.a_leader_name'])->toBe($pastor->name);
+    [$auto, $printed] = $leader($sent);
+    expect($auto['a.a_leader_name'])->toBe($pastor->name)->and($printed['Name of District Leader'])->toBe($pastor->name)
+        ->and($auto['a.a_submission_date'])->toBe($printed['Date of Submission']);
+
+    // Resubmitted by the associate a day later, then edited by the President: the associate sent it.
+    $this->travel(1)->days();
+    avIn(function () use ($sent, $associate, $president) {
+        $sent->refresh()->forceFill(['status' => 'submitted', 'submitted_by' => $associate->id, 'submitted_at' => now()])->save();
+        foreach ([['resubmit', $associate], ['edit', $president]] as [$action, $actor]) {
+            SubmissionRevision::create([
+                'conference_id' => $sent->conference_id, 'submission_id' => $sent->id, 'version' => $sent->revisions()->max('version') + 1,
+                'snapshot' => ['answers' => [], 'status' => 'submitted', 'warnings' => [], 'warning_notes' => []],
+                'action' => $action, 'actor_id' => $actor->id,
+            ]);
+        }
+    });
+    expect($sent->fresh()->status)->toBe('submitted');
+    [$auto, $printed] = $leader($sent);
+    expect($auto['a.a_leader_name'])->toBe($associate->name)
+        ->and($printed['Name of District Leader'])->toBe($associate->name)
+        ->and($auto['a.a_submission_date'])->toBe($printed['Date of Submission'])
+        ->and($auto['a.a_submission_date'])->toBe(now()->setTimezone(ConferenceClock::timezone((int) $sent->conference_id))->format('d/m/Y'));
 });

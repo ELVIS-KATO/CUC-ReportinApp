@@ -336,20 +336,52 @@ final class ColumnFit
      */
     public static function lines(string $text, float $width, float $size, bool $bold): int
     {
-        if ($text === '') {
-            return 1;
+        return self::linesOfRuns([[$text, $size]], $width, $bold);
+    }
+
+    /**
+     * The lines of one cell whose text prints in runs of different sizes (a name, then a smaller
+     * note after it), wrapped as `lines` wraps one size. A run that starts with no space continues
+     * the word before it.
+     *
+     * @param  list<array{0: string, 1: float}>  $runs  the text and size of each run, in order
+     */
+    public static function linesOfRuns(array $runs, float $width, bool $bold): int
+    {
+        // Paragraphs of words; a word is a list of [text, size] pieces.
+        $paragraphs = [[]];
+        $open = false; // the last piece ended inside a word
+        foreach ($runs as [$text, $size]) {
+            foreach (preg_split('/\R/u', (string) $text) ?: [''] as $k => $part) {
+                if ($k > 0) {
+                    $paragraphs[] = [];
+                    $open = false;
+                }
+                $p = array_key_last($paragraphs);
+                foreach (preg_split('/\s+/u', $part) ?: [] as $w => $word) {
+                    if ($word === '') {
+                        $open = false;
+
+                        continue;
+                    }
+                    if ($w === 0 && $open && $paragraphs[$p] !== []) {
+                        $paragraphs[$p][array_key_last($paragraphs[$p])][] = [$word, (float) $size];
+                    } else {
+                        $paragraphs[$p][] = [[$word, (float) $size]];
+                    }
+                    $open = true;
+                }
+            }
         }
+
         $width = max(1.0, $width);
-        $space = self::width(' ', $size, $bold);
         $lines = 0;
-        foreach (preg_split('/\R/u', $text) ?: [''] as $paragraph) {
+        foreach ($paragraphs as $words) {
             $lines++;
             $used = 0.0;
-            foreach (preg_split('/\s+/u', trim($paragraph)) ?: [] as $word) {
-                if ($word === '') {
-                    continue;
-                }
-                $w = self::width($word, $size, $bold);
+            foreach ($words as $pieces) {
+                $w = array_sum(array_map(fn (array $piece) => self::width($piece[0], $piece[1], $bold), $pieces));
+                $space = self::width(' ', $pieces[0][1], $bold);
                 if ($used > 0 && $used + $space + $w <= $width) {
                     $used += $space + $w;
 
@@ -365,13 +397,15 @@ final class ColumnFit
                     continue;
                 }
                 // A word wider than the cell breaks at letters.
-                foreach (mb_str_split($word) as $letter) {
-                    $lw = self::width($letter, $size, $bold);
-                    if ($used > 0 && $used + $lw > $width) {
-                        $lines++;
-                        $used = 0.0;
+                foreach ($pieces as [$piece, $size]) {
+                    foreach (mb_str_split($piece) as $letter) {
+                        $lw = self::width($letter, $size, $bold);
+                        if ($used > 0 && $used + $lw > $width) {
+                            $lines++;
+                            $used = 0.0;
+                        }
+                        $used += $lw;
                     }
-                    $used += $lw;
                 }
             }
         }

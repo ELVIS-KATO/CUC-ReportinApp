@@ -36,10 +36,12 @@ final class SheetFit
      * @param  array<string, mixed>  $page  the model's `page`
      * @param  array{logo: bool, lines: int, title: string, subtitle: ?string, title_block: int, meta_lines: int}  $head
      *                                                                                                                    what prints above the first block on page 1
+     * @param  string  $locale  the print's language: the sign-off's words are measured as the Blade prints them
      * @return list<array<string, mixed>>
      */
-    public static function fit(array $blocks, array $page, array $head): array
+    public static function fit(array $blocks, array $page, array $head, string $locale = 'en'): array
     {
+        $words = self::words($locale);
         $font = (float) ($page['font_pt'] ?? 10);
         $margins = $page['margins_mm'] ?? [];
         $width = ((float) ($page['width_mm'] ?? 210) - (float) ($margins['left'] ?? 14) - (float) ($margins['right'] ?? 14)) * self::MM;
@@ -73,7 +75,7 @@ final class SheetFit
                 }
             }
             $run = array_slice($blocks, $i, $end - $i);
-            $at = fn (float $size, float $line) => self::height($run, $page, $width, $size, $line, $position > 0 ? $bottom : 0.0);
+            $at = fn (float $size, float $line) => self::height($run, $page, $width, $size, $line, $position > 0 ? $bottom : 0.0, $words);
             $chosen = [$font, self::LINE];
             if ($key !== null) {
                 $room = $height - $position;
@@ -117,12 +119,12 @@ final class SheetFit
      * @param  list<array<string, mixed>>  $run
      * @return array{0: float, 1: float}
      */
-    private static function height(array $run, array $page, float $width, float $size, float $line, float $before): array
+    private static function height(array $run, array $page, float $width, float $size, float $line, float $before, array $words): array
     {
         $total = 0.0;
         [$previous, $previousTable] = [$before, true];
         foreach ($run as $block) {
-            [$top, $content, $bottom] = self::block($block, $page, $width, $size, $line);
+            [$top, $content, $bottom] = self::block($block, $page, $width, $size, $line, $words);
             if ($content <= 0 && $top <= 0 && $bottom <= 0) {
                 continue;
             }
@@ -136,11 +138,26 @@ final class SheetFit
     }
 
     /**
+     * The words the Blade prints around a sign-off's names and dates, in the print's language.
+     *
+     * @return array{name: string, confirmed: string, date: string}
+     */
+    public static function words(string $locale): array
+    {
+        return [
+            'name' => (string) __('cuc.print.name', [], $locale),
+            'confirmed' => (string) __('cuc.print.confirmed', [], $locale),
+            'date' => (string) __('cuc.print.date', [], $locale),
+        ];
+    }
+
+    /**
      * One block's top margin, content height and bottom margin, in points (the Blade's CSS).
      *
+     * @param  array{name: string, confirmed: string, date: string}  $words  see words()
      * @return array{0: float, 1: float, 2: float}
      */
-    private static function block(array $block, array $page, float $width, float $size, float $line): array
+    public static function block(array $block, array $page, float $width, float $size, float $line, array $words): array
     {
         $p = fn (float $s, bool $bold = false) => self::pitch($s, $bold, $line);
         $lines = fn (string $text, float $w, float $s, bool $bold = false) => max(1, ColumnFit::lines($text, $w, $s, $bold));
@@ -204,10 +221,19 @@ final class SheetFit
 
             case 'sign_off':
                 $h = 0.0;
+                // The Blade's three cells: the bold label; "Name: <name> (Confirmed in the app)", the
+                // last part printed smaller; "Date: <date>". Dotted spaces stand for what is not known.
+                $small = max(6, $size - 2);
                 foreach ($block['entries'] ?? [] as $entry) {
-                    $name = 'Name: '.($entry['name'] ?? str_repeat('.', 24)).($entry['name'] ?? null ? ' (Confirmed)' : '');
+                    $named = ($entry['name'] ?? null) !== null && $entry['name'] !== '';
+                    $name = [[$words['name'].': '.($named ? $entry['name'] : str_repeat('.', 24)), $size]];
+                    if ($named) {
+                        $name[] = [' ('.$words['confirmed'].')', $small];
+                    }
+                    $at = PaperPrint::dateTime(isset($entry['at']) ? (string) $entry['at'] : null) ?? str_repeat('.', 14);
                     $h += max($lines((string) ($entry['label'] ?? ''), 0.34 * $width - 6 * self::PX, $size, true),
-                        $lines($name, 0.38 * $width - 6 * self::PX, $size)) * $p($size) + 6 * self::PX;
+                        max(1, ColumnFit::linesOfRuns($name, 0.38 * $width - 6 * self::PX, false)),
+                        $lines($words['date'].': '.$at, 0.28 * $width - 6 * self::PX, $size)) * $p($size) + 6 * self::PX;
                 }
 
                 return [6 * self::PX, $h, 8 * self::PX];

@@ -322,13 +322,13 @@ test('a sign-off row is estimated with the words the print shows, in the print\'
     $words = SheetFit::words($locale);
     $cell = 0.38 * $width - 6 * 0.75;
 
-    // A name whose line fits the cell with the old English " (Confirmed)" but wraps with the
-    // label the print really shows (before: the estimate was one line short, images defect 6).
+    // A name whose line fits the cell alone but wraps with the label the print really shows,
+    // printed smaller (before: the estimate was one line short, images defect 6).
     $long = 'Christopher Mukasa Ssemwogerere Kiwanuka Nakimera Lubega Kawalya Ssekandi Namutebi Kizza Mulindwa';
     $name = null;
     foreach (range(4, mb_strlen($long)) as $n) {
         $try = rtrim(mb_substr($long, 0, $n));
-        if (ColumnFit::lines("Name: {$try} (Confirmed)", $cell, $size, false) === 1
+        if (ColumnFit::lines("{$words['name']}: {$try}", $cell, $size, false) === 1
             && ColumnFit::linesOfRuns([["{$words['name']}: {$try}", $size], [" ({$words['confirmed']})", max(6, $size - 2)]], $cell, false) >= 2) {
             $name = $try;
             break;

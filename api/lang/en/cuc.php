@@ -209,7 +209,7 @@ return [
         'no_answer' => 'No',
         'name' => 'Name',
         'date' => 'Date',
-        'confirmed' => 'Confirmed in the app',
+        'confirmed' => 'Confirmed',
         'period' => 'Period',
         'reference' => 'Reference',
         'submitted' => 'Submitted',

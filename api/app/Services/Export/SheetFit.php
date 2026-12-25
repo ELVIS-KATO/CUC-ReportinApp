@@ -221,7 +221,7 @@ final class SheetFit
 
             case 'sign_off':
                 $h = 0.0;
-                // The Blade's three cells: the bold label; "Name: <name> (Confirmed in the app)", the
+                // The Blade's three cells: the bold label; "Name: <name> (Confirmed)", the
                 // last part printed smaller; "Date: <date>". Dotted spaces stand for what is not known.
                 $small = max(6, $size - 2);
                 foreach ($block['entries'] ?? [] as $entry) {

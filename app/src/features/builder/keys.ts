@@ -23,6 +23,7 @@ export function allKeys(definition: FormDefinition): Set<string> {
     for (const block of section.block_sections ?? []) walk(block);
   };
   for (const s of definition.sections ?? []) walk(s);
+  for (const el of definition.header ?? []) if (el?.key) keys.add(el.key);
   return keys;
 }
 

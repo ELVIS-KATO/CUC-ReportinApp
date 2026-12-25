@@ -6,9 +6,17 @@
  * builder uses this for instant feedback while editing, the PUT draft check decides.
  */
 import { parse, type AstNode } from '../../lib/formula/parser';
+import { strictP5Issues } from './validateP5';
 
-export type DefinitionIssue = { path: string | null; code: string; message: string };
-
+export type DefinitionIssue = {
+  path: string | null;
+  code: string;
+  message: string;
+  /** `error` unless stated; only the phase 5 warnings are `warning` (L154). */
+  severity?: 'error' | 'warning';
+  /** `unknown_reference` {ref}, `circular_formula` {cycle}, `missing_translation` {locale}. */
+  meta?: { ref?: string; cycle?: string[]; locale?: string };
+};
 type Obj = Record<string, unknown>;
 
 export const FIELD_TYPES = [
@@ -60,7 +68,8 @@ const str = (v: unknown) => (isScalar(v) ? String(v) : '?');
 export function definitionIssues(def: unknown, complete = true): DefinitionIssue[] {
   const v = new Validator();
   v.document(isObj(def) ? def : {}, complete);
-  return v.issues;
+  // Phase 5 strict checks (docs/form-definition-v2.md 10.1): labels, references and cycles.
+  return [...v.issues, ...strictP5Issues(def)];
 }
 
 class Validator {

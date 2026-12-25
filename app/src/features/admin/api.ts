@@ -111,7 +111,8 @@ export function useOrgDirectory(options: { includeRetired?: boolean } = {}) {
   });
 }
 
-export type Department = { id: number; key: string; name: string; members: number };
+/** `kind` is department or office (an officer's office, D27); older responses may omit it. */
+export type Department = { id: number; key: string; name: string; members: number; kind?: 'department' | 'office' | string };
 
 export function useDepartments() {
   return useQuery({

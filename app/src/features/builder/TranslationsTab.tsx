@@ -63,7 +63,7 @@ export function TranslationsTab({ definition, readOnly, published, onChange }: P
       {rows.slice(0, shown).map((e) => (
         <GlassCard key={e.path} style={styles.card}>
           <Text style={[styles.where, { color: theme.textSoft }]} numberOfLines={1}>
-            {t(`builder.tr.kind.${e.kind}`, { defaultValue: e.kind })} · {describeIssuePath(e.path, definition)}
+            {t(`builder.tr.kind.${e.kind}`, { defaultValue: e.kind })}{e.path.startsWith('sections[') ? ` · ${describeIssuePath(e.path, definition)}` : ''}
           </Text>
           <View style={[styles.pair, side && styles.pairSide]}>
             <View style={styles.cell}>

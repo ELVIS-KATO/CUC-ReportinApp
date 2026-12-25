@@ -212,7 +212,8 @@ describe('F7 requests and reviews', () => {
     expect(changeLine({ path: 'sections[b].fields[b2].label.en', kind: 'changed', before: 'Old', after: 'New' })).toEqual({
       kind: 'changed', where: [{ list: 'sections', id: 'b' }, { list: 'fields', id: 'b2' }], property: 'label.en', before: 'Old', after: 'New',
     });
-    expect(changeLine({ path: 'sections[g].columns[c1]', kind: 'added', before: null, after: { key: 'c1' } })).toMatchObject({ property: '', after: '{"key":"c1"}' });
+    expect(changeLine({ path: 'sections[g].columns[c1]', kind: 'added', before: null, after: { key: 'c1', type: 'integer', label: { en: 'Members' } } })).toMatchObject({ property: '', after: 'Members (integer)' });
+    expect(changeLine({ path: 'sections[g]', kind: 'added', before: null, after: { key: 'g', layout: 'matrix' } }).after).toBe('g (matrix)');
     expect(changeLine({ path: 'pages[0]', kind: 'removed', before: 'x', after: null }).where).toEqual([{ list: 'pages', id: '0' }]);
   });
 });

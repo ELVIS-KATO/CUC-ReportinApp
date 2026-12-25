@@ -15,7 +15,7 @@ export function AuditDetail({ row, onClose }: { row: AuditLogRow | null; onClose
   const d = auditDetail(row?.meta);
   return (
     <Overlay visible={row !== null} onClose={onClose} variant="sheet" title={row?.action ?? ''} panelStyle={styles.panel}>
-      <ScrollView>
+      <ScrollView style={styles.scroll}>
         {row ? (
           <View>
             <Text style={[styles.meta, { color: theme.textSoft }]}>
@@ -37,8 +37,8 @@ export function AuditDetail({ row, onClose }: { row: AuditLogRow | null; onClose
             {d.rows.length === 0 && d.changes.length === 0 && d.facts.length === 0 ? <Text style={[styles.meta, { color: theme.textSoft }]}>{t('builder.audit.no_detail')}</Text> : null}
           </View>
         ) : null}
-        <NeuButton title={t('common.close')} variant="secondary" onPress={onClose} />
       </ScrollView>
+      <View style={styles.close}><NeuButton title={t('common.close')} variant="secondary" onPress={onClose} /></View>
     </Overlay>
   );
 }
@@ -66,7 +66,9 @@ function Table({ title, rows }: { title: string; rows: AuditRow[] }) {
 }
 
 const styles = StyleSheet.create({
-  panel: { maxHeight: '85%' },
+  panel: { maxHeight: '90%' },
+  scroll: { maxHeight: 520, flexGrow: 0 },
+  close: { marginTop: 12 },
   meta: { fontSize: FontSize.sm, marginBottom: 8 },
   head: { fontSize: FontSize.sm, fontWeight: '800', marginTop: 8, marginBottom: 4 },
   table: { marginBottom: 8 },

@@ -43,11 +43,17 @@ export type ChangeLine = {
   after: string;
 };
 
-function show(v: unknown): string {
+/** A value in words: text as it is; an item as its label or its key and type; a list by its size. Never raw JSON of a whole item. */
+export function show(v: unknown): string {
   if (v === null || v === undefined) return '';
   if (typeof v === 'string') return v;
   if (typeof v === 'number' || typeof v === 'boolean') return String(v);
-  return JSON.stringify(v);
+  if (Array.isArray(v)) return `${v.length}`;
+  const o = v as Record<string, unknown>;
+  const text = (x: unknown) => (typeof x === 'string' ? x : typeof (x as { en?: unknown } | null)?.en === 'string' ? ((x as { en: string }).en) : '');
+  const named = text(o.label) || text(o.title) || (typeof o.key === 'string' ? o.key : '');
+  if (named === '') return '…';
+  return typeof o.type === 'string' ? `${named} (${o.type})` : typeof o.layout === 'string' ? `${named} (${o.layout})` : named;
 }
 
 /** `sections[b].fields[b2].label.en` -> where [sections b, fields b2], property `label.en`. */

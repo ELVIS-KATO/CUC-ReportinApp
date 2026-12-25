@@ -120,7 +120,7 @@ describe('block to unit mapping', () => {
   it('cuts blocks into the rows the paper has, in order, with the head first and warnings last', () => {
     const units = buildUnits({ blocks, warnings: [{ id: 'w', message: 'm', note: null }] });
     expect(units.map((u) => u.kind)).toEqual([
-      'head', 'section_title', 'table_header', 'table_row', 'table_row', 'table_row', 'table_totals', 'line', 'line', 'page_break', 'note', 'sign_off', 'warnings',
+      'head', 'section_title', 'table_header', 'table_row', 'table_row', 'table_row', 'table_totals', 'line', 'line', 'page_break', 'note', 'sign_off', 'warnings_title', 'warning',
     ]);
   });
 

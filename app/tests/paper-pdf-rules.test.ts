@@ -25,7 +25,7 @@ const table = (rows: PaperRow[], totals = false): TableBlock => ({
 });
 const title = (t: string, extra: Partial<Extract<PaperBlock, { kind: 'section_title' }>> = {}): PaperBlock => ({ kind: 'section_title', letter: null, title: t, instructions: null, ...extra });
 
-const HEIGHT: Record<string, number> = { head: 150, section_title: 34, table_header: 30, table_row: 24, table_totals: 26, line: 22, narrative: 120, note: 20, sign_off: 80, warnings: 40 };
+const HEIGHT: Record<string, number> = { head: 150, section_title: 34, table_header: 30, table_row: 24, table_totals: 26, line: 22, narrative: 120, note: 20, sign_off: 80, warnings_title: 16, warning: 14 };
 const heightsOf = (units: PaperUnit[]) => units.map((u) => HEIGHT[u.kind] ?? 0);
 const run = (blocks: PaperBlock[], room = 400) => {
   const units = buildUnits({ blocks, warnings: [] });

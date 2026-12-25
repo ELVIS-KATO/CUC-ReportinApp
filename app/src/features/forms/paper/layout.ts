@@ -104,6 +104,9 @@ export function spacingEm(text: string | null | undefined, bold = false): number
 /** What a table cell loses of its width to padding and rule: 3 px each side and the 0.6 pt rule (ColumnFit::WRAP_PAD_PT = 5.1 pt). */
 export const CELL_WRAP_PAD_PX = (5.1 * CSS_DPI) / 72;
 
+/** White space the PDF breaks at: every space but the no-break ones (U+00A0, U+202F, U+2007), which dompdf keeps whole. */
+const BREAKING_SPACE = /[^\S\u00A0\u202F\u2007]+/;
+
 /**
  * Breaks a text into the lines the PDF breaks it into, with DejaVu Sans's own advances (the same greedy fit as the PDF's
  * column fit): words stay whole when they fit, a word wider than the cell breaks at letters. The lines are joined with
@@ -111,43 +114,108 @@ export const CELL_WRAP_PAD_PX = (5.1 * CSS_DPI) / 72;
  */
 export function wrapLike(text: string, widthPx: number, fontPx: number, bold = false): string {
   if (!(widthPx > 0) || !text) return text;
-  const space = dejavuEm(' ', bold) * fontPx;
-  const out: string[] = [];
-  for (const paragraph of text.split('\n')) {
-    let line = '';
-    let used = 0;
-    for (const word of paragraph.split(/\s+/)) {
-      if (word === '') continue;
-      const w = dejavuEm(word, bold) * fontPx;
-      if (used > 0 && used + space + w <= widthPx) {
-        line += ` ${word}`;
-        used += space + w;
-        continue;
+  return wrapRuns([{ text, px: fontPx }], widthPx, bold).map((line) => line.map((p) => p.text).join('')).join('\n');
+}
+
+/** A stretch of text at one font size (px), part of a line that has runs of several sizes. */
+export type TextRun = { text: string; px: number };
+
+/**
+ * Props of a pre-broken text: the lines are cut inside words, so a screen reader gets the text as the paper has it (WCAG AA,
+ * R4-5), not the pieces. Only set when the cut changed the text.
+ */
+export function wholeText(original: string | null | undefined, broken: string): { accessibilityLabel?: string } {
+  return original && broken !== original ? { accessibilityLabel: original } : {};
+}
+
+/**
+ * `wrapLike` for a text that prints in runs of different sizes (a name, then a smaller note), as ColumnFit::linesOfRuns: a run
+ * that starts with no space continues the word before it, a space takes the width of the size of the word's first piece.
+ * Returns the lines, each as the runs on it.
+ */
+export function wrapRuns(runs: readonly TextRun[], widthPx: number, bold = false): TextRun[][] {
+  const adv = (r: TextRun) => dejavuEm(r.text.replace(/\u00AD/g, ''), bold) * r.px;
+  // Paragraphs of words; a word is a list of atoms (the dompdf break points: after a run of hyphens or a soft hyphen); an atom, a list of runs.
+  const paragraphs: TextRun[][][][] = [[]];
+  let open = false;
+  let atom: TextRun[] | null = null;
+  const close = () => { atom = null; };
+  for (const run of runs) {
+    run.text.split('\n').forEach((part, k) => {
+      if (k > 0) {
+        paragraphs.push([]);
+        open = false;
+        close();
       }
-      if (used > 0) {
-        out.push(line);
-        line = '';
-        used = 0;
-      }
-      if (w <= widthPx) {
-        line = word;
-        used = w;
-        continue;
-      }
-      for (const letter of word) {
-        const lw = dejavuEm(letter, bold) * fontPx;
-        if (used > 0 && used + lw > widthPx) {
-          out.push(line);
-          line = '';
-          used = 0;
+      const words = paragraphs[paragraphs.length - 1];
+      part.split(BREAKING_SPACE).forEach((word, w) => {
+        if (word === '') {
+          open = false;
+          close();
+          return;
         }
-        line += letter;
-        used += lw;
-      }
+        if (!(w === 0 && open && words.length > 0)) {
+          words.push([]);
+          close();
+        }
+        const atoms = words[words.length - 1];
+        for (const seg of word.match(/[^-\u00AD]*(?:-+|\u00AD+)|[^-\u00AD]+/g) ?? [word]) {
+          if (atom === null) {
+            atom = [];
+            atoms.push(atom);
+          }
+          atom.push({ text: seg, px: run.px });
+          if (/[-\u00AD]$/.test(seg)) close();
+        }
+        open = true;
+      });
+    });
+  }
+
+  const out: TextRun[][] = [];
+  const push = (line: TextRun[], text: string, px: number) => {
+    const last = line[line.length - 1];
+    if (last && last.px === px) last.text += text;
+    else line.push({ text, px });
+  };
+  for (const words of paragraphs) {
+    let line: TextRun[] = [];
+    let used = 0;
+    const newLine = () => {
+      out.push(line);
+      line = [];
+      used = 0;
+    };
+    for (const atoms of words) {
+      atoms.forEach((pieces, k) => {
+        const gap = k === 0 && used > 0 ? dejavuEm(' ', bold) * pieces[0].px : 0;
+        const w = pieces.reduce((a, r) => a + adv(r), 0);
+        if (used > 0 && used + gap + w <= widthPx) {
+          if (gap > 0) push(line, ' ', pieces[0].px);
+          for (const r of pieces) push(line, r.text, r.px);
+          used += gap + w;
+          return;
+        }
+        if (used > 0) newLine();
+        if (w <= widthPx) {
+          for (const r of pieces) push(line, r.text, r.px);
+          used = w;
+          return;
+        }
+        // Wider than the cell: breaks at letters.
+        for (const r of pieces) {
+          for (const letter of r.text) {
+            const lw = adv({ text: letter, px: r.px });
+            if (used > 0 && used + lw > widthPx) newLine();
+            push(line, letter, r.px);
+            used += lw;
+          }
+        }
+      });
     }
     out.push(line);
   }
-  return out.join('\n');
+  return out;
 }
 
 /**
@@ -155,8 +223,44 @@ export function wrapLike(text: string, widthPx: number, fontPx: number, bold = f
  * thicker than the PDF's 0.6 pt (0.8 px) one, so a row is as tall as the PDF's (8.3a, measured).
  */
 export const CELL_PAD_Y = 1.9;
+/**
+ * Padding above and below a line-items row: the PDF's value rule is 0.4 pt (0.53 px) and the app's is 1 px, so the row gives the
+ * rest of the PDF's row height back as 0.15 px less padding than a table cell (8.3a, measured).
+ */
+export const LINE_ROW_PAD_Y = CELL_PAD_Y - 0.15;
+/** CSS margin collapse of a block's top margin `a` after one of `b` above it (the PDF's title lines): what the larger needs beyond the smaller, never negative. */
+export const collapse = (a: number, b: number): number => Math.max(a, b) - b;
+/** The room for a sign-off cell's text: `share` of the body width less the cell's 6 px of padding (SheetFit). */
+export const signOffCellPx = (bodyWidthPx: number, share: number): number => share * bodyWidthPx - 6;
 /** The height of a dotted (empty) table cell: round(0.55 x f, 1) mm as the PDF, exact (no rounding to whole px). */
 export const dottedCellPx = (fontPt: number): number => (Math.round(fontPt * 5.5) / 10) * PX_PER_MM;
+
+/** The PDF's table has 2 px above it and 6 px below it; a line-items table 1 px above and 5 px below (8.3a, measured). */
+export const TABLE_TOP_PX = 2;
+export const TABLE_BOTTOM_PX = 6;
+export const LINES_TOP_PX = 1;
+export const LINES_BOTTOM_PX = 5;
+/** The top margin of a table header: none when it starts a page or follows a section title (the margins collapse, as in the PDF). */
+export const headerTop = (pageTop: boolean, afterTitle: boolean): number => (pageTop || afterTitle ? 0 : TABLE_TOP_PX);
+/** The top margin of a table's first row when it has no header unit (a title above it collapses it). */
+export const firstRowTop = (first: boolean, afterTitle: boolean): number => (first && !afterTitle ? TABLE_TOP_PX : 0);
+
+/** A height changes the layout only past this many px (measuring jitter below it must not re-paginate). */
+export const HEIGHT_EPSILON = 0.01;
+export const sameHeight = (a: number | undefined, b: number): boolean => a !== undefined && Math.abs(a - b) < HEIGHT_EPSILON;
+
+/**
+ * The height of a measured element as drawn, undone from the sheet's zoom: its box height over its scale (box width over
+ * offset width). React Native Web's layout event rounds heights to whole px, which adds up to several px over 20 to 30 units
+ * (L129); the element's own box does not. `fallback` (the event's height) when the box cannot be read.
+ */
+export function exactBoxHeight(el: unknown, fallback: number): number {
+  const box = el as { getBoundingClientRect?: () => { width: number; height: number }; offsetWidth?: number } | null;
+  if (!box?.getBoundingClientRect || !box.offsetWidth) return fallback;
+  const r = box.getBoundingClientRect();
+  const scale = r.width / box.offsetWidth;
+  return scale > 0 ? r.height / scale : fallback;
+}
 
 export const mmToPx = (mm: number): number => Math.round(mm * PX_PER_MM);
 export const ptToPx = (pt: number): number => (pt * CSS_DPI) / 72;
@@ -417,7 +521,9 @@ export type PaperUnit =
   | { kind: 'ruled_line'; block: NarrativeBlock; last: boolean; keepWithNext: boolean }
   | { kind: 'note'; text: string; size?: BlockSize; role?: 'instructions' | 'footnote' | null }
   | { kind: 'sign_off'; block: SignOffBlock }
-  | { kind: 'warnings'; warnings: PaperModel['warnings'] }
+  /** The acknowledged-warnings heading and one unit per item: the PDF's `<ul>` breaks between the items (R4-1). */
+  | { kind: 'warnings_title'; keepWithNext: true }
+  | { kind: 'warning'; warning: PaperModel['warnings'][number] }
   | { kind: 'page_break' };
 
 const sectionRows = (blocks: PaperBlock[]): number =>
@@ -509,7 +615,10 @@ export function buildUnits(paper: Pick<PaperModel, 'blocks' | 'warnings'> & Part
     keepLast(i - 1);
     if (units[i - 1].kind === 'section_title') keepLast(i - 2);
   });
-  if (paper.warnings.length > 0) units.push({ kind: 'warnings', warnings: paper.warnings });
+  if (paper.warnings.length > 0) {
+    units.push({ kind: 'warnings_title', keepWithNext: true });
+    for (const warning of paper.warnings) units.push({ kind: 'warning', warning });
+  }
   return units;
 }
 
@@ -521,6 +630,10 @@ export type PaperPageLayout = {
   /** Unit indexes on this page, in order. */
   units: number[];
 };
+
+const isRow = (u: PaperUnit): boolean => u.kind === 'table_row' || u.kind === 'table_totals';
+/** The last row of a table, which closes it with a rule. */
+const closesTable = (u: PaperUnit): boolean => isRow(u) && (u as { last: boolean }).last;
 
 /**
  * Fills pages with measured units. Rules, as the PDF:
@@ -579,14 +692,18 @@ export function paginate(units: PaperUnit[], heights: number[], pageHeight: numb
       if (total <= limit) need = Math.max(need, total);
     }
     if (page.units.length === 0) start(i);
-    // The rule that closes a table on the page (1 px, drawn after the measuring) belongs to its last row.
-    const closes = units[j].kind === 'table_row' || units[j].kind === 'table_totals' ? CLOSING_RULE_PX : 0;
+    // The 1 px rule that closes a table is drawn after the measuring (the measure box has no `closing`): the check counts it for
+    // every closing row of the chain, and for the last row too when it is not the table's own last (it ends the page then).
+    let rules = 0;
+    for (let k = i; k <= j; k++) if (closesTable(units[k])) rules++;
+    if (isRow(units[j]) && !closesTable(units[j])) rules++;
+    const closes = rules * CLOSING_RULE_PX;
     if (page.units.length > 0 && used + need + closes > limit) {
       flush();
       start(i);
     }
     page.units.push(i);
-    used += h;
+    used += h + (closesTable(u) ? CLOSING_RULE_PX : 0);
   }
   flush();
   if (pages.length === 0) pages.push({ repeat: [], units: [] });

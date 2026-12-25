@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Paper } from '../../../constants/theme';
 import { termFor } from '../../../i18n/terms';
-import { buildUnits, contentHeight, fontSizes, marginsPx, mmToPx, pagePx, paginate, type PaperPageLayout, type PaperUnit } from './layout';
+import { buildUnits, contentHeight, exactBoxHeight, fontSizes, sameHeight, marginsPx, mmToPx, pagePx, paginate, type PaperPageLayout, type PaperUnit } from './layout';
 import type { PaperModel } from './types';
 import { PaperFooter, UnitView, usePaperStyles, type PaperCtx } from './Units';
 
@@ -17,17 +17,9 @@ export type PaperDocument = {
   measure: ReactNode;
 };
 
-/**
- * The unit's height as drawn. React Native Web's layout event rounds heights to whole px, and a page holds 20 to 30 units, so
- * the rounding adds up to several px: more than the slack, enough to put a row on the wrong side of a break (L129). On the
- * web the element's own box gives the exact height (undone from the sheet's zoom); elsewhere the event's height stands.
- */
+/** The unit's height as drawn: exact on the web (`exactBoxHeight`), the layout event's elsewhere. */
 function exactHeight(target: unknown, fallback: number): number {
-  const el = target as { getBoundingClientRect?: () => { width: number; height: number }; offsetWidth?: number } | null;
-  if (Platform.OS !== 'web' || !el?.getBoundingClientRect || !el.offsetWidth) return fallback;
-  const box = el.getBoundingClientRect();
-  const scale = box.width / el.offsetWidth;
-  return scale > 0 ? box.height / scale : fallback;
+  return Platform.OS === 'web' ? exactBoxHeight(target, fallback) : fallback;
 }
 
 /** The app's own address for the verify link text: the web origin, else nothing (the path alone is shown). */
@@ -72,7 +64,7 @@ export function usePaperDocument(paper: PaperModel): PaperDocument {
     (index: number, h: number) => {
       setMeasured((prev) => {
         const base = prev.units === units ? prev.heights : {};
-        if (base[index] !== undefined && Math.abs(base[index] - h) < 0.01) return prev;
+        if (sameHeight(base[index], h)) return prev;
         return { units, heights: { ...base, [index]: h } };
       });
     },

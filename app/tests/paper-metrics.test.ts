@@ -68,12 +68,13 @@ describe('cells break where the PDF breaks them (8.3a, 8.4)', () => {
   });
 
   it('a label 0.2 pt wider than the cell wraps, as the PDF does (sabbath_school_q row 4)', () => {
+    // 0.5 px less than the cell's inner width: the PDF's cell is 0.2 pt (0.27 px) narrower than the column share and its glyph advances round up, which wraps this 0.2 pt overflow.
     const inner = ptToPx(253.5) - ptToPx(5.1) - 0.5;
     expect(wrapLike('Churches that Submitted Sabbath School Reports', inner, ptToPx(10))).toBe('Churches that Submitted Sabbath School\nReports');
     expect(wrapLike('Churches that Did Not Submit Reports', inner, ptToPx(10))).toBe('Churches that Did Not Submit Reports');
   });
 
-  it('keeps the text'.concat(' and its own line breaks'), () => {
+  it('keeps the text and its own line breaks', () => {
     expect(wrapLike('A\nB C', 500, px8)).toBe('A\nB C');
     expect(wrapLike('', 100, px8)).toBe('');
     expect(wrapLike('word', 0, px8)).toBe('word');

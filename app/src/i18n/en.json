@@ -924,7 +924,7 @@
     "warnings": "Acknowledged warnings",
     "name": "Name",
     "date": "Date",
-    "confirmed": "Confirmed in the app",
+    "confirmed": "Confirmed",
     "ticked": "ticked",
     "not_ticked": "not ticked",
     "qr_label": "QR code to verify this report: {{url}}"

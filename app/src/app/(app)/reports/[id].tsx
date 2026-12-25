@@ -158,7 +158,7 @@ export default function ReportDetailScreen() {
             <View key={i} style={[styles.revRow, { borderBottomColor: theme.glassBorder }]}>
               <Text style={styles.revAction}>{r.action}</Text>
               <Text style={[styles.revMeta, { color: theme.textSoft }]}>
-                {r.actor?.name ?? 'system'} · {r.created_at}{r.note ? ` — ${r.note}` : ''}
+                {r.actor?.name ?? t('admin.system_actor')} · {formatDateTime(r.created_at, i18n.language, config.signed_in?.calendar.timezone)}{r.note ? ` — ${r.note}` : ''}
               </Text>
             </View>
           ))}

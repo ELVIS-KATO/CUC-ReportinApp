@@ -4,7 +4,7 @@ import { Platform, StyleSheet, Text, View, type StyleProp, type TextStyle, type 
 import { SvgXml } from 'react-native-svg';
 
 import { Fonts, Paper } from '../../../constants/theme';
-import { TITLE_DOTS_EM, titleBlockRows, CELL_PAD_Y, CELL_WRAP_PAD_PX, LINE_ROW_PAD_Y, LINES_BOTTOM_PX, wholeText, LINES_TOP_PX, TABLE_BOTTOM_PX, collapse, firstRowTop, headerTop, signOffCellPx, wrapLike, wrapRuns, LETTER_SPACING_EM, LINE_HEIGHT, blockMetrics, dottedCellPx, spacingEm, crispQr, fontSizes, headerColumns, mmToPx, ptToPx, narrativeCharsPerLine, narrativeRuledLines, placeRow, qrSize, fitColumnPercents, printDateTime, sectionHeading, tableFontPt, type PaperUnit } from './layout';
+import { TITLE_DOTS_EM, titleBlockRows, CELL_PAD_Y, CELL_WRAP_PAD_PX, LINE_ROW_PAD_Y, LINES_BOTTOM_PX, wholeText, LINES_TOP_PX, TABLE_BOTTOM_PX, collapse, firstRowTop, headerTop, signOffCellPx, wrapLike, wrapRuns, LETTER_SPACING_EM, LINE_HEIGHT, blockMetrics, dottedCellPx, spacingEm, crispQr, fontSizes, headerColumns, mmToPx, narrativeCharsPerLine, narrativeRuledLines, placeRow, qrSize, fitColumnPercents, printDateTime, sectionHeading, tableFontPt, type PaperUnit } from './layout';
 import { footerLine, metaLines, type PaperT } from './text';
 import type { BlockSize, PaperColumn, PaperModel, PaperTick, TableBlock } from './types';
 
@@ -103,8 +103,8 @@ function makeStyles(fs: PaperCtx['fs'], fontPt: number, lh: number = LINE_HEIGHT
     lineRow: { flexDirection: 'row', alignItems: 'flex-end', paddingVertical: LINE_ROW_PAD_Y, paddingRight: 4 },
     lineLabel: { width: '55%' },
     lineValue: { flex: 1, borderBottomWidth: rule, borderStyle: 'dotted', borderColor: Paper.dots, minHeight: fs.base * lh },
-    // A filled value's rule is 0.4 pt #999 on the PDF (.val). Browsers draw a border thinner than a device pixel as one device pixel, so the row is as high as with the 1 px rule of an empty one.
-    lineValueFilled: { borderBottomWidth: ptToPx(0.4), borderColor: '#999999' },
+    // A filled value's rule is 0.4 pt #999 on the PDF (.val). Only the colour differs: the layout width stays the 1 px of an empty row at any device pixel ratio (R5-4), so the row height does not depend on how the browser snaps a thin border.
+    lineValueFilled: { borderColor: '#999999' },
     ruled: { height: mmToPx(Math.round(fontPt * 6) / 10), borderBottomWidth: rule, borderStyle: 'dotted', borderColor: Paper.dots },
     signRow: { flexDirection: 'row', alignItems: 'flex-end', paddingTop: 4, paddingBottom: 2 },
     footer: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
@@ -207,8 +207,8 @@ export function UnitView({ unit, ctx, s: base, closing = false, pageTop = false,
                       {item.value !== null && item.value !== '' ? (
                         // The label and the value flow as one text, as in the PDF's table cell: a value that does not fit goes to the next line whole.
                         <Text style={[s.text, { flexShrink: 1 }]}>
-                          <Text style={[s.bold, spaced(s.bold, `${item.label}: `, true)]}>{item.label}: </Text>
-                          <Text style={spaced(s.text, item.value)}>{item.value}</Text>
+                          <Text style={[s.bold, spaced(s.bold, `${item.label}:`, true)]}>{item.label}:</Text>
+                          <Text style={spaced(s.text, ` ${item.value}`)}> {item.value}</Text>
                         </Text>
                       ) : (
                         <>
@@ -373,7 +373,7 @@ export function UnitView({ unit, ctx, s: base, closing = false, pageTop = false,
                 <PreBroken text={e.label} broken={label} style={[spaced(s.bold, e.label, true), NO_WRAP, { width: '34%', paddingRight: 6 }]} />
                 <View style={{ width: '38%', paddingRight: 6 }}>
                   {e.name ? (
-                    <Text style={[spaced(s.text, nameText), NO_WRAP]} accessibilityLabel={`${nameText} ${note}`}>
+                    <Text style={[spaced(s.text, nameText), NO_WRAP]} accessibilityLabel={Platform.OS === 'web' ? undefined : `${nameText} ${note}`}>
                       <Text aria-hidden={Platform.OS === 'web' ? true : undefined} style={HIDDEN_PIECES}>
                         {nameLines.map((line, k) => (
                           <Text key={k}>

@@ -39,10 +39,14 @@ test.describe('p4 paper rows per page equal the PDF', () => {
       await page.setViewportSize({ width: 1440, height: 1000 });
       await page.goto(`/reports/${r.id}`);
       await expect(page.locator('[data-paper-page]').first()).toBeVisible({ timeout: 60_000 });
-      const app = await page.locator('[data-paper-page]').evaluateAll((sheets) => sheets.map((s) => s.querySelectorAll('[data-paper-row]').length));
+      const sheets = await page.locator('[data-paper-page]').evaluateAll((els) => els.map((s) => ({ rows: s.querySelectorAll('[data-paper-row]').length, headers: s.querySelectorAll('[data-paper-header-row]').length })));
+      const app = sheets.map((s) => s.rows);
 
       expect(app.length, 'sheets of the app against pages of the PDF').toBe(pdf.length);
       expect(app, 'table rows per page, app against PDF').toEqual(pdf.map((p) => p.rows));
+      // Rule 1 (8.3a): the header repeats on every page a table runs onto, and is printed once with repeat_header false. Presence, not count:
+      // a grouped header is one row here and one or two rules in the PDF.
+      expect(sheets.map((s) => s.headers > 0), 'a header on the page, app against PDF').toEqual(pdf.map((p) => p.headers > 0));
     });
   }
 });

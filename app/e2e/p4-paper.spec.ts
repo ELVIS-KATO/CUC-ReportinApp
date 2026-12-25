@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import path from 'node:path';
 
 import { mockApi, role } from './p3-mocks';
-import { mockPaper } from './p4-mocks';
+import { mockPaper, paperModel } from './p4-mocks';
 
 /**
  * Phase 4 paper view (L110, mocked API: route interception, no database). Run on demand:
@@ -34,6 +34,42 @@ test.describe('p4 paper view', () => {
     await expect(page.locator('[data-paper-page]')).toHaveCount(0);
     await page.getByRole('radio', { name: 'Paper' }).click();
     await expect(page.locator('[data-paper-page]').first()).toBeVisible();
+  });
+
+  test('a header the paper cuts inside words reads whole to assistive technology and find-in-page (R4-5, R5-6)', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await mockApi(page, role('officer'));
+    await mockPaper(page);
+    // Twelve narrow columns: their header words are wider than their cells, so the paper breaks them at letters.
+    const keys = Array.from({ length: 12 }, (_, i) => `c${i}`);
+    const model = paperModel();
+    const table = {
+      kind: 'table', section: 'b', repeat_header: true,
+      columns: keys.map((key) => ({ key, label: 'Previous Quarter', width: 1, align: 'right' })),
+      header_rows: [keys.map(() => ({ text: 'Previous Quarter', colspan: 1, rowspan: 1 }))],
+      rows: [{ kind: 'data', cells: keys.map((_, i) => ({ kind: 'value', text: String(i) })) }],
+      totals: null,
+    };
+    await page.route(/\/submissions\/812\/paper(\?.*)?$/, (route) => route.request().method() === 'GET'
+      ? route.fulfill({
+        status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, contentType: 'application/json',
+        body: JSON.stringify({ paper: { ...model, blocks: model.blocks.map((b) => (b.kind === 'table' ? table : b)) } }),
+      })
+      : route.fallback());
+    await page.goto('/reports/812');
+    const header = page.locator('[data-paper-header-row]').first();
+    await expect(header).toBeVisible();
+    // The pieces ('Pre', 'vio') are hidden from the accessibility tree; the whole words are there once.
+    const tree = await header.ariaSnapshot();
+    expect(tree).toContain('Previous Quarter');
+    expect(tree).not.toMatch(/Pre\s+vio/);
+    // The test only means something when the paper really cut a word.
+    expect(await header.evaluate((el) => Array.from(el.querySelectorAll('[aria-hidden="true"]')).some((n) => /\S\n\S/.test((n as HTMLElement).textContent ?? '')))).toBe(true);
+    expect(tree.match(/Previous Quarter/g)?.length).toBe(12);
+    await expect(page.getByText('Previous Quarter', { exact: false }).first()).toBeAttached();
+    // The visible pieces are not selectable.
+    const selectable = await header.evaluate((el) => Array.from(el.querySelectorAll('[aria-hidden="true"]')).every((n) => getComputedStyle(n).userSelect === 'none'));
+    expect(selectable).toBe(true);
   });
 
   test('zoom buttons: fit, 100%, plus and minus change the scale', async ({ page }) => {

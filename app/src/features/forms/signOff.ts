@@ -23,10 +23,13 @@ export function signOffConfirmations(
   return out;
 }
 
-/** "Name · 2026-12-01", the date alone, or null when nobody has confirmed. */
-export function confirmationText(c: Confirmation | undefined): string | null {
+/**
+ * "Name · 2026-12-01", the date alone, or null when nobody has confirmed. `format` shows the instant as the screens do, in the
+ * conference's time zone (R5-10, `formatDateTime`); without it the date part of the ISO text is shown as it is.
+ */
+export function confirmationText(c: Confirmation | undefined, format?: (iso: string) => string): string | null {
   if (!c || (!c.name && !c.at)) return null;
-  const date = c.at ? c.at.slice(0, 10) : '';
+  const date = c.at ? (format ? format(c.at) : c.at.slice(0, 10)) : '';
   if (c.name) return date ? `${c.name} · ${date}` : c.name;
   return date || null;
 }

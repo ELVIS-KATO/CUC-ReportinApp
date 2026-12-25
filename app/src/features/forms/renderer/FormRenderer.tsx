@@ -3,6 +3,8 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { FontSize, Radius } from '../../../constants/theme';
+import { useConfig } from '../../../lib/ConfigProvider';
+import { formatDateTime } from '../../../lib/format';
 import { useTheme } from '../../../lib/theme';
 import { useTerms } from '../../../i18n/useTerms';
 import { NeuButton } from '../../../ui/NeuButton';
@@ -220,15 +222,17 @@ function SectionBody({
  * no answers for this section; who confirmed comes from the submission (`confirmations`).
  */
 function SignOff({ section, confirmations }: { section: SectionDef; confirmations?: Confirmations }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { theme } = useTheme();
+  const { config } = useConfig();
+  const timeZone = config.signed_in?.calendar.timezone;
   return (
     <View>
       {(section.entries ?? []).map((e) => (
         <View key={e.role} style={[styles.signRow, { borderColor: theme.border }]}>
           <Text style={[styles.fieldLabel, { color: theme.textSoft }]}>{label(e.label) || e.role}</Text>
           <Text style={[styles.signValue, { color: theme.text }]}>
-            {confirmationText(confirmations?.[e.role]) ?? t('forms.not_confirmed')}
+            {confirmationText(confirmations?.[e.role], (iso) => formatDateTime(iso, i18n.language, timeZone)) ?? t('forms.not_confirmed')}
           </Text>
         </View>
       ))}

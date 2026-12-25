@@ -181,7 +181,12 @@ export function wrapRuns(runs: readonly TextRun[], widthPx: number, bold = false
   for (const words of paragraphs) {
     let line: TextRun[] = [];
     let used = 0;
+    // True while the last thing on the line is a soft hyphen: where the line breaks there, the hyphen is drawn (as the PDF does).
+    let endsShy = false;
     const newLine = () => {
+      const last = line[line.length - 1];
+      if (endsShy && last) last.text = last.text.replace(/\u00AD$/, '-');
+      endsShy = false;
       out.push(line);
       line = [];
       used = 0;
@@ -190,18 +195,25 @@ export function wrapRuns(runs: readonly TextRun[], widthPx: number, bold = false
       atoms.forEach((pieces, k) => {
         const gap = k === 0 && used > 0 ? dejavuEm(' ', bold) * pieces[0].px : 0;
         const w = pieces.reduce((a, r) => a + adv(r), 0);
-        if (used > 0 && used + gap + w <= widthPx) {
+        const tail = pieces[pieces.length - 1];
+        const shy = /\u00AD$/.test(tail.text);
+        // A piece fits with its trailing soft hyphen drawn; one the line does not break at takes no room (ColumnFit::linesOfRuns).
+        const fit = w + (shy ? dejavuEm('-', bold) * tail.px : 0);
+        if (used > 0 && used + gap + fit <= widthPx) {
           if (gap > 0) push(line, ' ', pieces[0].px);
           for (const r of pieces) push(line, r.text, r.px);
           used += gap + w;
+          endsShy = shy;
           return;
         }
         if (used > 0) newLine();
-        if (w <= widthPx) {
+        if (fit <= widthPx) {
           for (const r of pieces) push(line, r.text, r.px);
           used = w;
+          endsShy = shy;
           return;
         }
+        endsShy = false;
         // Wider than the cell: breaks at letters.
         for (const r of pieces) {
           for (const letter of r.text) {
@@ -345,12 +357,22 @@ export function columnPercents(columns: PaperColumn[]): number[] {
 /** Cell padding and rule as the PDF's column fit takes them: 7 pt (ColumnFit::PAD_PT), in px. */
 const CELL_PAD_PX = ptToPx(7);
 
-/** Width in px that the longest unbreakable word of these texts needs (a figure is one word; a name breaks only between words). */
+/** A figure ("-12.5%", "(1,200)", "Shs 500,000" with a no-break space) is held whole, whatever hyphen it holds. */
+const FIGURE = /^[-+(]?[\p{Sc}A-Za-z]{0,4}[\u00A0\u202F\u2007]?[-+(]?[\d.,]+%?\)?$/u;
+
+/**
+ * Width in px that the longest unbreakable piece of these texts needs, the pieces ColumnFit::longestWord finds: a text breaks at
+ * breaking spaces and after runs of hyphens or soft hyphens, never at a no-break space; a figure is one piece.
+ */
 export function minWidthPx(texts: readonly (string | null)[], fontPx: number, bold = false): number {
   let longest = 0;
   for (const text of texts) {
     if (!text) continue;
-    for (const word of text.split(/\s+/)) longest = Math.max(longest, dejavuEm(word, bold));
+    for (const word of text.split(BREAKING_SPACE)) {
+      const pieces = FIGURE.test(word) ? [word] : (word.match(/[^-\u00AD]*(?:-+|\u00AD+)|[^-\u00AD]+/g) ?? [word]);
+      // A piece keeps the hyphens it ends with, and a soft hyphen it ends with is drawn where the line breaks there.
+      for (const piece of pieces) longest = Math.max(longest, dejavuEm(piece.replace(/\u00AD+$/, '-').replace(/\u00AD/g, ''), bold));
+    }
   }
   if (longest === 0) return 0;
   return Math.ceil(longest * fontPx) + CELL_PAD_PX;

@@ -17,6 +17,19 @@ export type PaperDocument = {
   measure: ReactNode;
 };
 
+/**
+ * The unit's height as drawn. React Native Web's layout event rounds heights to whole px, and a page holds 20 to 30 units, so
+ * the rounding adds up to several px: more than the slack, enough to put a row on the wrong side of a break (L129). On the
+ * web the element's own box gives the exact height (undone from the sheet's zoom); elsewhere the event's height stands.
+ */
+function exactHeight(target: unknown, fallback: number): number {
+  const el = target as { getBoundingClientRect?: () => { width: number; height: number }; offsetWidth?: number } | null;
+  if (Platform.OS !== 'web' || !el?.getBoundingClientRect || !el.offsetWidth) return fallback;
+  const box = el.getBoundingClientRect();
+  const scale = box.width / el.offsetWidth;
+  return scale > 0 ? box.height / scale : fallback;
+}
+
 /** The app's own address for the verify link text: the web origin, else nothing (the path alone is shown). */
 function appOrigin(): string {
   if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.origin) return window.location.origin;
@@ -56,12 +69,13 @@ export function usePaperDocument(paper: PaperModel): PaperDocument {
   const [measured, setMeasured] = useState<{ units: PaperUnit[]; heights: Record<number, number> }>({ units, heights: {} });
   const heights = measured.units === units ? measured.heights : {};
   const onUnitLayout = useCallback(
-    (index: number, h: number) =>
+    (index: number, h: number) => {
       setMeasured((prev) => {
         const base = prev.units === units ? prev.heights : {};
-        if (base[index] !== undefined && Math.abs(base[index] - h) < 0.5) return prev;
+        if (base[index] !== undefined && Math.abs(base[index] - h) < 0.01) return prev;
         return { units, heights: { ...base, [index]: h } };
-      }),
+      });
+    },
     [units],
   );
 
@@ -76,8 +90,8 @@ export function usePaperDocument(paper: PaperModel): PaperDocument {
     <View pointerEvents="none" style={styles.measureBox} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <View style={[styles.measureInner, { width }]}>
         {units.map((u, i) => (u.kind === 'page_break' ? null : (
-          <View key={i} onLayout={(e) => onUnitLayout(i, e.nativeEvent.layout.height)}>
-            <UnitView unit={u} ctx={ctx} s={s} />
+          <View key={i} onLayout={(e) => onUnitLayout(i, exactHeight((e.nativeEvent as { target?: unknown }).target, e.nativeEvent.layout.height))}>
+            <UnitView unit={u} ctx={ctx} s={s} afterTitle={units[i - 1]?.kind === 'section_title'} />
           </View>
         )))}
       </View>
@@ -112,14 +126,14 @@ export function PaperPages({ doc, gap = 16, shadow = true }: { doc: PaperDocumen
           ]}
           {...({ dataSet: { paperPage: '1', orient } } as object)}
         >
-          {page.repeat.map((ui) => <UnitView key={`r${ui}`} unit={units[ui]} ctx={ctx} s={s} />)}
+          {page.repeat.map((ui) => <UnitView key={`r${ui}`} unit={units[ui]} ctx={ctx} s={s} pageTop />)}
           {page.units.map((ui, k) => {
             const u = units[ui];
             const next = units[page.units[k + 1]];
             const sameTable = (a: PaperUnit, b: PaperUnit | undefined) =>
               !!b && (b.kind === 'table_row' || b.kind === 'table_totals') && (a.kind === 'table_row' || a.kind === 'table_totals') && a.tableId === b.tableId;
             const closing = (u.kind === 'table_row' || u.kind === 'table_totals') && !sameTable(u, next);
-            return <UnitView key={ui} unit={u} ctx={ctx} s={s} closing={closing} />;
+            return <UnitView key={ui} unit={u} ctx={ctx} s={s} closing={closing} afterTitle={units[page.units[k - 1]]?.kind === 'section_title'} />;
           })}
           <PaperFooter ctx={ctx} s={s} bottom={mmToPx(3)} left={m.left} right={m.right} />
         </View>
@@ -132,5 +146,6 @@ const styles = StyleSheet.create({
   measureBox: { height: 0, overflow: 'hidden' },
   measureInner: { position: 'absolute', left: 0, top: 0 },
   page: { backgroundColor: Paper.bg, overflow: 'hidden' },
-  pageShadow: { borderWidth: 1, borderColor: Paper.border, boxShadow: `0 2px 10px ${Paper.shadow}` },
+  // The edge is a shadow ring, not a border: a border would take 1 px of the sheet's content box, which the units are measured in.
+  pageShadow: { boxShadow: `0 0 0 1px ${Paper.border}, 0 2px 10px ${Paper.shadow}` },
 });

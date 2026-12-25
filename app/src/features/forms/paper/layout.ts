@@ -6,6 +6,7 @@
  * header, one table row, one line item ...); each unit is measured on screen and `paginate` fills pages with them,
  * repeating table headers on every page like the PDF does (D9, D30).
  */
+import { DEJAVU_BOLD, DEJAVU_REGULAR, INTER_BOLD, INTER_REGULAR } from './glyphs';
 import type {
   BlockSize,
   LineItem,
@@ -31,6 +32,8 @@ export const MAX_ZOOM_FACTOR = 4;
 export const KEEP_TOGETHER_ROWS = 25;
 /** Slack kept at the bottom of every page so a 1 px border never pushes a unit off it. */
 export const PAGE_SLACK_PX = 2;
+/** The bottom rule the last row of a table gets on its page (1 px), not in the row's measured height. */
+export const CLOSING_RULE_PX = 1;
 
 /** A table header stays with its first rows: the first `LEAD_ROWS` rows of a table or a line list never split (PaperPrint::LEAD_ROWS). */
 export const LEAD_ROWS = 3;
@@ -39,11 +42,121 @@ export const QR_MM = 14;
 /** The PDF's line pitch: CSS 1.25 on DejaVu Sans's 1.28 em font height, so one line is 1.6 x the font size (8.3a, measured). */
 export const LINE_HEIGHT = 1.6;
 /**
- * The PDF sets its text in DejaVu Sans and the app in Inter. DejaVu is wider (measured over the glyph advances of a
- * sample of the forms' own words: regular 6.8% wider, bold 16.7% wider), so text gets extra letter spacing, in em, to
- * wrap where the PDF wraps (L129).
+ * The PDF sets its text in DejaVu Sans and the app in Inter. DejaVu is wider, by a different amount for each character
+ * (advance widths of the two font files, glyphs.ts). Every text gets the letter spacing, in em, that makes Inter take
+ * the width DejaVu takes for that very text, so it wraps where the PDF wraps (L129): `spacingEm`.
+ * `LETTER_SPACING_EM` is the average, for text that is not measured one by one.
  */
 export const LETTER_SPACING_EM = { regular: 0.0325, bold: 0.0826 } as const;
+type CharClass = 'upper' | 'lower' | 'digit' | 'space' | 'other';
+/** DejaVu Sans advance minus Inter advance, in em, per class (regular, bold): for the characters outside ASCII. */
+const SPACING_BY_CLASS: Record<'regular' | 'bold', Record<CharClass, number>> = {
+  regular: { upper: -0.0088, lower: 0.027, digit: 0.0433, space: 0.0366, other: 0.0137 },
+  bold: { upper: 0.0537, lower: 0.073, digit: 0.0748, space: 0.1113, other: 0.0412 },
+};
+/** DejaVu Sans average advance in em per class (regular, bold): for the characters outside ASCII. */
+const DEJAVU_EM: Record<'regular' | 'bold', Record<CharClass, number>> = {
+  regular: { upper: 0.6727, lower: 0.5633, digit: 0.6362, space: 0.3179, other: 0.4357 },
+  bold: { upper: 0.7549, lower: 0.6361, digit: 0.6958, space: 0.3481, other: 0.494 },
+};
+
+function charClass(ch: string): CharClass {
+  if (ch === ' ') return 'space';
+  if (ch >= '0' && ch <= '9') return 'digit';
+  if (ch.toLowerCase() !== ch.toUpperCase()) return ch === ch.toUpperCase() ? 'upper' : 'lower';
+  return 'other';
+}
+
+const asciiEm = (table: readonly number[], ch: string): number | null => {
+  const code = ch.charCodeAt(0);
+  return ch.length === 1 && code >= 32 && code <= 126 ? table[code - 32] / 1000 : null;
+};
+
+/** Width in em the PDF's DejaVu Sans gives this text (the font's own advances for ASCII, class averages for the rest). */
+export function dejavuEm(text: string, bold: boolean): number {
+  const table = bold ? DEJAVU_BOLD : DEJAVU_REGULAR;
+  const avg = DEJAVU_EM[bold ? 'bold' : 'regular'];
+  let sum = 0;
+  for (const ch of text) sum += asciiEm(table, ch) ?? avg[charClass(ch)];
+  return sum;
+}
+
+/**
+ * The letter spacing (em) that makes Inter take the width DejaVu Sans takes for this very text: the difference of the
+ * two fonts' advances, averaged over the characters. Empty text gets the average spacing.
+ */
+export function spacingEm(text: string | null | undefined, bold = false): number {
+  if (!text) return bold ? LETTER_SPACING_EM.bold : LETTER_SPACING_EM.regular;
+  const dj = bold ? DEJAVU_BOLD : DEJAVU_REGULAR;
+  const inter = bold ? INTER_BOLD : INTER_REGULAR;
+  const byClass = SPACING_BY_CLASS[bold ? 'bold' : 'regular'];
+  let sum = 0;
+  let n = 0;
+  for (const ch of text) {
+    const d = asciiEm(dj, ch);
+    const i = asciiEm(inter, ch);
+    sum += d !== null && i !== null ? d - i : byClass[charClass(ch)];
+    n++;
+  }
+  return n === 0 ? 0 : sum / n;
+}
+
+/** What a table cell loses of its width to padding and rule: 3 px each side and the 0.6 pt rule (ColumnFit::WRAP_PAD_PT = 5.1 pt). */
+export const CELL_WRAP_PAD_PX = (5.1 * CSS_DPI) / 72;
+
+/**
+ * Breaks a text into the lines the PDF breaks it into, with DejaVu Sans's own advances (the same greedy fit as the PDF's
+ * column fit): words stay whole when they fit, a word wider than the cell breaks at letters. The lines are joined with
+ * "\n" and drawn without further wrapping, so a narrow header word breaks where the PDF breaks it (L129, L140).
+ */
+export function wrapLike(text: string, widthPx: number, fontPx: number, bold = false): string {
+  if (!(widthPx > 0) || !text) return text;
+  const space = dejavuEm(' ', bold) * fontPx;
+  const out: string[] = [];
+  for (const paragraph of text.split('\n')) {
+    let line = '';
+    let used = 0;
+    for (const word of paragraph.split(/\s+/)) {
+      if (word === '') continue;
+      const w = dejavuEm(word, bold) * fontPx;
+      if (used > 0 && used + space + w <= widthPx) {
+        line += ` ${word}`;
+        used += space + w;
+        continue;
+      }
+      if (used > 0) {
+        out.push(line);
+        line = '';
+        used = 0;
+      }
+      if (w <= widthPx) {
+        line = word;
+        used = w;
+        continue;
+      }
+      for (const letter of word) {
+        const lw = dejavuEm(letter, bold) * fontPx;
+        if (used > 0 && used + lw > widthPx) {
+          out.push(line);
+          line = '';
+          used = 0;
+        }
+        line += letter;
+        used += lw;
+      }
+    }
+    out.push(line);
+  }
+  return out.join('\n');
+}
+
+/**
+ * Cell padding above and below as the app draws it: the PDF's 2 px, less the 0.2 px by which the app's 1 px rule is
+ * thicker than the PDF's 0.6 pt (0.8 px) one, so a row is as tall as the PDF's (8.3a, measured).
+ */
+export const CELL_PAD_Y = 1.9;
+/** The height of a dotted (empty) table cell: round(0.55 x f, 1) mm as the PDF, exact (no rounding to whole px). */
+export const dottedCellPx = (fontPt: number): number => (Math.round(fontPt * 5.5) / 10) * PX_PER_MM;
 
 export const mmToPx = (mm: number): number => Math.round(mm * PX_PER_MM);
 export const ptToPx = (pt: number): number => (pt * CSS_DPI) / 72;
@@ -125,21 +238,18 @@ export function columnPercents(columns: PaperColumn[]): number[] {
   return weights.map((w) => (w / total) * 100);
 }
 
-/** Average glyph width in em for Inter digits and capitals (regular, bold), plus the letter spacing that matches the PDF's font. */
-const GLYPH_EM = { regular: 0.64, bold: 0.72 } as const;
-/** Cell padding (3 px each side) and the 1 px rule. */
-const CELL_PAD_PX = 7;
+/** Cell padding and rule as the PDF's column fit takes them: 7 pt (ColumnFit::PAD_PT), in px. */
+const CELL_PAD_PX = ptToPx(7);
 
 /** Width in px that the longest unbreakable word of these texts needs (a figure is one word; a name breaks only between words). */
 export function minWidthPx(texts: readonly (string | null)[], fontPx: number, bold = false): number {
   let longest = 0;
   for (const text of texts) {
     if (!text) continue;
-    for (const word of text.split(/\s+/)) longest = Math.max(longest, word.length);
+    for (const word of text.split(/\s+/)) longest = Math.max(longest, dejavuEm(word, bold));
   }
   if (longest === 0) return 0;
-  const em = (bold ? GLYPH_EM.bold + LETTER_SPACING_EM.bold : GLYPH_EM.regular + LETTER_SPACING_EM.regular);
-  return Math.ceil(longest * em * fontPx) + CELL_PAD_PX;
+  return Math.ceil(longest * fontPx) + CELL_PAD_PX;
 }
 
 /**
@@ -266,6 +376,24 @@ export function headerColumns(columns: PaperColumn[], headerRows: PaperHeaderCel
   return top.sort((a, b) => a.start - b.start).map(({ text, percent, rowspan, children }) => ({ text, percent, rowspan, children }));
 }
 
+/** The empty title-block value is 20 no-break spaces of dots in the PDF: 20 x DejaVu's space advance. */
+export const TITLE_DOTS_EM = 20 * 0.3179;
+
+/**
+ * The title block in rows of three, each column as wide as its widest item needs, like the PDF's auto-layout table
+ * (which never wraps an item that fits in a line): the percentages are the items' natural widths, scaled to the row.
+ */
+export function titleBlockRows(items: PaperModel['title_block'], fontPx: number): { item: PaperModel['title_block'][number]; percent: number }[][] {
+  const rows: PaperModel['title_block'][number][][] = [];
+  for (let i = 0; i < items.length; i += 3) rows.push(items.slice(i, i + 3));
+  const natural = (it: PaperModel['title_block'][number]): number =>
+    (dejavuEm(`${it.label}: `, true) + (it.value !== null && it.value !== '' ? dejavuEm(it.value, false) : TITLE_DOTS_EM)) * fontPx + 4;
+  const cols = Math.min(3, items.length);
+  const colWidth = Array.from({ length: cols }, (_, c) => Math.max(...rows.map((r) => (r[c] ? natural(r[c]) : 0))));
+  const total = colWidth.reduce((a, b) => a + b, 0) || 1;
+  return rows.map((row) => row.map((item, c) => ({ item, percent: (colWidth[c] / total) * 100 })));
+}
+
 export const countDotted = (rows: PaperRow[]): number => rows.filter((r) => r.kind === 'dotted').length;
 
 /** How many ruled lines a narrative still shows after its text (the paper gives `lines`; the text takes some). */
@@ -284,7 +412,9 @@ export type PaperUnit =
   | { kind: 'table_row'; table: TableBlock; tableId: number; row: PaperRow; headerUnit: number | null; first: boolean; last: boolean; keepWithNext: boolean }
   | { kind: 'table_totals'; table: TableBlock; tableId: number; cells: PaperCell[]; headerUnit: number | null; first: boolean; last: true; keepWithNext: boolean }
   | { kind: 'line'; item: LineItem; size?: BlockSize; first: boolean; last: boolean; keepWithNext: boolean }
-  | { kind: 'narrative'; block: NarrativeBlock }
+  /** The label and text of a narrative; with `ruled` set, its ruled lines follow as `ruled_line` units (the PDF breaks between them). */
+  | { kind: 'narrative'; block: NarrativeBlock; ruled?: number }
+  | { kind: 'ruled_line'; block: NarrativeBlock; last: boolean; keepWithNext: boolean }
   | { kind: 'note'; text: string; size?: BlockSize; role?: 'instructions' | 'footnote' | null }
   | { kind: 'sign_off'; block: SignOffBlock }
   | { kind: 'warnings'; warnings: PaperModel['warnings'] }
@@ -302,7 +432,7 @@ const sectionRows = (blocks: PaperBlock[]): number =>
  * Cuts the model into units, in paper order: the letterhead and title block first, then every block as rows,
  * the acknowledged warnings last. A table with a header row gets one header unit that every page of the table repeats.
  */
-export function buildUnits(paper: Pick<PaperModel, 'blocks' | 'warnings'>): PaperUnit[] {
+export function buildUnits(paper: Pick<PaperModel, 'blocks' | 'warnings'> & Partial<Pick<PaperModel, 'page'>>): PaperUnit[] {
   const units: PaperUnit[] = [{ kind: 'head' }];
   let tableId = 0;
   const blocks = paper.blocks;
@@ -344,9 +474,18 @@ export function buildUnits(paper: Pick<PaperModel, 'blocks' | 'warnings'>): Pape
           units.push({ kind: 'line', item, size: { font_pt: block.font_pt, line_pt: block.line_pt }, first: i === 0, last, keepWithNext: !last && (!!item.heading || i < LEAD_ROWS - 1) });
         });
         break;
-      case 'narrative':
-        units.push({ kind: 'narrative', block });
+      case 'narrative': {
+        // The PDF's narrative is a block of lines and breaks between them (8.3a): one unit for the label and text, one per ruled line.
+        if (!paper.page) {
+          units.push({ kind: 'narrative', block });
+          break;
+        }
+        const body = pagePx(paper.page).width - marginsPx(paper.page).left - marginsPx(paper.page).right;
+        const ruled = narrativeRuledLines(block, narrativeCharsPerLine(body, blockMetrics(block, Math.max(MIN_FONT_PT, paper.page.font_pt || 10)).pt));
+        units.push({ kind: 'narrative', block, ruled });
+        for (let i = 0; i < ruled; i++) units.push({ kind: 'ruled_line', block, last: i === ruled - 1, keepWithNext: false });
         break;
+      }
       case 'note':
         units.push({ kind: 'note', text: block.text, size: { font_pt: block.font_pt, line_pt: block.line_pt }, role: block.role ?? null });
         break;
@@ -359,8 +498,10 @@ export function buildUnits(paper: Pick<PaperModel, 'blocks' | 'warnings'>): Pape
   // A sign-off section with its own title stays with the section before it: the unit before that title moves too.
   const keepLast = (at: number) => {
     const before = units[at];
-    if (before && (before.kind === 'table_row' || before.kind === 'table_totals' || before.kind === 'line' || before.kind === 'narrative' || before.kind === 'note')) {
+    if (before && (before.kind === 'table_row' || before.kind === 'table_totals' || before.kind === 'line' || before.kind === 'narrative' || before.kind === 'ruled_line' || before.kind === 'note')) {
       (before as { keepWithNext?: boolean }).keepWithNext = true;
+      // The PDF moves the whole run of a narrative's ruled lines to the page of the sign-off after it, and leaves its label behind (8.3a, measured on land_q).
+      for (let k = at; before.kind === 'ruled_line' && k > 0 && units[k - 1].kind === 'ruled_line'; k--) (units[k - 1] as { keepWithNext?: boolean }).keepWithNext = true;
     }
   };
   units.forEach((u, i) => {
@@ -438,7 +579,9 @@ export function paginate(units: PaperUnit[], heights: number[], pageHeight: numb
       if (total <= limit) need = Math.max(need, total);
     }
     if (page.units.length === 0) start(i);
-    if (page.units.length > 0 && used + need > limit) {
+    // The rule that closes a table on the page (1 px, drawn after the measuring) belongs to its last row.
+    const closes = units[j].kind === 'table_row' || units[j].kind === 'table_totals' ? CLOSING_RULE_PX : 0;
+    if (page.units.length > 0 && used + need + closes > limit) {
       flush();
       start(i);
     }

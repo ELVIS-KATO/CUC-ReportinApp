@@ -1,10 +1,10 @@
 import { Image } from 'expo-image';
 import { useMemo, type ReactNode } from 'react';
-import { StyleSheet, Text, View, type TextStyle, type ViewStyle } from 'react-native';
+import { Platform, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 
 import { Fonts, Paper } from '../../../constants/theme';
-import { LETTER_SPACING_EM, LINE_HEIGHT, blockMetrics, crispQr, fontSizes, headerColumns, mmToPx, narrativeCharsPerLine, narrativeRuledLines, placeRow, qrSize, fitColumnPercents, printDateTime, sectionHeading, tableFontPt, type PaperUnit } from './layout';
+import { TITLE_DOTS_EM, titleBlockRows, CELL_PAD_Y, CELL_WRAP_PAD_PX, wrapLike, LETTER_SPACING_EM, LINE_HEIGHT, blockMetrics, dottedCellPx, spacingEm, crispQr, fontSizes, headerColumns, mmToPx, narrativeCharsPerLine, narrativeRuledLines, placeRow, qrSize, fitColumnPercents, printDateTime, sectionHeading, tableFontPt, type PaperUnit } from './layout';
 import { footerLine, metaLines, type PaperT } from './text';
 import type { BlockSize, PaperColumn, PaperModel, PaperTick, TableBlock } from './types';
 
@@ -43,6 +43,7 @@ function unitSize(unit: PaperUnit): BlockSize | undefined {
     case 'line':
     case 'note': return unit.size;
     case 'narrative':
+    case 'ruled_line':
     case 'sign_off': return unit.block;
     default: return undefined;
   }
@@ -80,24 +81,25 @@ function makeStyles(fs: PaperCtx['fs'], fontPt: number, lh: number = LINE_HEIGHT
     logo: { width: mmToPx(14), height: mmToPx(14) },
     heads: { flex: 1, alignItems: 'center' },
     conf: { ...bld(fs.base), textTransform: 'uppercase', letterSpacing: 0.5 },
-    h1: { ...bld(fs.title), textAlign: 'center', textTransform: 'uppercase', marginTop: 3, marginBottom: 1 },
+    h1: { ...bld(fs.title), textAlign: 'center', textTransform: 'uppercase', marginTop: 2, marginBottom: 1 },
     subtitle: { ...bld(fs.base), textAlign: 'center', marginBottom: 3 },
-    tbRow: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 3, marginBottom: 4 },
-    tbItem: { width: '33.333%', flexDirection: 'row', alignItems: 'flex-end', paddingRight: 4, paddingVertical: 1 },
+    tbTable: { marginBottom: 4 },
+    tbRow: { flexDirection: 'row' },
+    tbItem: { flexDirection: 'row', alignItems: 'flex-end', paddingRight: 4, paddingVertical: 1 },
     dots: { flex: 1, minWidth: 40, height: fs.base * 1.1, borderBottomWidth: rule, borderStyle: 'dotted', borderColor: Paper.dots },
-    meta: { marginTop: 2, marginBottom: 6 },
+    meta: { marginBottom: 6 },
     h2: { ...bld(fs.section), textTransform: 'uppercase', marginTop: 9, marginBottom: 3 },
     h2caption: { ...bld(fs.section), borderBottomWidth: 1, borderBottomColor: Paper.grid, marginTop: 9, marginBottom: 3, paddingBottom: 1 },
     h3: { ...bld(fs.base), marginTop: 7, marginBottom: 2 },
     office: { ...reg(fs.small), color: Paper.muted, textTransform: 'none' },
     instructions: { ...reg(fs.base), fontStyle: 'italic', marginBottom: 3 },
     gridRow: { flexDirection: 'row', borderTopWidth: rule, borderLeftWidth: rule, borderColor: Paper.grid },
-    gridCell: { borderRightWidth: rule, borderColor: Paper.grid, paddingHorizontal: 3, paddingVertical: 2, justifyContent: 'flex-start' },
+    gridCell: { borderRightWidth: rule, borderColor: Paper.grid, paddingHorizontal: 3, paddingVertical: CELL_PAD_Y, justifyContent: 'flex-start' },
     closing: { borderBottomWidth: rule },
     th: { backgroundColor: Paper.cellHead, justifyContent: 'center' },
     thText: { ...bld(fs.base), textAlign: 'center' },
-    cellDotted: { height: mmToPx(fontPt * 0.55) - 4, borderBottomWidth: rule, borderStyle: 'dotted', borderColor: Paper.dots },
-    lineRow: { flexDirection: 'row', alignItems: 'flex-end', paddingVertical: 2, paddingRight: 4 },
+    cellDotted: { height: dottedCellPx(fontPt), borderBottomWidth: rule, borderStyle: 'dotted', borderColor: Paper.dots },
+    lineRow: { flexDirection: 'row', alignItems: 'flex-end', paddingVertical: CELL_PAD_Y - 0.15, paddingRight: 4 },
     lineLabel: { width: '55%' },
     lineValue: { flex: 1, borderBottomWidth: rule, borderStyle: 'dotted', borderColor: Paper.dots, minHeight: fs.base * lh },
     ruled: { height: mmToPx(Math.round(fontPt * 6) / 10), borderBottomWidth: rule, borderStyle: 'dotted', borderColor: Paper.dots },
@@ -133,12 +135,25 @@ function Ticks({ ticks, s, t, bold = false }: { ticks: PaperTick[]; s: Styles; t
   );
 }
 
+/** A text style with the letter spacing that gives this very text the width the PDF's DejaVu Sans gives it (layout.ts `spacingEm`). */
+function spaced(style: TextStyle, text: string | null | undefined, bold = false): StyleProp<TextStyle> {
+  const size = StyleSheet.flatten(style)?.fontSize ?? 0;
+  return [style, { letterSpacing: size * spacingEm(text, bold) }];
+}
+
+/** A cell's text broken where the PDF breaks it, for a cell `percent` of the table wide; drawn with no wrapping of its own. */
+function cellText(text: string | null | undefined, percent: number, ctx: PaperCtx, fontPx: number, bold: boolean): string {
+  // The table is its width less the 1 px rule at its left edge.
+  return wrapLike(text ?? '', ((ctx.width - 1) * percent) / 100 - CELL_WRAP_PAD_PX, fontPx, bold);
+}
+const NO_WRAP: TextStyle = Platform.OS === 'web' ? ({ whiteSpace: 'pre' } as TextStyle) : {};
+
 function alignStyle(column: PaperColumn | undefined): TextStyle {
   return { textAlign: column?.align ?? 'left' };
 }
 
 /** One unit of the paper. `closing` closes a table with its bottom rule when nothing of that table follows on the page. */
-export function UnitView({ unit, ctx, s: base, closing = false }: { unit: PaperUnit; ctx: PaperCtx; s: Styles; closing?: boolean }): ReactNode {
+export function UnitView({ unit, ctx, s: base, closing = false, pageTop = false, afterTitle = false }: { unit: PaperUnit; ctx: PaperCtx; s: Styles; closing?: boolean; pageTop?: boolean; afterTitle?: boolean }): ReactNode {
   const s = unitStyles(unit, ctx, base);
   const { paper, t } = ctx;
   switch (unit.kind) {
@@ -161,16 +176,20 @@ export function UnitView({ unit, ctx, s: base, closing = false }: { unit: PaperU
           <Text style={s.h1} accessibilityRole="header">{paper.title}</Text>
           {paper.subtitle ? <Text style={s.subtitle}>{paper.subtitle}</Text> : null}
           {paper.title_block.length > 0 ? (
-            <View style={s.tbRow}>
-              {paper.title_block.map((it, i) => (
-                <View key={i} style={s.tbItem}>
-                  <Text style={s.bold}>{it.label}: </Text>
-                  {it.value !== null && it.value !== '' ? <Text style={[s.text, { flexShrink: 1 }]}>{it.value}</Text> : <Dots s={s} />}
+            <View style={[s.tbTable, { marginTop: Math.max(0, 3 - (paper.subtitle ? 3 : 1)) }]}>
+              {titleBlockRows(paper.title_block, ctx.fs.base).map((row, r) => (
+                <View key={r} style={s.tbRow}>
+                  {row.map(({ item, percent }, i) => (
+                    <View key={i} style={[s.tbItem, { width: `${percent}%` }]}>
+                      <Text style={spaced(s.bold, `${item.label}: `, true)}>{item.label}: </Text>
+                      {item.value !== null && item.value !== '' ? <Text style={[spaced(s.text, item.value), { flexShrink: 1 }]}>{item.value}</Text> : <Dots s={s} width={TITLE_DOTS_EM * ctx.fs.base} />}
+                    </View>
+                  ))}
                 </View>
               ))}
             </View>
           ) : null}
-          <View style={s.meta}>
+          <View style={[s.meta, { marginTop: paper.title_block.length > 0 ? 0 : Math.max(0, 2 - (paper.subtitle ? 3 : 1)) }]}>
             {lines.map((line, i) => (
               <Text key={i} style={s.small}>
                 {line.map((part, j) => (
@@ -206,26 +225,27 @@ export function UnitView({ unit, ctx, s: base, closing = false }: { unit: PaperU
 
     case 'table_header': {
       const cols = headerColumns(unit.table.columns, unit.table.header_rows, tableShares(unit.table, ctx));
+      const thPx = StyleSheet.flatten(s.thText)?.fontSize ?? 0;
       return (
-        <View style={[s.gridRow, { marginTop: 2 }]}>
+        <View style={[s.gridRow, { marginTop: pageTop || afterTitle ? 0 : 2 }]}>
           {cols.map((c, i) => (
             <View key={i} style={[s.gridCell, s.th, { width: `${c.percent}%`, padding: 0, paddingHorizontal: 0, paddingVertical: 0 }]}>
               {c.children.length === 0 ? (
-                <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 3, paddingVertical: 2 }}>
-                  <Text style={s.thText}>{c.text}</Text>
+                <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 3, paddingVertical: CELL_PAD_Y }}>
+                  <Text style={[spaced(s.thText, c.text, true), NO_WRAP]}>{cellText(c.text, c.percent, ctx, thPx, true)}</Text>
                 </View>
               ) : (
                 <>
-                  <View style={{ borderBottomWidth: 1, borderColor: Paper.grid, paddingHorizontal: 3, paddingVertical: 2 }}>
-                    <Text style={s.thText}>{c.text}</Text>
+                  <View style={{ borderBottomWidth: 1, borderColor: Paper.grid, paddingHorizontal: 3, paddingVertical: CELL_PAD_Y }}>
+                    <Text style={[spaced(s.thText, c.text, true), NO_WRAP]}>{cellText(c.text, c.percent, ctx, thPx, true)}</Text>
                   </View>
                   <View style={{ flexDirection: 'row', flex: 1 }}>
                     {c.children.map((k, j) => (
                       <View
                         key={j}
-                        style={[{ width: `${(k.percent / c.percent) * 100}%`, paddingHorizontal: 3, paddingVertical: 2, justifyContent: 'center' }, j < c.children.length - 1 ? { borderRightWidth: 1, borderColor: Paper.grid } : null]}
+                        style={[{ width: `${(k.percent / c.percent) * 100}%`, paddingHorizontal: 3, paddingVertical: CELL_PAD_Y, justifyContent: 'center' }, j < c.children.length - 1 ? { borderRightWidth: 1, borderColor: Paper.grid } : null]}
                       >
-                        <Text style={s.thText}>{k.text}</Text>
+                        <Text style={[spaced(s.thText, k.text, true), NO_WRAP]}>{cellText(k.text, k.percent, ctx, thPx, true)}</Text>
                       </View>
                     ))}
                   </View>
@@ -243,7 +263,7 @@ export function UnitView({ unit, ctx, s: base, closing = false }: { unit: PaperU
       const placed = placeRow(cells, unit.table.columns, tableShares(unit.table, ctx));
       const totals = unit.kind === 'table_totals';
       // The PDF's table has 2px above it and 6px below it.
-      const outer: ViewStyle = { marginTop: unit.first ? 2 : 0, marginBottom: unit.last ? 6 : 0 };
+      const outer: ViewStyle = { marginTop: unit.first && !afterTitle ? 2 : 0, marginBottom: unit.last ? 6 : 0 };
       return (
         <View style={outer}>
           <View style={[s.gridRow, closing ? s.closing : null]}>
@@ -258,7 +278,7 @@ export function UnitView({ unit, ctx, s: base, closing = false }: { unit: PaperU
                   ) : p.cell.ticks && p.cell.ticks.length > 0 ? (
                     <Ticks ticks={p.cell.ticks} s={s} t={t} />
                   ) : (
-                    <Text style={[totals || kind === 'heading' ? s.bold : s.text, kind === 'heading' ? { textAlign: 'left' } : alignStyle(col)]}>{p.cell.text ?? ''}</Text>
+                    <Text style={[spaced(totals || kind === 'heading' ? s.bold : s.text, p.cell.text, totals || kind === 'heading'), NO_WRAP, kind === 'heading' ? { textAlign: 'left' } : alignStyle(col)]}>{cellText(p.cell.text, p.percent, ctx, StyleSheet.flatten(s.text)?.fontSize ?? 0, totals || kind === 'heading')}</Text>
                   )}
                 </View>
               );
@@ -271,10 +291,11 @@ export function UnitView({ unit, ctx, s: base, closing = false }: { unit: PaperU
     case 'line': {
       const { item } = unit;
       if (item.heading) {
-        return <Text style={[s.bold, { paddingTop: 5, marginTop: unit.first ? 1 : 0 }]}>{item.no ? `${item.no}. ` : ''}{item.label}</Text>;
+        return <Text style={[s.bold, { paddingTop: 5, marginTop: unit.first ? 1 : 0, marginBottom: unit.last ? 5 : 0 }]}>{item.no ? `${item.no}. ` : ''}{item.label}</Text>;
       }
+      // The PDF's line-items table has 1 px above it and 5 px below it.
       return (
-        <View style={s.lineRow}>
+        <View style={[s.lineRow, { marginTop: unit.first ? 1 : 0, marginBottom: unit.last ? 5 : 0 }]}>
           <Text style={[s.text, s.lineLabel]}>{item.no ? `${item.no}. ` : ''}{item.label}{item.label !== '' ? ':' : ''}</Text>
           <View style={s.lineValue}>
             {item.ticks && item.ticks.length > 0 ? <Ticks ticks={item.ticks} s={s} t={t} /> : item.value !== null && item.value !== '' ? <Text style={s.text}>{item.value}</Text> : null}
@@ -285,16 +306,19 @@ export function UnitView({ unit, ctx, s: base, closing = false }: { unit: PaperU
 
     case 'narrative': {
       const b = unit.block;
-      const chars = narrativeCharsPerLine(ctx.width, blockMetrics(b, ctx.fontPt).pt);
-      const ruled = narrativeRuledLines(b, chars);
+      const split = unit.ruled !== undefined;
+      const ruled = split ? unit.ruled ?? 0 : narrativeRuledLines(b, narrativeCharsPerLine(ctx.width, blockMetrics(b, ctx.fontPt).pt));
       return (
-        <View style={{ marginTop: 3, marginBottom: 6 }}>
-          <Text style={s.bold}>{b.label}</Text>
-          {b.text ? <Text style={[s.text, { marginVertical: 2 }]}>{b.text}</Text> : null}
-          {Array.from({ length: ruled }, (_, i) => <View key={i} style={s.ruled} />)}
+        <View style={{ marginTop: 3, marginBottom: split && ruled > 0 ? 0 : 6 }}>
+          <Text style={spaced(s.bold, b.label, true)}>{b.label}</Text>
+          {b.text ? <Text style={[spaced(s.text, b.text), { marginVertical: 2 }]}>{b.text}</Text> : null}
+          {split ? null : Array.from({ length: ruled }, (_, i) => <View key={i} style={s.ruled} />)}
         </View>
       );
     }
+
+    case 'ruled_line':
+      return <View style={[s.ruled, { marginBottom: unit.last ? 6 : 0 }]} />;
 
     case 'note':
       // The form's own instructions read in italics under the title block; its footnote closes the report.

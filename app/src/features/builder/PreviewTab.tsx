@@ -33,7 +33,8 @@ const THREE_PANES = 1280;
 
 type Pane = 'phone' | 'pc' | 'paper';
 
-export function PreviewTab({ formKey, definition }: { formKey: string; definition: FormDefinition }) {
+/** `paper: false` leaves the paper pane out: the owner's review has no paper-preview endpoint (it is a /design route). */
+export function PreviewTab({ formKey, definition, paper: withPaper = true }: { formKey: string; definition: FormDefinition; paper?: boolean }) {
   const { t } = useTranslation();
   const { theme } = useTheme();
   const { width } = useWindowDimensions();
@@ -64,14 +65,14 @@ export function PreviewTab({ formKey, definition }: { formKey: string; definitio
     ? (paperPreview.error instanceof ApiError && paperPreview.error.status === 422 ? t('builder.paper_invalid') : paperPreview.error.message)
     : null;
 
-  const showPaper = width >= THREE_PANES || pane === 'paper';
+  const showPaper = withPaper && (width >= THREE_PANES || pane === 'paper');
   useEffect(() => {
     if (showPaper && paperPreview.isIdle) loadPaper();
     // Only the first time the paper pane shows; "Refresh" asks again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showPaper]);
 
-  const three = width >= THREE_PANES;
+  const three = width >= (withPaper ? THREE_PANES : 900);
   const phoneFrame = (
     <View style={[styles.phone, { borderColor: theme.borderStrong, backgroundColor: theme.page }]}>
       <ViewportWidth width={PHONE_WIDTH}>
@@ -120,12 +121,12 @@ export function PreviewTab({ formKey, definition }: { formKey: string; definitio
         <View style={styles.three}>
           <View style={styles.paneNarrow}><PaneTitle text={t('builder.pane_phone')} />{phoneFrame}</View>
           <View style={styles.paneWide}><PaneTitle text={t('builder.pane_pc')} /><ScrollView style={{ maxHeight: PHONE_HEIGHT }}>{pcPane}</ScrollView></View>
-          <View style={styles.paneWide}><PaneTitle text={t('builder.pane_paper')} />{paperPane}</View>
+          {withPaper ? <View style={styles.paneWide}><PaneTitle text={t('builder.pane_paper')} />{paperPane}</View> : null}
         </View>
       ) : (
         <View>
           <SegmentedControl
-            options={[{ value: 'phone', label: t('builder.pane_phone') }, { value: 'pc', label: t('builder.pane_pc') }, { value: 'paper', label: t('builder.pane_paper') }]}
+            options={[{ value: 'phone', label: t('builder.pane_phone') }, { value: 'pc', label: t('builder.pane_pc') }, ...(withPaper ? [{ value: 'paper', label: t('builder.pane_paper') }] : [])]}
             value={pane}
             onChange={(v) => setPane(v as Pane)}
             accessibilityLabel={t('builder.preview_panes')}

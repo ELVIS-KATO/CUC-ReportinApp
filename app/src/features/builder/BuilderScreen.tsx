@@ -14,6 +14,8 @@ import { useDepartments } from '../admin/api';
 import { GlassCard } from '../../ui/GlassCard';
 import { Modal } from '../../ui/Modal';
 import { NeuButton } from '../../ui/NeuButton';
+import { NeuInput } from '../../ui/NeuInput';
+import { NeuSelect } from '../../ui/NeuSelect';
 import { Screen } from '../../ui/Screen';
 import { SegmentedControl } from '../../ui/SegmentedControl';
 import { toV2 } from '../forms/upgrade';
@@ -22,6 +24,12 @@ import { label, type FormDefinition } from '../forms/types';
 import { useDesignActions, useTestFormula, type DesignFormDetail, type Issue } from './api';
 import type { BuilderActions } from './actions';
 import { Canvas } from './Canvas';
+import { FormActions } from './FormActions';
+import { HistoryTab } from './HistoryTab';
+import { HomeTab } from './HomeTab';
+import { currentApproval } from './impact';
+import { PublishDialog } from './PublishDialog';
+import { TranslationsTab } from './TranslationsTab';
 import { DragProvider, type DragPayload } from './dnd/DragLayer';
 import {
   duplicateItem, insertFromPalette, insertItem, listAt, listKind, moveBy, moveItem, moveToSection, newItemForKind, removeItem,
@@ -41,7 +49,7 @@ import { StateBadge } from './StateBadge';
 /** Editing needs this width (L153); narrower windows are read-only. */
 export const EDIT_MIN_WIDTH = 1024;
 
-type Tab = 'build' | 'preview' | 'settings' | 'checks' | 'json';
+type Tab = 'build' | 'preview' | 'settings' | 'home' | 'translations' | 'checks' | 'history' | 'json';
 type Detail = DesignFormDetail;
 
 export function BuilderScreen({ formKey, detail, initial }: { formKey: string; detail: Detail; initial: FormDefinition }) {
@@ -59,6 +67,9 @@ export function BuilderScreen({ formKey, detail, initial }: { formKey: string; d
   const [leftTab, setLeftTab] = useState<'add' | 'outline'>('add');
   const [serverIssues, setServerIssues] = useState<Issue[] | null>(null);
   const [confirm, setConfirm] = useState<'publish' | 'discard' | 'submit' | null>(null);
+  const [more, setMore] = useState(false);
+  const [submitRequest, setSubmitRequest] = useState<string | null>(null);
+  const [submitNote, setSubmitNote] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
 
   const draftState = detail.draft?.state ?? (detail.draft ? 'draft' : null);
@@ -91,6 +102,12 @@ export function BuilderScreen({ formKey, detail, initial }: { formKey: string; d
     setDirty(true);
     if (select) setSelection(select);
   }, []);
+
+  // The owner's request that this version answers (D4, L142): a new form needs one; a change may have one.
+  const submitChoices = (detail.requests ?? [])
+    .filter((r) => (r.kind === 'new' || r.kind === 'change') && (r.status === 'open' || r.status === 'building'))
+    .map((r) => ({ value: String(r.id), label: `#${r.id} ${r.title}` }));
+  const approval = currentApproval(detail.approvals);
 
   const builderActions: BuilderActions = useMemo(() => ({
     select: setSelection,
@@ -139,7 +156,11 @@ export function BuilderScreen({ formKey, detail, initial }: { formKey: string; d
   const run = async (kind: 'submit' | 'withdraw' | 'publish' | 'discard') => {
     setConfirm(null);
     try {
-      if (kind === 'submit') { await actionsApi.submitReview.mutateAsync({}); setNotice(t('builder.submitted_for_review')); }
+      if (kind === 'submit') {
+        const request_id = submitRequest ?? (submitChoices.length === 1 ? submitChoices[0].value : null);
+        await actionsApi.submitReview.mutateAsync({ ...(request_id ? { request_id: Number(request_id) } : {}), ...(submitNote.trim() ? { note: submitNote.trim() } : {}) });
+        setNotice(t('builder.submitted_for_review'));
+      }
       if (kind === 'withdraw') { await actionsApi.withdrawReview.mutateAsync(); setNotice(t('builder.review_withdrawn')); }
       if (kind === 'discard') { await actionsApi.discardDraft.mutateAsync(); setNotice(t('admin.draft_discarded')); }
       if (kind === 'publish') {
@@ -159,7 +180,13 @@ export function BuilderScreen({ formKey, detail, initial }: { formKey: string; d
   const tabs = [
     { value: 'build', label: t('builder.tab_build') },
     { value: 'preview', label: t('common.preview') },
-    ...(wide ? [{ value: 'settings', label: t('admin.settings') }, { value: 'checks', label: t('admin.tab_checks') }] : []),
+    ...(wide ? [
+      { value: 'settings', label: t('admin.settings') },
+      { value: 'home', label: t('builder.tab_home') },
+      { value: 'translations', label: t('builder.tab_translations') },
+      { value: 'checks', label: t('admin.tab_checks') },
+    ] : []),
+    { value: 'history', label: t('builder.tab_history') },
     { value: 'json', label: 'JSON' },
   ];
   const paneH = Math.max(520, height - 300);
@@ -198,6 +225,7 @@ export function BuilderScreen({ formKey, detail, initial }: { formKey: string; d
           {inReview ? <NeuButton title={t('builder.withdraw_review')} variant="secondary" onPress={() => void run('withdraw')} loading={actionsApi.withdrawReview.isPending} /> : null}
           {inReview ? <NeuButton title={t('common.publish')} onPress={() => setConfirm('publish')} disabled={!detail.can_publish} loading={actionsApi.publish.isPending} /> : null}
           {draftState === 'draft' ? <NeuButton title={t('common.discard')} variant="danger" onPress={() => setConfirm('discard')} /> : null}
+          <NeuButton title={t('builder.actions.more')} variant="ghost" onPress={() => setMore(true)} />
         </View>
       ) : null}
       {notice ? <Text style={[styles.notice, { color: theme.accent }]} accessibilityLiveRegion="polite">{notice}</Text> : null}
@@ -263,6 +291,11 @@ export function BuilderScreen({ formKey, detail, initial }: { formKey: string; d
         {tab === 'settings' && (
           <SettingsTab formKey={formKey} detail={detail} definition={definition} readOnly={!editable} dirty={dirty} ctx={ctx} onChange={(next) => apply(next)} />
         )}
+        {tab === 'home' && <HomeTab formKey={formKey} detail={detail} definition={definition} readOnly={!wide || detail.status === 'retired'} />}
+        {tab === 'translations' && (
+          <TranslationsTab definition={definition} readOnly={!editable} published={detail.published !== null} onChange={(next) => apply(next)} />
+        )}
+        {tab === 'history' && <HistoryTab detail={detail} />}
         {tab === 'checks' && (
           <GlassCard>
             <Text style={[styles.subtitle, { color: theme.text }]}>{t('admin.checks_subtitle')}</Text>
@@ -284,16 +317,24 @@ export function BuilderScreen({ formKey, detail, initial }: { formKey: string; d
 
       <Modal visible={confirm === 'submit'} onClose={() => setConfirm(null)} title={t('builder.submit_review')}>
         <Text style={[styles.hint, { color: theme.textSoft }]}>{t('builder.submit_explainer')}</Text>
+        {submitChoices.length > 0 ? (
+          <NeuSelect label={t('builder.linked_request')} value={submitRequest ?? (submitChoices.length === 1 ? submitChoices[0].value : null)} options={submitChoices} placeholder={t('builder.pick_request')} onChange={setSubmitRequest} />
+        ) : detail.published_version === null ? (
+          <Text style={[styles.issue, { color: theme.danger }]}>{t('builder.submit_needs_request')}</Text>
+        ) : null}
+        <NeuInput label={t('builder.submit_note')} variant="multiline" value={submitNote} onChangeText={setSubmitNote} />
         <NeuButton title={t('builder.submit_review')} onPress={() => void run('submit')} loading={actionsApi.submitReview.isPending} />
       </Modal>
-      <Modal visible={confirm === 'publish'} onClose={() => setConfirm(null)} title={t('admin.publish_draft')}>
-        <Text style={[styles.hint, { color: theme.textSoft }]}>
-          {t('admin.publish_explainer')}
-          {detail.applies_to ? ` — ${t('admin.starting', { label: detail.applies_to.label })}` : ''}
-          {' '}{t('admin.publish_explainer2')}
-        </Text>
-        <NeuButton title={t('common.publish')} onPress={() => void run('publish')} loading={actionsApi.publish.isPending} />
-      </Modal>
+      <PublishDialog
+        visible={confirm === 'publish'}
+        onClose={() => setConfirm(null)}
+        formKey={formKey}
+        version={detail.draft?.version ?? null}
+        approval={approval}
+        busy={actionsApi.publish.isPending}
+        onPublish={() => void run('publish')}
+      />
+      {more ? <FormActions detail={detail} visible onClose={() => setMore(false)} /> : null}
       <Modal visible={confirm === 'discard'} onClose={() => setConfirm(null)} title={t('admin.discard_draft')}>
         <Text style={[styles.hint, { color: theme.textSoft }]}>{t('admin.discard_explainer')}</Text>
         <NeuButton title={t('admin.discard_draft')} variant="danger" onPress={() => void run('discard')} loading={actionsApi.discardDraft.isPending} />

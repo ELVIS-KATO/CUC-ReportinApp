@@ -116,6 +116,7 @@ export type DesignFormDetail = DesignFormSummary & {
   retired?: { from: string; at: string; by: UserRef; request_id: number | null } | null;
   audiences?: Audiences;
   requests?: FormRequest[];
+  home_stats?: HomeStat[];
 };
 
 export type SaveResult = { version: number; state: 'draft'; checksum: string; saved_at: string; issues: Issue[] };
@@ -235,4 +236,136 @@ export function useSaveAudiences(key: string) {
 /** The requests about one form that may carry a ticks change: kind settings or change, still open (L147). */
 export function tickRequests(requests: readonly FormRequest[] | undefined): FormRequest[] {
   return (requests ?? []).filter((r) => (r.kind === 'settings' || r.kind === 'change') && ['open', 'building', 'approved'].includes(r.status));
+}
+
+// ---- impact, retire, duplicate (D45, L145, L150) -------------------------------------------------------
+
+export type PeriodRef = { id: number; label: string; starts_on: string };
+export type Impact = {
+  first_version: boolean;
+  current_period: PeriodRef | null;
+  next_period: PeriodRef | null;
+  choices: {
+    next_period: { drafts_moved: number; drafts_stay: number; reports_unchanged: number };
+    current_period: { drafts_moved: number; returned_stay: number; reports_unchanged: number };
+  };
+};
+
+export function useImpact(key: string, enabled: boolean, version?: number) {
+  return useQuery({
+    queryKey: ['design-impact', key, version ?? null],
+    enabled,
+    queryFn: () => api<Impact>(`design/forms/${key}/impact${version ? `?version=${version}` : ''}`),
+  });
+}
+
+export function useRetireActions(key: string) {
+  const qc = useQueryClient();
+  const done = () => {
+    void qc.invalidateQueries({ queryKey: ['design-form', key] });
+    void qc.invalidateQueries({ queryKey: ['design-forms'] });
+  };
+  return {
+    retire: useMutation({
+      mutationFn: (body: { request_id: number; from_period_id?: number }) =>
+        api<{ status: 'retired'; retired_from: string }>(`design/forms/${key}/retire`, { method: 'POST', body }),
+      onSuccess: done,
+    }),
+    unretire: useMutation({
+      mutationFn: (body: { request_id: number }) =>
+        api<{ status: 'published'; retired_from: null }>(`design/forms/${key}/unretire`, { method: 'POST', body }),
+      onSuccess: done,
+    }),
+  };
+}
+
+/** Requests that may carry a retirement (kind retire) or an unretirement (kind retire or change), still open (L145). */
+export function openRequestsOfKind(requests: readonly FormRequest[] | undefined, kinds: readonly FormRequest['kind'][]): FormRequest[] {
+  return (requests ?? []).filter((r) => kinds.includes(r.kind) && ['open', 'building', 'approved'].includes(r.status));
+}
+
+export function useDuplicateForm(key: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { key: string; title: string; title_lg?: string; from_version?: number; owner_unit_key?: string }) =>
+      api<{ form: DesignFormSummary }>(`design/forms/${key}/duplicate`, { method: 'POST', body }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['design-forms'] }),
+  });
+}
+
+// ---- Home statistics (D41, L149) ----------------------------------------------------------------------
+
+export type HomeKind = 'kpi' | 'line' | 'bars_zone' | 'bars_district' | 'donut';
+export type HomeTotal = 'sum' | 'average' | 'latest';
+export type HomeStat = {
+  id?: number;
+  field_key: string;
+  kind: HomeKind;
+  label: { en: string; lg?: string };
+  total: HomeTotal;
+  sort: number;
+  active: boolean;
+};
+export type HomeCard = {
+  id: number | null;
+  form_key: string;
+  field_key: string;
+  kind: HomeKind;
+  label: string;
+  total: HomeTotal;
+  value: number | null;
+  previous: number | null;
+  period: { id: number; label: string } | null;
+  unit: string | null;
+  series: { label: string; value: number }[];
+  by: { name: string; value: number }[];
+  sample: boolean;
+};
+
+export function useHomeStats(key: string) {
+  const qc = useQueryClient();
+  return {
+    preview: useMutation({
+      mutationFn: (stats: HomeStat[]) =>
+        api<{ cards: HomeCard[] }>(`design/forms/${key}/home-preview`, { method: 'POST', body: { stats: stats.map(({ id: _id, ...rest }) => rest) } }),
+    }),
+    save: useMutation({
+      mutationFn: (stats: HomeStat[]) =>
+        api<{ stats: HomeStat[] }>(`design/forms/${key}/home-stats`, { method: 'PUT', body: { stats: stats.map(({ id: _id, ...rest }) => rest) } }),
+      onSuccess: () => void qc.invalidateQueries({ queryKey: ['design-form', key] }),
+    }),
+  };
+}
+
+// ---- export and import (design section 6) -----------------------------------------------------------
+
+export type ImportWarning = { code: string; key?: string; field_key?: string };
+export type ImportResult = { form: DesignFormSummary; issues: Issue[]; warnings: ImportWarning[] };
+
+// ---- the IT admin's inbox of owner requests (D4) ------------------------------------------------------------
+
+export function useDesignRequests(status?: FormRequest['status']) {
+  return useQuery({
+    queryKey: ['design-requests', status ?? 'all'],
+    queryFn: () => api<{ data: FormRequest[] }>(`design/requests${status ? `?status=${status}` : ''}`),
+    select: (d) => d.data,
+  });
+}
+
+export function useRequestDecision() {
+  const qc = useQueryClient();
+  const done = () => {
+    void qc.invalidateQueries({ queryKey: ['design-requests'] });
+    void qc.invalidateQueries({ queryKey: ['design-forms'] });
+  };
+  return {
+    accept: useMutation({
+      mutationFn: (id: number) => api<{ request: FormRequest }>(`design/requests/${id}/accept`, { method: 'POST' }),
+      onSuccess: done,
+    }),
+    decline: useMutation({
+      mutationFn: (v: { id: number; note: string }) => api<{ request: FormRequest }>(`design/requests/${v.id}/decline`, { method: 'POST', body: { note: v.note } }),
+      onSuccess: done,
+    }),
+  };
 }

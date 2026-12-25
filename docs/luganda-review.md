@@ -204,3 +204,15 @@ English copy in `lg.json`; needs a Luganda-speaking officer. (`admin.delegation_
 - `treasury.title.*` (1 key)
 - `treasury.view.*` (6 keys)
 - `treasury.views_label.*` (1 key)
+
+## Phase 4 strings awaiting translation (English placeholders in `lg.json`, 25 Dec 2026)
+
+102 keys: new keys for the paper view, the verify page, the phone fill screen, the field types and the form editor, plus two changed English texts (`paper.confirmed` is now "Confirmed", L138). The print has no Luganda file yet (`api/lang/lg/`), so PDFs in Luganda print English words until it is added (D43).
+
+- **admin** (18): `admin.add_option`, `admin.entry_mode`, `admin.entry_mode_both`, `admin.entry_mode_district`, `admin.entry_mode_per_church`, `admin.keep_together`, `admin.local_problems`, `admin.option_label`, `admin.option_value`, `admin.options`, `admin.orientation_landscape`, `admin.orientation_portrait`, `admin.page_break_before`, `admin.paper_size`, `admin.print_orientation`, `admin.rating_step`, `admin.section_letter`, `admin.static_text_text`
+- **field_types** (20): `field_types.attachment`, `field_types.auto`, `field_types.blank`, `field_types.calculated`, `field_types.checkbox_group`, `field_types.currency`, `field_types.date`, `field_types.decimal`, `field_types.declaration`, `field_types.heading`, `field_types.integer`, `field_types.long_text`, `field_types.month`, `field_types.multi_choice`, `field_types.percent`, `field_types.rating`, `field_types.single_choice`, `field_types.static_text`, `field_types.text`, `field_types.yes_no`
+- **fill** (14): `fill.complete_label`, `fill.complete_pct`, `fill.jump_to`, `fill.next_named`, `fill.section_of`, `fill.step_preview`, `fill.step_sign_off`, `fill.step_titled_of`, `fill.suggest_button`, `fill.suggest_done`, `fill.suggest_hint`, `fill.suggest_more`, `fill.suggest_none`, `fill.suggest_offline`
+- **forms** (11): `forms.auto_sender_preview`, `forms.err_integer`, `forms.err_max`, `forms.err_min`, `forms.err_month`, `forms.err_number`, `forms.err_option`, `forms.err_rating`, `forms.err_zero`, `forms.not_confirmed`, `forms.row_card`
+- **paper** (27): `paper.by`, `paper.confirmed`, `paper.date`, `paper.draft`, `paper.edited`, `paper.edited_badge`, `paper.fit`, `paper.name`, `paper.not_ticked`, `paper.page_n`, `paper.period`, `paper.preparing`, `paper.print`, `paper.qr_label`, `paper.received`, `paper.reference`, `paper.submitted`, `paper.ticked`, `paper.verify_at`, `paper.version`, `paper.view_details`, `paper.view_paper`, `paper.view_switch`, `paper.warnings`, `paper.zoom`, `paper.zoom_in`, `paper.zoom_out`
+- **reports** (1): `reports.received_by`
+- **verify** (11): `verify.back_home`, `verify.not_available`, `verify.not_available_title`, `verify.not_latest`, `verify.open_report`, `verify.period`, `verify.reference`, `verify.sent`, `verify.subject`, `verify.verified_copy`, `verify.version`

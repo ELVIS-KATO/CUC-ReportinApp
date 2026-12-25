@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\BelongsToConference;
 use App\Services\ReportingRules;
 use App\Support\ConferenceClock;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -30,6 +31,60 @@ class Form extends Model
             'retired_from' => 'date',
             'retired_at' => 'datetime',
         ];
+    }
+
+    public const STATUS_DRAFT = 'draft';
+
+    public const STATUS_PUBLISHED = 'published';
+
+    public const STATUS_RETIRED = 'retired';
+
+    /** Statuses whose reports stay readable: a retired form keeps its old reports (L145). */
+    public const READABLE = [self::STATUS_PUBLISHED, self::STATUS_RETIRED];
+
+    /**
+     * Forms whose reports can be read: published or retired (L145). Dashboards, district reports,
+     * recipient lists and every report read use this, so retiring a form hides no old report.
+     */
+    public function scopeReadable(Builder $query): Builder
+    {
+        return $query->whereIn('status', self::READABLE);
+    }
+
+    /**
+     * Forms open for new work in the period: published, or retired from a date after the period's
+     * start (L145). Fillable lists, reminders and overdue notices use this.
+     */
+    public function scopeOpenFor(Builder $query, Period $period): Builder
+    {
+        return $query->where(fn (Builder $q) => $q->where('status', self::STATUS_PUBLISHED)
+            ->orWhere(fn (Builder $r) => $r->where('status', self::STATUS_RETIRED)
+                ->where('retired_from', '>', $period->starts_on->toDateString())));
+    }
+
+    /** Forms open for new work today: published, or retired from a later date. */
+    public function scopeOpenNow(Builder $query, ?string $today = null): Builder
+    {
+        $today ??= ConferenceClock::today();
+
+        return $query->where(fn (Builder $q) => $q->where('status', self::STATUS_PUBLISHED)
+            ->orWhere(fn (Builder $r) => $r->where('status', self::STATUS_RETIRED)->where('retired_from', '>', $today)));
+    }
+
+    /** May a new report of this form be started for the period (the row-level twin of scopeOpenFor)? */
+    public function isOpenFor(Period $period): bool
+    {
+        if ($this->status === self::STATUS_PUBLISHED) {
+            return true;
+        }
+
+        return $this->status === self::STATUS_RETIRED && $this->retired_from !== null
+            && $period->starts_on->toDateString() < $this->retired_from->toDateString();
+    }
+
+    public function isReadable(): bool
+    {
+        return in_array($this->status, self::READABLE, true);
     }
 
     public function department(): BelongsTo

@@ -22,6 +22,7 @@ use App\Services\AuditLogger;
 use App\Services\Forms\FormChecks;
 use App\Services\Forms\FormImpact;
 use App\Services\Forms\FormPresenter;
+use App\Services\Forms\FormRetirement;
 use App\Services\Forms\FormReviewFlow;
 use App\Services\ReportingRules;
 use Illuminate\Http\JsonResponse;
@@ -320,6 +321,30 @@ class DesignController extends Controller
             // B7 moves the open drafts of the current period; until then none move.
             'moved_drafts' => 0,
         ]);
+    }
+
+    /** published → retired, on a `retire` request of the owner unit (B6, L145). */
+    public function retire(Request $request, Form $form): JsonResponse
+    {
+        $this->mustDesign($request->user(), $form);
+        $input = $request->validate([
+            'request_id' => ['required', 'integer'],
+            'from_period_id' => ['nullable', 'integer'],
+        ]);
+        $form = FormRetirement::retire($form, $request->user(), (int) $input['request_id'],
+            isset($input['from_period_id']) ? (int) $input['from_period_id'] : null);
+
+        return response()->json(['status' => $form->status, 'retired_from' => $form->retired_from?->toDateString()]);
+    }
+
+    /** retired → published, on a `retire` or `change` request of the owner unit (B6, L145). */
+    public function unretire(Request $request, Form $form): JsonResponse
+    {
+        $this->mustDesign($request->user(), $form);
+        $input = $request->validate(['request_id' => ['required', 'integer']]);
+        $form = FormRetirement::unretire($form, $request->user(), (int) $input['request_id']);
+
+        return response()->json(['status' => $form->status, 'retired_from' => null]);
     }
 
     public function discardDraft(Request $request, Form $form): JsonResponse

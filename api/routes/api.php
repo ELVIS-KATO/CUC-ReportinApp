@@ -270,6 +270,8 @@ Route::middleware(['auth:sanctum', 'conference'])->group(function () {
             Route::post('design/forms/{form:key}/withdraw-review', [Admin\DesignController::class, 'withdrawReview']);
             Route::get('design/forms/{form:key}/impact', [Admin\DesignController::class, 'impact']);
             Route::post('design/forms/{form:key}/publish', [Admin\DesignController::class, 'publish']);
+            Route::post('design/forms/{form:key}/retire', [Admin\DesignController::class, 'retire']);
+            Route::post('design/forms/{form:key}/unretire', [Admin\DesignController::class, 'unretire']);
             Route::delete('design/forms/{form:key}/draft', [Admin\DesignController::class, 'discardDraft']);
             Route::get('design/templates', [Admin\DesignController::class, 'templates']);
             Route::post('design/formula/test', [Admin\DesignController::class, 'testFormula']);

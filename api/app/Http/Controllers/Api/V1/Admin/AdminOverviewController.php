@@ -92,7 +92,7 @@ class AdminOverviewController extends Controller
         }
         if ($user->can('forms.design')) {
             $out['forms'] = [
-                'published' => Form::query()->where('status', 'published')->count(),
+                'published' => Form::query()->readable()->count(),
                 'draft_versions' => FormVersion::query()->whereNull('published_at')->count(),
             ];
         }
@@ -115,13 +115,14 @@ class AdminOverviewController extends Controller
     private static function nextReminderOn(): ?string
     {
         $best = null;
-        foreach (Form::query()->where('status', 'published')->get() as $form) {
+        foreach (Form::query()->readable()->get() as $form) {
             $period = Period::query()
                 ->where('cycle', $form->cycle)
                 ->where('starts_on', '<=', ConferenceClock::today($form->conference_id))
                 ->orderByDesc('year')->orderByDesc('number')
                 ->first();
-            if (! $period) {
+            // A retired form sends no reminder for a period it is closed for (L145).
+            if (! $period || ! $form->isOpenFor($period)) {
                 continue;
             }
             $due = $form->dueOn($period);

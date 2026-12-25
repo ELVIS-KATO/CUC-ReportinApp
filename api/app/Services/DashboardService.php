@@ -232,7 +232,8 @@ final class DashboardService
 
     private function publishedForms(): Collection
     {
-        return $this->forms->where('status', 'published')->values();
+        // Readable (L145): a retired form's old reports still count on every dashboard.
+        return $this->forms->whereIn('status', Form::READABLE)->values();
     }
 
     /** Any-status form row by key (the figure forms need not be published). */

@@ -122,7 +122,7 @@ final class RecipientResolver
             return [];
         }
 
-        return Form::query()->with('audiences')->where('status', 'published')->get()
+        return Form::query()->with('audiences')->readable()->get()
             ->filter(fn (Form $f) => self::recipientUnitIds($f)->intersect($units)->isNotEmpty())
             ->pluck('key')->values()->all();
     }

@@ -141,6 +141,11 @@ final class SubmissionService
             ->where('subject_key', self::subjectKeyOf($subject))->first();
         $submission = $existing();
         if (! $submission) {
+            // L145: a retired form takes no new report for a period it is closed for; a draft
+            // already started is found above and can still be saved, synced and sent (D45).
+            if (! $form->isOpenFor($period)) {
+                throw AppException::invalid('form_retired', 'period');
+            }
             // No new work on retired structure (L83): only subjects listed on the period's start.
             if (! self::subjectListed($subject, $start, (int) $user->conference_id)) {
                 throw AppException::invalid('subject_retired');

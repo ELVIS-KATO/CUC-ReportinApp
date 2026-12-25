@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1\Admin;
 
+use App\Exceptions\AppException;
 use App\Http\Controllers\Controller;
 use App\Models\Announcement;
 use App\Models\AppNotification;
@@ -159,6 +160,10 @@ class CommsAdminController extends Controller
         $conference = $request->user()->conference;
         $form = Form::query()->where('key', $input['form_key'])->firstOrFail();
         $period = Period::findOrFail($input['period_id']);
+        // L145: a retired form is chased no more for a period it is closed for.
+        if (! $form->isOpenFor($period)) {
+            throw AppException::invalid('form_retired', 'period_id');
+        }
 
         // The structure listed on the period's start (L17).
         $on = $period->starts_on->toDateString();

@@ -61,7 +61,9 @@ class MyFormsController extends Controller
         // (D65, L118: Women's moved from zones to districts) lists each period under the level of
         // the version governing it, so a zone leader still finds an open zone quarter (D45) and a
         // pastor is never offered one.
-        $forms = Form::withVersionShapes(Form::query()->where('status', 'published')
+        // Readable forms (L145): a retired form still lists a report already started in a period it
+        // is closed for, so it can be finished and sent (D45); no new one is offered there.
+        $forms = Form::withVersionShapes(Form::query()->readable()
             ->whereNotNull('current_version_id')->with('department')->get());
         $entries = [];
         foreach ($forms as $form) {
@@ -115,8 +117,10 @@ class MyFormsController extends Controller
             $byPeriod = $submissions->get($form->id, collect())->keyBy('period_id');
             foreach ($periods as $period) {
                 $submission = $byPeriod->get($period->id);
-                // Nothing new can start for a subject not listed on the period's start (L83).
-                if (! $submission && ! SubmissionService::subjectListed($subject, $period->starts_on->toDateString(), (int) $user->conference_id)) {
+                // Nothing new can start for a subject not listed on the period's start (L83), nor
+                // for a period the form is retired for (L145).
+                if (! $submission && (! $form->isOpenFor($period)
+                    || ! SubmissionService::subjectListed($subject, $period->starts_on->toDateString(), (int) $user->conference_id))) {
                     continue;
                 }
                 $submission?->setRelation('form', $form);

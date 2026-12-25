@@ -39,6 +39,11 @@ test('every design endpoint answers 403 to officers, directors, pastors and trea
         ['post', '/api/v1/design/forms/youth_q/withdraw-review'],
         ['get', '/api/v1/design/forms/youth_q/impact'],
         ['post', '/api/v1/design/forms/youth_q/publish'],
+        ['post', '/api/v1/design/forms/youth_q/retire'],
+        ['post', '/api/v1/design/forms/youth_q/unretire'],
+        ['get', '/api/v1/design/requests'],
+        ['post', '/api/v1/design/requests/1/accept'],
+        ['post', '/api/v1/design/requests/1/decline'],
         ['get', '/api/v1/design/templates'],
         ['post', '/api/v1/design/formula/test'],
     ];

@@ -214,11 +214,14 @@ final class ReportScope
         );
     }
 
-    /** Published forms this user can fill (the My Forms list). */
+    /**
+     * Readable forms this user can fill (the My Forms list). A retired form stays while a report
+     * already started can be finished (L145); callers check isOpenFor() before offering a new one.
+     */
     public static function fillableForms(User $user): Collection
     {
         return Form::query()
-            ->where('status', 'published')
+            ->readable()
             ->whereNotNull('current_version_id')
             ->get()
             ->filter(fn (Form $form) => self::canFill($user, $form))

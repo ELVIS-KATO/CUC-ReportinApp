@@ -432,7 +432,7 @@ class DistrictReportsController extends Controller
     {
         // The church grid's form is a figure source (D81): CUC's President's report.
         $key = FigureSources::form('church_grid');
-        $form = $key === null ? null : Form::query()->where('key', $key)->where('status', 'published')->first();
+        $form = $key === null ? null : Form::query()->where('key', $key)->readable()->first();
         abort_unless($form, 404, 'The monthly church report form is not published.');
 
         return $form;
@@ -551,7 +551,8 @@ class DistrictReportsController extends Controller
 
         $user = $request->user();
         // District-level in that quarter (D65, L118: the version governing the quarter decides).
-        $forms = Form::query()->where('status', 'published')->where('cycle', 'quarterly')->get()
+        // Readable (L145); a retired form shows only where its report was already started.
+        $forms = Form::query()->readable()->where('cycle', 'quarterly')->get()
             ->filter(fn (Form $f) => ($quarterPeriod ? $f->subjectLevelFor($quarterPeriod) : $f->subject_level) === 'district')
             ->filter(fn (Form $f) => ReportScope::canFill($user, $f, 'district')
                 || ReportScope::rosterDistrictsQuery($user, $f)?->whereKey($district->id)->exists())
@@ -563,6 +564,9 @@ class DistrictReportsController extends Controller
             $sub = $quarterPeriod ? Submission::query()
                 ->where('form_id', $f->id)->where('period_id', $quarterPeriod->id)
                 ->where('district_id', $district->id)->first() : null;
+            if (! $sub && $quarterPeriod && ! $f->isOpenFor($quarterPeriod)) {
+                continue;
+            }
             $status = ReportScope::displayStatus($sub);
             if ($sub && in_array($sub->status, ['submitted', 'received'], true)) {
                 $submitted++;

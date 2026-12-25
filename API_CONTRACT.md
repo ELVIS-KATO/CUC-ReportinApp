@@ -31,7 +31,7 @@ The agreed contract between `api/` and `app/`. The backend engineer documents ev
 
 ## Phase 5: form builder, owner requests and approval, retirement, Home statistics (planned, 2026-12-25)
 
-Design: `docs/p5/DESIGN.md` (Lead decisions L141 to L159). **Status: B1 to B5 built (2026-12-25): version states and the immutability guard, the P5 validation codes, draft saves on the structural checks with `form_draft_saves` and the keyed diff, submit, withdraw, approve, request changes, the publish gate and `impact`; form requests with their scans, accept and decline (B5). Not built yet: B6 to B11 (retirement, duplicate, export and import, the D45 move of drafts, ticks, paper and Home previews, Home statistics). Until B7, `moved_drafts` is always 0 and no draft moves; until B8 and B11, staged settings are shown in the review but not applied at approval; until B11, `home_cards` is `[]`.** Each other subsection is still the plan. Each subsection names its build step (B1 to B11, design section 9). Requirements: D2, D4, D19, D24, D27, D41, D43, D45, D51. The definition format is `docs/form-definition-v2.md`; its section 10 lists the new validation codes. Shared test files: `tests/definition-vectors.json` (cases named `p5 …`), `tests/definition-keys.json`, `tests/form-export-vectors.json`.
+Design: `docs/p5/DESIGN.md` (Lead decisions L141 to L159). **Status: B1 to B6 built (2026-12-25): version states and the immutability guard, the P5 validation codes, draft saves on the structural checks with `form_draft_saves` and the keyed diff, submit, withdraw, approve, request changes, the publish gate and `impact`; form requests with their scans, accept and decline (B5); retirement and unretirement with the open and readable lists (B6). Not built yet: B7 to B11 (duplicate, export and import, the D45 move of drafts, ticks, paper and Home previews, Home statistics). Until B7, `moved_drafts` is always 0 and no draft moves; until B8 and B11, staged settings are shown in the review but not applied at approval; until B11, `home_cards` is `[]`.** Each other subsection is still the plan. Each subsection names its build step (B1 to B11, design section 9). Requirements: D2, D4, D19, D24, D27, D41, D43, D45, D51. The definition format is `docs/form-definition-v2.md`; its section 10 lists the new validation codes. Shared test files: `tests/definition-vectors.json` (cases named `p5 …`), `tests/definition-keys.json`, `tests/form-export-vectors.json`.
 
 Errors use the baseline envelope `{error: {code, message, details}}`. Times are ISO 8601 in conference time. A unit is a row of `departments`: a department (`kind: department`) or an officer's office (`kind: office`). `unit_key` is its `key`.
 
@@ -283,6 +283,15 @@ Unchanged: `GET /design/templates`, `POST /design/formula/test`.
 - **Readable** (published or retired): `GET /forms/{key}` (adds `status` and `retired_from`), every report read and export, `GET /dashboard`, recipient lists, `GET /admin/overview`, reporting policies and district reports.
 - `POST /forms/{key}/periods/{period}/draft`: a new draft for a period the form is not open for is `422 form_retired`. An existing draft can still be saved, synced offline and sent (D45).
 - Nothing is deleted.
+
+**As built (B6):**
+- `GET /forms` lists the forms open today (published, or retired from a later date). `?include_retired=1` lists every readable form instead, for lists of old reports (the Reports filters and the request form should pass it). Each row adds `status` and `retired_from`.
+- `GET /my/forms`, the district quarter page (`GET /districts/{id}/quarter`) and the "reports due" tile of `GET /me/summary` read the readable forms, then offer a period only when the form is open for it or a report of it was already started (so a draft started before the retirement can be finished, D45).
+- `POST /admin/reminders` for a period the form is not open for: `422 form_retired`. The admin overview's `next_reminder_on` skips such periods; its `forms.published` counts readable forms.
+- `retire` and `unretire` move the request to `published` (audited in `form.retire` / `form.unretire` with `request_id`). The request must be about this form (`form_id`). `unretire` clears `retired_from`, `retired_at`, `retired_by` and `retire_request_id`; the audit keeps the old values.
+- `from_period_id` default: the next period of the form's cycle; when it is not generated yet, the day after the current period ends.
+- Error order: `409 not_published` (never published), `409 already_retired`, `422 owner_request_required`, `422 invalid_period`.
+- A structure move that re-homes a draft (StructureDrafts) is not a new report and is not refused.
 
 ### Moving open drafts to a new version (B7, D45, L146)
 - When a publish applies to the current period, every open draft of that period moves to the new version.

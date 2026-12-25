@@ -14,6 +14,7 @@ use App\Support\CurrentConference;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Dompdf\Canvas;
 use Dompdf\Frame;
+use Dompdf\FrameReflower\Text;
 use Spatie\Permission\PermissionRegistrar;
 
 /*
@@ -42,9 +43,9 @@ function ppIn(callable $fn): mixed
 }
 
 /**
- * The PDF's text frames: text, page and vertical extent, with the page height.
+ * The PDF's text frames: text, page, left edge and vertical extent, with the page height.
  *
- * @return array{height: float, pages: int, frames: list<array{text: string, page: int, top: float, bottom: float}>}
+ * @return array{height: float, pages: int, frames: list<array{text: string, page: int, left: float, top: float, bottom: float}>}
  */
 function ppPdf(array $model, ?Closure $html = null): array
 {
@@ -59,7 +60,7 @@ function ppPdf(array $model, ?Closure $html = null): array
         }
         $y = (float) $frame->get_position('y');
         $frames[] = ['text' => trim((string) $frame->get_node()->nodeValue), 'page' => $canvas->get_page_number(),
-            'top' => $y, 'bottom' => $y + (float) $frame->get_margin_height()];
+            'left' => (float) $frame->get_position('x'), 'top' => $y, 'bottom' => $y + (float) $frame->get_margin_height()];
     }]]);
     $pdf->output();
 
@@ -309,6 +310,98 @@ test('a grid row label the definition gives no width takes the room the figures 
         ->and(ColumnFit::lines('Stewardship Sabbath conducted', $points($kept)[0] - 5.1, 10, false))->toBe(2)
         // The month columns keep room for their figures and headers.
         ->and(min(array_slice($points($grown), 1)))->toBeGreaterThan(60.0);
+});
+
+/** A one-row table block with these column weights and cell texts, no header. */
+function ppTable(array $weights, array $texts): array
+{
+    $columns = array_map(fn ($w, $i) => ['key' => "c{$i}", 'label' => '', 'width' => $w], $weights, array_keys($weights));
+
+    return ['kind' => 'table', 'section' => 'wrap', 'block' => null, 'repeat_header' => true, 'columns' => $columns, 'header_rows' => [],
+        'rows' => [['kind' => 'data', 'cells' => array_map(fn ($t) => ['text' => $t, 'colspan' => 1, 'kind' => 'label'], $texts)]], 'totals' => null];
+}
+
+/**
+ * The lines of each column's cell in the PDF, from the text frames: a frame belongs to the column
+ * its left edge falls in.
+ *
+ * @param  list<float>  $points  the column widths in points
+ * @return list<list<array{text: string, page: int, left: float, top: float, bottom: float}>>
+ */
+function ppColumnLines(array $frames, array $points, float $left): array
+{
+    $edges = [];
+    foreach ($points as $w) {
+        $edges[] = [$left, $left += $w];
+    }
+
+    return array_map(fn (array $edge) => collect($frames)->filter(fn ($f) => $f['left'] >= $edge[0] - 0.5 && $f['left'] < $edge[1] - 0.5)
+        ->sortBy('top')->values()->all(), $edges);
+}
+
+test('a hyphenated label wraps after its hyphen, as the PDF wraps it; the estimate and the column floor agree (8.3a rule 10, 8.4)', function () {
+    $model = ppIn(fn () => PaperData::build(ppMonthlyV1(1)->fresh(), $this->makeUser('president'), 'en'));
+    $page = $model['page'];
+    $size = (float) $page['font_pt'];
+    $content = ($page['width_mm'] - $page['margins_mm']['left'] - $page['margins_mm']['right']) * 72 / 25.4;
+    $label = 'Number of church-based/government aided Primary schools';
+    // The cells' text widths: where the old whitespace-only split counted a line too many or too few.
+    $inner = [90.0, 100.0, 120.0, 160.0];
+    $points = [...array_map(fn ($w) => $w + 5.1, $inner)];
+    $points[] = $content - array_sum($points);
+    $texts = [...array_fill(0, count($inner), $label), '1'];
+    $model['blocks'] = [ppTable($points, $texts)];
+
+    // The label's frames (the letterhead, meta line and footer print too).
+    $frames = array_filter(ppPdf($model)['frames'], fn ($f) => str_contains($label, $f['text']));
+    $columns = ppColumnLines($frames, $points, $page['margins_mm']['left'] * 72 / 25.4);
+    foreach ($inner as $i => $w) {
+        $printed = array_map(fn ($t) => str_replace(' ', '', $t), array_column($columns[$i], 'text'));
+        // The frames found are the whole label, line by line.
+        expect(implode('', $printed))->toBe(str_replace(' ', '', $label))
+            ->and(ColumnFit::lines($label, $w, $size, false))->toBe(count($printed), "{$w} pt: the PDF prints ".json_encode(array_column($columns[$i], 'text')));
+    }
+    // Where "Number of church-" fits and "church-based/government" does not, the PDF breaks after the hyphen.
+    expect($columns[2][0]['text'])->toBe('Number of church-');
+    // The sheet estimate of the row is the PDF's: its tallest cell's lines.
+    $tallest = max(array_map('count', array_slice($columns, 0, count($inner))));
+    [, $estimated] = SheetFit::block($model['blocks'][0], $page, $content, $size, SheetFit::LINE, SheetFit::words('en'));
+    expect($estimated)->toEqualWithDelta($tallest * SheetFit::pitch($size, false) + 3.6, 0.01);
+
+    // The column floor is the widest piece the PDF cannot break ("based/government"), not the
+    // compound word: the column fits it whole and the PDF prints it on one line.
+    $metrics = app(Dompdf\Dompdf::class)->getFontMetrics();
+    $font = $metrics->getFont('DejaVu Sans', 'normal');
+    $piece = (float) $metrics->getTextWidth('based/government', $font, $size);
+    $whole = (float) $metrics->getTextWidth('church-based/government', $font, $size);
+    $table = ppTable([1, 99], ['church-based/government', '1']);
+    $fitted = ColumnFit::fit($table, $page);
+    $weights = array_column($fitted['columns'], 'width');
+    $floor = $weights[0] / array_sum($weights) * $content;
+    expect($floor)->toEqualWithDelta($piece + 7.0, 0.05)->toBeLessThan($whole);
+    $model['blocks'] = [$fitted];
+    $frames = array_filter(ppPdf($model)['frames'], fn ($f) => str_contains('church-based/government', $f['text']));
+    $cell = ppColumnLines($frames, [$floor, $content - $floor], $page['margins_mm']['left'] * 72 / 25.4)[0];
+    expect(array_column($cell, 'text'))->toBe(['church-', 'based/government']);
+    [, $estimated] = SheetFit::block($fitted, $page, $content, $size, SheetFit::LINE, SheetFit::words('en'));
+    expect($estimated)->toEqualWithDelta(2 * SheetFit::pitch($size, false) + 3.6, 0.01);
+});
+
+test('the PDF\'s break rule is dompdf\'s, and a no-break space or soft hyphen counts as dompdf counts it (8.3a rule 10)', function () {
+    expect(ColumnFit::BREAKS)->toBe(Text::$_wordbreak_pattern)
+        ->and(ColumnFit::SPACES)->toBe(Text::$_whitespace_pattern);
+    $metrics = app(Dompdf\Dompdf::class)->getFontMetrics();
+    $font = $metrics->getFont('DejaVu Sans', 'normal');
+    $w = fn (string $t) => (float) $metrics->getTextWidth($t, $font, 10);
+    // A no-break space never splits: "Shs 500,000" is one word, so the column's floor holds it whole.
+    $table = ppTable([1, 99], ["Shs\u{A0}500,000", '1']);
+    $page = PaperData::page(['print' => ['orientation' => 'portrait']]);
+    $content = ($page['width_mm'] - $page['margins_mm']['left'] - $page['margins_mm']['right']) * 72 / 25.4;
+    $weights = array_column(ColumnFit::fit($table, $page)['columns'], 'width');
+    expect($weights[0] / array_sum($weights) * $content)->toEqualWithDelta($w("Shs\u{A0}500,000") + 7.0, 0.05);
+    // A soft hyphen is a break point that takes no room when the line does not break there.
+    expect(ColumnFit::lines("Steward\u{AD}ship", $w("Steward\u{AD}") + 1, 10, false))->toBe(2)
+        ->and(ColumnFit::lines("Steward\u{AD}ship", $w('Stewardship') + 0.5, 10, false))->toBe(1);
 });
 
 test('a sign-off row is estimated with the words the print shows, in the print\'s language (R3-4)', function (string $locale, ?string $confirmed) {

@@ -47,6 +47,18 @@ final class ColumnFit
 
     private const FONT = 'DejaVu Sans';
 
+    /**
+     * Where dompdf 3.1 may break a line (`Dompdf\FrameReflower\Text::$_wordbreak_pattern`, copied
+     * so the rule is written down here and in the app; a test checks it against the vendor's):
+     * white space but the no-break spaces, a line break, a run of hyphens, a run of soft hyphens.
+     */
+    public const BREAKS = '/([^\S\xA0\x{202F}\x{2007}\n]+|\R|\-+|\xAD+)/u';
+
+    /** The white space dompdf collapses to one space (`Text::$_whitespace_pattern`): not the no-break spaces. */
+    public const SPACES = '/([^\S\xA0\x{202F}\x{2007}]+)/u';
+
+    private const SOFT_HYPHEN = "\u{AD}";
+
     /** @var array<string, float> measured word widths, by font, size and word */
     private static array $widths = [];
 
@@ -176,7 +188,7 @@ final class ColumnFit
                     continue;
                 }
                 $bold = $placed['totals'] !== null && $r === $last;
-                $full[$start] = max($full[$start], self::width(preg_replace('/\s+/u', ' ', $text), $size, $bold) + self::PAD_PT);
+                $full[$start] = max($full[$start], self::width(self::oneLine($text), $size, $bold) + self::PAD_PT);
             }
         }
         // Each other column's floor: no cell or header of it may take more lines than it does now.
@@ -188,7 +200,7 @@ final class ColumnFit
             foreach ($cells as $cell) {
                 $start = (int) ($cell['start'] ?? 0);
                 $span = (int) ($cell['colspan'] ?? 1);
-                $phrase = self::width(preg_replace('/\s+/u', ' ', trim((string) ($cell['text'] ?? ''))), $size, true) + self::PAD_PT;
+                $phrase = self::width(self::oneLine(trim((string) ($cell['text'] ?? ''))), $size, true) + self::PAD_PT;
                 for ($i = $start; $i < min($n, $start + $span); $i++) {
                     $floor[$i] = $span > 1 || $phrase > $points[$i] ? $points[$i] : max($floor[$i], $phrase);
                 }
@@ -331,8 +343,9 @@ final class ColumnFit
     }
 
     /**
-     * The lines a text takes in a width, as the PDF wraps it: at spaces, and a word wider than the
-     * width at any letter (`overflow-wrap: anywhere`).
+     * The lines a text takes in a width, as the PDF wraps it (dompdf 3.1, see BREAKS): at spaces and
+     * after a hyphen or soft hyphen, never at a no-break space, and a word wider than the width at
+     * any letter (`overflow-wrap: anywhere`).
      */
     public static function lines(string $text, float $width, float $size, bool $bold): int
     {
@@ -348,42 +361,19 @@ final class ColumnFit
      */
     public static function linesOfRuns(array $runs, float $width, bool $bold): int
     {
-        // Paragraphs of words; a word is a list of [text, size] pieces.
-        $paragraphs = [[]];
-        $open = false; // the last piece ended inside a word
-        foreach ($runs as [$text, $size]) {
-            foreach (preg_split('/\R/u', (string) $text) ?: [''] as $k => $part) {
-                if ($k > 0) {
-                    $paragraphs[] = [];
-                    $open = false;
-                }
-                $p = array_key_last($paragraphs);
-                foreach (preg_split('/\s+/u', $part) ?: [] as $w => $word) {
-                    if ($word === '') {
-                        $open = false;
-
-                        continue;
-                    }
-                    if ($w === 0 && $open && $paragraphs[$p] !== []) {
-                        $paragraphs[$p][array_key_last($paragraphs[$p])][] = [$word, (float) $size];
-                    } else {
-                        $paragraphs[$p][] = [[$word, (float) $size]];
-                    }
-                    $open = true;
-                }
-            }
-        }
-
         $width = max(1.0, $width);
         $lines = 0;
-        foreach ($paragraphs as $words) {
+        foreach (self::units($runs) as $units) {
             $lines++;
             $used = 0.0;
-            foreach ($words as $pieces) {
-                $w = array_sum(array_map(fn (array $piece) => self::width($piece[0], $piece[1], $bold), $pieces));
-                $space = self::width(' ', $pieces[0][1], $bold);
-                if ($used > 0 && $used + $space + $w <= $width) {
-                    $used += $space + $w;
+            foreach ($units as $unit) {
+                // dompdf fits a piece with its trailing soft hyphen drawn, but a soft hyphen the
+                // line does not break at takes no room.
+                $w = array_sum(array_map(fn (array $piece) => self::width($piece[0], $piece[1], $bold), $unit['pieces']));
+                $advance = $w - ($unit['shy'] === null ? 0.0 : self::width(self::SOFT_HYPHEN, $unit['shy'], $bold));
+                $gap = $unit['space'] === null ? 0.0 : self::width(' ', $unit['space'], $bold);
+                if ($used > 0 && $used + $gap + $w <= $width) {
+                    $used += $gap + $advance;
 
                     continue;
                 }
@@ -392,12 +382,12 @@ final class ColumnFit
                     $used = 0.0;
                 }
                 if ($w <= $width) {
-                    $used = $w;
+                    $used = $advance;
 
                     continue;
                 }
                 // A word wider than the cell breaks at letters.
-                foreach ($pieces as [$piece, $size]) {
+                foreach ($unit['pieces'] as [$piece, $size]) {
                     foreach (mb_str_split($piece) as $letter) {
                         $lw = self::width($letter, $size, $bold);
                         if ($used > 0 && $used + $lw > $width) {
@@ -407,10 +397,63 @@ final class ColumnFit
                         $used += $lw;
                     }
                 }
+                $used = max(0.0, $used - ($w - $advance));
             }
         }
 
         return $lines;
+    }
+
+    /**
+     * The text's paragraphs (split at line breaks) as the units dompdf 3.1 breaks a line between
+     * (`Dompdf\FrameReflower\Text::$_wordbreak_pattern`): a unit ends at a space, or after a run of
+     * hyphens or soft hyphens, which stay with it; a no-break space (U+00A0, U+202F, U+2007) never
+     * ends one. A unit is a list of [text, size] pieces (a run that starts with no space continues
+     * the unit before it), with the size of the space before it (null: none, as after a hyphen)
+     * and the size of its trailing soft hyphen (null: none).
+     *
+     * @param  list<array{0: string, 1: float}>  $runs
+     * @return list<list<array{pieces: list<array{0: string, 1: float}>, space: ?float, shy: ?float}>>
+     */
+    private static function units(array $runs): array
+    {
+        $paragraphs = [[]];
+        $next = 'space'; // what joins the next piece: 'join' (same unit), 'space' or 'break'
+        $spaceSize = null;
+        foreach ($runs as [$text, $size]) {
+            $size = (float) $size;
+            foreach (preg_split('/\R/u', (string) $text) ?: [''] as $k => $part) {
+                if ($k > 0) {
+                    $paragraphs[] = [];
+                    [$next, $spaceSize] = ['space', null];
+                }
+                $p = array_key_last($paragraphs);
+                $chunks = preg_split(self::BREAKS, (string) preg_replace(self::SPACES, ' ', $part), -1, PREG_SPLIT_DELIM_CAPTURE) ?: [];
+                for ($i = 0; $i < count($chunks); $i += 2) {
+                    $sep = $chunks[$i + 1] ?? null;
+                    $piece = $sep === null || $sep === ' ' ? $chunks[$i] : $chunks[$i].$sep;
+                    if ($piece !== '') {
+                        if ($next === 'join' && $paragraphs[$p] !== []) {
+                            $paragraphs[$p][array_key_last($paragraphs[$p])]['pieces'][] = [$piece, $size];
+                        } else {
+                            $paragraphs[$p][] = ['pieces' => [[$piece, $size]], 'space' => $next === 'space' ? $spaceSize : null, 'shy' => null];
+                        }
+                        $last = array_key_last($paragraphs[$p]);
+                        $paragraphs[$p][$last]['shy'] = $sep !== null && str_starts_with($sep, self::SOFT_HYPHEN) ? $size : null;
+                        $spaceSize = null;
+                    }
+                    if ($sep === null) {
+                        $next = $piece === '' ? $next : 'join';
+                    } elseif ($sep === ' ') {
+                        [$next, $spaceSize] = ['space', $size];
+                    } else {
+                        $next = 'break';
+                    }
+                }
+            }
+        }
+
+        return $paragraphs;
     }
 
     /**
@@ -511,17 +554,26 @@ final class ColumnFit
         return $out;
     }
 
-    /** The width in points of the text's widest word (words break at spaces). */
+    /**
+     * The width in points of the text's widest unbreakable piece, as dompdf measures a cell's least
+     * width: words break at spaces and after hyphens and soft hyphens (see units()).
+     */
     private static function longestWord(string $text, float $size, bool $bold): float
     {
         $widest = 0.0;
-        foreach (preg_split('/\s+/u', $text) ?: [] as $word) {
-            if ($word !== '') {
-                $widest = max($widest, self::width($word, $size, $bold));
+        foreach (self::units([[$text, $size]]) as $units) {
+            foreach ($units as $unit) {
+                $widest = max($widest, array_sum(array_map(fn (array $piece) => self::width($piece[0], $piece[1], $bold), $unit['pieces'])));
             }
         }
 
         return $widest;
+    }
+
+    /** The text on one line as dompdf sets it: its spaces collapsed, its soft hyphens not drawn. */
+    private static function oneLine(string $text): string
+    {
+        return str_replace(self::SOFT_HYPHEN, '', (string) preg_replace(self::SPACES, ' ', $text));
     }
 
     private static function width(string $word, float $size, bool $bold): float

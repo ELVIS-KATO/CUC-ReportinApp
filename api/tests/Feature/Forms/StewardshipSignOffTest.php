@@ -93,7 +93,7 @@ test('a recorded pastor confirmation wins over the sender; a sender outside the 
     $president = $this->makeUser('president');
     $pastor = $this->makeUser('district_pastor', $district);
 
-    // Confirmed in the app by another associate: that confirmation prints.
+    // Confirmed by another associate: that confirmation prints.
     $associate = $this->makeUser('district_pastor', $district, 'associate_pastor');
     $sent = ssSent($pastor);
     ssIn(fn () => SubmissionSignoff::query()->create([

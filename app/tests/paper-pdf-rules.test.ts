@@ -128,7 +128,7 @@ describe('QR in the footer (D86)', () => {
   const page = (bottom: number) => ({ page: { margins_mm: { top: 18, right: 14, bottom, left: 14 } } }) as unknown as Pick<PaperModel, 'page'>;
   it('is never smaller than 14 mm at the sheet\'s 100 % scale, whatever the margin (L134)', () => {
     const px = Math.round((14 * 96) / 25.4);
-    for (const bottom of [24, 18, 14, 10]) expect(qrSize(page(bottom))).toBe(px);
+    for (const bottom of [24, 18, 14, 10]) expect(qrSize()).toBe(px);
     expect(px).toBeGreaterThanOrEqual(52);
   });
 

@@ -55,19 +55,19 @@ export function nextSectionLabel(section: Pick<SectionDef, 'letter' | 'title'>, 
 export type StepName =
   | { kind: 'letter'; text: string }
   | { kind: 'title'; text: string }
-  | { kind: 'send' }
+  | { kind: 'sign_off' }
   | { kind: 'preview' }
   | { kind: 'number'; n: number };
 
 /**
- * What the stepper line calls a step: its letter; else its short title; else, on the last step, "Send" (a sign-off
- * section is where the report goes) or "Preview"; else its number. `index` is 0-based.
+ * What the stepper line calls a step: its letter; else its short title; else, on the last step, "Sign-off" (the declaration; the report is
+ * sent from Preview, not here) or "Preview"; else its number. `index` is 0-based.
  */
 export function stepName(section: Pick<SectionDef, 'letter' | 'title' | 'layout'>, index: number, total: number): StepName {
   const letter = validLetter(section.letter);
   if (letter !== '') return { kind: 'letter', text: letter };
   const title = shortTitle(section, 3);
   if (title !== '') return { kind: 'title', text: title };
-  if (index === total - 1) return section.layout === 'sign_off' ? { kind: 'send' } : { kind: 'preview' };
+  if (index === total - 1) return section.layout === 'sign_off' ? { kind: 'sign_off' } : { kind: 'preview' };
   return { kind: 'number', n: index + 1 };
 }

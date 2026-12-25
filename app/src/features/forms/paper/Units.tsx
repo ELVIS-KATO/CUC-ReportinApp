@@ -4,9 +4,9 @@ import { StyleSheet, Text, View, type TextStyle, type ViewStyle } from 'react-na
 import { SvgXml } from 'react-native-svg';
 
 import { Fonts, Paper } from '../../../constants/theme';
-import { LETTER_SPACING_EM, LINE_HEIGHT, crispQr, fontSizes, headerColumns, mmToPx, narrativeCharsPerLine, narrativeRuledLines, placeRow, qrSize, fitColumnPercents, printDateTime, sectionHeading, tableFontPt, type PaperUnit } from './layout';
+import { LETTER_SPACING_EM, LINE_HEIGHT, blockMetrics, crispQr, fontSizes, headerColumns, mmToPx, narrativeCharsPerLine, narrativeRuledLines, placeRow, qrSize, fitColumnPercents, printDateTime, sectionHeading, tableFontPt, type PaperUnit } from './layout';
 import { footerLine, metaLines, type PaperT } from './text';
-import type { PaperColumn, PaperModel, PaperTick, TableBlock } from './types';
+import type { BlockSize, PaperColumn, PaperModel, PaperTick, TableBlock } from './types';
 
 const DEFAULT_LOGO = require('../../../../assets/brand/sda-logo.png');
 
@@ -32,15 +32,33 @@ function tableShares(table: TableBlock, ctx: PaperCtx): number[] {
   return shares;
 }
 
-const tableStyleCache = new Map<number, Styles>();
-/** The styles a table draws its header and rows with: its own `font_pt` (8.3a), else the page's. */
-function tableStyles(table: TableBlock, ctx: PaperCtx, s: Styles): Styles {
-  const pt = tableFontPt(table, ctx.fontPt);
-  if (pt === ctx.fontPt) return s;
-  let hit = tableStyleCache.get(pt);
+const sizedStyleCache = new Map<string, Styles>();
+/** The block a unit belongs to, for its own size (8.3a, "Phase 4 round 3"): none for the letterhead and the warnings. */
+function unitSize(unit: PaperUnit): BlockSize | undefined {
+  switch (unit.kind) {
+    case 'section_title': return unit.block;
+    case 'table_header':
+    case 'table_row':
+    case 'table_totals': return unit.table;
+    case 'line':
+    case 'note': return unit.size;
+    case 'narrative':
+    case 'sign_off': return unit.block;
+    default: return undefined;
+  }
+}
+
+/** The styles a unit draws with: its block's own `font_pt` and line pitch (a table's, a fitted church sheet's), else the page's. */
+function unitStyles(unit: PaperUnit, ctx: PaperCtx, s: Styles): Styles {
+  const own = unitSize(unit);
+  if (!own) return s;
+  const { pt, ratio } = blockMetrics(own, ctx.fontPt);
+  if (pt === ctx.fontPt && ratio === LINE_HEIGHT) return s;
+  const key = `${pt}|${ratio.toFixed(3)}`;
+  let hit = sizedStyleCache.get(key);
   if (!hit) {
-    hit = makeStyles(fontSizes(pt), pt);
-    tableStyleCache.set(pt, hit);
+    hit = makeStyles(fontSizes(pt), pt, ratio);
+    sizedStyleCache.set(key, hit);
   }
   return hit;
 }
@@ -48,9 +66,8 @@ function tableStyles(table: TableBlock, ctx: PaperCtx, s: Styles): Styles {
 const ink: TextStyle = { color: Paper.ink, fontFamily: Fonts.body };
 
 /** Styles that depend on the form's font size, made once per paper. */
-function makeStyles(fs: PaperCtx['fs'], fontPt: number) {
+function makeStyles(fs: PaperCtx['fs'], fontPt: number, lh: number = LINE_HEIGHT) {
   const rule = 1;
-  const lh = LINE_HEIGHT;
   // Inter is narrower than the PDF's DejaVu Sans: spacing to match its wrapping (layout.ts).
   const reg = (size: number): TextStyle => ({ ...ink, fontSize: size, lineHeight: size * lh, letterSpacing: size * LETTER_SPACING_EM.regular });
   const bld = (size: number): TextStyle => ({ ...ink, fontFamily: Fonts.bodyBold, fontSize: size, lineHeight: size * lh, letterSpacing: size * LETTER_SPACING_EM.bold });
@@ -83,7 +100,7 @@ function makeStyles(fs: PaperCtx['fs'], fontPt: number) {
     lineRow: { flexDirection: 'row', alignItems: 'flex-end', paddingVertical: 2, paddingRight: 4 },
     lineLabel: { width: '55%' },
     lineValue: { flex: 1, borderBottomWidth: rule, borderStyle: 'dotted', borderColor: Paper.dots, minHeight: fs.base * lh },
-    ruled: { height: mmToPx(fontPt * 0.6), borderBottomWidth: rule, borderStyle: 'dotted', borderColor: Paper.dots },
+    ruled: { height: mmToPx(Math.round(fontPt * 6) / 10), borderBottomWidth: rule, borderStyle: 'dotted', borderColor: Paper.dots },
     signRow: { flexDirection: 'row', alignItems: 'flex-end', paddingTop: 4, paddingBottom: 2 },
     footer: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
     tickRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 10, rowGap: 2 },
@@ -122,7 +139,7 @@ function alignStyle(column: PaperColumn | undefined): TextStyle {
 
 /** One unit of the paper. `closing` closes a table with its bottom rule when nothing of that table follows on the page. */
 export function UnitView({ unit, ctx, s: base, closing = false }: { unit: PaperUnit; ctx: PaperCtx; s: Styles; closing?: boolean }): ReactNode {
-  const s = base;
+  const s = unitStyles(unit, ctx, base);
   const { paper, t } = ctx;
   switch (unit.kind) {
     case 'page_break':
@@ -188,7 +205,6 @@ export function UnitView({ unit, ctx, s: base, closing = false }: { unit: PaperU
     }
 
     case 'table_header': {
-      const s = tableStyles(unit.table, ctx, base);
       const cols = headerColumns(unit.table.columns, unit.table.header_rows, tableShares(unit.table, ctx));
       return (
         <View style={[s.gridRow, { marginTop: 2 }]}>
@@ -223,7 +239,6 @@ export function UnitView({ unit, ctx, s: base, closing = false }: { unit: PaperU
 
     case 'table_row':
     case 'table_totals': {
-      const s = tableStyles(unit.table, ctx, base);
       const cells = unit.kind === 'table_row' ? unit.row.cells : unit.cells;
       const placed = placeRow(cells, unit.table.columns, tableShares(unit.table, ctx));
       const totals = unit.kind === 'table_totals';
@@ -270,7 +285,7 @@ export function UnitView({ unit, ctx, s: base, closing = false }: { unit: PaperU
 
     case 'narrative': {
       const b = unit.block;
-      const chars = narrativeCharsPerLine(ctx.width, ctx.fontPt);
+      const chars = narrativeCharsPerLine(ctx.width, blockMetrics(b, ctx.fontPt).pt);
       const ruled = narrativeRuledLines(b, chars);
       return (
         <View style={{ marginTop: 3, marginBottom: 6 }}>
@@ -338,7 +353,7 @@ export function UnitView({ unit, ctx, s: base, closing = false }: { unit: PaperU
 export function PaperFooter({ ctx, s, bottom, left, right }: { ctx: PaperCtx; s: Styles; bottom: number; left: number; right: number }) {
   const edited = ctx.paper.footer.edited;
   const qr = ctx.paper.qr;
-  const size = qr ? qrSize(ctx.paper) : 0;
+  const size = qr ? qrSize() : 0;
   return (
     <View style={[s.footer, { bottom, left, right }]}>
       {qr && size > 0 ? (

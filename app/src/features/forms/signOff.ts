@@ -14,7 +14,7 @@ export function signOffConfirmations(
   const out: Confirmations = {};
   const sent = submission.sent;
   if (sent?.by || sent?.at || submission.submitted_at) {
-    out.submitter = { name: sent?.by ?? null, at: sent?.at ?? submission.submitted_at };
+    out.submitter = { name: sent?.by?.name ?? null, at: sent?.at ?? submission.submitted_at };
   }
   const so = submission.sign_off;
   if (so?.treasurer) out.treasurer = { name: so.treasurer.by, at: so.treasurer.at };

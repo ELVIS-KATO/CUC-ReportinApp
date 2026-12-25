@@ -10,9 +10,10 @@ describe('auto_values (L135)', () => {
     expect(withAutoValue(null, auto, 'a.zone')).toBe('North');
     expect(withAutoValue('', auto, 'a.zone')).toBe('North');
   });
-  it('a stored answer wins, and an unknown path stays empty (the field then shows a dash)', () => {
-    expect(withAutoValue('Typed', auto, 'a.leader')).toBe('Typed');
-    expect(withAutoValue(0, auto, 'a.leader')).toBe(0);
+  it('the server value wins over a stored answer (as the print), and an unknown path keeps the stored one or stays empty', () => {
+    expect(withAutoValue('Typed', auto, 'a.leader')).toBe('Pr. Jane Doe');
+    expect(withAutoValue('Typed', auto, 'a.other')).toBe('Typed');
+    expect(withAutoValue(0, auto, 'a.other')).toBe(0);
     expect(withAutoValue(undefined, auto, 'a.other')).toBeUndefined();
     expect(withAutoValue(undefined, undefined, 'a.leader')).toBeUndefined();
   });

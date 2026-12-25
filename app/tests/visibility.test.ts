@@ -74,10 +74,10 @@ describe('section headings (L107)', () => {
     expect(validLetter('N')).toBe('N');
   });
 
-  it('stepName: letter, else short title, else Send / Preview on the last step, else the number', () => {
+  it('stepName: letter, else short title, else Sign-off / Preview on the last step, else the number', () => {
     expect(stepName({ letter: 'N', title: 'DECLARATION', layout: 'fields' }, 13, 15)).toEqual({ kind: 'letter', text: 'N' });
     expect(stepName({ letter: 'GRID', title: 'DISTRICT CHURCH STATISTICS AND MORE', layout: 'church_table' }, 0, 2)).toEqual({ kind: 'title', text: 'DISTRICT CHURCH STATISTICS' });
-    expect(stepName({ layout: 'sign_off' }, 14, 15)).toEqual({ kind: 'send' });
+    expect(stepName({ layout: 'sign_off' }, 14, 15)).toEqual({ kind: 'sign_off' });
     expect(stepName({ layout: 'fields' }, 1, 2)).toEqual({ kind: 'preview' });
     expect(stepName({ layout: 'fields' }, 3, 15)).toEqual({ kind: 'number', n: 4 });
   });
@@ -94,7 +94,7 @@ describe('rating mode', () => {
 describe('sign_off confirmations come from the submission, not the answers', () => {
   it('maps submitter, treasurer, pastor and receiver', () => {
     const c = signOffConfirmations({
-      sent: { by: 'Pr. Kato', at: '2027-01-05T10:00:00Z' },
+      sent: { by: { id: 7, name: 'Pr. Kato' }, at: '2027-01-05T10:00:00Z' },
       submitted_at: '2027-01-05T10:00:00Z',
       received_at: '2027-01-07T08:00:00Z',
       sign_off: { treasurer: { by: 'T. Mary', at: '2027-01-04T09:00:00Z' }, pastor: null },

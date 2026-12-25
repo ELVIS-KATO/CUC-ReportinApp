@@ -423,9 +423,9 @@ export default function FillScreen() {
 
   const totalSections = sections.length;
   const overallPct = overallPercent(sections.map((s) => sectionProgress(s, draftAnswers[s.key], draftAnswers)));
-  // The step's name: its letter, else its short title, else Send / Preview on the last step, else its number.
+  // The step's name: its letter, else its short title, else Sign-off / Preview on the last step, else its number.
   const stepText = (name: StepName): string =>
-    name.kind === 'send' ? t('fill.step_send') : name.kind === 'preview' ? t('fill.step_preview') : name.kind === 'number' ? t('fill.section_n', { n: name.n }) : name.text;
+    name.kind === 'sign_off' ? t('fill.step_sign_off') : name.kind === 'preview' ? t('fill.step_preview') : name.kind === 'number' ? t('fill.section_n', { n: name.n }) : name.text;
   const stepLine = (name: StepName): string =>
     name.kind === 'letter' ? t('fill.section_of', { section: name.text, total: totalSections })
       : name.kind === 'title' ? t('fill.step_titled_of', { title: name.text, n: current + 1, total: totalSections })

@@ -17,7 +17,10 @@ export type PaperColumn = { key: string; label: string; width: number; align: 'l
 export type PaperHeaderCell = { text: string; colspan: number; rowspan: number };
 export type PaperRow = { kind: 'data' | 'heading' | 'dotted'; cells: PaperCell[] };
 
-export type SectionTitleBlock = {
+/** The size a block prints at when the PDF fitted its sheet (API_CONTRACT "Phase 4 round 3", D44): `line_pt` is the line pitch in pt. */
+export type BlockSize = { font_pt?: number; line_pt?: number };
+
+export type SectionTitleBlock = BlockSize & {
   kind: 'section_title';
   section?: string;
   letter: string | null;
@@ -29,7 +32,7 @@ export type SectionTitleBlock = {
   caption?: boolean;
   block?: string | null;
 };
-export type TableBlock = {
+export type TableBlock = BlockSize & {
   kind: 'table';
   section?: string;
   /** False: the header prints once and the rows flow (the PDF sets it when the header and three rows cannot share a page). */
@@ -42,12 +45,12 @@ export type TableBlock = {
   totals: { cells: PaperCell[] } | null;
 };
 export type LineItem = { no: string | null; label: string; value: string | null; heading?: boolean; percent?: boolean; decimals?: number; ticks?: PaperTick[] };
-export type LinesBlock = { kind: 'lines'; section?: string; items: LineItem[] };
-export type NarrativeBlock = { kind: 'narrative'; section?: string; label: string; text: string | null; lines: number };
+export type LinesBlock = BlockSize & { kind: 'lines'; section?: string; items: LineItem[] };
+export type NarrativeBlock = BlockSize & { kind: 'narrative'; section?: string; label: string; text: string | null; lines: number };
 /** `role` is set on the form's own text: instructions come first (italic), the footnote last. */
-export type NoteBlock = { kind: 'note'; section?: string | null; role?: 'instructions' | 'footnote' | null; text: string };
+export type NoteBlock = BlockSize & { kind: 'note'; section?: string | null; role?: 'instructions' | 'footnote' | null; text: string };
 export type SignOffEntry = { role: string; label: string; name: string | null; at: string | null };
-export type SignOffBlock = { kind: 'sign_off'; section?: string; entries: SignOffEntry[] };
+export type SignOffBlock = BlockSize & { kind: 'sign_off'; section?: string; entries: SignOffEntry[] };
 export type PageBreakBlock = { kind: 'page_break' };
 
 export type PaperBlock =

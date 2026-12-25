@@ -956,7 +956,7 @@
     "section_n": "Section {{n}}",
     "step_titled_of": "{{title}} · {{n}} of {{total}}",
     "step_preview": "Preview",
-    "step_send": "Send",
+    "step_sign_off": "Sign-off",
     "saving": "Saving…",
     "saved_at": "Saved {{time}}",
     "offline_pending": "Offline — {{count}} changes waiting",

@@ -159,7 +159,7 @@ export type Submission = {
   /** Phase 1: one receipt per recipient unit (D74, D75). */
   receipts?: { unit: string | { id?: number; key?: string; name?: string }; source: 'manual' | 'auto'; at: string }[];
   /** Who sent the shown version, and when (API_CONTRACT, submission payload). */
-  sent?: { by: string | null; at: string | null } | null;
+  sent?: { by: { id: number; name: string } | null; at: string | null } | null;
   /** D3: the treasurer and pastor confirmations of a treasury report. */
   sign_off?: { treasurer?: { by: string | null; at: string | null } | null; pastor?: { by: string | null; at: string | null } | null; finalised_at?: string | null } | null;
 };

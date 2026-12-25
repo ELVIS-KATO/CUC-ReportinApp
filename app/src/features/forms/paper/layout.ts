@@ -7,6 +7,7 @@
  * repeating table headers on every page like the PDF does (D9, D30).
  */
 import type {
+  BlockSize,
   LineItem,
   NarrativeBlock,
   PaperBlock,
@@ -72,6 +73,18 @@ export function tableFontPt(table: Pick<TableBlock, 'font_pt'>, pageFontPt: numb
   return Math.max(MIN_FONT_PT, own > 0 ? own : pageFontPt || 10);
 }
 
+/**
+ * The size a block prints at: its own `font_pt` (never under 8) else the page's, and its line pitch as a multiple of that
+ * size (`line_pt` / `font_pt`: 1.6 normally, 1.28 on a tightened church sheet), else LINE_HEIGHT.
+ */
+export function blockMetrics(block: BlockSize | undefined, pageFontPt: number): { pt: number; ratio: number } {
+  const pt = tableFontPt(block ?? {}, pageFontPt);
+  const own = Number(block?.font_pt);
+  const line = Number(block?.line_pt);
+  const ratio = line > 0 && own > 0 ? line / Math.max(MIN_FONT_PT, own) : LINE_HEIGHT;
+  return { pt, ratio };
+}
+
 /** Characters a line of narrative text holds in the PDF: max(30, floor(body width in mm / (0.19 x f))). */
 export function narrativeCharsPerLine(bodyWidthPx: number, fontPt: number): number {
   const mm = bodyWidthPx / PX_PER_MM;
@@ -132,10 +145,10 @@ export function minWidthPx(texts: readonly (string | null)[], fontPx: number, bo
 /**
  * The column shares of one table with a floor per column (R10): a figure or a name never breaks in the middle
  * of a word. Columns under their floor get it; the rest share what is left by their weights. When the floors
- * together do not fit the table, they are scaled down evenly.
+ * together do not fit the table, the model's own fitted weights stay.
  */
 export function fitColumnPercents(
-  table: Pick<TableBlock, 'columns' | 'rows' | 'totals'>,
+  table: Pick<TableBlock, 'columns' | 'rows' | 'totals'> & Partial<Pick<TableBlock, 'header_rows'>>,
   widthPx: number,
   fontPx: number,
 ): number[] {
@@ -153,13 +166,31 @@ export function fitColumnPercents(
   };
   for (const row of table.rows) collect(row.cells, false);
   if (table.totals) collect(table.totals.cells, true);
-  const mins = texts.map((list) => {
+  // A column is never narrower than its longest header word (8.4): the header is bold, one cell of one column.
+  const headWords: string[][] = Array.from({ length: n }, () => []);
+  const occupied: boolean[][] = [];
+  (table.header_rows ?? []).forEach((cells, r) => {
+    let col = 0;
+    for (const cell of cells) {
+      while (occupied[r]?.[col]) col++;
+      const span = Math.max(1, cell.colspan ?? 1);
+      const rowspan = Math.max(1, cell.rowspan ?? 1);
+      for (let rr = r; rr < r + rowspan; rr++) {
+        occupied[rr] ??= [];
+        for (let c = col; c < col + span; c++) occupied[rr][c] = true;
+      }
+      if (span === 1 && col < n && cell.text) headWords[col].push(cell.text);
+      col += span;
+    }
+  });
+  const mins = texts.map((list, i) => {
     const bold = list.filter((x) => x.startsWith('\u0000')).map((x) => x.slice(1));
     const reg = list.filter((x) => !x.startsWith('\u0000'));
-    return (Math.max(minWidthPx(reg, fontPx), minWidthPx(bold, fontPx, true)) / widthPx) * 100;
+    return (Math.max(minWidthPx(reg, fontPx), minWidthPx([...bold, ...headWords[i]], fontPx, true)) / widthPx) * 100;
   });
   const sumMin = mins.reduce((a, b) => a + b, 0);
-  if (sumMin >= 100) return mins.map((m) => (m / sumMin) * 100);
+  // The floors do not fit the page: keep the weights the model fitted (ColumnFit), which the PDF prints with.
+  if (sumMin >= 100) return base;
   const out = [...base];
   const locked = new Array<boolean>(n).fill(false);
   for (let pass = 0; pass <= n; pass++) {
@@ -252,9 +283,9 @@ export type PaperUnit =
   | { kind: 'table_header'; table: TableBlock; tableId: number; keepWithNext: true }
   | { kind: 'table_row'; table: TableBlock; tableId: number; row: PaperRow; headerUnit: number | null; first: boolean; last: boolean; keepWithNext: boolean }
   | { kind: 'table_totals'; table: TableBlock; tableId: number; cells: PaperCell[]; headerUnit: number | null; first: boolean; last: true; keepWithNext: boolean }
-  | { kind: 'line'; item: LineItem; first: boolean; last: boolean; keepWithNext: boolean }
+  | { kind: 'line'; item: LineItem; size?: BlockSize; first: boolean; last: boolean; keepWithNext: boolean }
   | { kind: 'narrative'; block: NarrativeBlock }
-  | { kind: 'note'; text: string; role?: 'instructions' | 'footnote' | null }
+  | { kind: 'note'; text: string; size?: BlockSize; role?: 'instructions' | 'footnote' | null }
   | { kind: 'sign_off'; block: SignOffBlock }
   | { kind: 'warnings'; warnings: PaperModel['warnings'] }
   | { kind: 'page_break' };
@@ -310,14 +341,14 @@ export function buildUnits(paper: Pick<PaperModel, 'blocks' | 'warnings'>): Pape
       case 'lines':
         block.items.forEach((item, i) => {
           const last = i === block.items.length - 1;
-          units.push({ kind: 'line', item, first: i === 0, last, keepWithNext: !last && (!!item.heading || i < LEAD_ROWS - 1) });
+          units.push({ kind: 'line', item, size: { font_pt: block.font_pt, line_pt: block.line_pt }, first: i === 0, last, keepWithNext: !last && (!!item.heading || i < LEAD_ROWS - 1) });
         });
         break;
       case 'narrative':
         units.push({ kind: 'narrative', block });
         break;
       case 'note':
-        units.push({ kind: 'note', text: block.text, role: block.role ?? null });
+        units.push({ kind: 'note', text: block.text, size: { font_pt: block.font_pt, line_pt: block.line_pt }, role: block.role ?? null });
         break;
       case 'sign_off':
         units.push({ kind: 'sign_off', block });
@@ -325,12 +356,17 @@ export function buildUnits(paper: Pick<PaperModel, 'blocks' | 'warnings'>): Pape
     }
   });
   // A sign-off never starts a page alone: the last row or item before it moves with it (the PDF's keep rule, 8.3a).
-  units.forEach((u, i) => {
-    if (u.kind !== 'sign_off' || i === 0) return;
-    const before = units[i - 1];
-    if (before.kind === 'table_row' || before.kind === 'table_totals' || before.kind === 'line' || before.kind === 'narrative' || before.kind === 'note') {
+  // A sign-off section with its own title stays with the section before it: the unit before that title moves too.
+  const keepLast = (at: number) => {
+    const before = units[at];
+    if (before && (before.kind === 'table_row' || before.kind === 'table_totals' || before.kind === 'line' || before.kind === 'narrative' || before.kind === 'note')) {
       (before as { keepWithNext?: boolean }).keepWithNext = true;
     }
+  };
+  units.forEach((u, i) => {
+    if (u.kind !== 'sign_off' || i === 0) return;
+    keepLast(i - 1);
+    if (units[i - 1].kind === 'section_title') keepLast(i - 2);
   });
   if (paper.warnings.length > 0) units.push({ kind: 'warnings', warnings: paper.warnings });
   return units;
@@ -425,7 +461,7 @@ export function contentHeight(page: PaperPageSpec): number {
  * The QR code's side in the footer at the sheet's 100 % scale: always the PDF's 14 mm (PaperPrint::QR_MM, L134), the
  * smallest size that scans. The model's bottom margin is already at least 18 mm, which holds it with its quiet zone.
  */
-export function qrSize(_paper?: { page: Pick<PaperPageSpec, 'margins_mm'> }): number {
+export function qrSize(): number {
   return mmToPx(QR_MM);
 }
 

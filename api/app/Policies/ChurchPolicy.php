@@ -13,8 +13,8 @@ class ChurchPolicy
     /**
      * Giving by name: the church's treasurer or assistant, the pastor or an associate of its
      * district, and the officers. Never directors, zone leaders, the station director, the IT admin,
-     * system owners, officer assistants or delegates. Phase 11 (D51, L310.3): and the church auditors
-     * assigned to the church today.
+     * officer assistants or delegates. Phase 11 (D51, L310.3): and the church auditors assigned to
+     * the church today. Final finish (D101 Q33, L342.3): and the system owners, read-only.
      */
     public function viewGiving(User $user, Church $church): bool
     {
@@ -27,7 +27,7 @@ class ChurchPolicy
         if ($user->currentDistrictIds()->contains((int) $church->district_id)) {
             return true;
         }
-        if ($user->hasAnyRole(Access::OFFICERS)) {
+        if ($user->hasAnyRole(Access::GIVING_CONFERENCE_WIDE)) {
             return true;
         }
 

@@ -42,7 +42,7 @@ final class GivingAccess
             return true;
         }
 
-        return $user->hasAnyRole(Access::OFFICERS);
+        return $user->hasAnyRole(Access::GIVING_CONFERENCE_WIDE);
     }
 
     /** The request attribute that says this answer shows giving (G1: NoStoreGiving). */

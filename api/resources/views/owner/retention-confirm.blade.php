@@ -5,7 +5,10 @@
 @section('content')
 <h1>{{ $title }}</h1>
 <div class="card">
-  @if ($action === 'confirm')
+  @if ($action === 'confirm' && $conference['kept'])
+    {{-- D101 (L342.6): while the action is keep, the run removes nothing. --}}
+    <p>{{ __('owner.retention.confirm_kept', ['conference' => $conference['name']]) }}</p>
+  @elseif ($action === 'confirm')
     <p>{{ __('owner.retention.confirm_text', ['conference' => $conference['name'], 'date' => Format::time($conference['next_run_at']), 'year' => $conference['last_year']]) }}</p>
     <p>{{ __('owner.retention.confirm_reach') }}</p>
     <p class="warning">{{ __('owner.retention.confirm_years') }}</p>
@@ -17,7 +20,7 @@
       <dt>{{ __('owner.retention.types.'.$rule['type']) }}</dt>
       <dd>{{ __('owner.retention.years', ['years' => $rule['years']]) }} · {{ __('owner.retention.actions.'.$rule['action']) }}</dd>
     @endforeach
-    @if ($action === 'confirm')
+    @if ($action === 'confirm' && ! $conference['kept'])
       <dt>{{ __('owner.retention.next_run') }}</dt>
       <dd>{{ Format::time($conference['next_run_at']) }}</dd>
       <dt>{{ __('owner.retention.removes') }}</dt>

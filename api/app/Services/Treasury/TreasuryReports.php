@@ -70,14 +70,19 @@ final class TreasuryReports
         $totals = array_fill_keys($fundKeys, BigDecimal::zero());
         $tableRows = [];
         $n = 0;
+        $grand = BigDecimal::zero();
         foreach ($rows as $row) {
             $cells = [];
+            // D98 (P65): a total for each giver, the sum of the row's funds.
+            $own = BigDecimal::zero();
             foreach ($fundKeys as $k) {
-                $v = $row['amounts'][$k] ?? BigDecimal::zero();
+                $v = BigDecimal::of($row['amounts'][$k] ?? '0');
                 $totals[$k] = $totals[$k]->plus($v);
-                $cells[] = TreasuryDocument::money((string) BigDecimal::of($v)->toScale(4));
+                $own = $own->plus($v);
+                $cells[] = TreasuryDocument::money((string) $v->toScale(4));
             }
-            $tableRows[] = [(string) ++$n, $row['name'], '', (string) $row['gender'], ...$cells];
+            $grand = $grand->plus($own);
+            $tableRows[] = [(string) ++$n, $row['name'], '', (string) $row['gender'], ...$cells, TreasuryDocument::money((string) $own->toScale(4))];
         }
         $expected = RollupFill::sabbaths($from, $to);
         $meta = [
@@ -87,14 +92,16 @@ final class TreasuryReports
             'weeks_final' => $weeks->count(), 'weeks_expected' => $expected, 'givers' => count(array_filter(array_column($rows, 'giver_id'))),
         ];
         $document = TreasuryDocument::make((int) $church->conference_id, $t('register_title'), [
-            $t('church').': '.$church->name, $t('district').': '.($church->district?->name ?? ''),
+            $t('register_church').': '.$church->name, $t('district').': '.($church->district?->name ?? ''),
             $t('period_line', ['period' => $period->label]), $t('register_subtitle').': '.$meta['givers'],
         ], [[
-            // The paper's order: No., Member's Name, Age (blank, D93), Sex, then the funds.
-            'head' => ['#', $t('member_name'), $t('age'), $t('sex'), ...array_values($funds)],
-            'align' => ['right', 'left', 'left', 'left', ...array_fill(0, count($funds), 'right')],
+            // The paper's order: No., Member's Name, Age (blank, D93), Sex, then the funds; D98 (P65):
+            // a TOTAL column per giver, and the total row per fund with the grand total.
+            'head' => ['#', $t('member_name'), $t('age'), $t('sex'), ...array_values($funds), $t('total')],
+            'align' => ['right', 'left', 'left', 'left', ...array_fill(0, count($funds) + 1, 'right')],
             'rows' => $tableRows,
-            'foot' => ['', $t('total'), '', '', ...array_map(fn ($v) => TreasuryDocument::money((string) $v->toScale(4)), array_values($totals))],
+            'foot' => ['', $t('total'), '', '', ...array_map(fn ($v) => TreasuryDocument::money((string) $v->toScale(4)), array_values($totals)),
+                TreasuryDocument::money((string) $grand->toScale(4))],
             'empty' => $t('none'),
         ]], 'landscape');
 

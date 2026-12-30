@@ -88,17 +88,36 @@ function p11wSend(User $treasurer, Form $form, Period $period, array $rows): Sub
     });
 }
 
-test('the proposal is published only by its own seeder, with the fund list expanded (D1, L302.5)', function () {
-    expect(Form::withoutGlobalScope('conference')->where('key', 'church_weekly')->exists())->toBeFalse();
+test('the weekly report is published by FormSeeder with the owner\'s answers and the fund list expanded (D97, L342.4, L302.5)', function () {
+    // D97: no longer a proposal; ProposedFormsSeeder stays for a later one (B22) and publishes nothing.
+    expect(Form::withoutGlobalScope('conference')->where('key', 'church_weekly')->exists())->toBeTrue()
+        ->and(glob(database_path('forms/proposed/*.json')) ?: [])->toBe([]);
     [, , , $form] = p11wSetup();
     $definition = p11wIn(fn () => $form->currentVersion->definition);
-    $cashBook = collect($definition['sections'])->firstWhere('key', 'cash_book');
+    $sections = collect($definition['sections'])->keyBy('key');
+    $cashBook = $sections['cash_book'];
     $keys = array_column($cashBook['columns'], 'key');
-    expect($keys)->toContain('giver', 'receipt_no', 'receipt_total', 'fund_tithe', 'fund_sabbath_school', 'local_1', 'local_4', 'combined_lcb')
+    // P49: five church-named columns; P48: no "B No."; P51: no row number on any table.
+    expect($keys)->toContain('giver', 'receipt_no', 'receipt_total', 'fund_tithe', 'fund_sabbath_school', 'local_1', 'local_5', 'combined_lcb')
+        ->not->toContain('local_6')
         ->and($cashBook['columns_from']['expanded']['combined_local_pct'])->toBe(50)
+        ->and($sections->has('head'))->toBeFalse()
+        ->and(collect($definition['pages'])->flatMap(fn ($p) => $p['sections'])->all())->not->toContain('head')
         ->and($form->filler)->toBe('treasury')->and($form->requires_sign_off)->toBeTrue();
+    foreach (['cash_book', 'cash', 'other_currencies', 'cheques'] as $table) {
+        expect($sections[$table]['row_numbers'])->toBeFalse();
+    }
+    // P58: TOTAL BANKINGS is typed; one check, Trust + Local = TOTAL CASH.
+    $bankings = collect($sections['decl_totals']['fields'])->firstWhere('key', 'total_bankings');
+    expect($bankings['type'])->toBe('currency')->and($bankings)->not->toHaveKey('calc');
+    $checks = collect($definition['checks'])->keyBy('id');
+    expect($checks->has('total_bankings'))->toBeFalse()
+        ->and($checks['declaration_vs_cash_book']['expr'])->toBe('abs(sum($total_trust, $total_local, 0) - sum(sumcol($cash.amount), 0)) > 0')
+        ->and($checks['declaration_vs_cash_book']['severity'])->toBe('warning');
+    // Every proposal mark is gone (D97).
+    expect(json_encode($definition))->not->toContain('proposal');
     expect(FundExpansion::needed($definition))->toBeTrue();
-    // The guard: a live database name is refused.
+    // The guard of the proposals' seeder still refuses a live database name.
     config(['database.connections.'.config('database.default').'.database' => 'cuc_v3']);
     expect(fn () => ProposedFormsSeeder::assertScratch())->toThrow(RuntimeException::class);
 });
@@ -236,17 +255,18 @@ test('the weekly report prints as its two papers, in their own words (P47, P53, 
         ->and(collect($blocks)->filter(fn ($b) => ! empty($b['letterhead']))->count())->toBe(1);
 
     // The paper's columns and total rows: Name and Gender M/F apart; TOTAL CASH, TOTAL CHEQUES/EFT/MOMO.
+    // D97 (L342.4): no row number in any print.
     $tables = collect($blocks)->where('kind', 'table')->keyBy('section');
     $head = array_column($tables['cash_book']['header_rows'][0], 'text');
-    expect(array_slice($head, 0, 5))->toBe(['No.', 'Name', 'Gender M/F', 'Receipt Number', 'Receipt Total'])
+    expect(array_slice($head, 0, 4))->toBe(['Name', 'Gender M/F', 'Receipt Number', 'Receipt Total'])
         ->and(end($head))->toBe('Combined Offering (LCB) 50%');
-    expect(array_slice(array_column($tables['cash_book']['rows'][0]['cells'], 'text'), 0, 4))->toBe(['1', 'Achieng Ruth', 'F', '7']);
+    expect(array_slice(array_column($tables['cash_book']['rows'][0]['cells'], 'text'), 0, 3))->toBe(['Achieng Ruth', 'F', '7']);
     $total = fn (string $section) => $tables[$section]['totals']['cells'][0];
-    expect($total('cash_book'))->toMatchArray(['text' => 'TOTAL', 'colspan' => 4])
-        ->and($total('cash'))->toMatchArray(['text' => 'TOTAL CASH', 'colspan' => 3])
-        ->and($total('cheques'))->toMatchArray(['text' => 'TOTAL CHEQUES/EFT/MOMO', 'colspan' => 3])
-        ->and(count($tables['cash_book']['totals']['cells']) + 3)->toBe(count($tables['cash_book']['columns']));
-    expect(array_column($tables['cash']['header_rows'][0], 'text'))->toBe(['No.', 'DENOMINATION (UGX)', 'QTY', 'AMOUNT']);
+    expect($total('cash_book'))->toMatchArray(['text' => 'TOTAL', 'colspan' => 3])
+        ->and($total('cash'))->toMatchArray(['text' => 'TOTAL CASH', 'colspan' => 2])
+        ->and($total('cheques'))->toMatchArray(['text' => 'TOTAL CHEQUES/EFT/MOMO', 'colspan' => 2])
+        ->and(count($tables['cash_book']['totals']['cells']) + 2)->toBe(count($tables['cash_book']['columns']));
+    expect(array_column($tables['cash']['header_rows'][0], 'text'))->toBe(['DENOMINATION (UGX)', 'QTY', 'AMOUNT']);
     $remitted = array_column(array_column($tables['remitted']['rows'], 'cells'), 0);
     expect(array_column($remitted, 'text'))->toContain('Combined Offerings - 50%', 'Total Remitted');
 

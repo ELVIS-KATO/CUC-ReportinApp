@@ -55,7 +55,7 @@ final class RoleChanges
     {
         $registrar = app(PermissionRegistrar::class);
         $previous = $registrar->getPermissionsTeamId();
-        $registrar->setPermissionsTeamId($user->conference_id ?? 0);
+        $registrar->setPermissionsTeamId($user->teamId());
         try {
             return (bool) $callback();
         } finally {

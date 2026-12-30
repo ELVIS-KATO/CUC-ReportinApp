@@ -24,7 +24,8 @@ use Illuminate\Support\Facades\Validator;
 /**
  * The givers' retention (D47, L303.6): cash-book rows older than `privacy.retention.giving_rows`
  * years after the year of the gift lose the giver's name. Amounts and totals stay. Without
- * `privacy.retention_confirmed` (set by a system owner) it only counts what it would do.
+ * `privacy.retention_confirmed` (set by a system owner) it only counts what it would do. D101
+ * (L342.6): while the rule's action is `keep`, the default, nothing is removed or counted.
  */
 final class Retention
 {
@@ -89,7 +90,7 @@ final class Retention
      * and what the next run reaches (L340.8): the rows before `cutoff` as that run works it out at
      * `next_run_at`, so the gifts of `last_year` and earlier. No names and no counts of rows.
      *
-     * @return array{id: int, name: string, rules: list<array{type: string, years: int, action: string}>, confirmed: bool, changed_at: ?CarbonImmutable, change: ?string, next_run_at: CarbonImmutable, cutoff: string, last_year: int}
+     * @return array{id: int, name: string, rules: list<array{type: string, years: int, action: string}>, kept: bool, confirmed: bool, changed_at: ?CarbonImmutable, change: ?string, next_run_at: CarbonImmutable, cutoff: string, last_year: int}
      */
     public static function state(Conference $conference): array
     {
@@ -110,6 +111,8 @@ final class Retention
             'id' => (int) $conference->id,
             'name' => (string) $conference->name,
             'rules' => $rules,
+            // D101 (L342.6): every rule keeps, so the monthly job removes nothing, confirmed or not.
+            'kept' => collect($rules)->every(fn (array $r) => $r['action'] === 'keep'),
             'confirmed' => $settings->get('privacy.retention_confirmed', (int) $conference->id) === true,
             'changed_at' => $last?->created_at === null ? null : CarbonImmutable::instance($last->created_at),
             'change' => match (true) {
@@ -131,7 +134,8 @@ final class Retention
      */
     public static function cutoff(int $conferenceId, ?CarbonInterface $at = null): string
     {
-        $years = (int) (((array) Settings::instance()->get('privacy.retention', $conferenceId))['giving_rows']['years'] ?? 7);
+        $years = (int) (((array) Settings::instance()->get('privacy.retention', $conferenceId))['giving_rows']['years']
+            ?? ((array) Settings::defaultOf('privacy.retention'))['giving_rows']['years'] ?? 5);
         $today = $at === null ? ConferenceClock::today($conferenceId)
             : CarbonImmutable::instance($at)->setTimezone(ConferenceClock::timezone($conferenceId))->toDateString();
 
@@ -152,12 +156,32 @@ final class Retention
     }
 
     /**
-     * @return array{confirmed: bool, cutoff: string, rows: int, givers: int, by_church: array<int, array<int, int>>}
+     * D101 (L342.6): the action of the giving rows' rule, `keep` (nothing is removed) or `anonymise`.
+     */
+    public static function action(int $conferenceId): string
+    {
+        $rule = (array) (((array) Settings::instance()->get('privacy.retention', $conferenceId))['giving_rows'] ?? []);
+
+        return in_array($rule['action'] ?? null, Registry::RETENTION_ACTIONS, true) ? (string) $rule['action'] : 'keep';
+    }
+
+    /**
+     * While the action is `keep` (D101) nothing is read or changed, whatever the confirmation says:
+     * the run answers `kept` and its audit entry says so.
+     *
+     * @return array{kept: bool, confirmed: bool, cutoff: string, rows: int, givers: int, by_church: array<int, array<int, int>>}
      */
     public static function run(int $conferenceId): array
     {
         $confirmed = Settings::instance()->get('privacy.retention_confirmed', $conferenceId) === true;
         $cutoff = self::cutoff($conferenceId);
+        if (self::action($conferenceId) === 'keep') {
+            AuditLogger::record('privacy.retention.run', $conferenceId, null, 'conference', $conferenceId, [
+                'kept' => true, 'rows' => 0, 'givers' => 0,
+            ]);
+
+            return ['kept' => true, 'confirmed' => $confirmed, 'cutoff' => $cutoff, 'rows' => 0, 'givers' => 0, 'by_church' => []];
+        }
 
         $rows = 0;
         $byChurch = [];
@@ -192,7 +216,7 @@ final class Retention
             ]);
         }
 
-        return ['confirmed' => $confirmed, 'cutoff' => $cutoff, 'rows' => $rows, 'givers' => $givers, 'by_church' => $byChurch];
+        return ['kept' => false, 'confirmed' => $confirmed, 'cutoff' => $cutoff, 'rows' => $rows, 'givers' => $givers, 'by_church' => $byChurch];
     }
 
     /**

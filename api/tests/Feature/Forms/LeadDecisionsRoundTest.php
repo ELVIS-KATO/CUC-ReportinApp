@@ -60,10 +60,15 @@ function ldDefinition(string $key): array
     return ldIn(fn () => Form::query()->where('key', $key)->firstOrFail()->currentVersion->definition);
 }
 
-/** The published forms, from the files (one case per form). */
+/**
+ * The published forms a district pastor fills, from the files (one case per form). The church's
+ * weekly report (D97, a church treasurer's) has its own end-to-end tests in Phase11WeeklyTest.
+ */
 function ldPublishedForms(): array
 {
-    $keys = array_map(fn ($f) => basename($f, '.json'), glob(dirname(__DIR__, 3).'/database/forms/*.json'));
+    $files = array_filter(glob(dirname(__DIR__, 3).'/database/forms/*.json'),
+        fn ($f) => (json_decode((string) file_get_contents($f), true)['subject_level'] ?? null) !== 'church');
+    $keys = array_values(array_map(fn ($f) => basename($f, '.json'), $files));
     sort($keys);
 
     return $keys;

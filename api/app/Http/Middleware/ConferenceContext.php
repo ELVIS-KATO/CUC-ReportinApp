@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\User;
 use App\Support\CurrentConference;
 use Closure;
 use Illuminate\Http\Request;
@@ -13,9 +14,11 @@ class ConferenceContext
 {
     public function handle(Request $request, Closure $next): Response
     {
-        $conferenceId = $request->user()?->conference_id;
+        $user = $request->user();
+        $conferenceId = $user?->conference_id;
         app(CurrentConference::class)->set($conferenceId);
-        app(PermissionRegistrar::class)->setPermissionsTeamId($conferenceId ?? 0);
+        // The team of the account's own roles: its stored conference, 0 for a system owner (global).
+        app(PermissionRegistrar::class)->setPermissionsTeamId($user instanceof User ? $user->teamId() : 0);
 
         return $next($request);
     }

@@ -148,8 +148,8 @@ final class Registry
             // ---- Phase 11 (L303.6, L304, L305.5, L306.5) ----
             // D92: the share of a combined group that stays in the local church budget; read at publish.
             'money.combined_local_pct' => self::entry('money', 'integer', 50, rules: ['required', 'integer', 'min:0', 'max:100']),
-            // P49: the church-defined local funds of the cash book; read at publish.
-            'treasury.local_columns_max' => self::entry('treasury', 'integer', 4, rules: ['required', 'integer', 'min:0', 'max:8']),
+            // P49 (D97): up to 5 church-named local funds on the cash book; read at publish.
+            'treasury.local_columns_max' => self::entry('treasury', 'integer', 5, rules: ['required', 'integer', 'min:0', 'max:8']),
             'treasury.banking_days' => self::entry('treasury', 'integer', 3, rules: ['required', 'integer', 'min:0', 'max:14']),
             // B8: the weekly report's field holding the declaration's total, for the reconciliation (L309).
             'treasury.declaration_total' => self::entry('treasury', 'string', 'total_bankings', rules: ['required', 'string', 'regex:/^[a-z][a-z0-9_]{0,63}$/']),
@@ -160,7 +160,8 @@ final class Registry
             // D47 (provisional, Q29): the notice read to a new giver; each saved change makes a new version.
             'privacy.giver_notice' => self::entry('privacy', 'localized_text', ['en' => self::GIVER_NOTICE], rules: ['present', 'array']),
             'privacy.giver_notice_version' => self::entry('privacy', 'read_only', 1),
-            'privacy.retention' => self::entry('privacy', 'retention', ['giving_rows' => ['years' => 7, 'action' => 'anonymise']], rules: ['present', 'array']),
+            // D101 (L342.6): "we count 5 years" and "keep everything as it is": the monthly job removes nothing.
+            'privacy.retention' => self::entry('privacy', 'retention', ['giving_rows' => ['years' => 5, 'action' => 'keep']], rules: ['present', 'array']),
             // D47: nothing is anonymised until a system owner confirms (POST /admin/privacy/retention-confirmed).
             'privacy.retention_confirmed' => self::entry('privacy', 'read_only', false),
 
@@ -204,6 +205,9 @@ final class Registry
 
     /** Phase 11 (L303.6): the record types `privacy.retention` holds, and what may happen to them. */
     public const RETENTION_TYPES = ['giving_rows'];
+
+    /** D101 (L342.6): `keep` removes nothing, the default; `anonymise` removes the names after the years. */
+    public const RETENTION_ACTIONS = ['keep', 'anonymise'];
 
     /** @return array<string, mixed>|null */
     public static function get(string $key): ?array

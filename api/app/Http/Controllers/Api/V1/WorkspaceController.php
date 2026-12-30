@@ -189,7 +189,7 @@ class WorkspaceController extends Controller
             return [
                 'church' => ['id' => $c->id, 'name' => $c->name], 'district' => $c->district ? ['id' => $c->district->id, 'name' => $c->district->name] : null,
                 'open_exceptions' => (int) ($exceptions[$c->id] ?? 0), 'open_findings' => (int) ($findings[$c->id] ?? 0),
-                'last_audited' => $last ? ['period' => $last->period?->label, 'at' => $last->audited_at?->toIso8601String()] : null,
+                'last_audited' => $last ? ['period' => $last->period?->label, 'at' => $last->audited_at?->toIso8601String(), 'status' => (string) ($last->status ?? AuditedPeriod::AWAITING)] : null,
             ];
         })->sortByDesc('open_exceptions')->values();
 

@@ -145,9 +145,9 @@ test('GET /config answers without sign-in, adds signed_in with a valid token and
         ->assertJsonPath('signed_in.calendar.week_start', 'sunday')
         ->assertJsonPath('signed_in.calendar.fiscal_year_start_month', 1)
         ->assertJsonPath('signed_in.denominations.UGX', [50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50])
-        // Phase 11 (L304.1): CUC's fifteen funds are seeded.
+        // Phase 11 (L304.1): CUC's funds are seeded; fourteen since Hope Channel and Hope TV are one (D100).
         ->assertJsonPath('signed_in.fund_columns.0.key', 'tithe')
-        ->assertJsonCount(15, 'signed_in.fund_columns');
+        ->assertJsonCount(14, 'signed_in.fund_columns');
 
     // D76: a temporary-password account still gets the signed-in part (no report data in it).
     $temporary = $this->makeUser('district_pastor', null, 'district_pastor', ['must_change_password' => true, 'password_temporary_until' => now()->addDay()]);

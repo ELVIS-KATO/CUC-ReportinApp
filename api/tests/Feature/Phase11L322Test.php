@@ -649,7 +649,8 @@ test('a draft keeps text as typed, spaces included; the sent report is trimmed, 
     $draft = p322In(function () use ($treasurer, $form) {
         $draft = SubmissionService::draft($treasurer, $form, p322Sabbath('2026-11-14'));
         SubmissionService::saveDraft($draft, [
-            'head' => ['book_no' => ' B12  '],
+            // D97 (P48): "B No." is gone; a cheque's reference is the free text here.
+            'cheques' => [['reference' => ' B12  ']],
             'cash_book' => [['giver' => ['loose' => true], 'receipt_no' => 1, 'fund_tithe' => 900]],
             'other_currencies' => [['currency' => '   ']],
             'statement' => ['brought_forward' => 0, 'less_payment' => 0],
@@ -658,13 +659,13 @@ test('a draft keeps text as typed, spaces included; the sent report is trimmed, 
         return $draft->refresh();
     });
     $typed = array_values(array_filter($draft->answers['other_currencies'], fn ($k) => $k !== '_totals', ARRAY_FILTER_USE_KEY));
-    expect($draft->answers['head']['book_no'])->toBe(' B12  ')
+    expect($draft->answers['cheques'][0]['reference'])->toBe(' B12  ')
         ->and(p335Bare($typed))->toBe([['currency' => '   ']]);
 
     $warnings = array_column(array_filter(p322In(fn () => SubmissionService::preview($draft))['violations'], fn ($v) => $v['severity'] === 'warning'), 'id');
     $sent = p322In(fn () => SubmissionService::submit($draft->refresh(), $treasurer, $warnings));
     expect($sent->status)->toBe('submitted')
-        ->and($sent->answers['head']['book_no'])->toBe('B12')
+        ->and($sent->answers['cheques'][0]['reference'])->toBe('B12')
         ->and(array_filter($sent->answers['other_currencies'] ?? [], fn ($k) => $k !== '_totals', ARRAY_FILTER_USE_KEY))->toBe([]);
 });
 
@@ -683,7 +684,9 @@ test('the paper, its PDF and its Excel file print no row id (L335)', function ()
     $cells = json_encode(array_map(fn ($sheet) => $sheet->toArray(), IOFactory::load($xlsx->getFile()->getPathname())->getAllSheets()));
 
     $tables = collect($paper['blocks'])->where('kind', 'table')->keyBy('section');
-    expect(array_slice(array_column($tables['cash_book']['rows'][2]['cells'], 'text'), 0, 1))->toBe(['3']);
+    // D97 (L342.4): no row number is printed; the third row shows its own receipt number.
+    expect(array_column($tables['cash_book']['columns'], 'key'))->not->toContain('_no')
+        ->and(array_column($tables['cash_book']['rows'][2]['cells'], 'text')[2])->toBe('3');
     // The key never prints ("header_rows" is the paper's own word), nor any id.
     expect(json_encode($paper))->not->toContain('"_row"')->and($cells)->not->toContain('"_row"');
     foreach (['paper' => json_encode($paper), 'pdf' => $html, 'xlsx' => $cells] as $printed) {
@@ -693,12 +696,13 @@ test('the paper, its PDF and its Excel file print no row id (L335)', function ()
     }
 });
 
-/** PUT a draft save of the head's book number and one other-currencies row with spaces around their text (L335.4). */
+/** PUT a draft save of a cheque's reference and one other-currencies row with spaces around their text (L335.4). */
 function p3354Typed(User $treasurer, Submission $draft): TestResponse
 {
     return test()->putJson("/api/v1/submissions/{$draft->id}", [
-        'answers' => ['head' => ['book_no' => '  B12 '], 'other_currencies' => [['_row' => 'usdnotes01', 'currency' => ' USD ', 'denomination' => '100  ']]],
-        'changed_paths' => ['head.book_no', 'other_currencies.~usdnotes01'],
+        'answers' => ['cheques' => [['_row' => 'chequeref1', 'reference' => '  B12 ']],
+            'other_currencies' => [['_row' => 'usdnotes01', 'currency' => ' USD ', 'denomination' => '100  ']]],
+        'changed_paths' => ['cheques.~chequeref1', 'other_currencies.~usdnotes01'],
         'base_version' => $draft->refresh()->answers_version,
     ], p322H($treasurer));
 }
@@ -707,9 +711,9 @@ test('a draft save through PUT keeps text exactly as typed, leading and trailing
     [, $treasurer, $form] = p322Setup('Typed Route Church');
     $draft = p325Draft($treasurer, $form, '2026-11-14', p330Rows());
 
-    p3354Typed($treasurer, $draft)->assertOk()->assertJsonPath('submission.answers.head.book_no', '  B12 ');
+    p3354Typed($treasurer, $draft)->assertOk()->assertJsonPath('submission.answers.cheques.0.reference', '  B12 ');
     $this->getJson("/api/v1/submissions/{$draft->id}", p322H($treasurer))->assertOk()
-        ->assertJsonPath('submission.answers.head.book_no', '  B12 ')
+        ->assertJsonPath('submission.answers.cheques.0.reference', '  B12 ')
         ->assertJsonPath('submission.answers.other_currencies.0._row', 'usdnotes01')
         ->assertJsonPath('submission.answers.other_currencies.0.currency', ' USD ')
         ->assertJsonPath('submission.answers.other_currencies.0.denomination', '100  ');
@@ -724,7 +728,7 @@ test('the send through POST /submit trims the text the draft kept as typed (L335
     $this->postJson("/api/v1/submissions/{$draft->id}/submit", ['acknowledged_warnings' => $warnings], p322H($treasurer))->assertOk()
         ->assertJsonPath('submission.status', 'submitted');
     $this->getJson("/api/v1/submissions/{$draft->id}", p322H($treasurer))->assertOk()
-        ->assertJsonPath('submission.answers.head.book_no', 'B12')
+        ->assertJsonPath('submission.answers.cheques.0.reference', 'B12')
         ->assertJsonPath('submission.answers.other_currencies.0.currency', 'USD')
         ->assertJsonPath('submission.answers.other_currencies.0.denomination', '100');
 });

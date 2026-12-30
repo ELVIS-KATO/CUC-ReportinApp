@@ -11,6 +11,7 @@ use App\Models\Form;
 use App\Models\FormVersion;
 use App\Services\Forms\FormChecks;
 use App\Support\CurrentConference;
+use App\Support\Settings\Settings;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -43,6 +44,9 @@ class FormSeeder extends Seeder
         sort($files);
 
         foreach (Conference::query()->get() as $conference) {
+            // The settings as stored now: a definition expanded from the fund setting (L302.5) must
+            // not read values remembered before a migration or a seeder of this process wrote them.
+            Settings::instance()->forget($conference->id);
             app(CurrentConference::class)->within($conference->id, function () use ($files, $history, $conference) {
                 foreach ($history as $file) {
                     $this->publish(json_decode(file_get_contents($file), true, flags: JSON_THROW_ON_ERROR), true);

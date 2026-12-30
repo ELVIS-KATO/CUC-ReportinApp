@@ -4,7 +4,9 @@ namespace App\Models;
 
 use App\Notifications\ResetPasswordNotification;
 use App\Support\Access;
+use App\Support\Settings\Settings;
 use Database\Factories\UserFactory;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -73,6 +75,70 @@ class User extends Authenticatable
     public function conference(): BelongsTo
     {
         return $this->belongsTo(Conference::class);
+    }
+
+    /**
+     * D101 (Q33, L342.3): the conference a global system owner reads in this request, set only by
+     * the OwnerReading middleware on a reading route. Never stored.
+     */
+    private ?int $readingConferenceId = null;
+
+    /**
+     * `conference_id` as stored; for a global system owner on a reading route (OwnerReading), the
+     * conference read, so the read paths find its reports as an officer's would. Eloquent saves
+     * the stored attribute only, so this never reaches the database; isGlobal() and teamId() read
+     * the stored value.
+     */
+    protected function conferenceId(): Attribute
+    {
+        return Attribute::get(fn (mixed $value) => $value ?? $this->readingConferenceId);
+    }
+
+    /** OwnerReading: this request reads $conferenceId, read-only (D101). */
+    public function readAs(int $conferenceId): void
+    {
+        $this->readingConferenceId = $conferenceId;
+    }
+
+    /** Whether this request reads a conference as a system owner (OwnerReading). */
+    public function readsAsOwner(): bool
+    {
+        return $this->readingConferenceId !== null;
+    }
+
+    /** No conference stored: a system owner (global), whatever this request reads. */
+    public function isGlobal(): bool
+    {
+        $attributes = $this->getAttributes();
+
+        return array_key_exists('conference_id', $attributes) && $attributes['conference_id'] === null;
+    }
+
+    /** The spatie team of the account's own roles: its stored conference, 0 for a global account. */
+    public function teamId(): int
+    {
+        return (int) ($this->getAttributes()['conference_id'] ?? 0);
+    }
+
+    /**
+     * D101 (L342.3): the conference a global system owner reads reports of, the home conference
+     * (the first active one that is not the demo, D6), while its role holds `reports.view.all`;
+     * null for every other account. Read from the grant tables, so it does not depend on the team
+     * id set.
+     */
+    public function ownerReadingConferenceId(): ?int
+    {
+        if (! $this->isGlobal() || $this->getKey() === null) {
+            return null;
+        }
+        $reads = $this->rememberPosting('owner_reads', fn () => DB::table('model_has_roles')
+            ->join('roles', 'roles.id', '=', 'model_has_roles.role_id')
+            ->join('role_has_permissions', 'role_has_permissions.role_id', '=', 'roles.id')
+            ->join('permissions', 'permissions.id', '=', 'role_has_permissions.permission_id')
+            ->where('model_has_roles.model_type', self::class)->where('model_has_roles.model_id', $this->getKey())
+            ->where('roles.name', Access::SYSTEM_OWNER)->where('permissions.name', 'reports.view.all')->exists());
+
+        return $reads ? Settings::instance()->homeConferenceId() : null;
     }
 
     public function postings(): HasMany

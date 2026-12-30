@@ -1101,7 +1101,7 @@ final class DashboardService
         foreach ($figures as $figure) {
             $source = (array) $this->treasury($figure);
             $measure = (string) ($source['measure'] ?? 'total');
-            $selector = array_intersect_key($source, ['fund' => 1, 'kind' => 1, 'group' => 1]);
+            $selector = TreasuryRollups::selectorOf($source);
             $column = match ($measure) {
                 'remitted' => 'remitted',
                 'local' => 'retained',

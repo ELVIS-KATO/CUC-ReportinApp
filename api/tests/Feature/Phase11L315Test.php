@@ -353,6 +353,8 @@ test('retention takes names from revisions and corrections too; a shorter period
     ], p315H($auditor))->assertCreated();
 
     $conference = $this->cuc();
+    // A conference that removes names after its period (D101: the default keeps everything, FinalFinishTest).
+    Settings::instance()->write($conference->id, 'privacy.retention', ['giving_rows' => ['years' => 7, 'action' => 'anonymise']]);
     $confirm = fn () => $this->postJson('/api/v1/admin/privacy/retention-confirmed', ['conference_id' => $conference->id, 'confirmed' => true, 'note' => 'Owner approved'], p315H($owner))->assertOk();
     $confirmed = function () use ($conference) {
         Settings::instance()->forget();
@@ -497,7 +499,7 @@ test('the validator checks a matrix row\'s parts, keeps such roll-ups in blocks,
     $n = count($outside['sections']) - 1;
     expect(collect($codesAt($outside))->contains(fn ($c) => str_starts_with($c, "invalid_rollup@sections[{$n}].rows[")))->toBeTrue();
 
-    $weekly = DefinitionUpgrader::toV2(json_decode(file_get_contents(database_path('forms/proposed/church_weekly.json')), true));
+    $weekly = DefinitionUpgrader::toV2(json_decode(file_get_contents(database_path('forms/church_weekly.json')), true));
     $withParams = function (array $params) use ($weekly) {
         foreach ($weekly['checks'] as $i => $check) {
             if (($check['server'] ?? null) === 'usual_range') {

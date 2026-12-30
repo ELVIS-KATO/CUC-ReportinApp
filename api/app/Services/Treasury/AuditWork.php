@@ -23,7 +23,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * Church auditors' work (L310.4, L310.5): findings on a treasury report, answered by the treasurer
  * and confirmed by the district pastor, an accepted correction applied as an audit adjustment; and
- * the "Audited" mark on a church's month or quarter, which is final (B6).
+ * the "Audited" mark on a church's month or quarter, which the Executive Treasurer approves (final,
+ * B6) or returns with a reason (L342.1).
  */
 final class AuditWork
 {
@@ -293,10 +294,81 @@ final class AuditWork
                 'conference_id' => $church->conference_id, 'church_id' => $church->id, 'period_id' => $period->id,
                 'starts_on' => $period->starts_on->toDateString(), 'ends_on' => $period->ends_on->toDateString(),
                 'auditor_id' => $actor->id, 'audited_at' => now(), 'note' => $note === null ? null : mb_substr(trim($note), 0, 1000),
+                'status' => AuditedPeriod::AWAITING,
             ]);
             AuditLogger::record('audit_period.mark', $church->conference_id, $actor->id, 'church', $church->id, ['period_id' => $period->id]);
+            // B23: the treasurers and pastors are told at the mark, since the lock applies from it.
             NotificationService::notify(self::treasurersOf($church)->merge(GiverMerges::pastors($church)), $church->conference_id, 'period_audited',
                 ['church' => $church->name, 'period' => $period->label, 'name' => $actor->name], ['church_id' => $church->id, 'period_id' => $period->id]);
+            // L342.1: the mark waits for the Executive Treasurer.
+            NotificationService::notify(AuditorAssignments::treasurers((int) $church->conference_id), $church->conference_id, 'period_audit_awaiting',
+                ['church' => $church->name, 'period' => $period->label, 'name' => $actor->name],
+                ['church_id' => $church->id, 'period_id' => $period->id, 'audited_period_id' => $mark->id]);
+
+            return $mark;
+        });
+    }
+
+    /**
+     * L342.1: the Executive Treasurer approves an awaiting mark; it is final from then on (B6).
+     * Audited `audit_period.approve`; the auditor and the church's treasurers are told.
+     */
+    public static function approvePeriod(User $actor, int $id, ?string $note): AuditedPeriod
+    {
+        return self::decide($actor, $id, function (AuditedPeriod $mark) use ($actor, $note) {
+            $mark->forceFill([
+                'status' => AuditedPeriod::APPROVED, 'approved_by' => $actor->id, 'approved_at' => now(),
+                'approve_note' => $note === null || trim($note) === '' ? null : mb_substr(trim($note), 0, 1000),
+            ])->save();
+
+            return ['audit_period.approve', 'period_audit_approved'];
+        });
+    }
+
+    /**
+     * L342.1: the Executive Treasurer returns an awaiting mark with a reason. The mark is kept for
+     * the record (soft-deleted, `returned`), so its lock is lifted: every lock reads the live marks,
+     * and the period is as it was just before the mark. The auditor may mark it again.
+     */
+    public static function returnPeriod(User $actor, int $id, string $reason): AuditedPeriod
+    {
+        return self::decide($actor, $id, function (AuditedPeriod $mark) use ($actor, $reason) {
+            $mark->forceFill([
+                'status' => AuditedPeriod::RETURNED, 'returned_by' => $actor->id, 'returned_at' => now(),
+                'return_reason' => mb_substr(trim($reason), 0, 1000),
+            ])->save();
+            $mark->delete();
+
+            return ['audit_period.return', 'period_audit_returned'];
+        });
+    }
+
+    /**
+     * One decision on an awaiting mark, under the church's lock (B15), as the mark is made: `403`
+     * without `audit.periods.approve`, `404` for an unknown mark (or another conference's), `409
+     * not_pending {status}` once decided.
+     *
+     * @param  callable(AuditedPeriod): array{0: string, 1: string}  $apply  the change; answers the audit action and the notice
+     */
+    private static function decide(User $actor, int $id, callable $apply): AuditedPeriod
+    {
+        if (! $actor->hasPermissionTo('audit.periods.approve')) {
+            throw AppException::forbidden();
+        }
+        $found = AuditedPeriod::query()->withTrashed()->find($id) ?? throw AppException::notFound();
+
+        return DB::transaction(function () use ($actor, $found, $apply) {
+            self::lockChurch((int) $found->church_id);
+            $mark = AuditedPeriod::query()->withTrashed()->with(['church', 'period'])->whereKey($found->id)->lockForUpdate()->firstOrFail();
+            if ($mark->status !== AuditedPeriod::AWAITING || $mark->trashed()) {
+                throw new AppException(409, 'not_pending', details: ['status' => $mark->status]);
+            }
+            [$action, $notice] = $apply($mark);
+            AuditLogger::record($action, $mark->conference_id, $actor->id, 'church', $mark->church_id, ['period_id' => $mark->period_id, 'audited_period_id' => $mark->id]);
+            $church = $mark->church;
+            NotificationService::notify(collect([$mark->auditor_id])->merge(self::treasurersOf($church)->pluck('id'))->unique()->all(), $mark->conference_id, $notice,
+                ['church' => $church->name, 'period' => (string) $mark->period?->label, 'name' => $actor->name],
+                ['church_id' => $mark->church_id, 'period_id' => $mark->period_id, 'audited_period_id' => $mark->id]);
 
             return $mark;
         });

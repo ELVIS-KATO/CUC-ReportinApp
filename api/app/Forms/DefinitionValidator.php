@@ -5,6 +5,7 @@ namespace App\Forms;
 use App\Forms\Formula\FormulaException;
 use App\Forms\Formula\Parser;
 use App\Services\ReportingRules;
+use App\Services\Treasury\TreasuryRollups;
 
 /**
  * The one validator of the form definition format (schema v2, docs/form-definition-v2.md).
@@ -70,7 +71,7 @@ final class DefinitionValidator
     /** Phase 11 (L307, section 6.5): what a `rollup` reads. */
     public const ROLLUP_MEASURES = ['total', 'remitted', 'local'];
 
-    public const ROLLUP_PARTS = ['period', 'month_1', 'month_2', 'month_3', 'ytd'];
+    public const ROLLUP_PARTS = ['period', 'month_1', 'month_2', 'month_3', 'ytd', 'calendar_ytd'];
 
     public const ROLLUP_KINDS = ['trust', 'local', 'combined'];
 
@@ -645,20 +646,22 @@ final class DefinitionValidator
     }
 
     /**
-     * Phase 11 (section 6.5, B4): `{fund | kind | group, measure, part}` on a currency or integer
+     * Phase 11 (section 6.5, B4): `{fund | kind | group | except, measure, part}` on a currency or integer
      * field or church-table column; on a matrix row `parts: {column: part}` instead of `part`.
      */
     private function rollup(mixed $rollup, string $path, string $type, bool $allowed, ?bool $matrixRow): void
     {
         $ok = $allowed && is_array($rollup) && ! array_is_list($rollup) && in_array($type, ['currency', 'integer'], true);
         if ($ok) {
-            $selectors = array_values(array_intersect(['fund', 'kind', 'group'], array_keys($rollup)));
+            $selectors = array_values(array_intersect(TreasuryRollups::SELECTORS, array_keys($rollup)));
             $ok = count($selectors) <= 1
                 && (! isset($rollup['fund']) || (is_string($rollup['fund']) && preg_match('/^[a-z][a-z0-9_]{0,39}$/', $rollup['fund']) === 1))
                 && (! isset($rollup['kind']) || in_array($rollup['kind'], self::ROLLUP_KINDS, true))
                 && (! isset($rollup['group']) || (is_string($rollup['group']) && preg_match('/^[a-z][a-z0-9_]{0,39}$/', $rollup['group']) === 1))
+                // D99 (L342.5): every fund except some, only as a total.
+                && (! array_key_exists('except', $rollup) || (TreasuryRollups::validExcept($rollup['except']) && ($rollup['measure'] ?? 'total') === 'total'))
                 && in_array($rollup['measure'] ?? 'total', self::ROLLUP_MEASURES, true)
-                && array_diff(array_keys($rollup), ['fund', 'kind', 'group', 'measure', 'part', 'parts', '_notes']) === [];
+                && array_diff(array_keys($rollup), [...TreasuryRollups::SELECTORS, 'measure', 'part', 'parts', '_notes']) === [];
             if ($ok && $matrixRow) {
                 $parts = $rollup['parts'] ?? null;
                 $ok = ! isset($rollup['part']) && is_array($parts) && $parts !== [] && ! array_is_list($parts)
@@ -668,7 +671,7 @@ final class DefinitionValidator
             }
         }
         if (! $ok) {
-            $this->add($path, 'invalid_rollup', 'rollup is {fund|kind|group, measure: total|remitted|local, part: period|month_1|month_2|month_3|ytd} on a currency or integer field or church-table column');
+            $this->add($path, 'invalid_rollup', 'rollup is {fund|kind|group|except (total only), measure: total|remitted|local, part: period|month_1|month_2|month_3|ytd|calendar_ytd} on a currency or integer field or church-table column');
         }
     }
 

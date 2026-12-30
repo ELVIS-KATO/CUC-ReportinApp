@@ -157,7 +157,8 @@ test('the seeded forms pass the rule: no version lists under another form\'s nam
         return $out;
     });
     $keys = p7wIn(fn () => Form::query()->whereNotNull('current_version_id')->pluck('key'));
-    expect($clashes)->toBe([])->and($keys)->toHaveCount(14);
+    // The 14 paper forms and, since D97 (L342.4), the church's weekly report.
+    expect($clashes)->toBe([])->and($keys)->toHaveCount(15);
 });
 
 /* ---------------------------------------------------------------------------------------------

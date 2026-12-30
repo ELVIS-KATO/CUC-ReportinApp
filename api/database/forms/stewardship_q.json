@@ -132,6 +132,17 @@
               "key": "offering_given",
               "label": {
                 "en": "Total Offering Given"
+              },
+              "rollup": {
+                "except": [
+                  "tithe"
+                ],
+                "measure": "total",
+                "parts": {
+                  "m1": "month_1",
+                  "m2": "month_2",
+                  "m3": "month_3"
+                }
               }
             }
           ],

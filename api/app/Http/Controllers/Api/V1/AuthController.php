@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\Conference;
 use App\Models\Posting;
 use App\Models\User;
 use App\Services\AuditLogger;
@@ -150,7 +151,7 @@ class AuthController extends Controller
      */
     private function profile(User $user, mixed $token = null): array
     {
-        app(PermissionRegistrar::class)->setPermissionsTeamId($user->conference_id ?? 0);
+        app(PermissionRegistrar::class)->setPermissionsTeamId($user->teamId());
         $user->unsetRelation('roles')->unsetRelation('permissions');
         $secondStep = SecondStep::state($user);
         $session = Sessions::current($token instanceof PersonalAccessToken ? $token : null, $user);
@@ -160,8 +161,10 @@ class AuthController extends Controller
         // Tenant scope is unset on the unauthenticated login request, so wrap the
         // query in the user's own conference or postings come back empty there.
         // The user's current postings are read once for all three (the posting memo).
+        // D101 (L342.3): a system owner's lists are read in the conference it reads reports of.
+        $reading = $user->ownerReadingConferenceId();
         [$postings, $recipientForms, $views, $analysis] = app(CurrentConference::class)->within(
-            $user->conference_id,
+            $user->conference_id ?? $reading,
             fn () => $user->withPostingMemo(fn () => [
                 $user->currentPostingList()->load(['district.zone', 'church', 'zone', 'unit']),
                 RecipientResolver::recipientFormKeys($user),
@@ -185,6 +188,8 @@ class AuthController extends Controller
             'must_change_password' => $user->must_change_password,
             'password_temporary_until' => $user->password_temporary_until?->toIso8601String(),
             'conference' => $this->conference($user),
+            // D101 (L342.3): the conference a system owner reads reports of, read-only; null for anyone else.
+            'reading_conference' => $reading === null ? null : $this->conferenceOf(Conference::query()->find($reading)),
             'roles' => $user->getRoleNames()->values(),
             'permissions' => $user->effectivePermissions(),
             // District postings keep the old key and shape (clients read postings[0].district);
@@ -248,6 +253,8 @@ class AuthController extends Controller
             'must_change_password' => (bool) $user->must_change_password,
             'password_temporary_until' => $user->password_temporary_until?->toIso8601String(),
             'conference' => $this->conference($user),
+            // D101 (L342.3): the minimal profile reads nothing yet.
+            'reading_conference' => null,
             'roles' => [],
             'permissions' => [],
             'postings' => [],
@@ -262,11 +269,16 @@ class AuthController extends Controller
     /** @return array{id: int, name: string, slug: string, logo_url: ?string}|null */
     private function conference(User $user): ?array
     {
-        return $user->conference ? [
-            'id' => $user->conference->id,
-            'name' => $user->conference->name,
-            'slug' => $user->conference->slug,
-            'logo_url' => $user->conference->logo_path ? url(Storage::url($user->conference->logo_path)) : null,
+        return $this->conferenceOf($user->conference);
+    }
+
+    private function conferenceOf(?Conference $conference): ?array
+    {
+        return $conference ? [
+            'id' => $conference->id,
+            'name' => $conference->name,
+            'slug' => $conference->slug,
+            'logo_url' => $conference->logo_path ? url(Storage::url($conference->logo_path)) : null,
         ] : null;
     }
 }

@@ -82,12 +82,17 @@ final class TreasuryAccess
     /**
      * L308, L315.5.10: who reads the Sabbath collections analysis of a district (null: of any):
      * the workspace, a pastor or associate of the district, an auditor of one of its churches, and
-     * a member of the unit that owns a weekly treasury form. Never an IT admin or system owner (D37).
+     * a member of the unit that owns a weekly treasury form. Never an IT admin (D37); a system owner
+     * reads it in the conference it reads reports of (D101, L342.3).
      */
     public static function readsAnalysis(User $user, ?District $district = null): bool
     {
         if ($user->can('treasury.workspace')) {
             return true;
+        }
+        $reading = $user->ownerReadingConferenceId();
+        if ($reading !== null) {
+            return $district === null || (int) $district->conference_id === $reading;
         }
         $districts = $user->currentDistrictIds();
         if ($user->hasPermissionTo('reports.sign_off') && ($district === null ? $districts->isNotEmpty() : $districts->contains((int) $district->id))) {

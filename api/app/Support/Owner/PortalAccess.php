@@ -33,7 +33,7 @@ final class PortalAccess
     {
         $registrar = app(PermissionRegistrar::class);
         $previous = $registrar->getPermissionsTeamId();
-        $registrar->setPermissionsTeamId((int) ($user->conference_id ?? 0));
+        $registrar->setPermissionsTeamId($user->teamId());
         $user->unsetRelation('roles')->unsetRelation('permissions');
         try {
             return $user->hasPermissionTo($permission);

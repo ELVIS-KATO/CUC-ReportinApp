@@ -188,8 +188,10 @@ function b2Forms(): array
 }
 
 test('the v1 fixtures are the 14 definitions, and every one has its v2 file', function () {
+    // D97 (L342.4): the weekly report was born v2 in phase 11 and has no v1 fixture.
     expect(b2Forms())->toHaveCount(14)
-        ->and(b2Forms())->toBe(collect(glob(database_path('forms/*.json')))->map(fn ($f) => basename($f, '.json'))->sort()->values()->all());
+        ->and(b2Forms())->toBe(collect(glob(database_path('forms/*.json')))->map(fn ($f) => basename($f, '.json'))
+        ->reject(fn ($key) => $key === 'church_weekly')->sort()->values()->all());
 });
 
 test('every v2 definition keeps the answers of its v1 one, path for path (D45, L108)', function (string $key) {

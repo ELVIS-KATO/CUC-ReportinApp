@@ -262,7 +262,7 @@ function p313Rollups(array $sections, string $prefix, array &$out): void
     }
 }
 
-test('the four shared forms fill from the weekly totals only where a label names one fund (L313.7, B17)', function () {
+test('the four shared forms fill from the weekly totals only where a label names one fund, one group or every fund but tithe (L313.7, B17, L341.3, L342.5)', function () {
     $definitions = p313In(fn () => Form::query()->whereIn('key', ['church_tithe_q', 'stewardship_q', 'church_monthly', 'monthly_financial'])
         ->with('currentVersion')->get()->mapWithKeys(fn (Form $f) => [$f->key => $f->currentVersion->definition])->all());
     $found = [];
@@ -282,16 +282,24 @@ test('the four shared forms fill from the weekly totals only where a label names
         'church_tithe_q:tithe.m3_received' => $month('tithe', 'total', 'month_3'),
         'church_tithe_q:tithe.m3_remitted' => $month('tithe', 'remitted', 'month_3'),
         'stewardship_q:church.*.tithes.tithe_returned' => ['fund' => 'tithe', 'measure' => 'total', 'parts' => ['m1' => 'month_1', 'm2' => 'month_2', 'm3' => 'month_3']],
+        // D99 (L342.5): the offering given is every fund except tithe.
+        'stewardship_q:church.*.tithes.offering_given' => ['except' => ['tithe'], 'measure' => 'total', 'parts' => ['m1' => 'month_1', 'm2' => 'month_2', 'm3' => 'month_3']],
+        'church_monthly:stats.offering_ytd' => ['except' => ['tithe'], 'measure' => 'total', 'part' => 'period'],
         'church_monthly:stats.tithe_ytd' => $month('tithe', 'total', 'period'),
         'church_monthly:stats.kireka_ytd' => $month('kireka_hospital', 'total', 'period'),
-        'church_monthly:stats.camp_offering_ytd' => $month('camp_meeting_offering', 'total', 'ytd'),
-        'church_monthly:stats.camp_expense_ytd' => $month('camp_meeting_expense', 'total', 'ytd'),
+        // L341.4: the camp meeting is counted by calendar year.
+        'church_monthly:stats.camp_offering_ytd' => $month('camp_meeting_offering', 'total', 'calendar_ytd'),
+        'church_monthly:stats.camp_expense_ytd' => $month('camp_meeting_expense', 'total', 'calendar_ytd'),
         'monthly_financial:remittances.tithe' => $month('tithe', 'remitted', 'period'),
         'monthly_financial:remittances.camp_off' => $month('camp_meeting_offering', 'remitted', 'period'),
         'monthly_financial:remittances.sabbath_13' => $month('thirteenth_sabbath', 'remitted', 'period'),
         'monthly_financial:remittances.prime' => $month('prime_radio', 'remitted', 'period'),
-        'monthly_financial:remittances.hope_tv' => $month('hope_tv', 'remitted', 'period'),
+        // D100 (L342.2): the Hope column is the one Hope Channel fund.
+        'monthly_financial:remittances.hope_tv' => $month('hope_channel', 'remitted', 'period'),
         'monthly_financial:remittances.adra' => $month('adra', 'remitted', 'period'),
+        // L341.3: the combined offering is the remitted half of the group; KAH is the Kireka fund (B24).
+        'monthly_financial:remittances.combined_offering' => ['group' => 'combined_offering', 'measure' => 'remitted', 'part' => 'period'],
+        'monthly_financial:remittances.kah' => $month('kireka_hospital', 'remitted', 'period'),
     ];
     ksort($found);
     ksort($expected);
@@ -315,8 +323,14 @@ test('the four shared forms fill from the weekly totals only where a label names
     $base = p313Send($treasurer, $form, '2026-09-26', 1);
     $church->forceFill(['treasury_live_from' => '2026-07-01'])->save();
     p313Week($base, $church, '2026-09-05', ['camp_meeting_offering' => 500]);
-    p313Week($base, $church, '2026-10-03', ['tithe' => 1000, 'camp_meeting_offering' => 200, 'thirteenth_sabbath' => 30, 'prime_radio' => 4,
-        'hope_tv' => 5, 'adra' => 6, 'kireka_hospital' => 70, 'camp_meeting_expense' => 80, 'sabbath_school' => 900]);
+    $october = p313Week($base, $church, '2026-10-03', ['tithe' => 1000, 'camp_meeting_offering' => 200, 'thirteenth_sabbath' => 30, 'prime_radio' => 4,
+        'hope_channel' => 5, 'adra' => 6, 'kireka_hospital' => 70, 'camp_meeting_expense' => 80, 'sabbath_school' => 900]);
+    // The combined offering's group line (half remitted); `except` reads fund lines only, so it is not counted twice.
+    p313In(fn () => TreasuryWeekTotal::query()->create([
+        'church_id' => $church->id, 'district_id' => $church->district_id, 'submission_id' => $october->id, 'revision_version' => 1,
+        'sabbath_on' => '2026-10-03', 'line' => 'group', 'fund_key' => 'combined_offering', 'kind' => 'combined', 'amount' => 900, 'remitted' => 450,
+        'retained' => 450, 'currency_code' => 'UGX', 'is_final' => true,
+    ]));
     p313Week($base, $church, '2026-11-07', ['tithe' => 2000]);
     $fill = function (string $key, Period $period, array $answers) use ($definitions, $church) {
         $submission = new Submission(['conference_id' => $church->conference_id, 'district_id' => $church->district_id]);
@@ -328,11 +342,12 @@ test('the four shared forms fill from the weekly totals only where a label names
 
     $row = $fill('monthly_financial', p313Month('2026-10-01'), ['remittances' => ['r1' => ['_church_id' => $church->id, 'tithe' => 1, 'kah' => 33, 'combined_offering' => 44]]]);
     expect($row['remittances']['r1'])->toMatchArray(['tithe' => 1000, 'camp_off' => 200, 'sabbath_13' => 30, 'prime' => 4, 'hope_tv' => 5, 'adra' => 6,
-        'kah' => 33, 'combined_offering' => 44]);
+        'kah' => 70, 'combined_offering' => 450]);
     $row = $fill('church_monthly', $q4, ['stats' => ['r1' => ['_church_id' => $church->id, 'offering_ytd' => 55]]]);
-    expect($row['stats']['r1'])->toMatchArray(['tithe_ytd' => 3000.0, 'kireka_ytd' => 70.0, 'camp_offering_ytd' => 700.0, 'camp_expense_ytd' => 80.0, 'offering_ytd' => 55]);
+    // Every fund but tithe in Q4: 200 + 30 + 4 + 5 + 6 + 70 + 80 + 900 (September's 500 is outside the quarter).
+    expect($row['stats']['r1'])->toMatchArray(['tithe_ytd' => 3000.0, 'kireka_ytd' => 70.0, 'camp_offering_ytd' => 700.0, 'camp_expense_ytd' => 80.0, 'offering_ytd' => 1295.0]);
     $row = $fill('church_tithe_q', $q4, ['tithe' => ['r1' => ['_church_id' => $church->id, 'quarterly_target' => 9]]]);
     expect($row['tithe']['r1'])->toMatchArray(['m1_received' => 1000.0, 'm1_remitted' => 1000.0, 'm2_received' => 2000.0, 'm3_received' => 0.0, 'quarterly_target' => 9]);
     $row = $fill('stewardship_q', $q4, ['church' => ['b1' => ['_church_id' => $church->id, 'tithes' => ['offering_given' => ['m1' => 9]]]]]);
-    expect($row['church']['b1']['tithes'])->toMatchArray(['tithe_returned' => ['m1' => 1000.0, 'm2' => 2000.0, 'm3' => 0.0], 'offering_given' => ['m1' => 9]]);
+    expect($row['church']['b1']['tithes'])->toMatchArray(['tithe_returned' => ['m1' => 1000.0, 'm2' => 2000.0, 'm3' => 0.0], 'offering_given' => ['m1' => 1295.0, 'm2' => 0.0, 'm3' => 0.0]]);
 });

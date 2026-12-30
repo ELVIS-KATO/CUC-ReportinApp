@@ -32,7 +32,8 @@ class ConfigController extends Controller
     {
         $user = $this->signedIn();
         $settings = Settings::instance();
-        $conferenceId = $user?->conference_id ?? $settings->homeConferenceId();
+        // D101 (L342.3): a system owner gets the `signed_in` block of the conference it reads reports of.
+        $conferenceId = $user?->conference_id ?? $user?->ownerReadingConferenceId() ?? $settings->homeConferenceId();
         abort_if($conferenceId === null, 404);
         $conference = $settings->conference($conferenceId);
         abort_if($conference === null, 404);
@@ -130,7 +131,8 @@ class ConfigController extends Controller
     {
         $user = $this->signedIn();
         $settings = Settings::instance();
-        $conferenceId = $user?->conference_id ?? $settings->homeConferenceId();
+        // D101 (L342.3): a system owner gets the `signed_in` block of the conference it reads reports of.
+        $conferenceId = $user?->conference_id ?? $user?->ownerReadingConferenceId() ?? $settings->homeConferenceId();
         abort_if($conferenceId === null || ! in_array($locale, self::languages($conferenceId)['enabled'], true), 404);
 
         $version = TranslationVersion::for($conferenceId);
@@ -169,6 +171,6 @@ class ConfigController extends Controller
     {
         $user = Auth::guard('sanctum')->user();
 
-        return $user instanceof User && $user->status === 'approved' && $user->conference_id !== null ? $user : null;
+        return $user instanceof User && $user->status === 'approved' && ($user->conference_id !== null || $user->ownerReadingConferenceId() !== null) ? $user : null;
     }
 }

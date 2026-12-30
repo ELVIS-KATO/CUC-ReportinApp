@@ -8,6 +8,7 @@ use App\Http\Middleware\EnsureSecondStep;
 use App\Http\Middleware\MaintenanceAndUpdate;
 use App\Http\Middleware\NoStoreGiving;
 use App\Http\Middleware\Owner\OwnerPortalGate;
+use App\Http\Middleware\OwnerReading;
 use App\Http\Middleware\RequestLog;
 use App\Http\Middleware\SecurityHeaders;
 use App\Services\RevokedTokens;
@@ -52,6 +53,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'password.changed' => EnsurePasswordChanged::class,
             'second.step' => EnsureSecondStep::class,
             'permission' => PermissionMiddleware::class,
+            'owner.reading' => OwnerReading::class,
         ]);
         // Tenant scope must be in context before implicit route-model binding resolves
         // conference-scoped models ({form:key}, {submission}); auth has already run by then.
@@ -69,6 +71,12 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prependToPriorityList(
             SubstituteBindings::class,
             EnsureSecondStep::class,
+        );
+        // D101 (L342.3): a system owner's reading conference, after ConferenceContext and before
+        // the route's models are bound, so {submission} and {district} resolve in it.
+        $middleware->prependToPriorityList(
+            SubstituteBindings::class,
+            OwnerReading::class,
         );
         // L240.3: nosniff, no framing, no referrer, and HSTS over HTTPS on every answer.
         $middleware->append(SecurityHeaders::class);

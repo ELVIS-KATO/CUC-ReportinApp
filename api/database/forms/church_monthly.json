@@ -168,6 +168,13 @@
             "en": "Offering Performance (quarter period {qs} – {qe} {y})"
           },
           "type": "currency",
+          "rollup": {
+            "except": [
+              "tithe"
+            ],
+            "measure": "total",
+            "part": "period"
+          },
           "required": true,
           "zero": "allowed",
           "min": 0,
@@ -206,7 +213,7 @@
           "rollup": {
             "fund": "camp_meeting_offering",
             "measure": "total",
-            "part": "ytd"
+            "part": "calendar_ytd"
           },
           "required": true,
           "zero": "allowed",
@@ -227,7 +234,7 @@
           "rollup": {
             "fund": "camp_meeting_expense",
             "measure": "total",
-            "part": "ytd"
+            "part": "calendar_ytd"
           },
           "required": true,
           "zero": "allowed",

@@ -105,13 +105,16 @@ final class SettingsService
                     ['key' => $key, 'old' => $old, 'new' => $value]);
                 $changed[] = $key;
                 // L315.5.3 (D47, D55): a shorter retention is a new decision; a system owner confirms it again.
+                // D101 (B26): so is the change from `keep` (nothing removed) to `anonymise`.
                 if ($key === 'privacy.retention' && $settings->get('privacy.retention_confirmed', $conferenceId) === true) {
-                    $years = fn (mixed $v) => (int) (((array) $v)['giving_rows']['years'] ?? 7);
-                    if ($years($value) < $years($old)) {
+                    $years = fn (mixed $v) => (int) (((array) $v)['giving_rows']['years'] ?? 5);
+                    $action = fn (mixed $v) => (string) (((array) $v)['giving_rows']['action'] ?? 'keep');
+                    $nowRemoves = $action($old) === 'keep' && $action($value) !== 'keep';
+                    if ($years($value) < $years($old) || $nowRemoves) {
                         $settings->write($conferenceId, 'privacy.retention_confirmed', false);
                         AuditLogger::record('privacy.retention.confirm', $conferenceId, $actor->id, 'conference', $conferenceId, [
                             'confirmed' => false, 'reason' => 'retention_lowered', 'years' => ['old' => $years($old), 'new' => $years($value)],
-                        ]);
+                        ] + ($nowRemoves ? ['action' => ['old' => $action($old), 'new' => $action($value)]] : []));
                     }
                 }
                 // Phase 11 (D47): each change of the giver notice is a new version; givers keep the one they were told.
@@ -433,7 +436,8 @@ final class SettingsService
     }
 
     /**
-     * Phase 11 (L303.6, D47): `{giving_rows: {years, action}}`, one entry per known record type.
+     * Phase 11 (L303.6, D47): `{giving_rows: {years, action}}`, one entry per known record type;
+     * `action` is `keep` or `anonymise` (D101).
      *
      * @return array{0: mixed, 1: ?string}
      */
@@ -451,10 +455,12 @@ final class SettingsService
             if (! is_int($years) || $years < 1 || $years > 50) {
                 return [null, "{$type}: keep for 1 to 50 years."];
             }
-            if (($rule['action'] ?? null) !== 'anonymise') {
-                return [null, "{$type}: the only action is anonymise."];
+            // D101 (L342.6): `keep` removes nothing; `anonymise` removes the names after the years.
+            $action = $rule['action'] ?? null;
+            if (! in_array($action, Registry::RETENTION_ACTIONS, true)) {
+                return [null, "{$type}: the action is keep or anonymise."];
             }
-            $out[$type] = ['years' => $years, 'action' => 'anonymise'];
+            $out[$type] = ['years' => $years, 'action' => $action];
         }
 
         return [$out, null];

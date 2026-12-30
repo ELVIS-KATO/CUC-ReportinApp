@@ -97,6 +97,11 @@
             "en": "Combined offering"
           },
           "type": "integer",
+          "rollup": {
+            "group": "combined_offering",
+            "measure": "remitted",
+            "part": "period"
+          },
           "required": false,
           "zero": "allowed",
           "min": 0,
@@ -126,6 +131,11 @@
             "en": "KAH"
           },
           "type": "integer",
+          "rollup": {
+            "fund": "kireka_hospital",
+            "measure": "remitted",
+            "part": "period"
+          },
           "required": false,
           "zero": "allowed",
           "min": 0,
@@ -156,7 +166,7 @@
           },
           "type": "integer",
           "rollup": {
-            "fund": "hope_tv",
+            "fund": "hope_channel",
             "measure": "remitted",
             "part": "period"
           },

@@ -540,6 +540,19 @@ return [
             'title' => ':church: :period audited',
             'body' => ':name marked :period audited. Its reports can no longer be edited.',
         ],
+        // Final finish (L342.1): the Executive Treasurer approves or returns the mark.
+        'period_audit_awaiting' => [
+            'title' => ':church: :period audited, awaiting your approval',
+            'body' => ':name marked :period of :church audited. Approve the mark, or return it with a reason.',
+        ],
+        'period_audit_approved' => [
+            'title' => ':church: :period audit approved',
+            'body' => ':name approved the Audited mark of :period. It is final.',
+        ],
+        'period_audit_returned' => [
+            'title' => ':church: :period audit returned',
+            'body' => ':name returned the Audited mark of :period, with a reason. The period is open again as it was before the mark.',
+        ],
         'auditor_assignment_waiting' => [
             'title' => 'An auditor assignment waits for you',
             'body' => ':name assigned :auditor to :place. Confirm or decline it within 7 days.',
@@ -699,6 +712,8 @@ return [
         'audit_report_title' => 'Church Audit Report',
         'rights_export_title' => 'Giver\'s Records',
         'church' => 'Church/Company',
+        // D98 (P62): the register's own heading.
+        'register_church' => 'CHURCH/COMPANY',
         'district' => 'District',
         'quarter' => 'Quarter',
         'month' => 'Month',

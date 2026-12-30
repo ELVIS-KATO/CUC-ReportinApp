@@ -528,8 +528,12 @@ return [
         ],
         'years' => ':years years after the year of the gift',
         'actions' => [
+            'keep' => 'Kept: nothing is removed',
             'anonymise' => 'The name is removed; the amounts stay',
         ],
+        // D101 (L342.6): the owner keeps everything as it is.
+        'kept_effect' => 'The action is "keep": the monthly job removes nothing, whether or not the period is confirmed.',
+        'confirm_kept' => 'While the action is "keep", confirming changes nothing: the monthly job removes no name from the cash books of :conference. If the IT admin later sets the action to remove names, the confirmation is cleared and must be given again.',
         'state' => 'Confirmation',
         'confirmed' => 'Confirmed: names older than the period are removed each month.',
         'not_confirmed' => 'Not confirmed: no name is removed.',

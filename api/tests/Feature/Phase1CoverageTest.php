@@ -80,35 +80,48 @@ function covFormPolicy(string $formKey, string $key, mixed $value): void
 
 dataset('grant table', [
     // Phase 9 (L241): accounts.privileged.manage for the system owners, account_changes.view for the officers.
-    'system_owner' => ['system_owner', ['accounts.privileged.manage', 'audit.view', 'conferences.manage', 'demo.manage', 'interventions.request', 'it_admins.manage', 'system.portal']],
+    // Final finish (D101 Q33, L342.3): the system owners read every report, giving by name included, read-only.
+    'system_owner' => ['system_owner', [
+        'accounts.privileged.manage', 'audit.view', 'conferences.manage', 'demo.manage', 'giving.view', 'interventions.request', 'it_admins.manage',
+        'reports.export', 'reports.view.all', 'system.portal',
+    ]],
+    // Phase 11: givers.rights.log and auditors.assign.
     'it_admin' => ['it_admin', [
-        'announcements.moderate', 'announcements.send', 'audit.view', 'backups.manage', 'currencies.manage', 'data.purge', 'delegations.manage',
-        'departments.manage', 'edit_requests.decide', 'form_audiences.manage', 'forms.design', 'interventions.request',
-        'postings.manage', 'reminders.send', 'reporting_policies.manage', 'settings.manage', 'staff.view',
+        'announcements.moderate', 'announcements.send', 'audit.view', 'auditors.assign', 'backups.manage', 'currencies.manage', 'data.purge',
+        'delegations.manage', 'departments.manage', 'edit_requests.decide', 'form_audiences.manage', 'forms.design', 'givers.rights.log',
+        'interventions.request', 'postings.manage', 'reminders.send', 'reporting_policies.manage', 'settings.manage', 'staff.view',
         'structure.manage', 'structure.rename', 'support.manage', 'users.approve', 'users.manage',
     ]],
+    // Phase 11 (L303, L309): givers.view, givers.rights.carry_out and treasury.workspace for the officers.
     'president' => ['president', $officers = [
-        'account_changes.view', 'announcements.send', 'forms.request', 'giving.view', 'interventions.decide', 'reminders.send', 'reports.export',
-        'reports.mark_received', 'reports.return', 'reports.view.all', 'reports.waive', 'staff.view', 'structure.rename', 'targets.manage',
+        'account_changes.view', 'announcements.send', 'forms.request', 'giving.view', 'givers.rights.carry_out', 'givers.view',
+        'interventions.decide', 'reminders.send', 'reports.export', 'reports.mark_received', 'reports.return', 'reports.view.all', 'reports.waive',
+        'staff.view', 'structure.rename', 'targets.manage', 'treasury.workspace',
     ]],
     'executive_secretary' => ['executive_secretary', $officers],
-    'executive_treasurer' => ['executive_treasurer', $officers],
+    // Phase 11 (L305.4, L307.4, L310.2) and the final finish (D97 P53, L342.1): the approval of an "Audited" mark.
+    'executive_treasurer' => ['executive_treasurer', [...$officers, 'audit.findings.raise', 'audit.periods.approve', 'auditors.assign', 'treasury.manage']],
     'officer_assistant' => ['officer_assistant', ['reports.export', 'reports.view.all']],
     'departmental_director' => ['departmental_director', [
         'announcements.send', 'forms.request', 'interventions.decide', 'reports.export', 'reports.mark_received',
         'reports.return', 'reports.view.seen_by', 'reports.waive',
     ]],
     'zone_leader' => ['zone_leader', ['reports.export', 'reports.fill.zone', 'reports.view.zone']],
+    // Phase 11 (L303.4, L303.6, L310.4).
     'district_pastor' => ['district_pastor', $pastors = [
-        'giving.view', 'reports.edit_submitted', 'reports.export', 'reports.fill.church', 'reports.fill.district',
-        'reports.request_edit', 'reports.return', 'reports.sign_off', 'reports.view.district', 'structure.rename', 'treasurers.approve',
+        'audit.findings.confirm', 'giving.view', 'givers.merge.confirm', 'givers.rights.carry_out', 'givers.view', 'reports.edit_submitted',
+        'reports.export', 'reports.fill.church', 'reports.fill.district', 'reports.request_edit', 'reports.return', 'reports.sign_off',
+        'reports.view.district', 'structure.rename', 'treasurers.approve',
     ]],
     'associate_pastor' => ['associate_pastor', $pastors],
+    // Phase 11 (L303, L310.4).
     'church_treasurer' => ['church_treasurer', [
-        'giving.view', 'reports.edit_submitted', 'reports.export', 'reports.fill.church', 'reports.request_edit',
-        'reports.sign_off', 'reports.view.church',
+        'audit.findings.answer', 'giving.view', 'givers.manage', 'givers.view', 'reports.edit_submitted', 'reports.export', 'reports.fill.church',
+        'reports.request_edit', 'reports.sign_off', 'reports.view.church',
     ]],
     'delegated_user' => ['delegated_user', []],
+    // Phase 11 (L310.1, D51).
+    'church_auditor' => ['church_auditor', ['audit.findings.raise', 'audit.periods.mark', 'giving.view', 'givers.view', 'reports.export']],
 ]);
 
 test('every role holds exactly the permissions of the RBAC grant table', function (string $role, array $expected) {

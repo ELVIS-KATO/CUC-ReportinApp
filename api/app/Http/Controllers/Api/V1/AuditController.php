@@ -2,13 +2,16 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Exceptions\AppException;
 use App\Http\Controllers\Controller;
 use App\Models\AuditedPeriod;
 use App\Models\AuditFinding;
 use App\Models\AuditorAssignment;
 use App\Models\Church;
+use App\Models\District;
 use App\Models\Period;
 use App\Models\Submission;
+use App\Models\User;
 use App\Services\ReportScope;
 use App\Services\Treasury\AuditorAssignments;
 use App\Services\Treasury\AuditWork;
@@ -20,6 +23,9 @@ use Illuminate\Validation\Rule;
 /** Phase 11 (L310, D51): auditor assignments, findings and audited periods. */
 class AuditController extends Controller
 {
+    /** What a mark's answer reads (L310.5, L342.1). */
+    private const MARK_RELATIONS = ['auditor:id,name', 'period', 'church.district', 'approver:id,name', 'returner:id,name'];
+
     public function assignments(Request $request): JsonResponse
     {
         $data = $request->validate([
@@ -125,28 +131,88 @@ class AuditController extends Controller
         $mark = AuditWork::markPeriod($request->user(), Church::query()->findOrFail((int) $data['church_id']),
             Period::query()->findOrFail((int) $data['period_id']), $data['note'] ?? null);
 
-        return response()->json(['audited_period' => $this->period($mark->load(['auditor:id,name', 'period']))], 201);
+        return response()->json(['audited_period' => $this->period($mark->load(self::MARK_RELATIONS), $request->user())], 201);
     }
 
+    /** L342.1: the Executive Treasurer approves an awaiting mark (final from then on). */
+    public function approvePeriod(Request $request, int $id): JsonResponse
+    {
+        $data = $request->validate(['note' => ['nullable', 'string', 'max:1000']]);
+        $mark = AuditWork::approvePeriod($request->user(), $id, $data['note'] ?? null);
+
+        return response()->json(['audited_period' => $this->period($mark->load(self::MARK_RELATIONS), $request->user())]);
+    }
+
+    /** L342.1: the Executive Treasurer returns an awaiting mark with a reason; its lock is lifted. */
+    public function returnPeriod(Request $request, int $id): JsonResponse
+    {
+        $data = $request->validate(['reason' => ['required', 'string', 'min:2', 'max:1000']]);
+        $mark = AuditWork::returnPeriod($request->user(), $id, (string) $data['reason']);
+
+        return response()->json(['audited_period' => $this->period($mark->load(self::MARK_RELATIONS), $request->user())]);
+    }
+
+    /**
+     * A church's marks (its auditor, its D2 readers, the workspace), or, without `church`, the
+     * conference's for the Executive Treasurer and the workspace (L342.1), paged with the oldest
+     * awaiting mark first. `status` keeps the live marks unless it names `returned`.
+     */
     public function periods(Request $request): JsonResponse
     {
-        $data = $request->validate(['church' => ['required', 'integer']]);
-        $church = Church::query()->findOrFail((int) $data['church']);
+        $data = $request->validate([
+            'church' => ['nullable', 'integer'], 'district' => ['nullable', 'integer'],
+            'status' => ['nullable', 'string', 'regex:/^(awaiting|approved|returned)(,(awaiting|approved|returned))*$/'],
+            'page' => ['nullable', 'integer', 'min:1'], 'per_page' => ['nullable', 'integer', 'min:1', 'max:200'],
+        ]);
         $user = $request->user();
-        abort_unless(TreasuryAccess::isAuditorOf($user, (int) $church->id) || TreasuryAccess::readsGiving($user, $church) || $user->can('treasury.workspace'), 403);
-        $marks = AuditedPeriod::query()->with(['auditor:id,name', 'period'])->where('church_id', $church->id)->orderByDesc('starts_on')->get();
+        $statuses = isset($data['status']) ? array_values(array_unique(explode(',', (string) $data['status']))) : [AuditedPeriod::AWAITING, AuditedPeriod::APPROVED];
+        $query = AuditedPeriod::query()->with(self::MARK_RELATIONS)->whereIn('status', $statuses)
+            ->when(in_array(AuditedPeriod::RETURNED, $statuses, true), fn ($q) => $q->withTrashed());
 
-        return response()->json(['data' => $marks->map(fn (AuditedPeriod $m) => $this->period($m))->values()]);
+        if (isset($data['church'])) {
+            $church = Church::query()->findOrFail((int) $data['church']);
+            abort_unless(TreasuryAccess::isAuditorOf($user, (int) $church->id) || TreasuryAccess::readsGiving($user, $church) || $user->can('treasury.workspace'), 403);
+            $marks = $query->where('church_id', $church->id)->orderByDesc('starts_on')->orderByDesc('id')->get();
+
+            return response()->json(['data' => $marks->map(fn (AuditedPeriod $m) => $this->period($m, $user))->values(), 'meta' => ['total' => $marks->count()]]);
+        }
+        if (! $user->can('audit.periods.approve') && ! $user->can('treasury.workspace')) {
+            throw AppException::invalid('validation_failed', 'church');
+        }
+        if (isset($data['district'])) {
+            $district = District::query()->findOrFail((int) $data['district']);
+            $query->whereIn('church_id', Church::withTrashed()->where('district_id', $district->id)->select('id'));
+        }
+        $page = $query->orderByRaw("case when status = 'awaiting' then 0 else 1 end")
+            ->orderByRaw("case when status = 'awaiting' then audited_at end asc")
+            ->orderByDesc('audited_at')->orderByDesc('id')
+            ->paginate((int) ($data['per_page'] ?? 50), ['*'], 'page', (int) ($data['page'] ?? 1));
+
+        return response()->json([
+            'data' => collect($page->items())->map(fn (AuditedPeriod $m) => $this->period($m, $user))->values(),
+            'meta' => ['page' => $page->currentPage(), 'per_page' => $page->perPage(), 'total' => $page->total()],
+        ]);
     }
 
-    /** @return array<string, mixed> */
-    private function period(AuditedPeriod $m): array
+    /** @return array<string, mixed> the mark (L310.5), its state and the caller's actions (L342.1) */
+    private function period(AuditedPeriod $m, User $user): array
     {
+        $person = fn (?User $u) => $u === null ? null : ['id' => $u->id, 'name' => $u->name];
+        $status = (string) ($m->status ?? AuditedPeriod::AWAITING);
+        $decides = $status === AuditedPeriod::AWAITING && ! $m->trashed() && $user->hasPermissionTo('audit.periods.approve');
+
         return [
-            'id' => $m->id, 'church_id' => $m->church_id, 'period' => $m->period ? ['id' => $m->period->id, 'label' => $m->period->label] : null,
+            'id' => $m->id, 'church_id' => $m->church_id,
+            'church' => $m->church ? ['id' => $m->church->id, 'name' => $m->church->name] : null,
+            'district' => $m->church?->district ? ['id' => $m->church->district->id, 'name' => $m->church->district->name] : null,
+            'period' => $m->period ? ['id' => $m->period->id, 'label' => $m->period->label] : null,
             'starts_on' => $m->starts_on?->toDateString(), 'ends_on' => $m->ends_on?->toDateString(),
-            'by' => $m->auditor ? ['id' => $m->auditor->id, 'name' => $m->auditor->name] : null,
+            'by' => $person($m->auditor),
             'at' => $m->audited_at?->toIso8601String(), 'note' => $m->note,
+            'status' => $status,
+            'approved' => $m->approved_at === null ? null : ['by' => $person($m->approver), 'at' => $m->approved_at->toIso8601String(), 'note' => $m->approve_note],
+            'returned' => $m->returned_at === null ? null : ['by' => $person($m->returner), 'at' => $m->returned_at->toIso8601String(), 'reason' => $m->return_reason],
+            'can' => ['approve' => $decides, 'return' => $decides],
         ];
     }
 }

@@ -305,6 +305,8 @@ it('creates an IT admin or officer account, never a system owner, and posts an o
 it('shows the retention of givers\' names and lets a system owner confirm it on a confirm page, with the API\'s rules and audit, marked via portal (L340.4, L340.6, D47)', function () {
     /** @var TestCase $this */
     $cuc = $this->cuc();
+    // A conference that removes names after 7 years (D101: the default keeps everything, FinalFinishTest).
+    Settings::instance()->write($cuc->id, 'privacy.retention', ['giving_rows' => ['years' => 7, 'action' => 'anonymise']]);
     $confirmed = function () use ($cuc) {
         Settings::instance()->forget();
 
@@ -430,7 +432,8 @@ it('names the date of the next run and the year it removes, worked out at that r
     $cuc = $this->cuc();
     $tz = ConferenceClock::timezone($cuc->id);
     $page = "/retention/confirm?conference_id={$cuc->id}&action=confirm";
-    // Kept 7 years (the default). The page, opened at each moment, names the run and the year.
+    // Kept 7 years, then anonymised (D101: the default keeps everything). The page, opened at each moment, names the run and the year.
+    Settings::instance()->write($cuc->id, 'privacy.retention', ['giving_rows' => ['years' => 7, 'action' => 'anonymise']]);
     $cases = [
         '2026-12-01 02:00' => ['2026-12-01 03:30', 2018], // the 1st before the run's time: today's run
         '2026-12-01 04:00' => ['2027-01-01 03:30', 2019], // the 1st after it: next month's, past 1 January

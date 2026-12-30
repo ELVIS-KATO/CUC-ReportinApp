@@ -78,7 +78,7 @@ final class SignOffRequirements
         $recorderIds = $list->map(fn (Submission $s) => is_array($s->conference_receipt) ? ($s->conference_receipt['recorded_by'] ?? null) : null)->filter()->unique()->values()->all();
         $recorders = $recorderIds === [] ? collect() : User::query()->whereIn('id', $recorderIds)->get(['id', 'name'])->keyBy('id');
         $churches = $list->filter(fn (Submission $s) => $s->church_id !== null && self::isTreasury($s))->pluck('church_id')->unique()->values()->all();
-        $marks = $churches === [] ? collect() : AuditedPeriod::query()->with(['auditor:id,name', 'period:id,label'])->whereIn('church_id', $churches)
+        $marks = $churches === [] ? collect() : AuditedPeriod::query()->with(['auditor:id,name', 'period:id,label', 'approver:id,name'])->whereIn('church_id', $churches)
             ->orderBy('id')->get()->groupBy('church_id');
         $out = [];
         foreach ($list as $s) {
@@ -131,7 +131,12 @@ final class SignOffRequirements
                 'recorded_by' => $recorder ? ['id' => $recorder->id, 'name' => $recorder->name] : null,
                 'recorded_at' => $receipt['recorded_at'] ?? null,
             ],
-            'audited' => $mark === null ? null : ['by' => $mark->auditor?->name, 'at' => $mark->audited_at?->toIso8601String(), 'period' => $mark->period?->label],
+            // L342.1: the app shows whether the Executive Treasurer approved the mark; prints never do (D53).
+            'audited' => $mark === null ? null : [
+                'by' => $mark->auditor?->name, 'at' => $mark->audited_at?->toIso8601String(), 'period' => $mark->period?->label,
+                'status' => (string) ($mark->status ?? AuditedPeriod::AWAITING),
+                'approved' => $mark->approved_at === null ? null : ['by' => $mark->approver?->name, 'at' => $mark->approved_at->toIso8601String()],
+            ],
         ];
     }
 
@@ -196,7 +201,7 @@ final class SignOffRequirements
             return null;
         }
 
-        return AuditedPeriod::query()->with(['auditor:id,name', 'period:id,label'])->where('church_id', $churchId)
+        return AuditedPeriod::query()->with(['auditor:id,name', 'period:id,label', 'approver:id,name'])->where('church_id', $churchId)
             ->where('starts_on', '<=', $day)->where('ends_on', '>=', $day)->orderBy('id')->first();
     }
 

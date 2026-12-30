@@ -198,6 +198,8 @@ test('retention only counts until a system owner confirms it (L303.6)', function
     $owner = $this->makeUser('system_owner');
     $itAdmin = $this->makeUser('it_admin');
     $conference = $this->cuc();
+    // A conference that removes names after its period (D101: the default keeps everything, FinalFinishTest).
+    Settings::instance()->write($conference->id, 'privacy.retention', ['giving_rows' => ['years' => 7, 'action' => 'anonymise']]);
     $this->postJson('/api/v1/admin/privacy/retention-confirmed', ['conference_id' => $conference->id, 'confirmed' => true, 'note' => 'Owner approved'], p11H($itAdmin))
         ->assertForbidden();
     $this->artisan('privacy:retention', ['--conference' => $conference->id])->expectsOutputToContain('Would anonymise (not confirmed)')->assertSuccessful();
@@ -217,17 +219,18 @@ test('local funds take the lowest free slot up to the maximum and wait for the p
 
     $first = $this->postJson("/api/v1/churches/{$church->id}/local-funds", ['label' => 'Building fund'], p11H($treasurer))->assertCreated()->json('local_fund');
     expect($first['slot'])->toBe(1)->and($first['status'])->toBe('pending');
-    foreach (['Choir', 'Youth', 'Welfare'] as $label) {
+    // D97 (P49): up to five church-named columns.
+    foreach (['Choir', 'Youth', 'Welfare', 'Women'] as $label) {
         $this->postJson("/api/v1/churches/{$church->id}/local-funds", ['label' => $label], p11H($treasurer))->assertCreated();
     }
-    $this->postJson("/api/v1/churches/{$church->id}/local-funds", ['label' => 'Fifth'], p11H($treasurer))
+    $this->postJson("/api/v1/churches/{$church->id}/local-funds", ['label' => 'Sixth'], p11H($treasurer))
         ->assertStatus(409)->assertJsonPath('error.code', 'local_columns_full');
     $this->postJson("/api/v1/local-funds/{$first['id']}/approve", [], p11H($pastor))->assertOk()->assertJsonPath('local_fund.status', 'approved');
     $this->postJson("/api/v1/local-funds/{$first['id']}/approve", [], p11H($pastor))->assertStatus(409)->assertJsonPath('error.code', 'local_fund_decided');
     $renamed = $this->putJson("/api/v1/local-funds/{$first['id']}", ['label' => 'New building'], p11H($treasurer))->assertOk()->json('local_fund');
     expect($renamed['status'])->toBe('pending')->and($renamed['slot'])->toBe(1)->and($renamed['id'])->not->toBe($first['id']);
     $list = $this->getJson("/api/v1/churches/{$church->id}/local-funds", p11H($pastor))->assertOk();
-    expect($list->json('max'))->toBe(4)->and(count($list->json('data')))->toBe(5);
+    expect($list->json('max'))->toBe(5)->and(count($list->json('data')))->toBe(6);
 });
 
 test('an IT admin assignment waits for the Executive Treasurer and lapses after 7 days; hers applies at once (L310.2)', function () {

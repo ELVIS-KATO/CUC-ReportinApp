@@ -34,24 +34,10 @@
   ],
   "sections": [
     {
-      "id": "HEAD",
-      "key": "head",
-      "layout": "fields",
-      "fields": [
-        {
-          "key": "book_no",
-          "label": {
-            "en": "B No."
-          },
-          "type": "text",
-          "_notes": "P48: read as the cash book's own number, typed (proposal)"
-        }
-      ]
-    },
-    {
       "id": "CB",
       "key": "cash_book",
       "layout": "repeating_table",
+      "row_numbers": false,
       "personal_data": "giving",
       "min_rows": 0,
       "printed_rows": 20,
@@ -390,6 +376,7 @@
       "id": "CASH",
       "key": "cash",
       "layout": "repeating_table",
+      "row_numbers": false,
       "min_rows": 0,
       "seed_rows_from": {
         "setting": "money.denominations",
@@ -432,6 +419,7 @@
         "en": "OTHER CURRENCIES (e.g. KES, USD)"
       },
       "layout": "repeating_table",
+      "row_numbers": false,
       "min_rows": 0,
       "columns": [
         {
@@ -440,7 +428,7 @@
             "en": "CURRENCY"
           },
           "type": "text",
-          "_notes": "P56: the currency of the notes, a proposal"
+          "_notes": "P56 (D97): the currency of the notes"
         },
         {
           "key": "denomination",
@@ -470,7 +458,7 @@
           },
           "type": "currency",
           "total": "sum",
-          "_notes": "P56, L312: what the bank credited"
+          "_notes": "P56 (D97), L312: what the bank credited"
         }
       ]
     },
@@ -481,6 +469,7 @@
         "en": "CHEQUES/EFT/MOMO"
       },
       "layout": "repeating_table",
+      "row_numbers": false,
       "min_rows": 0,
       "totals_label": {
         "en": "TOTAL CHEQUES/EFT/MOMO"
@@ -556,9 +545,11 @@
           "label": {
             "en": "TOTAL BANKINGS"
           },
-          "type": "calculated",
-          "calc": "sum(sumcol($cash.amount), sumcol($other_currencies.amount_ugx), sumcol($cheques.amount), 0)",
-          "_notes": "P58: the money counted (cash, other currencies credited, cheques/EFT/MoMo); the checks compare it with the cash book and the funds remitted"
+          "type": "currency",
+          "required": false,
+          "zero": "allowed",
+          "min": 0,
+          "_notes": "P58 (D97): the amount deposited at the bank, as written; checked against nothing"
         }
       ]
     },
@@ -605,17 +596,9 @@
     {
       "id": "declaration_vs_cash_book",
       "severity": "warning",
-      "expr": "abs(sumcol($cash_book.receipt_total) - $total_bankings) > 0",
+      "expr": "abs(sum($total_trust, $total_local, 0) - sum(sumcol($cash.amount), 0)) > 0",
       "message": {
-        "en": "The cash declaration does not equal the cash book total."
-      }
-    },
-    {
-      "id": "total_bankings",
-      "severity": "warning",
-      "expr": "abs($total_bankings - $grand_total) > 0",
-      "message": {
-        "en": "The bankings do not equal the funds remitted."
+        "en": "Total Trust Funds and Total Local Funds do not add up to the TOTAL CASH (notes and coins)."
       }
     },
     {
@@ -671,7 +654,6 @@
     {
       "no": 1,
       "sections": [
-        "head",
         "cash_book",
         "participants",
         "remitted",
@@ -703,24 +685,24 @@
     "font_pt": 8
   },
   "_notes": {
-    "status": "P40-P68 proposal (D1, L300): the owner has not given the weekly report's contents. Never published in production; ProposedFormsSeeder only.",
+    "status": "D97 (30 December 2026): the owner accepted the weekly report as designed, with the changes of P45 to P61; published by FormSeeder.",
     "wording": "INVENTORY §17 and §18 as transcribed, with the corrections 70 to 78 (D9); fund columns and their labels come from money.fund_columns (rule 10, D91), the seeded labels being the cash book's with 'Adv.' written out",
-    "P45": "the book size is unknown: the report prints A4 landscape; the declaration starts its own page and prints alone in portrait with ?part=declaration (B5)",
-    "P46": "one report per Sabbath (weekly); the paper's 'Month:' is left out because 'Date' names the Sabbath",
-    "P47": "the cash book's title 'Church Treasurer's Cash Book' (the Lead), under the conference letterhead setting",
-    "P48": "'B No.' read as the cash book's own number (book_no)",
-    "P49": "local_1..N: the church's own local fund columns in place of the blank headers",
+    "P45": "A4: the cash book landscape; the declaration starts its own page and prints alone in portrait with ?part=declaration (B5)",
+    "P46": "one report per church per Sabbath; the paper's 'Month:' is left out because 'Date' names the Sabbath",
+    "P47": "the cash book's title 'Church Treasurer's Cash Book', under the conference letterhead and logo",
+    "P48": "'B No.' left out (L341.1)",
+    "P49": "local_1..N, up to 5 church-named local columns (treasury.local_columns_max)",
     "P50": "Combined Offering (LCB) is the local share of the combined offering, money.combined_local_pct (D92)",
-    "P51": "a row number column is printed (row_numbers default)",
-    "P52": "20 printed rows (printed_rows)",
-    "P53": "the signature rows print the digital confirmations (D3); District Treasurer and Conference Auditor are left out (the Lead: the auditor's work is the audited line and findings)",
+    "P51": "no row number column (row_numbers: false)",
+    "P52": "no row limit; 20 dotted rows print to write on (printed_rows); a giver entered on an earlier Sabbath is offered as the treasurer types (the givers list, L303)",
+    "P53": "the signature rows print the digital confirmations (D3); District Treasurer and Conference Auditor are left out; the auditor's Audited mark is approved by the Executive Treasurer (L341.7)",
     "P54": "the declaration's title 'LOCAL CHURCH TREASURY CASH DECLARATION FORM' on its own page under the conference letterhead setting (page 2 title)",
-    "P55": "the declaration header DATE / CHURCH / DISTRICT from the server",
+    "P55": "DATE / CHURCH / DISTRICT filled from the report's church, district and period",
     "P56": "a CURRENCY column is added; AMOUNT is in that currency and AMOUNT CREDITED (UGX) is what the bank credited (L312)",
     "P57": "cheques/EFT/MoMo columns TYPE, REFERENCE, AMOUNT; the total row 'TOTAL CHEQUES/EFT/MOMO' (correction 77)",
-    "P58": "TOTAL BANKINGS is the money counted; the checks compare it with the cash book and with the funds remitted",
+    "P58": "one check: Total Trust Funds + Total Local Funds = TOTAL CASH (the notes and coins only); TOTAL BANKINGS is the amount deposited, as written",
     "P59": "the Declaration of Treasury Team keeps the treasurer and the pastor (D3); the Stewardship Leader, the First Elder and the treasury team lines are left out (the Lead)",
-    "P60": "Note 1 (the stamp) is not printed: the confirmations replace the stamp (D3); Note 2 prints as the form note 'The pastor confirms after the deposit slip is attached.' (sign_off_requires)",
+    "P60": "Note 1 (the stamp) is not printed and there is no digital stamp; Note 2 prints as the form note 'The pastor confirms after the deposit slip is attached.' (sign_off_requires); nothing is printed below it",
     "P61": "#19 is generated from the cash book (L308)"
   }
 }

@@ -20,22 +20,50 @@ use Illuminate\Support\Facades\DB;
  */
 final class TreasuryRollups
 {
+    /**
+     * The selectors of a roll-up or a treasury figure: one fund, a kind, a combined group, or every
+     * fund except some (`except`, D99: the "offering" is every fund except tithe, L342.5).
+     */
+    public const SELECTORS = ['fund', 'kind', 'group', 'except'];
+
+    /** The selector part of a `rollup` or a dashboard source. */
+    public static function selectorOf(array $source): array
+    {
+        return array_intersect_key($source, array_flip(self::SELECTORS));
+    }
+
+    /** `except`: a list of 1 to 20 fund keys (only with the measure `total`). */
+    public static function validExcept(mixed $except): bool
+    {
+        return is_array($except) && $except !== [] && array_is_list($except) && count($except) <= 20
+            && collect($except)->every(fn ($k) => is_string($k) && preg_match('/^[a-z][a-z0-9_]{0,39}$/', $k) === 1);
+    }
+
     /** @return ?string why a `{source: treasury}` dashboard figure is not valid (D81, L307.3) */
     public static function sourceError(int $conferenceId, array $source): ?string
     {
-        $selectors = array_values(array_intersect(['fund', 'kind', 'group'], array_keys($source)));
+        $selectors = array_values(array_intersect(self::SELECTORS, array_keys($source)));
         if (count($selectors) > 1) {
-            return 'name one of fund, kind or group.';
+            return 'name one of fund, kind, group or except.';
         }
         if (! in_array($source['measure'] ?? 'total', ['total', 'remitted', 'local'], true)) {
             return 'measure is total, remitted or local.';
         }
-        if (array_diff(array_keys($source), ['source', 'fund', 'kind', 'group', 'measure']) !== []) {
-            return 'only source, fund, kind, group and measure.';
+        if (array_diff(array_keys($source), ['source', ...self::SELECTORS, 'measure']) !== []) {
+            return 'only source, fund, kind, group, except and measure.';
         }
         $funds = (array) Settings::instance()->get('money.fund_columns', $conferenceId);
         if (isset($source['fund']) && ! collect($funds)->contains(fn ($f) => ($f['key'] ?? null) === $source['fund'])) {
             return 'unknown fund.';
+        }
+        if (array_key_exists('except', $source)) {
+            if (! self::validExcept($source['except']) || ($source['measure'] ?? 'total') !== 'total') {
+                return 'except is a list of 1 to 20 funds, with the measure total.';
+            }
+            $known = collect($funds)->pluck('key')->all();
+            if (array_diff($source['except'], $known) !== []) {
+                return 'unknown fund in except.';
+            }
         }
         if (isset($source['kind']) && ! in_array($source['kind'], ['trust', 'local', 'combined'], true)) {
             return 'kind is trust, local or combined.';
@@ -54,6 +82,7 @@ final class TreasuryRollups
             'fund' => $source['fund'] ?? null,
             'kind' => $source['kind'] ?? null,
             'group' => $source['group'] ?? null,
+            'except' => isset($source['except']) ? array_values(array_unique((array) $source['except'])) : null,
             'measure' => $source['measure'] ?? 'total',
         ], fn ($v) => $v !== null);
     }
@@ -224,7 +253,7 @@ final class TreasuryRollups
 
     /**
      * The sum of the final week totals of some churches whose Sabbath falls in [from, to], for a
-     * selector `{fund|kind|group}` and a measure. `value` is a 4-place string.
+     * selector `{fund|kind|group|except}` and a measure. `value` is a 4-place string.
      *
      * @param  list<int>  $churchIds
      * @return array{value: string, weeks: int}
@@ -256,6 +285,13 @@ final class TreasuryRollups
      */
     public static function select(Builder $query, array $selector, string $measure): void
     {
+        // D99 (L342.5): every fund line except the funds named (the trust, combined and local funds and
+        // the church's own columns). Only with `total` (the validators refuse it with a share).
+        if (isset($selector['except'])) {
+            $query->where('line', TreasuryWeekTotal::LINE_FUND)->whereNotIn('fund_key', array_values((array) $selector['except']));
+
+            return;
+        }
         if (isset($selector['fund'])) {
             $query->where('line', TreasuryWeekTotal::LINE_FUND)->where('fund_key', $selector['fund']);
 

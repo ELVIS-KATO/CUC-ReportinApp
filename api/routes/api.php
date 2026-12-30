@@ -99,18 +99,18 @@ Route::middleware(['auth:sanctum', 'conference'])->group(function () {
             Route::post('registrations/{user}/reject', [RegistrationController::class, 'reject'])->whereNumber('user');
         });
 
-        Route::get('forms', [FormController::class, 'index']);
-        Route::get('forms/{form:key}', [FormController::class, 'show']);
+        Route::get('forms', [FormController::class, 'index'])->middleware('owner.reading');
+        Route::get('forms/{form:key}', [FormController::class, 'show'])->middleware('owner.reading');
         Route::post('forms/{form:key}/periods/{period}/draft', [SubmissionController::class, 'draft']);
-        Route::get('submissions', [SubmissionController::class, 'index']);
-        Route::get('reports/church-figures', [ChurchFiguresController::class, 'index']);
+        Route::get('submissions', [SubmissionController::class, 'index'])->middleware('owner.reading');
+        Route::get('reports/church-figures', [ChurchFiguresController::class, 'index'])->middleware('owner.reading');
         Route::get('submissions/mine', [SubmissionController::class, 'mine']);
         // Phase 7 (L199): a department's reports across its forms, zone › district › form.
-        Route::get('submissions/roster', [SubmissionController::class, 'roster']);
-        Route::get('submissions/{submission}', [SubmissionController::class, 'show'])->whereNumber('submission');
-        Route::get('submissions/{submission}/revisions', [SubmissionController::class, 'revisions'])->whereNumber('submission');
+        Route::get('submissions/roster', [SubmissionController::class, 'roster'])->middleware('owner.reading');
+        Route::get('submissions/{submission}', [SubmissionController::class, 'show'])->whereNumber('submission')->middleware('owner.reading');
+        Route::get('submissions/{submission}/revisions', [SubmissionController::class, 'revisions'])->whereNumber('submission')->middleware('owner.reading');
         // Phase 4 (L109, L112, D72): the paper model, verification by the printed code, fill from other reports.
-        Route::get('submissions/{submission}/paper', [PaperController::class, 'paper'])->whereNumber('submission');
+        Route::get('submissions/{submission}/paper', [PaperController::class, 'paper'])->whereNumber('submission')->middleware('owner.reading');
         Route::get('submissions/{submission}/suggestions', [PaperController::class, 'suggestions'])->whereNumber('submission');
         Route::get('verify/{token}', [PaperController::class, 'verify'])->middleware('throttle:verify');
         Route::put('submissions/{submission}', [SubmissionController::class, 'save'])->whereNumber('submission');
@@ -120,14 +120,14 @@ Route::middleware(['auth:sanctum', 'conference'])->group(function () {
         Route::post('submissions/{submission}/received', [SubmissionController::class, 'received'])
             ->whereNumber('submission')->middleware('permission:reports.mark_received');
         Route::post('submissions/{submission}/attachments', [AttachmentController::class, 'store'])->whereNumber('submission');
-        Route::get('attachments/{attachment}', [AttachmentController::class, 'show'])->whereNumber('attachment');
+        Route::get('attachments/{attachment}', [AttachmentController::class, 'show'])->whereNumber('attachment')->middleware('owner.reading');
         Route::delete('attachments/{attachment}', [AttachmentController::class, 'destroy'])->whereNumber('attachment');
 
         // Phase 1: edits after send, edit requests, review requests and treasury sign-off.
         Route::post('submissions/{submission}/review', [SubmissionController::class, 'review'])->whereNumber('submission');
         Route::post('submissions/{submission}/edits', [SubmissionController::class, 'edit'])
             ->whereNumber('submission')->middleware('permission:reports.edit_submitted');
-        Route::get('submissions/{submission}/changes', [SubmissionController::class, 'changes'])->whereNumber('submission');
+        Route::get('submissions/{submission}/changes', [SubmissionController::class, 'changes'])->whereNumber('submission')->middleware('owner.reading');
         Route::post('submissions/{submission}/edit-requests', [SubmissionController::class, 'requestEdit'])
             ->whereNumber('submission')->middleware('permission:reports.request_edit');
         Route::post('submissions/{submission}/sign-off', [SubmissionController::class, 'signOff'])
@@ -165,34 +165,34 @@ Route::middleware(['auth:sanctum', 'conference'])->group(function () {
         Route::get('staff/account-changes', [AccountChangesController::class, 'index'])->middleware('permission:account_changes.view');
 
         Route::middleware('permission:reports.export')->group(function () {
-            Route::get('submissions/export.xlsx', [ExportController::class, 'listXlsx']);
-            Route::get('submissions/{submission}/pdf', [ExportController::class, 'pdf'])->whereNumber('submission');
-            Route::get('submissions/{submission}/xlsx', [ExportController::class, 'xlsx'])->whereNumber('submission');
+            Route::get('submissions/export.xlsx', [ExportController::class, 'listXlsx'])->middleware('owner.reading');
+            Route::get('submissions/{submission}/pdf', [ExportController::class, 'pdf'])->whereNumber('submission')->middleware('owner.reading');
+            Route::get('submissions/{submission}/xlsx', [ExportController::class, 'xlsx'])->whereNumber('submission')->middleware('owner.reading');
             // L197: the compiled zone summary and Union report; `assembled` stays as its alias.
             // L215.4, L218.3: the JSON runs the same compile; its own limit, as the screen loads it often.
             Route::get('forms/{form:key}/periods/{period}/compiled', [ExportController::class, 'compiled'])
-                ->whereNumber('period')->middleware('throttle:compiled-json');
+                ->whereNumber('period')->middleware('throttle:compiled-json')->middleware('owner.reading');
             Route::get('forms/{form:key}/periods/{period}/compiled.{format}', [ExportController::class, 'compiledFile'])
-                ->whereNumber('period')->whereIn('format', ['pdf', 'xlsx'])->middleware('throttle:compiled-files');
+                ->whereNumber('period')->whereIn('format', ['pdf', 'xlsx'])->middleware('throttle:compiled-files')->middleware('owner.reading');
             Route::get('forms/{form:key}/periods/{period}/assembled.{format}', [ExportController::class, 'compiledFile'])
-                ->whereNumber('period')->whereIn('format', ['pdf', 'xlsx'])->middleware('throttle:compiled-files');
+                ->whereNumber('period')->whereIn('format', ['pdf', 'xlsx'])->middleware('throttle:compiled-files')->middleware('owner.reading');
             // Phase 8 (L225.3): the roster across forms as Excel, the compiled files' limit.
-            Route::get('submissions/roster.xlsx', [ExportController::class, 'rosterXlsx'])->middleware('throttle:compiled-files');
+            Route::get('submissions/roster.xlsx', [ExportController::class, 'rosterXlsx'])->middleware('throttle:compiled-files')->middleware('owner.reading');
         });
 
         Route::get('my/forms', [MyFormsController::class, 'forms']);
 
         // District-first reporting: the "{Zone} · {District}" page and per-church monthly entry.
-        Route::get('reports/districts', [DistrictReportsController::class, 'districts']);
-        Route::get('districts/{district}/overview', [DistrictReportsController::class, 'overview'])->whereNumber('district');
-        Route::get('districts/{district}/church-grid', [DistrictReportsController::class, 'churchGrid'])->whereNumber('district');
+        Route::get('reports/districts', [DistrictReportsController::class, 'districts'])->middleware('owner.reading');
+        Route::get('districts/{district}/overview', [DistrictReportsController::class, 'overview'])->whereNumber('district')->middleware('owner.reading');
+        Route::get('districts/{district}/church-grid', [DistrictReportsController::class, 'churchGrid'])->whereNumber('district')->middleware('owner.reading');
         Route::post('districts/{district}/church-grid/submit', [DistrictReportsController::class, 'submitGrid'])->whereNumber('district');
-        Route::get('districts/{district}/churches/{church}/monthly', [DistrictReportsController::class, 'churchMonthly'])->whereNumber('district')->whereNumber('church');
+        Route::get('districts/{district}/churches/{church}/monthly', [DistrictReportsController::class, 'churchMonthly'])->whereNumber('district')->whereNumber('church')->middleware('owner.reading');
         Route::patch('districts/{district}/churches/{church}/monthly', [DistrictReportsController::class, 'patchChurchMonthly'])->whereNumber('district')->whereNumber('church');
-        Route::get('districts/{district}/quarter', [DistrictReportsController::class, 'quarter'])->whereNumber('district');
+        Route::get('districts/{district}/quarter', [DistrictReportsController::class, 'quarter'])->whereNumber('district')->middleware('owner.reading');
         Route::post('waivers', [DistrictReportsController::class, 'storeWaiver']);
         Route::delete('waivers/{waiver}', [DistrictReportsController::class, 'destroyWaiver'])->whereNumber('waiver');
-        Route::get('dashboard', [DashboardController::class, 'show']);
+        Route::get('dashboard', [DashboardController::class, 'show'])->middleware('owner.reading');
         Route::get('search', [SearchController::class, 'index']);
 
         Route::get('notifications', [NotificationController::class, 'index']);
@@ -217,15 +217,15 @@ Route::middleware(['auth:sanctum', 'conference'])->group(function () {
         Route::post('backups/{backup}/restore-tests', [BackupController::class, 'storeRestoreTest'])
             ->whereNumber('backup')->middleware('permission:system.portal');
 
-        Route::get('churches', [ChurchController::class, 'index']);
+        Route::get('churches', [ChurchController::class, 'index'])->middleware('owner.reading');
         Route::post('churches', [ChurchController::class, 'store']);
         Route::put('churches/{church}', [ChurchController::class, 'update'])->whereNumber('church');
         // Phase 2B (D29, L70): officers rename a district or change its type.
         Route::put('districts/{district}', [DistrictController::class, 'update'])->whereNumber('district');
         // Phase 8 (L226): the district page of Churches.
-        Route::get('districts/{district}', [DistrictController::class, 'show'])->whereNumber('district');
+        Route::get('districts/{district}', [DistrictController::class, 'show'])->whereNumber('district')->middleware('owner.reading');
         // Phase 8 (L224): My Reports' routed cards.
-        Route::get('reports/routed', [RoutedReportsController::class, 'index']);
+        Route::get('reports/routed', [RoutedReportsController::class, 'index'])->middleware('owner.reading');
 
         Route::get('directory/org', [DirectoryController::class, 'org']);
         // L265.2: the officer named in a seat or a delegation confirms or declines it.
@@ -497,17 +497,22 @@ Route::middleware(['auth:sanctum', 'conference'])->group(function () {
             Route::post('auditor-assignments/{id}/decline', [AuditController::class, 'declineAssignment'])->whereNumber('id');
         });
         Route::post('submissions/{submission}/findings', [AuditController::class, 'raise'])->whereNumber('submission')->middleware('permission:audit.findings.raise');
-        Route::get('submissions/{submission}/findings', [AuditController::class, 'submissionFindings'])->whereNumber('submission');
-        Route::get('findings', [AuditController::class, 'findings']);
+        Route::get('submissions/{submission}/findings', [AuditController::class, 'submissionFindings'])->whereNumber('submission')->middleware('owner.reading');
+        Route::get('findings', [AuditController::class, 'findings'])->middleware('owner.reading');
         Route::post('findings/{id}/answer', [AuditController::class, 'answer'])->whereNumber('id')->middleware('permission:audit.findings.answer');
         Route::post('findings/{id}/confirm', [AuditController::class, 'confirm'])->whereNumber('id')->middleware('permission:audit.findings.confirm');
         Route::post('audit/periods', [AuditController::class, 'markPeriod'])->middleware('permission:audit.periods.mark');
         Route::get('audit/periods', [AuditController::class, 'periods']);
+        // Final finish (L342.1): the Executive Treasurer approves or returns an auditor's mark.
+        Route::middleware('permission:audit.periods.approve')->group(function () {
+            Route::post('audit/periods/{id}/approve', [AuditController::class, 'approvePeriod'])->whereNumber('id');
+            Route::post('audit/periods/{id}/return', [AuditController::class, 'returnPeriod'])->whereNumber('id');
+        });
         // Derived reports (L308): the register (#19, D2, audited) and the analysis (#20).
-        Route::get('treasury/register', [TreasuryReportController::class, 'register']);
-        Route::get('treasury/register.{format}', [TreasuryReportController::class, 'register'])->whereIn('format', ['pdf', 'xlsx'])->middleware('throttle:compiled-files');
-        Route::get('treasury/analysis', [TreasuryReportController::class, 'analysis']);
-        Route::get('treasury/analysis.{format}', [TreasuryReportController::class, 'analysis'])->whereIn('format', ['pdf', 'xlsx'])->middleware('throttle:compiled-files');
+        Route::get('treasury/register', [TreasuryReportController::class, 'register'])->middleware('owner.reading');
+        Route::get('treasury/register.{format}', [TreasuryReportController::class, 'register'])->whereIn('format', ['pdf', 'xlsx'])->middleware('throttle:compiled-files')->middleware('owner.reading');
+        Route::get('treasury/analysis', [TreasuryReportController::class, 'analysis'])->middleware('owner.reading');
+        Route::get('treasury/analysis.{format}', [TreasuryReportController::class, 'analysis'])->whereIn('format', ['pdf', 'xlsx'])->middleware('throttle:compiled-files')->middleware('owner.reading');
         // The Executive Treasurer's workspace (L309, read-only) and the roll-up sums (L307).
         Route::middleware('permission:treasury.workspace')->group(function () {
             Route::get('treasury/weekly', [WorkspaceController::class, 'weekly']);

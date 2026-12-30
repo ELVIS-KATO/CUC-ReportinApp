@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\Setting;
 use App\Support\CurrentConference;
+use App\Support\Settings\Settings;
 use Illuminate\Database\Seeder;
 
 /**
@@ -50,8 +51,7 @@ class ConferenceSettingsSeeder extends Seeder
     /**
      * Phase 11 (L304.1, D91, D92): every fund on any paper, the cash book's order first, each active.
      * Migration 2026_12_30_200007 keeps its own frozen copy for existing databases. The kinds of
-     * hope_channel, hope_tv, cuc_media_center, adra and local_offering are the Lead's reading, for the
-     * owner's check.
+     * hope_channel, cuc_media_center, adra and local_offering are the owner's (D100).
      */
     public const FUND_COLUMNS = [
         ['key' => 'tithe', 'label' => ['en' => 'Tithe'], 'kind' => 'trust', 'order' => 10, 'active' => true],
@@ -64,8 +64,8 @@ class ConferenceSettingsSeeder extends Seeder
         ['key' => 'kireka_hospital', 'label' => ['en' => 'Kireka Adventist Hospital (Eddwaliro)'], 'kind' => 'trust', 'order' => 80, 'active' => true],
         ['key' => 'prime_radio', 'label' => ['en' => 'Prime Radio'], 'kind' => 'trust', 'order' => 90, 'active' => true],
         ['key' => 'camp_meeting_expense', 'label' => ['en' => 'Camp Meeting Expense'], 'kind' => 'local', 'order' => 100, 'active' => true],
-        ['key' => 'hope_channel', 'label' => ['en' => 'Hope Channel'], 'kind' => 'trust', 'order' => 110, 'active' => true],
-        ['key' => 'hope_tv', 'label' => ['en' => 'Hope TV'], 'kind' => 'trust', 'order' => 120, 'active' => true],
+        // D100 (L342.2): Hope Channel and Hope TV are one fund; `hope_tv` is retired (migration 2026_12_30_300003).
+        ['key' => 'hope_channel', 'label' => ['en' => 'Hope Channel TV Uganda'], 'kind' => 'trust', 'order' => 110, 'active' => true],
         ['key' => 'cuc_media_center', 'label' => ['en' => 'CUC Media Centre'], 'kind' => 'trust', 'order' => 130, 'active' => true],
         ['key' => 'adra', 'label' => ['en' => 'ADRA'], 'kind' => 'trust', 'order' => 140, 'active' => true],
         ['key' => 'local_offering', 'label' => ['en' => 'Local Offering'], 'kind' => 'local', 'order' => 150, 'active' => true],
@@ -97,5 +97,7 @@ class ConferenceSettingsSeeder extends Seeder
                 Setting::query()->firstOrCreate(['key' => $key], ['conference_id' => $conferenceId, 'value' => $value]);
             }
         });
+        // Written past the settings cache: what this process remembered of the conference is stale.
+        Settings::instance()->forget($conferenceId);
     }
 }

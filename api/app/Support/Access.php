@@ -59,10 +59,20 @@ final class Access
 
     public const OFFICERS = [self::PRESIDENT, self::EXECUTIVE_SECRETARY, self::EXECUTIVE_TREASURER];
 
+    /**
+     * Who reads members' giving by name of every church of the conference (D2): the officers, and
+     * the system owners, read-only (D101 Q33, L342.3). Each still needs `giving.view`.
+     */
+    public const GIVING_CONFERENCE_WIDE = [...self::OFFICERS, self::SYSTEM_OWNER];
+
     /** May approve or reject registrations, except church treasurers (D19, D37). */
     public const APPROVERS = [self::IT_ADMIN];
 
-    /** The platform's administrators: no report content and no giving outside an intervention (D2, D62). */
+    /**
+     * The platform's administrators: they take no report role, delegation or seat (D19, D62). The IT
+     * admin reads no report content and no giving outside an intervention (D2, D69); the system
+     * owners read reports read-only since D101 (L342.3).
+     */
     public const ADMIN_ROLES = [self::IT_ADMIN, self::SYSTEM_OWNER];
 
     /**
@@ -106,6 +116,8 @@ final class Access
         'givers.view', 'givers.manage', 'givers.merge.confirm', 'givers.rights.log', 'givers.rights.carry_out',
         'treasury.workspace', 'treasury.manage', 'auditors.assign',
         'audit.findings.raise', 'audit.findings.answer', 'audit.findings.confirm', 'audit.periods.mark',
+        // Final finish (D97 P53, L342.1): the Executive Treasurer approves or returns an "Audited" mark.
+        'audit.periods.approve',
     ];
 
     /** Old permission name => new name, renamed in place by the p1 migration so direct grants survive. */
@@ -146,7 +158,7 @@ final class Access
     ];
 
     /** Phase 11 (L305.4, L307.4, L309, L310.2): the Executive Treasurer's own, on top of the officers'. */
-    private const EXECUTIVE_TREASURER_GRANTS = ['treasury.manage', 'auditors.assign', 'audit.findings.raise'];
+    private const EXECUTIVE_TREASURER_GRANTS = ['treasury.manage', 'auditors.assign', 'audit.findings.raise', 'audit.periods.approve'];
 
     private const PASTOR_GRANTS = [
         'reports.fill.district', 'reports.fill.church', 'reports.view.district', 'reports.export',
@@ -163,7 +175,9 @@ final class Access
 
         return [
             self::SYSTEM_OWNER => ['it_admins.manage', 'interventions.request', 'audit.view', 'conferences.manage', 'demo.manage', 'system.portal',
-                'accounts.privileged.manage'],
+                'accounts.privileged.manage',
+                // Final finish (D101 Q33, L342.3): read every report, giving by name included, read-only.
+                'reports.view.all', 'reports.export', 'giving.view'],
             self::IT_ADMIN => self::IT_ADMIN_GRANTS,
             self::PRESIDENT => $officers,
             self::EXECUTIVE_SECRETARY => $officers,

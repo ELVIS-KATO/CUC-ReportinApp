@@ -19,6 +19,9 @@
       @endforeach
       </tbody>
     </table></div>
+    @if ($conference['kept'])
+      <p class="muted">{{ __('owner.retention.kept_effect') }}</p>
+    @endif
     <dl class="facts">
       <dt>{{ __('owner.retention.state') }}</dt>
       <dd>@if ($conference['confirmed'])<span class="pill good">{{ __('owner.retention.confirmed') }}</span>@else<span class="pill warn">{{ __('owner.retention.not_confirmed') }}</span>@endif</dd>

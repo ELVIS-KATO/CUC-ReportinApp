@@ -240,11 +240,17 @@ function rfAssertFits(array $model, string $what): array
     return $pdf;
 }
 
-/** The published forms, from the files (D85: one case per form). */
+/**
+ * The published forms a district pastor fills, from the files (D85: one case per form). The
+ * church's weekly report (D97, a church treasurer's) is filled, sent and printed end to end in
+ * Phase11WeeklyTest and Phase11L315Test.
+ */
 function rfPublishedForms(): array
 {
     // Read before the application boots (the dataset is built when the file loads).
-    $keys = array_map(fn ($f) => basename($f, '.json'), glob(dirname(__DIR__, 3).'/database/forms/*.json'));
+    $files = array_filter(glob(dirname(__DIR__, 3).'/database/forms/*.json'),
+        fn ($f) => (json_decode((string) file_get_contents($f), true)['subject_level'] ?? null) !== 'church');
+    $keys = array_values(array_map(fn ($f) => basename($f, '.json'), $files));
     sort($keys);
 
     return $keys;

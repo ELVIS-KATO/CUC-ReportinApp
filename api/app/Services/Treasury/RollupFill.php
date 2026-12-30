@@ -210,7 +210,7 @@ final class RollupFill
     private static function figure(Submission $submission, Period $period, array $churchIds, array $rollup, string $part): array
     {
         [$from, $to] = self::range($period, $part, (int) $submission->conference_id);
-        $selector = array_intersect_key($rollup, ['fund' => 1, 'kind' => 1, 'group' => 1]);
+        $selector = TreasuryRollups::selectorOf($rollup);
         $sum = TreasuryRollups::sum($churchIds, $from, $to, $selector, (string) ($rollup['measure'] ?? 'total'));
 
         return ['value' => $sum['value'], 'weeks_final' => $sum['weeks'], 'weeks_expected' => self::sabbaths($from, $to) * count($churchIds)];
@@ -230,6 +230,8 @@ final class RollupFill
                 return [$month->toDateString(), ($last->greaterThan($end) ? $end : $last)->toDateString()];
             })(),
             'ytd' => [FiscalCalendar::yearStart($end->toDateString(), $conferenceId)->toDateString(), $end->toDateString()],
+            // D99 (L341.4): the camp meeting's year is the calendar year, whatever the fiscal year.
+            'calendar_ytd' => [$end->startOfYear()->toDateString(), $end->toDateString()],
             default => [$start->toDateString(), $end->toDateString()],
         };
     }

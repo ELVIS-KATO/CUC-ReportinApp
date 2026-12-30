@@ -1,0 +1,46 @@
+# The final finish: design
+
+The owner answered the open questions on 30 December 2026 (D97–D102), and the Lead read the open points (L341, in `docs/p11/DESIGN.md`). D102 holds every change they need until the final finish, and D103 starts it: build the changes, review them, run the full system test (D85), fix what it finds, and prepare a test copy for the owner.
+
+Branch `final/finish`, from `main` at f37af8e (every phase from 0 to 11).
+
+## 1. What is built
+
+The list is in `INTEGRATION_STATUS.md`, "The owner's answers of 30 December: changes for the final finish", items 1 to 10.
+
+| Item | Who | Source |
+|---|---|---|
+| 1. The weekly report, answered and published | backend | D97, L341.1 |
+| 2. The Executive Treasurer approves the "Audited" mark | backend, then app | D97 (P53), L341.7, L342.1 |
+| 3. The register's totals per giver and per fund | backend (paper model), app (paper view) | D98 |
+| 4. One fund, "Hope Channel TV Uganda" | backend | D100, L342.2 |
+| 5. The offering figure, the combined half and the camp meeting year | backend | D99, L341.3, L341.4, L342.5 |
+| 6. Retention keeps everything | backend | D101, L341.9, L342.6 |
+| 7. System owners read report content | backend, then app | D101, L341.8, L342.3 |
+| 8. PDF attachments from phones | app | D102 |
+| 9. Checks: givers offered as the treasurer types, and the header filled in | app | D97 (P52, P55) |
+| 10. The shared docs | Lead, with each engineer's "as built" | D102 |
+
+## 2. Lead decisions (D89)
+
+**L342. The final finish's build choices (30 December 2026).**
+1. **The Executive Treasurer's approval of the "Audited" mark (L341.7).**
+   - The auditor's mark locks the period as it does today (L313.3, L315.4), so the Executive Treasurer reviews a period that cannot move. The mark is "awaiting the Executive Treasurer" until she acts.
+   - **Approving** makes the mark final. Nothing changes after that, as before.
+   - **Returning** needs a reason. It lifts the mark and its lock, so the period is as it was just before the mark: weeks that were final stay final, and findings stay as they were. The auditor can mark again.
+   - Each step is audited and sends a notice: to the Executive Treasurer when a period is marked, and to the auditor and the church's treasurers when it is approved or returned.
+   - Prints and exports never show the approval's state (D53); the app shows it.
+2. **One Hope Channel fund (D100).** The key `hope_channel` stays, labelled "Hope Channel TV Uganda". The key `hope_tv` is retired. Wherever it is stored or mapped (the fund setting, `monthly_financial`'s Hope TV field, the analysis #20, the roll-ups), it folds into `hope_channel`. A migration moves any stored value, and a conference that switched one of the two off keeps the other switched on.
+3. **What system owners may read (D101, Q33).**
+   - Every report's content, including members' giving by name, across the conference, **read-only**: no filling, editing, sign-off, return, audit step or approval.
+   - Through the same report endpoints as the officers, under the D2 guard. Every opening of giving by name is audited, as for the other D2 roles (G1: no `ETag`, `Cache-Control: no-store`).
+   - In the app (L341.8). The owner portal stays free of report content, and its no-content sweep stands. The IT admin's rule (D69) does not change.
+   - The app lock applies to them, as it does to every role that holds `giving.view`.
+4. **The weekly report's answers (D97).** `church_weekly` leaves `api/database/forms/proposed/` for `api/database/forms/` and is published by `FormSeeder`, with every `"proposal"` mark removed.
+   - "B No." is removed.
+   - Up to 5 church-named local columns: `treasury.local_columns_max` defaults to 5.
+   - No row number in any print.
+   - DATE, CHURCH and DISTRICT come from the report's subject and period. A treasurer posted to one church gets that church without choosing.
+   - **The declaration's check:** Trust + Local = TOTAL CASH, the notes-and-coins table only, at the same severity L306.1 has today. The check that cash + foreign + cheques = TOTAL BANKINGS is removed. TOTAL BANKINGS is the amount deposited, as written, and checked against nothing.
+5. **The offering figure (D99).** Where one "offering" figure is summed (the treasury dashboard figures, the roll-ups of L307, the church figures), it is every fund except `tithe`: trust offerings, combined funds, local funds and the church-named local columns.
+6. **Retention (D101).** `privacy.retention` defaults to `giving_rows: {years: 5, action: keep}`. The years record the owner's "we count 5 years". While the action is `keep`, the monthly job removes nothing and says so in its report. The portal page shows "Kept: nothing is removed", and its confirm page explains that confirming changes nothing while the action is "keep". A conference that already stored a different value keeps it, but the seeded default changes.

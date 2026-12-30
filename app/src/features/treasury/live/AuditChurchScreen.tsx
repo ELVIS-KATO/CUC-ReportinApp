@@ -32,7 +32,7 @@ export function AuditChurchScreen() {
   const params = useLocalSearchParams<{ church: string; tab?: string }>();
   const church = Number(params.church);
   const tab: Tab = TABS.includes(params.tab as Tab) ? (params.tab as Tab) : 'weekly';
-  const visit = useVisitList().data?.find((v) => v.church.id === church);
+  const visit = useVisitList(mayOpen('/audit', can)).data?.find((v) => v.church.id === church);
   const [dates, setDates] = useState<Dates>({ from: '', to: '' });
   // A notice of an approval or a return opens here; anyone but the church's auditor reads it on the marks page.
   const elsewhere = user && Number.isInteger(church) ? marksRedirect(user, church, mayOpen('/audit', can), maySeeGiverNames(user.roles, can)) : null;

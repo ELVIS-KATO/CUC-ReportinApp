@@ -9,6 +9,7 @@ import { useConfig } from '../../lib/ConfigProvider';
 import { useTheme } from '../../lib/theme';
 import { GlassCard } from '../../ui/GlassCard';
 import { InlineMessage } from '../../ui/InlineMessage';
+import { Notice } from './live/parts';
 import { NeuButton } from '../../ui/NeuButton';
 import { NeuInput } from '../../ui/NeuInput';
 import { useToast } from '../../ui/ToastProvider';
@@ -30,7 +31,6 @@ function DenominationRow({ n, value, quantity, onChange }: { n: number; value: n
   const { cell } = useMoney();
   return (
     <View style={[styles.denomRow, { borderTopColor: theme.border }]} accessibilityLabel={t('treasury.declaration.row_label', { n })}>
-      <Text style={[styles.rowNo, { color: theme.textSoft }]}>{n}</Text>
       <Text style={[styles.denomValue, { color: theme.text }]}>{cell(value)}</Text>
       <View style={styles.qty}>
         <NeuInput
@@ -87,7 +87,6 @@ export function DeclarationView({ week }: { week: SampleWeek }) {
         </Text>
 
         <View style={[styles.head, { borderBottomColor: theme.borderStrong }]}>
-          <Text style={[styles.headText, styles.rowNo, { color: theme.text }]}>{t('treasury.declaration.no')}</Text>
           <Text style={[styles.headText, { color: theme.text, flex: 1 }]}>{t('treasury.declaration.denomination')}{currency.code ? ` (${currency.code})` : ''}</Text>
           <Text style={[styles.headText, { color: theme.text, width: 110 }]}>{t('treasury.declaration.quantity')}</Text>
           <Text style={[styles.headText, { color: theme.text, width: 110, textAlign: 'right' }]}>{t('treasury.declaration.amount')}</Text>
@@ -107,7 +106,6 @@ export function DeclarationView({ week }: { week: SampleWeek }) {
         <Text style={[styles.meta, { color: theme.textSoft }]}>{t('treasury.declaration.other_note')}</Text>
         {week.other.map((line, i) => (
           <View key={i} style={styles.otherRow}>
-            <Text style={[styles.rowNo, { color: theme.textSoft, alignSelf: 'center' }]}>{i + 1}</Text>
             <View style={styles.otherCur}>
               <NeuInput
                 label={`${t('treasury.declaration.currency')} ${i + 1}`}
@@ -171,7 +169,7 @@ export function DeclarationView({ week }: { week: SampleWeek }) {
       </GlassCard>
 
       <PaperBlock title={t('treasury.declaration.totals_title')} lines={totals} />
-      <InlineMessage kind={diff === 0 ? 'ok' : 'error'}>{diffMessage}</InlineMessage>
+      {diff === 0 ? <InlineMessage kind="ok">{diffMessage}</InlineMessage> : <Notice>{diffMessage}</Notice>}
       <GlassCard style={styles.card}>
         <NeuInput
           label={t('treasury.declaration.total_bankings')}
@@ -319,7 +317,6 @@ const styles = StyleSheet.create({
   denomRow: { flexDirection: 'row', alignItems: 'center', gap: 12, borderTopWidth: 1, minHeight: 64, paddingTop: 8 },
   denomValue: { flex: 1, fontFamily: Fonts.bodySemi, fontSize: FontSize.base, fontVariant: ['tabular-nums'] },
   qty: { width: 110 },
-  rowNo: { width: 28, fontFamily: Fonts.bodySemi, fontSize: FontSize.sm },
   otherAmount: { alignSelf: 'center', minWidth: 90, fontFamily: Fonts.body, fontSize: FontSize.sm, fontVariant: ['tabular-nums'] },
   teamRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, borderTopWidth: 1, paddingVertical: 10 },
   noteTitle: { fontFamily: Fonts.heading, fontSize: FontSize.sm, marginTop: 8 },

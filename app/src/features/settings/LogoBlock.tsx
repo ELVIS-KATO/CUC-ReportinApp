@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { useTranslation } from 'react-i18next';
 
@@ -37,11 +37,12 @@ export function LogoBlock({ logoUrl }: { logoUrl: string | null }) {
       <View style={styles.row}>
         <Image source={logoUrl ? { uri: logoUrl } : DEFAULT_LOGO} style={[styles.logo, { borderColor: theme.border }]} contentFit="contain" accessibilityLabel={t('settings.logo')} />
         <View style={styles.buttons}>
-          <NeuButton title={t('admin.upload_logo')} variant="secondary" onPress={() => void choose()} loading={upload.isPending} />
+          {Platform.OS === 'web' ? <NeuButton title={t('admin.upload_logo')} variant="secondary" onPress={() => void choose()} loading={upload.isPending} /> : null}
           {logoUrl ? <NeuButton title={t('settings.logo_remove')} variant="ghost" onPress={() => remove.mutate(undefined, { onSuccess: () => setMsg({ tone: 'ok', text: t('settings.logo_removed') }), onError: (e) => setMsg({ tone: 'error', text: e.message }) })} loading={remove.isPending} /> : null}
         </View>
       </View>
       <Text style={[styles.help, { color: theme.textSoft }]}>{t('settings.logo_help')}</Text>
+      {Platform.OS === 'web' ? null : <Text style={[styles.help, { color: theme.textSoft }]}>{t('settings.logo_web_only')}</Text>}
       {msg ? <Banner tone={msg.tone}>{msg.text}</Banner> : null}
     </View>
   );

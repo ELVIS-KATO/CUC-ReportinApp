@@ -44,3 +44,15 @@ export function marksChurch(asked: string | undefined, posted: readonly PostedCh
   if (id !== undefined && !posted.some((c) => c.id === id)) return id;
   return current;
 }
+
+/** The church a new draft is for when the address names one: that one if it is theirs, else their current church. */
+export function askedChurch(asked: string | undefined, posted: readonly PostedChurch[], current: number | undefined): number | undefined {
+  return posted.find((c) => c.id === Number(asked))?.id ?? current;
+}
+
+/** Where "continue" goes: the report, or a new one that carries its church (L348). */
+export function continueHref(item: { submission_id: number | null; form: { key: string }; period: { id: number }; subject?: Subject }): string {
+  if (item.submission_id) return `/(app)/forms/${item.submission_id}`;
+  const church = subjectChurchId(item.subject);
+  return `/(app)/forms/new?form=${item.form.key}&period=${item.period.id}${church ? `&church=${church}` : ''}`;
+}

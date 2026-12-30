@@ -38,3 +38,6 @@ export function marksRedirect(user: Posted, church: number, audits: boolean, rea
   const own = postedChurches(user).some((c) => c.id === church);
   return reads && (own || !audits) ? `/(app)/treasury/audit-marks?church=${church}` : null;
 }
+
+/** After the last mark of a later page is decided, the queue steps back a page. */
+export const stepBack = (page: number, rows: number): number => (page > 1 && rows === 0 ? page - 1 : page);

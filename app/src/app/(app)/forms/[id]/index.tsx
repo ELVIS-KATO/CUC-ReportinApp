@@ -12,7 +12,7 @@ import type { Suggestion } from '../../../../features/forms/paper/types';
 import { hasSuggestions, planSuggestions, reportsSummary, sourceReports } from '../../../../features/forms/paper/suggestions';
 import { asAnswers } from '../../../../features/forms/answers';
 import { newFieldPaths } from '../../../../features/forms/newFields';
-import { draftChurchId } from '../../../../features/treasury/live/church';
+import { askedChurch, draftChurchId } from '../../../../features/treasury/live/church';
 import { useCurrentChurch } from '../../../../lib/CurrentChurchProvider';
 import { pollSubmission, upgradeSubmission, useDraft, useEditDryRun, useEditSent, useMyForms, useRevisions, useSave, useSubmission } from '../../../../features/forms/api';
 import { EditReviewSheet, type EditReview } from '../../../../features/forms/EditReviewSheet';
@@ -35,6 +35,7 @@ import { recalculate } from '../../../../features/forms/calc';
 import { diffPaths, hasUnnamedRows, readPath, removePath, writePath } from '../../../../features/forms/paths';
 import { FillStepper } from '../../../../features/forms/FillStepper';
 import { label, type Answers, type Submission } from '../../../../features/forms/types';
+import { mayFillReport } from '../../../../features/forms/fillRights';
 import { fillLayout } from '../../../../features/forms/fillLayout';
 import { ProvenanceLine } from '../../../../features/forms/ProvenanceLine';
 import { SegmentedControl } from '../../../../ui/SegmentedControl';
@@ -74,7 +75,7 @@ type SyncState = 'idle' | 'saving' | 'saved' | 'failed' | 'offline' | 'choose';
  * answers replace local values after each save.
  */
 export default function FillScreen() {
-  const params = useLocalSearchParams<{ id: string; form?: string; period?: string; edit?: string; part?: string }>();
+  const params = useLocalSearchParams<{ id: string; form?: string; period?: string; church?: string; edit?: string; part?: string }>();
   const editMode = params.edit === '1'; // L176: editing a sent report inside its window
   const { t } = useTranslation();
   const terms = useTerms();
@@ -163,8 +164,18 @@ export default function FillScreen() {
   const submission: Submission | undefined = fromDraft ?? fetched;
   const definition = useScreenTitles(submission?.definition);
   const serverFormVersion = submission?.form_version;
-  const editable = submission && (submission.status === 'draft' || submission.status === 'returned'
+  const unsent = submission?.status === 'draft' || submission?.status === 'returned';
+  // L348 (G1): a reader of another's unsent or returned report reads it.
+  const readsOnly = !!submission && unsent && !mayFillReport(user, submission);
+  const editable = submission && ((unsent && !readsOnly)
     || (editMode && submission.status === 'submitted' && submission.can?.edit === true));
+  useEffect(() => {
+    if (!readsOnly || id === null) return;
+    let live = true;
+    // With changes still queued on this device the screen stays, so they can be seen and discarded.
+    void getQueue(id).then((queue) => { if (live && queue.length === 0) router.replace(`/(app)/reports/${id}` as never); });
+    return () => { live = false; };
+  }, [readsOnly, id]);
 
   // Seed local draft from the server copy once it arrives — offline-queued
   // edits (from a previous session) are applied on top so nothing is lost.
@@ -231,12 +242,12 @@ export default function FillScreen() {
   useEffect(() => {
     if (isNew && churchReady && params.form && params.period && !draft.isPending && !draft.isSuccess) {
       draft.mutate(
-        { formKey: params.form, periodId: Number(params.period), churchId: draftChurchId(churches, currentOne?.id) },
+        { formKey: params.form, periodId: Number(params.period), churchId: draftChurchId(churches, askedChurch(params.church, churches, currentOne?.id)) },
         { onSuccess: (d) => router.replace(`/(app)/forms/${d.submission.id}` as never) },
       );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isNew, churchReady, params.form, params.period]);
+  }, [isNew, churchReady, params.form, params.period, params.church]);
 
   const flushRef = useRef<() => Promise<void>>(() => Promise.resolve());
   const flush = useCallback((): Promise<void> => {

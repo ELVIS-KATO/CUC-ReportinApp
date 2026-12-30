@@ -7,6 +7,7 @@ import { Alert, Platform } from 'react-native';
 
 import i18n from '../../i18n';
 import { ApiError } from '../../lib/api';
+import { deviceSize } from '../../lib/filePart';
 import { compressPhoto } from '../../lib/image';
 import { pickFileWeb } from '../admin/upload';
 import { ATTACHMENT_TYPES, attachmentProblem } from './rules';
@@ -57,7 +58,7 @@ async function pickPdf(): Promise<DeviceFile | null> {
   if (!asset) return null;
   // Not every file provider names the type; the name then decides. The server checks the content again.
   const type = asset.mimeType ?? (/\.pdf$/i.test(asset.name) ? 'application/pdf' : '');
-  const problem = type === 'application/pdf' ? attachmentProblem({ type, size: asset.size ?? 0 }) : 'type';
+  const problem = type === 'application/pdf' ? attachmentProblem({ type, size: asset.size ?? (await deviceSize(asset.uri)) }) : 'type';
   if (problem) throw refuse(problem);
   return { uri: asset.uri, name: asset.name, type };
 }
@@ -67,11 +68,13 @@ async function pickPhoto(source: 'camera' | 'library', maxWidth: number, quality
   const options = { mediaTypes: ['images'] as 'images'[], quality: 0.8, allowsEditing: false };
   if (source === 'camera') {
     const permission = await ImagePicker.requestCameraPermissionsAsync();
-    if (!permission.granted) throw new ApiError(0, 'permission_denied', 'Camera permission denied');
+    if (!permission.granted) throw new ApiError(0, 'permission_denied', i18n.t('builder.err.permission_denied'));
   }
   const result = source === 'camera' ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
   if (result.canceled || !result.assets[0]) return null;
-  const photo = await compressPhoto(result.assets[0].uri, maxWidth, quality);
+  const photo = await compressPhoto(result.assets[0].uri, maxWidth, quality, result.assets[0].width);
+  const problem = attachmentProblem({ type: 'image/jpeg', size: await deviceSize(photo.uri) });
+  if (problem) throw refuse(problem);
   return { uri: photo.uri, name: photo.uri.split('/').pop() ?? 'photo.jpg', type: 'image/jpeg' };
 }
 

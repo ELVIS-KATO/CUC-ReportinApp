@@ -16,7 +16,9 @@ import type { MyFormItem } from '../../../features/forms/types';
 import { startFailText } from '../../../features/structure/model';
 import { useCurrentChurch } from '../../../lib/CurrentChurchProvider';
 import { cardChurch, draftChurchId, subjectChurchId } from '../../../features/treasury/live/church';
+import { NoAccess } from '../../../features/treasury/live/parts';
 import { useAuth } from '../../../lib/auth';
+import { isReader } from '../../../lib/reading';
 import { isSent, reportTone } from '../../../lib/reportTone';
 import { useTheme } from '../../../lib/theme';
 import { useViewScope } from '../../../lib/ViewScopeProvider';
@@ -37,10 +39,12 @@ const NONE: MyFormItem[] = [];
 /** My Forms: the next report to finish, a filter by cycle, one card per department and a reminders panel (L173). */
 export default function MyFormsScreen() {
   const [showPast, setShowPast] = useState(false);
-  const myForms = useMyForms(true, showPast);
-  const { data, isLoading, error } = myForms;
-  const { data: meta } = useMyFormsMeta();
   const { user } = useAuth();
+  // L348: a system owner reads reports and fills none (D101).
+  const reader = isReader(user);
+  const myForms = useMyForms(!reader, showPast);
+  const { data, isLoading, error } = myForms;
+  const { data: meta } = useMyFormsMeta(!reader);
   const draft = useDraft();
   const { churches } = useCurrentChurch();
   const { t } = useTranslation();
@@ -101,6 +105,7 @@ export default function MyFormsScreen() {
     />
   ));
 
+  if (reader) return <NoAccess />;
   return (
     <Screen>
       <Text style={[styles.title, { color: theme.text }]}>{t('forms.title')}</Text>

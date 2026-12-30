@@ -183,7 +183,7 @@ test.describe('phase 11 real API', () => {
       await expect(s.page).toHaveURL(new RegExp(`/reports/${id}$`));
       await button(s.page, 'Add deposit slip').first().click();
       await s.page.getByLabel('Banking date', { exact: true }).fill('2026-12-22');
-      await s.page.getByLabel('Amount banked', { exact: true }).fill(String(Number((sub.answers.decl_totals.total_bankings))));
+      await s.page.getByLabel('Amount banked', { exact: true }).fill('456300'); // TOTAL BANKINGS is typed now (D97, P58), so the slip's amount is given here
       const [chooser] = await Promise.all([s.page.waitForEvent('filechooser'), button(s.page, 'Take a photo or choose a file').click()]);
       await chooser.setFiles(path.resolve(__dirname, '../assets/brand/sda-logo.png'));
       await shown(s.page, /Photo · /i);
@@ -625,6 +625,8 @@ test.describe('phase 11 real API', () => {
       ]);
       fact('POST audit/periods', { sent: marked.request().postDataJSON(), status: marked.status(), body: (await marked.text()).slice(0, 500) });
       expect(marked.status()).toBe(201);
+      // The mark waits for the Executive Treasurer to approve or return it (L342.1); it locks meanwhile.
+      expect((await marked.json()).audited_period.status).toBe('awaiting');
       await done(s);
     }
     const after = { treasurer: await can(TREASURER), pastor: await can(PASTOR) };

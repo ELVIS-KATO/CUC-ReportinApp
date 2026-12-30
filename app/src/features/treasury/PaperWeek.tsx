@@ -71,7 +71,7 @@ export function paperGridRows(
   ];
 }
 
-/** The paper's header line: SDA Church, Month, Date, B No. (what "B No." means is open, P48). */
+/** The paper's header line: SDA Church, Month, Date ("B No." is left out, D97 P48). */
 export function PaperHeader({ church, month, date }: { church: string; month: string; date: string }) {
   const { t } = useTranslation();
   const { theme } = useTheme();
@@ -80,7 +80,6 @@ export function PaperHeader({ church, month, date }: { church: string; month: st
     [t('treasury.book.sda_church'), church],
     [t('treasury.book.month'), month],
     [t('treasury.book.date'), date],
-    [t('treasury.book.b_no'), '—'],
   ];
   return (
     <GlassCard style={styles.header}>

@@ -21,6 +21,7 @@ import type { HostInstance } from 'react-native';
 import { NotificationBell } from '../../features/notifications/NotificationBell';
 import { SearchBox } from '../../features/search/SearchBox';
 import { useMyForms } from '../../features/forms/api';
+import { continueHref } from '../../features/treasury/live/church';
 import { CurrentChurchProvider } from '../../lib/CurrentChurchProvider';
 import { useReadyOffline } from '../../features/forms/useReadyOffline';
 import { attentionOrder, itemsForView } from '../../features/forms/myFormsModel';
@@ -275,11 +276,7 @@ function Shell() {
           accessibilityRole="button"
           accessibilityLabel={t('common.continue')}
           style={[styles.fab, { backgroundColor: theme.fab.bg, shadowColor: theme.shadow }]}
-          onPress={() => router.push(
-            (urgent.submission_id
-              ? `/(app)/forms/${urgent.submission_id}`
-              : `/(app)/forms/new?form=${urgent.form.key}&period=${urgent.period.id}`) as never,
-          )}
+          onPress={() => router.push(continueHref(urgent) as never)}
         >
           <Text style={[styles.fabText, { color: theme.fab.fg }]}>▶</Text>
         </Pressable>

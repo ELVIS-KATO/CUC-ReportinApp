@@ -75,7 +75,7 @@ export function NoAccess() {
 
 export function useErrorText(): (error: unknown) => string {
   const { t } = useTranslation();
-  return (error) => refusalText(error, (k, v) => t(k, v ?? {})) ?? (error instanceof ApiError ? (error.status === 0 ? t('auth.server_unavailable') : error.message) : error instanceof Error ? error.message : String(error));
+  return (error) => refusalText(error, (k, v) => t(k, v ?? {})) ?? (error instanceof ApiError ? (error.status === 0 && error.code !== 'permission_denied' ? t('auth.server_unavailable') : error.message) : error instanceof Error ? error.message : String(error));
 }
 
 /** A money figure in the conference currency, from a decimal string. */

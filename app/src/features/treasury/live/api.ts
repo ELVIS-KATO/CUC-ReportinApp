@@ -189,7 +189,7 @@ export const useAwaitingCount = (enabled: boolean) =>
 /** Approve or return (L342.1). A mark someone else already decided answers `not_pending`: read the list again. */
 export const useDecideMark = () =>
   useWrite(({ path, body }: { path: string; body: { note?: string; reason?: string } }) => api<{ audited_period: AuditedMark }>(path, { method: 'POST', body }),
-    [['audit'], ['submission'], ['my-forms']], (error) => error instanceof ApiError && (error.status === 0 || error.code === 'not_pending'));
+    [['audit'], ['submission'], ['my-forms'], ['submissions'], ['submissions-grouped'], ['treasury', 'weekly']], (error) => error instanceof ApiError && (error.status === 0 || error.code === 'not_pending'));
 export const useMarkPeriod = () => useWrite((body: { church_id: number; period_id: number; note?: string }) => api('audit/periods', { method: 'POST', body }), [['audit']]);
 
 // ---- derived reports (L308)

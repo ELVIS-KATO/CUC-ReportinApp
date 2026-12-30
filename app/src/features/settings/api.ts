@@ -51,11 +51,12 @@ export function useUploadLogo() {
   const qc = useQueryClient();
   const refreshConfig = useRefreshConfig();
   return useMutation({
-    mutationFn: async (file: File | { uri: string; name: string; type: string }) => {
+    // The browser's file dialog only: the logo is chosen on the web (see LogoBlock).
+    mutationFn: async (file: File) => {
       const sender = getOwner();
       const token = await getToken();
       const body = new FormData();
-      body.append('logo', file as unknown as Blob);
+      body.append('logo', file);
       const { res, json } = await transfer(async (signal) => {
         const res = await fetch(`${API_BASE}/admin/settings/logo`, {
           method: 'POST',

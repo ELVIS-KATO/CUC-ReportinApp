@@ -1,12 +1,15 @@
 /** L346: one current church for the flow of a treasurer posted to two or more. */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { currentChurch, draftBody, draftChurchId, ofChurch, postedChurches, subjectChurchId } from '../src/features/treasury/live/church';
+import { filterParams } from '../src/features/reports/api';
+import { cardChurch, currentChurch, draftBody, draftChurchId, ofChurch, postedChurches, subjectChurchId } from '../src/features/treasury/live/church';
 import { churchChoiceKey, userPrefix } from '../src/offline/owner';
 import { wipeUser } from '../src/offline/person';
 import { storage } from '../src/offline/storage';
+
+vi.mock('../src/lib/api', () => ({ api: vi.fn() }));
 
 const posting = (id: number) => ({ post_type: 'church', church: { id, name: `Church ${id}` } });
 const two = postedChurches({ all_postings: [posting(3), posting(4), posting(4), { post_type: 'unit', church: null }] });
@@ -38,6 +41,21 @@ describe('the current church', () => {
     expect(ofChurch(items, two, 4).map((i) => i.id)).toEqual([2, 3]);
     expect(ofChurch(items, one, 3).map((i) => i.id)).toEqual([1, 2, 3]);
     expect(subjectChurchId(items[2]!.subject)).toBeUndefined();
+  });
+
+  it('is named on a church report’s card only when there are two to tell apart', () => {
+    const subject = { type: 'church', id: 4, name: 'Church 4' };
+    expect(cardChurch(two, subject)).toBe('Church 4');
+    expect(cardChurch(one, subject)).toBeUndefined();
+    expect(cardChurch(two, { type: 'district', id: 7 })).toBeUndefined();
+    expect(cardChurch(two, { type: 'church', id: 4 })).toBeUndefined();
+    expect(source('features/dashboards/Reminders.tsx')).toContain('cardChurch(churches, item.subject)');
+    expect(source('app/(app)/forms/index.tsx')).toContain('cardChurch(useCurrentChurch().churches, item.subject)');
+  });
+
+  it('is asked for by History, so the pages and the total are the church’s own', () => {
+    expect(filterParams({ form: 'church_weekly', church: 4 }).toString()).toBe('form=church_weekly&church=4');
+    expect(source('features/treasury/live/HistoryScreen.tsx')).toContain('useSubmissions({ form, church: church?.id }');
   });
 
   it('is remembered for each person, through sign-out, and goes when their data is wiped', async () => {

@@ -4,7 +4,7 @@
  */
 export type PostedChurch = { id: number; name: string };
 type Posted = { roles?: readonly string[]; all_postings?: { post_type: string; church?: PostedChurch | null }[] } | null | undefined;
-type Subject = { type?: string; id?: number; church?: { id: number } | null } | null | undefined;
+type Subject = { type?: string; id?: number; name?: string; church?: { id: number } | null } | null | undefined;
 
 /** The churches the person is posted to, each once, in the order of their postings. */
 export function postedChurches(user: Posted): PostedChurch[] {
@@ -19,6 +19,10 @@ export function currentChurch(remembered: number | null | undefined, posted: rea
 
 export const subjectChurchId = (subject: Subject): number | undefined =>
   subject?.type === 'church' ? (subject.church?.id ?? subject.id) : undefined;
+
+/** The church a report's card names: only when there are two or more to tell apart. */
+export const cardChurch = (posted: readonly PostedChurch[], subject: Subject): string | undefined =>
+  posted.length > 1 && subject?.type === 'church' ? subject.name : undefined;
 
 /** Of a list, what belongs to the current church. With one church nothing is left out. */
 export function ofChurch<T extends { subject?: Subject }>(items: readonly T[], posted: readonly PostedChurch[], church: number | undefined): T[] {

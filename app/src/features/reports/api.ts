@@ -22,6 +22,8 @@ export type ReportFilters = {
   /** L199: the calendar quarter the period ends in, YYYY-Qn (never with `month`). */
   quarter?: string;
   zone?: number;
+  /** L346: one church's reports. */
+  church?: number;
   /** One district id, or a comma list (the pastor's own districts, L185). */
   district?: number | string;
   /** One status or a comma list, e.g. submitted,returned (L183). */

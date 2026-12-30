@@ -4,13 +4,15 @@ import { useTranslation } from 'react-i18next';
 import { FontSize, Fonts } from '../../constants/theme';
 import { isSent, reportTone } from '../../lib/reportTone';
 import { useTheme } from '../../lib/theme';
+import { useCurrentChurch } from '../../lib/CurrentChurchProvider';
+import { cardChurch } from '../treasury/live/church';
 import { GlassCard } from '../../ui/GlassCard';
 import { NeuButton } from '../../ui/NeuButton';
 import { ToneBadge } from '../../ui/ToneBadge';
 import { dueText } from '../forms/dueText';
 import { useConfDate } from '../../lib/useConfDate';
 import type { MyFormItem } from '../forms/types';
-import { HOME_REMINDERS, topReminders } from '../forms/myFormsModel';
+import { HOME_REMINDERS, itemKey, topReminders } from '../forms/myFormsModel';
 import { queueRow } from '../forms/queueRow';
 import { useQueueStates } from '../forms/useQueueStates';
 import { NotSentRow } from '../forms/NotSentRow';
@@ -34,6 +36,7 @@ export function RemindersCard({ items, listed, onOpen, onOpenReport, onSeeAll, b
   const cd = useConfDate();
   const { theme } = useTheme();
   const states = useQueueStates();
+  const { churches } = useCurrentChurch();
   const notSent = useNotSent(listed);
   const due = topReminders(items, Math.max(0, HOME_REMINDERS - notSent.length), states);
   const { shown } = due;
@@ -54,11 +57,12 @@ export function RemindersCard({ items, listed, onOpen, onOpenReport, onSeeAll, b
       {shown.map((item) => {
         const tone = reportTone({ sent: isSent(item.display_status), daysLeft: item.days_left });
         const queued = queueRow(item, states);
+        const church = cardChurch(churches, item.subject);
         return (
           <Pressable
-            key={`${item.form.key}-${item.period.id}`}
+            key={itemKey(item)}
             accessibilityRole="button"
-            accessibilityLabel={`${formName(item.form)} ${item.period.label}: ${queued ? t(queued.labelKey) : dueText(t, item.days_left)}`}
+            accessibilityLabel={`${formName(item.form)} ${church ? `${church} ` : ''}${item.period.label}: ${queued ? t(queued.labelKey) : dueText(t, item.days_left)}`}
             disabled={busy}
             onPress={() => onOpen(item)}
             style={({ pressed }) => [styles.row, { borderBottomColor: theme.border }, pressed && { backgroundColor: theme.hover }]}
@@ -66,7 +70,7 @@ export function RemindersCard({ items, listed, onOpen, onOpenReport, onSeeAll, b
             <View style={styles.rowText}>
               <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={2}>{formName(item.form)}</Text>
               <Text style={[styles.rowMeta, { color: theme.textSoft }]} numberOfLines={1}>
-                {item.period.label} · {t('common.due', { date: cd.day(item.period.due_on) })}
+                {church ? `${church} · ` : ''}{item.period.label} · {t('common.due', { date: cd.day(item.period.due_on) })}
               </Text>
             </View>
             <View style={styles.badges}>

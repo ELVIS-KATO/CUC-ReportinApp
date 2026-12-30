@@ -15,7 +15,7 @@ import { attentionOrder, isOwed, itemKey, defaultFilter, refusedFilter, departme
 import type { MyFormItem } from '../../../features/forms/types';
 import { startFailText } from '../../../features/structure/model';
 import { useCurrentChurch } from '../../../lib/CurrentChurchProvider';
-import { draftChurchId, subjectChurchId } from '../../../features/treasury/live/church';
+import { cardChurch, draftChurchId, subjectChurchId } from '../../../features/treasury/live/church';
 import { useAuth } from '../../../lib/auth';
 import { isSent, reportTone } from '../../../lib/reportTone';
 import { useTheme } from '../../../lib/theme';
@@ -126,6 +126,7 @@ export default function MyFormsScreen() {
               <Text style={[styles.heroTitle, { color: theme.text }]} numberOfLines={2}>
                 {formName(hero.form)} · {hero.period.label}
               </Text>
+              {cardChurch(churches, hero.subject) ? <Text style={[styles.heroGoes, { color: theme.textSoft }]}>{cardChurch(churches, hero.subject)}</Text> : null}
               <Text style={[styles.heroGoes, { color: theme.textSoft }]}>
                 {t('forms.goes_to', { who: hero.form.goes_to ?? t('forms.goes_officers') })}
               </Text>
@@ -242,11 +243,13 @@ function FormRow({ item, onOpen, pending, queued }: { item: MyFormItem; onOpen: 
   const sent = isSent(item.display_status);
   const tone = reportTone({ sent, daysLeft: item.days_left });
   const closed = !!item.closed;
+  const church = cardChurch(useCurrentChurch().churches, item.subject);
   const action = sent || closed ? 'view' : item.display_status === 'not_started' ? 'start' : 'continue';
   return (
     <View style={[styles.formRow, { borderTopColor: theme.border }]}>
       <View style={styles.formText}>
         <Text style={[styles.cardTitle, { color: theme.text }]} numberOfLines={2}>{formName(item.form)} · {item.period.label}</Text>
+        {church ? <Text style={[styles.goes, { color: theme.textSoft }]}>{church}</Text> : null}
         <Text style={[styles.goes, { color: theme.textSoft }]}>
           {t('forms.goes_to', { who: item.form.goes_to ?? t('forms.goes_officers') })}
           {!sent && !closed && item.completeness_pct > 0 ? ` · ${Math.round(item.completeness_pct)}%` : ''}

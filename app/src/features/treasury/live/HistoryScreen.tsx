@@ -6,7 +6,6 @@ import { useTranslation } from 'react-i18next';
 import { mayOpen } from '../../../lib/adminAccess';
 import { useCurrentChurch } from '../../../lib/CurrentChurchProvider';
 import { useChurchDescription } from './ChurchPicker';
-import { ofChurch } from './church';
 import { mayOpenRegister } from './model';
 import { useAuth } from '../../../lib/auth';
 import { useConfDate } from '../../../lib/useConfDate';
@@ -31,7 +30,7 @@ export function HistoryScreen() {
 
 function ChurchHistory() {
   const { can, user } = useAuth();
-  const { churches, church } = useCurrentChurch();
+  const { church } = useCurrentChurch();
   const describe = useChurchDescription();
   const { t } = useTranslation();
   const cd = useConfDate();
@@ -39,10 +38,9 @@ function ChurchHistory() {
   const mine = useMyForms(true);
   const form = mine.data?.find((i) => i.form.cycle === 'weekly')?.form.key;
   const [page, setPage] = useState(1);
-  const list = useSubmissions({ form }, page, form !== undefined);
+  const list = useSubmissions({ form, church: church?.id }, page, form !== undefined && church !== undefined);
   if (!mayOpen('/treasury', can) || !church) return <NoAccess />;
-  // L346: `GET /submissions` has no church filter, so a page is narrowed here.
-  const weeks = ofChurch(list.data?.data ?? [], churches, church.id);
+  const weeks = list.data?.data ?? [];
   return (
     <Screen>
       <PageHeader

@@ -265,6 +265,8 @@ Copy these into `DECISIONS.md` in phase 0 as D1 to D14. Do not ask them again. A
   - The Lead merged #94 (phase 10 combined with phase 11, with L339–L341 and D97–D102) with a merge commit, after checking it was clean and held every phase 10 part. GitHub then marked #68, #72, #74, #77 and #78 merged, and no pull request is left open.
   - "Done and ready for me to test" is read as the word D102 waited for. The Lead builds the final finish (the changes of D97–D102), then runs the full system test (D85), fixes what it finds, and prepares a test copy for the owner.
   - The owner's leave covers merging the final finish's pull requests once they pass review and the full test. The rule that the Lead never merges its own pull requests returns after that.
+- **D104 (30 December 2026, evening). The owner looks at the system before the full system test.** The owner said: "first leave the full system test for now, i want to run the system, see how each user looks, then see if we need to have some adjustments, then in the end, we run the full system check".
+  - The order of D103 changes: the review fixes of the final finish land, then the Lead runs a test copy (a scratch database with demo data, the API and the web app on this computer, a sign-in for each role). The owner tries each user, and the adjustments the owner asks for are built. The full system test (D85) runs last, and the final pull request is merged after it.
 
 ## Lead decisions (D84), pending the owner's review
 

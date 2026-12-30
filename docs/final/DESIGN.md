@@ -109,3 +109,16 @@ The list is in `INTEGRATION_STATUS.md`, "The owner's answers of 30 December: cha
    - a notice for another of the treasurer's churches makes it current;
    - My Forms is not narrowed to the current church, but its cards name the church for a user with two or more church postings (round 5).
 8. **A stale test fixed:** `Phase9SecondStepTest` expected the second-step roles without `church_auditor`. That role holds `giving.view` since phase 11, so by L238.2 it needs the second step. The code was right; the test also failed on main.
+
+**L347. The API review's findings, decided (review of 8ee4ed3, 987cae9 and b39cfe2).**
+1. **F1 (medium, fixed):**
+   - The problem: on the reading routes, a system owner lost the maintenance exemption (L274.3). `SecondStep::roleNames` took the team from `conference_id`, which now answers the reading conference, so every reading route answered `503 maintenance` to an owner.
+   - The fix: team and "global account" checks use `teamId()` or the stored attribute, never the reading conference. The accessor says so in a comment, and the other checks on the reading path are swept.
+2. **F2 (fixed): a system owner account now counts as one that reads content** (`AccountControl::readsContent`). Since D101 owners read giving by name, so the safeguards of L283.3 apply to them: creating an owner account, or resetting its password or second step, shows on the officers' account-changes feed, and the other owners are told.
+3. **F3 (fixed):** `GET /me/summary` no longer shows a system owner the "reports received" tile, which was always 0. The owner's Home is the console (L250); the route stays off the reading list.
+4. **F4 (fixed):** `period_audit_awaiting` goes to the conference's holders of `audit.periods.approve`, as the contract says, so a grant made elsewhere is followed.
+5. **F5 (fixed):** a returned mark also tells the district's pastors and associates, who were told at the mark (B23), because their weeks' lock lifts. An approval tells no one new.
+6. **F6 (fixed):** deciding a mark of a purged church reads the church with its trashed rows, so it answers rather than failing.
+7. **F7 (fixed):** the unused `User::readsAsOwner()` is removed.
+8. **F8 (left as it is):** migration `300003` renames only the English label of `hope_channel`. No Luganda fund label is seeded, and a label the IT admin typed is theirs to keep.
+9. **F9 (fixed):** a test proves the published `church_weekly` fits its pages: the A4 landscape cash book with five local columns, and the portrait declaration (P45, D44).

@@ -436,3 +436,32 @@ The API added 3 messages in `api/lang/en/cuc.php`, for a correction whose row wa
 - `cuc.treasury.row_removed`.
 
 That makes 142 in all: errors 28, notifications 24, print 6, treasury 82 and other 2.
+
+## Final finish strings awaiting translation (English placeholders in `lg.json`, 30 Dec 2026)
+
+The owner's answers of 30 December (D97 to D103), built in the final finish (`docs/final/DESIGN.md`, L342 to L347).
+
+**Translate first** (treasurers, auditors and the Executive Treasurer see them):
+- the Audited mark's states and actions: `p11.audit.status_awaiting`, `p11.audit.status_approved`, `p11.audit.status_returned`, `p11.audit.approved_by`, `p11.audit.returned_by`, `p11.audit.reason`, `p11.audit.approve`, `p11.audit.return`, `p11.audit.return_reason`, `p11.audit.not_pending`, `p11.audit.awaiting_hint`, `p11.audit.none_awaiting`;
+- the marks page and the Home card: `p11.audit.marks_title`, `p11.audit.card_one`, `p11.audit.card_other`, `p11.workspace.audit_marks`;
+- attaching a file from a phone: `common.attach_file_title`, `common.choose_pdf`.
+
+**Then:**
+- the menu of a system owner who reads reports: `nav.dashboard`, `nav.register`, `nav.analysis`, `reports.reader_description`;
+- the developer gallery's sample declaration (developers only): `treasury.declaration.totals_title`.
+
+**English changed** (a Luganda text, if any, needs a new look):
+- `p11.audit.mark_warning`: it no longer says the mark cannot be removed, since the Executive Treasurer may return it;
+- `forms.attach_hint`, `forms.photo_attached` and `fill.attach_stamped`: a photo or a PDF;
+- `treasury.declaration.difference_ok`, `difference_short` and `difference_over` (gallery only).
+
+**Removed:** `common.attach_photo_title`, `announcements.attachment_hint_phone` and `treasury.declaration.counted`.
+
+**The API added these messages:**
+- in `api/lang/en/cuc.php`:
+  - the three notices `period_audit_awaiting`, `period_audit_approved` and `period_audit_returned` (title and body each);
+  - `cuc.errors.church_outside_scope`;
+  - the register's heading `cuc.treasury.register_church` ("CHURCH/COMPANY": the paper's own word; keep it as printed unless the conference prints its register in Luganda);
+- in `api/lang/en/owner.php`: the retention page's `keep`, `kept_effect` and `confirm_kept`. Owners read the portal in English, so these are the last to translate.
+
+**The giver notice placeholder** (`privacy.giver_notice`) changed its English (D101): it now says nothing is removed, and that the system's owners see the giving. It is still a placeholder for the conference's approved text. Translate the approved text when it comes, not the placeholder.

@@ -27,7 +27,13 @@ The owner answered the open questions. On the owner's word (D102), the changes b
 - **The API: built** (8ee4ed3 the contract, 987cae9 the schema and roles, b39cfe2 the API). It covers items 1 to 7, with the backend's choices B22 to B29 accepted (L344).
   - Targeted Pest runs passed: the last, 15 files, 152 tests with 2,842 assertions. `FinalFinishTest` has 8 tests. `composer audit` is clean.
 - **The app: round 1 built** (58a82d4, 291ca29: item 8, the phone upload fix, and the checks of item 9; L343). Round 2 is being built: items 2 and 7 on screen, and the weekly definition's new path in two tests.
-- **Next:** the independent review and its fixes, then the full system test (D85), the final PR (D103) and the owner's test copy.
+- **Built since:**
+  - the app's rounds 2 to 5: the approval screens, the owners' reading screens, the treasurer's marks page, and one church choice for a treasurer of several churches (L345, L346);
+  - the server's part of L346;
+  - both independent reviews and their fixes (L347, L348);
+  - `can.fill` and the treasury demo seeder (L349).
+- **Now (D104):** the owner looks at the system as each user on the test copy (`cuc_v3_e2e_owner`; the web app on `localhost:8140`, the API on `localhost:8040`). The adjustments the owner asks for are built.
+- **Open for the owner:** the cash book's print. It does not fit one A4 landscape page at 8 pt with every fund on (L349.4).
 
 The list:
 1. **The weekly report (`church_weekly`, D97):**

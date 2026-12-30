@@ -141,3 +141,15 @@ The list is in `INTEGRATION_STATUS.md`, "The owner's answers of 30 December: cha
    - `filePart.ts` explains its reliance on the converter's `bytes()` branch;
    - the logo upload is web only, and the phone says so;
    - the auditor's church screen asks the server only when it may open.
+
+**L349. The owner's test copy (D104), the treasury demo data and fill rights.**
+1. **The test copy** is the scratch database `cuc_v3_e2e_owner`. It was built with DatabaseSeeder, then ChurchRegisterSeeder, then DemoDataSeeder (its last step, announcements and applicants, added separately after a time limit cut it off), then `TreasuryDemoSeeder` (9b11d0e).
+   - The API runs on `localhost:8040` and the web app on `localhost:8140`, on this computer only.
+   - Every account that must use the second step is enrolled with one key made for this copy and given to the owner. It is not the e2e suite's public key, and it is written nowhere in the repository.
+   - `cuc_v3` and `cuc_v3_demo` are not touched. One read-only check by the backend ran against `cuc_v3` by mistake: SELECTs only, and it failed on its first treasury query. Nothing was written.
+2. **`TreasuryDemoSeeder`** makes its data through the system's own services, each step on its own date. It refuses production, `DB_URL`, any name outside the scratch rule, a clock before its last step, and a second run.
+   - **Accepted with it:** `treasurer.two@cuc.org` holds the assistant seat at both of its churches, because each church already has a treasurer. The auditor's assignment runs from October 2026 to January 2027. Slips are written as the upload route writes them.
+3. **`can.fill`** (db77b78, Final finish §9) is sent on a report, on the list rows and on My Forms items. It follows the same rule as the save, and the app gates editing on it (L348.6).
+4. **The cash book does not fit one A4 landscape page at 8 pt** with all the funds switched on: 19 funds and local columns plus the receipt total, 21 money columns. It needs about 402 to 434 mm against 269 mm. Today's print keeps inside the page only by breaking names and figures in pieces.
+   - A two-part print fits at 8 pt: part 1 holds the receipt total and the 9 trust funds; part 2 holds the combined funds, camp meeting expense, local offering, the 5 local columns and Combined LCB. Names and receipt numbers repeat on both parts. It takes about one more page per 20 givers.
+   - This is the owner's choice (D9, D97 Q1), asked while the owner looks at the test copy.

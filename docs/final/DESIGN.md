@@ -95,3 +95,17 @@ The list is in `INTEGRATION_STATUS.md`, "The owner's answers of 30 December: cha
    - The choice is remembered on the device for each user, and falls back to the first posting when the remembered church is no longer theirs.
    - Built in round 4.
 5. **The project has no component renderer in Vitest.** The card's gate and the page's read-only panels are checked by reading the source; the church choice and the notice redirect are tested as logic. The full system test views them on screen: the marks page as a treasurer, a returned notice tapped, and the Executive Treasurer's card.
+6. **The server's part (c13d6ae, API_CONTRACT.md Final finish §8).**
+   - `GET /my/forms` gives one item per posted church to a treasurer or assistant of two or more churches, for a church-level treasury form. `reports_due` counts them all.
+   - Every church subject carries `subject.name`.
+   - `GET /submissions` takes `church=`, refused with `403 church_outside_scope` outside the caller's reach.
+   - Access by district, zone or conference never fans out.
+   - Accepted with it:
+     - a retired church still posted shows its started reports, as for a treasurer of one church (L83);
+     - the scope check uses the church's current district;
+     - `grouped=1` ignores `church`.
+7. **The app's choices in round 4 (508777e) are accepted:**
+   - the remembered church is only an id, so it survives sign-out, and is removed when the account is wiped;
+   - a notice for another of the treasurer's churches makes it current;
+   - My Forms is not narrowed to the current church, but its cards name the church for a user with two or more church postings (round 5).
+8. **A stale test fixed:** `Phase9SecondStepTest` expected the second-step roles without `church_auditor`. That role holds `giving.view` since phase 11, so by L238.2 it needs the second step. The code was right; the test also failed on main.

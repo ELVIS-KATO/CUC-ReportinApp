@@ -122,3 +122,22 @@ The list is in `INTEGRATION_STATUS.md`, "The owner's answers of 30 December: cha
 7. **F7 (fixed):** the unused `User::readsAsOwner()` is removed.
 8. **F8 (left as it is):** migration `300003` renames only the English label of `hope_channel`. No Luganda fund label is seeded, and a label the IT admin typed is theirs to keep.
 9. **F9 (fixed):** a test proves the published `church_weekly` fits its pages: the A4 landscape cash book with five local columns, and the portrait declaration (P45, D44).
+
+**L348. The app review's findings, fixed (a6caeb8).**
+1. **The phone's "continue" button keeps its church.** It opens the urgent item's own church (`&church=`), and the fill screen uses that church only when it is one of the user's. Before, a two-church treasurer's overdue week for one church opened the other's.
+2. **The real-API e2e no longer reads a calculated TOTAL BANKINGS** (D97 P58): the slip amount is a literal, and the new mark is checked `awaiting`.
+3. **A refused camera** is reported in the user's language, and never as "server unavailable".
+4. **Sizes are checked before sending:** a file's size is measured when the picker gives none and after a photo is compressed, and a photo is never enlarged. This is not yet tried on a phone.
+5. **The audit queue:**
+   - A decision's error stays at the queue, so a mark that someone else decided first says why it left the list.
+   - Return keeps the typed reason until it succeeds.
+   - An emptied later page steps back.
+   - A decision refreshes the reports lists and the workspace's weekly list.
+6. **A reader of a returned report only reads** (G1). Editing follows the server's `can.fill` (Final finish §9) when it is sent. Without it, editing follows the report's subject against the person's own postings, so an officer, pastor or system owner opening another's returned report gets the read view. My Forms answers no-access to a system owner.
+   - Accepted with it: if a non-filler still has queued changes on the device, the fill screen stays open read-only so they can be discarded.
+   - Accepted with it: until `can.fill` is sent, a holder of the `delegated_user` role counts as a filler except for treasury reports, because `/me` does not carry a delegation's scope.
+7. **The developer gallery** shows no "B No." and no number columns, and shows the cash difference as a warning (L306).
+8. **The nits:**
+   - `filePart.ts` explains its reliance on the converter's `bytes()` branch;
+   - the logo upload is web only, and the phone says so;
+   - the auditor's church screen asks the server only when it may open.

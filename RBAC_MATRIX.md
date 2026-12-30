@@ -25,6 +25,7 @@ Two parts: **today** (phase 0, read from `api/app/Support/Access.php`) and **tar
 | 2026-12-30 | p11 | `auditors.assign` (changed before build, L310.2): an assignment the IT admin makes is pending and grants the auditor nothing until a holder of the `executive_treasurer` role confirms it (`POST /auditor-assignments/{id}/confirm`); it lapses after 7 days. One the Executive Treasurer makes applies at once. So the IT admin alone never opens giving by name. | D2, D51, L310.2, L265.10 |
 | 2026-12-30 | p11 | New role `church_auditor` (created by the IT admin only, never self-registered; second step required; a content role) and twelve permissions (migration `2026_12_30_200006`, and `Access` for new conferences): `givers.view` (treasurer, pastors, officers, auditor), `givers.manage` (treasurer), `givers.merge.confirm` (pastors), `givers.rights.log` (IT admin), `givers.rights.carry_out` (pastors, officers), `treasury.workspace` (officers), `treasury.manage` (Executive Treasurer), `auditors.assign` (IT admin, Executive Treasurer), `audit.findings.raise` (auditor, Executive Treasurer), `audit.findings.answer` (treasurer), `audit.findings.confirm` (pastors), `audit.periods.mark` (auditor). The auditor also holds `giving.view` and `reports.export`. **Scope:** an auditor reads only the treasury reports of the churches of their live assignments (a district assignment covers its churches on each day); `ChurchPolicy::viewGiving` and the givers list allow them there, and every read is audited. The givers list follows D2 exactly as giving does. The IT admin logs giver rights requests and assigns auditors but never sees a giver's record, rows or amounts (D2 over D47, B1). Local church funds: the church's treasurer proposes (`reports.fill.church` plus the church posting), a pastor of the district approves (`reports.sign_off`). | D2, D39, D46, D47, D51, D93, L303, L304, L305, L309, L310 |
 | 2026-12-31 | p11 | No new permission (L315). `auditors.assign`: `POST /auditor-assignments/{id}/end` only shortens an assignment, so the IT admin cannot extend or revive one the Executive Treasurer confirmed; a longer one is a new assignment, pending for the Executive Treasurer. `givers.manage`: `GET /churches/{church}/givers/similar` is for the church's treasurer and assistant only. `audit.periods.mark`: refused while a week of the period is sent and not final. Nothing reopens an audited period: `reports.return` and `reports.sign_off` are refused there (`409 period_audited`). The analysis's audience (L308) is sent to the app as `abilities.treasury_analysis` on `GET /me`. | D2, D51, L310.2, L315 |
+| 2026-12-30 | final | One new permission and three new grants (migrations `2026_12_30_300002` and `300004`, and `Access` for new conferences). **`audit.periods.approve`** (the Executive Treasurer): approve an auditor's "Audited" mark (final) or return it with a reason (the mark and its lock are lifted; the auditor may mark again); `GET /audit/periods` without a church, the queue. The mark locks the period from the moment it is made, while it waits. **System owners read reports** (D101 Q33, L342.3): the `system_owner` role gains `reports.view.all`, `reports.export` and `giving.view`, read-only. A system owner has no conference; on the reading routes only (GET, middleware `owner.reading`, listed in `API_CONTRACT.md` "Final finish" 7) it reads the home conference as an officer does; the stored account never changes. `ChurchPolicy::viewGiving` and the report's giving guard add the system owners to the officers (`Access::GIVING_CONFERENCE_WIDE`); every read of giving by name is audited `giving.view` and sent `no-store` without an `ETag` (G1). Every write stays refused (no write permission; no conference in context on a write route): no fill, edit, request, return, receipt, waiver, sign-off, finding, mark or approval; not the treasury workspace, the givers list, the audit routes or My Forms (B25). The app lock applies (`GET /config` `signed_in`). The IT admin's rule does not change (D69), and the owner portal shows no report content. | D2, D20, D51, D53, D69, D97, D101, L341.7, L341.8, L342.1, L342.3 |
 
 ## Phase 1 grant table (implemented)
 
@@ -39,12 +40,12 @@ SO system owner · IT it admin · Off President, Executive Secretary, Executive 
 | reports.view.zone | | | | | | ✓ | | |
 | reports.view.church | | | | | | | | ✓ |
 | reports.view.seen_by | | | | | ✓ | | | |
-| reports.view.all | | | ✓ | ✓ | | | | |
-| reports.export | | | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| reports.view.all | ✓ (final, read-only) | | ✓ | ✓ | | | | |
+| reports.export | ✓ (final) | | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | reports.edit_submitted, reports.request_edit, reports.sign_off | | | | | | | ✓ | ✓ |
 | reports.return | | | Rec | | Rec | | treasury forms, own district | |
 | reports.mark_received, reports.waive, interventions.decide | | | Rec | | Rec | | | |
-| giving.view | | | ✓ | | | | ✓ | ✓ |
+| giving.view | ✓ (final, read-only) | | ✓ | | | | ✓ | ✓ |
 | treasurers.approve | | | | | | | ✓ | |
 | staff.view | | ✓ | ✓ | | | | | |
 | structure.rename | | ✓ | ✓ | | | | ✓ (own district) | |
@@ -69,6 +70,7 @@ SO system owner · IT it admin · Off President, Executive Secretary, Executive 
 | auditors.assign (p11; the IT admin's wait for the ET's confirmation, L310.2) | | ✓ | ET | | | | | |
 | audit.findings.raise (p11) | | | ET | | | | | |
 | audit.findings.answer (p11) | | | | | | | | ✓ |
+| audit.periods.approve (final) | | | ET | | | | | |
 
 **Church auditor (p11):** `giving.view`, `reports.export`, `givers.view`, `audit.findings.raise`, `audit.periods.mark`, within the churches of their live assignments only.
 
@@ -76,7 +78,9 @@ OA grants are a ceiling: each live `officer_assistants` row narrows them to its 
 
 An account with a temporary password (D76) holds none of the grants above until it replaces it.
 
-Per-member giving is further limited by `ChurchPolicy::viewGiving` (current church posting at that church, current pastorate of its district, or an officer); every allowed read is audited (`giving.view`).
+Per-member giving is further limited by `ChurchPolicy::viewGiving` (current church posting at that church, current pastorate of its district, an officer, a system owner (final finish, read-only), or an auditor assigned to the church); every allowed read is audited (`giving.view`).
+
+**System owners (final finish, D101 Q33, L342.3)** hold `reports.view.all`, `reports.export` and `giving.view` on their global role. They have no conference of their own: on a reading route (GET, `owner.reading`) they read the home conference (the first active one that is not the demo, D6), as an officer does. Write routes see no conference for them and refuse (`403` or `404`). They never fill, edit, sign off, return, raise or answer a finding, mark or approve.
 
 ## Today (phase 0)
 
@@ -117,11 +121,11 @@ Legend: ✓ granted. "Officers" = President and Executive Treasurer (identical);
 | Church treasurer | Own church | Weekly cash book, cash declaration, givers list, sign-off | Other churches | D1, D32, D39 |
 | Departmental director (posting) | Own department's reports, zone summaries, statistics | Announcements; request forms; Union exports; return reports (Q44) | Per-member giving; editing reports | D2, D7, D27, D40, D41 |
 | President / Exec. Secretary / Exec. Treasurer | Everything, routed reports, per-member giving (audited), read-only staff list | Return, mark received (Q44), edit church/district names and types, announcements | Any user-management or admin action; editing reports | D2, D19, D21, D29 |
-| Executive Treasurer (extra) | Read-only copy of every church's weekly report; ledgers, reconciliation, exceptions | Findings to treasurers; assign auditors | Editing church records | D39, D51 |
+| Executive Treasurer (extra) | Read-only copy of every church's weekly report; ledgers, reconciliation, exceptions; the auditors' marks awaiting her (final finish) | Findings to treasurers; assign auditors; approve or return an "Audited" mark (final finish, L342.1) | Editing church records | D39, D51, D97 |
 | Church auditor | Assigned churches incl. per-member giving | Findings, mark period audited | Editing records | D51 |
 | IT admin | Accounts, structure, settings, form builder, edit requests, security, backups, audit, system status, the support log — never report content or giving outside an audited intervention | Everything in the console | Read reports (send rules and reporting policy ARE IT admin settings, D33) | D19, D29, D33–D35, D43 |
-| System owner | Owner portal: health, logs, audit, platform info, the backups list and its sealed files (L262.1) — no report content | Create/approve IT admins; maintenance; record restore tests (L242.5, L262.1) | Report content, per-member giving; starting a backup | D20, D37, D48 |
+| System owner | Owner portal: health, logs, audit, platform info, the backups list and its sealed files (L262.1), no report content there; in the app (final finish, D101 Q33): every report of the home conference, per-member giving included, read-only and audited | Create/approve IT admins; maintenance; record restore tests (L242.5, L262.1) | Filling, editing, signing off, returning or auditing reports; the treasury workspace and the givers list; starting a backup | D20, D37, D48, D101 |
 
-**Per-member giving (D2)** is readable only by: the church's treasurer, the district pastor and associates of that district, the officers, and auditors assigned to that church. Every read is audited. Nobody else, whatever "Seen by" ticks say (D27).
+**Per-member giving (D2)** is readable only by: the church's treasurer, the district pastor and associates of that district, the officers, the system owners (read-only, final finish, D101 Q33), and auditors assigned to that church. Every read is audited. Nobody else, whatever "Seen by" ticks say (D27).
 
 **Second sign-in step (D46, L238.2)** required for: system owners, IT admin, the three officers (the Executive Treasurer among them), and every role that can see per-member giving (`giving.view`: district and associate pastors, church treasurers and assistants, auditors in phase 11), plus the roles the conference adds in `security.second_step_extra_roles`. Implemented in phase 9 (`App\Services\Auth\SecondStep`); until an account that needs it has set it up, it can only enrol, change its password and sign out.

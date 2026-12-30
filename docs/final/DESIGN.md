@@ -44,3 +44,14 @@ The list is in `INTEGRATION_STATUS.md`, "The owner's answers of 30 December: cha
    - **The declaration's check:** Trust + Local = TOTAL CASH, the notes-and-coins table only, at the same severity L306.1 has today. The check that cash + foreign + cheques = TOTAL BANKINGS is removed. TOTAL BANKINGS is the amount deposited, as written, and checked against nothing.
 5. **The offering figure (D99).** Where one "offering" figure is summed (the treasury dashboard figures, the roll-ups of L307, the church figures), it is every fund except `tithe`: trust offerings, combined funds, local funds and the church-named local columns.
 6. **Retention (D101).** `privacy.retention` defaults to `giving_rows: {years: 5, action: keep}`. The years record the owner's "we count 5 years". While the action is `keep`, the monthly job removes nothing and says so in its report. The portal page shows "Kept: nothing is removed", and its confirm page explains that confirming changes nothing while the action is "keep". A conference that already stored a different value keeps it, but the seeded default changes.
+
+**L343. The app's first round (58a82d4, 291ca29).**
+1. **Phone uploads were broken, and are fixed.** In SDK 58 the global `fetch` on a phone is `expo/fetch`, which refuses React Native's `{uri, name, type}` form part. Report attachments, deposit slips, paper scans and announcement files all used it. `app/src/lib/filePart.ts` now reads the file from the device and sends a real file part, and a test runs Expo's own converter on both shapes. It was never tried on a device, so the full system test uploads a photo and a PDF from a new Android build (`expo-document-picker` has native code).
+2. **One picker for PDFs and photos** (`features/files/pick.ts`, with the API's rules in `features/files/rules.ts`: JPEG, PNG or PDF, at most 5 MB). `expo-document-picker` 58.0.5 measured 112,870 bytes in 71 files, with no dependencies (D102). The logo stays images only.
+3. **The app's small choices are accepted:**
+   - Android's chooser shows at most three buttons, so with camera, library and PDF it has no Cancel button; Back or a tap outside cancels.
+   - Characters `expo/fetch` would percent-encode become `_` in a phone file's name.
+   - The app checks the type and size before sending, on the web too. The server still checks.
+   - A file with no type counts as a PDF when its name ends in `.pdf`, and the server checks its content.
+4. **The two checks of D97 pass by reading the code:** a giver entered on an earlier Sabbath is offered from the second letter typed (P52), and a treasurer of one church gets the date, church and district without choosing (P55). Both are run in the full system test.
+5. **`npm audit --omit=dev` reports 11 findings (8 moderate, 3 high),** none from the new library. The full system test looks at each, and fixes any that a safe update closes.

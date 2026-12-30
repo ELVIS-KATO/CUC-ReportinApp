@@ -267,6 +267,10 @@ Copy these into `DECISIONS.md` in phase 0 as D1 to D14. Do not ask them again. A
   - The owner's leave covers merging the final finish's pull requests once they pass review and the full test. The rule that the Lead never merges its own pull requests returns after that.
 - **D104 (30 December 2026, evening). The owner looks at the system before the full system test.** The owner said: "first leave the full system test for now, i want to run the system, see how each user looks, then see if we need to have some adjustments, then in the end, we run the full system check".
   - The order of D103 changes: the review fixes of the final finish land, then the Lead runs a test copy (a scratch database with demo data, the API and the web app on this computer, a sign-in for each role). The owner tries each user, and the adjustments the owner asks for are built. The full system test (D85) runs last, and the final pull request is merged after it.
+- **D105 (31 December 2026). The weekly cash book prints in two parts on A4 landscape.** With every fund on, the cash book (21 money columns) does not fit one A4 landscape page at 8 pt (L349.4). The owner chose the Lead's suggestion ("i go with your suggestion") over A3 or switching funds off:
+  - part 1 holds the trust funds and the receipt total; part 2 holds the combined funds, the camp meeting expense, the local offering and the church's own columns;
+  - each giver's date, receipt number and name repeat on both parts;
+  - the print stays at 8 pt or more, on A4 landscape (D97 Q1).
 
 ## Lead decisions (D84), pending the owner's review
 

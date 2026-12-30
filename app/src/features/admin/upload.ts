@@ -2,15 +2,16 @@ import { Platform } from 'react-native';
 
 import { API_BASE, assertSameSession, refusedError, tokenRefused, transfer } from '../../lib/api';
 import { appHeaders } from '../../lib/appHeaders';
+import { filePart, type FileToSend } from '../../lib/filePart';
 import { getToken } from '../../lib/storage';
 import { getOwner } from '../../offline/owner';
 
 /** Multipart POST for admin uploads (logo, church CSV import). */
-export async function postFile<T>(path: string, field: string, file: File | { uri: string; name: string; type: string }, extra: Record<string, string> = {}): Promise<T> {
+export async function postFile<T>(path: string, field: string, file: FileToSend, extra: Record<string, string> = {}): Promise<T> {
   const sender = getOwner();
   const token = await getToken();
   const body = new FormData();
-  body.append(field, file as unknown as Blob);
+  body.append(field, await filePart(file));
   for (const [k, v] of Object.entries(extra)) body.append(k, v);
 
   const { res, json } = await transfer(async (signal) => {

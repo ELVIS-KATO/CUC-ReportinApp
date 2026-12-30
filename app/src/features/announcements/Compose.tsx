@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { FontSize, Fonts } from '../../constants/theme';
@@ -79,7 +79,7 @@ export function ComposeForm({ row, onDone }: { row?: SentAnnouncement; onDone?: 
             <NeuButton title={t('announcements.remove_attachment')} variant="ghost" size="sm" onPress={() => { setPicked(null); if (row?.attachment) setRemoved(true); }} />
           ) : null}
         </View>
-        <Text style={[styles.note, { color: theme.textSoft }]}>{t(Platform.OS === 'web' ? 'announcements.attachment_hint' : 'announcements.attachment_hint_phone')}</Text>
+        <Text style={[styles.note, { color: theme.textSoft }]}>{t('announcements.attachment_hint')}</Text>
       </View>
       {error ? <InlineMessage kind="error">{error}</InlineMessage> : null}
       {done ? <InlineMessage kind="ok">{done}</InlineMessage> : null}

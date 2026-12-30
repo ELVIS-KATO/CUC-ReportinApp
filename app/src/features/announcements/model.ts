@@ -62,13 +62,7 @@ export function sentActions(row: Pick<SentAnnouncement, 'can'>): SentAction[] {
 
 export const TITLE_MAX = 200;
 export const BODY_MAX = 5000;
-export const ATTACHMENT_TYPES = 'application/pdf,image/jpeg,image/png';
-export const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
-
-export function attachmentProblem(file: { type: string; size: number }): 'type' | 'size' | null {
-  if (!ATTACHMENT_TYPES.split(',').includes(file.type)) return 'type';
-  return file.size > MAX_ATTACHMENT_BYTES ? 'size' : null;
-}
+export { ATTACHMENT_TYPES, attachmentProblem, MAX_ATTACHMENT_BYTES } from '../files/rules';
 
 export type ComposeState = { title: string; body: string; audience: Audience | null };
 

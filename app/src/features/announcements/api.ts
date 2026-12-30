@@ -1,11 +1,10 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Platform } from 'react-native';
 
-import { api, ApiError } from '../../lib/api';
-import { compressPhoto } from '../../lib/image';
-import { pickFileWeb, postFile } from '../admin/upload';
+import { api } from '../../lib/api';
+import { postFile } from '../admin/upload';
+import { pickFile, type PickedFile } from '../files/pick';
 import {
-  ATTACHMENT_TYPES, attachmentProblem, createFields, multipartFields, updateFields,
+  createFields, multipartFields, updateFields,
   type ComposeState, type InboxAnnouncement, type SentAnnouncement, type SentAction,
 } from './model';
 
@@ -49,25 +48,13 @@ export function useSent(page: number) {
   });
 }
 
-/** A chosen file: a browser File, or a photo on a phone (there is no document picker, so only photos there). */
-export type Picked = { file: File | { uri: string; name: string; type: string }; name: string };
+/** A chosen file and the name to show for it. */
+export type Picked = { file: PickedFile; name: string };
 
-/** Picks the attachment; null when cancelled. Throws `invalid_file` or `file_too_large`. */
+/** Picks the attachment (a photo from the library or a PDF on a phone); null when cancelled. */
 export async function pickAttachment(): Promise<Picked | null> {
-  if (Platform.OS === 'web') {
-    const file = await pickFileWeb(ATTACHMENT_TYPES);
-    if (!file) return null;
-    const problem = attachmentProblem(file);
-    if (problem) throw new ApiError(422, problem === 'type' ? 'invalid_file' : 'file_too_large', 'File not accepted');
-    return { file, name: file.name };
-  }
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const ImagePicker = require('expo-image-picker') as typeof import('expo-image-picker');
-  const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8, allowsEditing: false });
-  if (result.canceled || !result.assets[0]) return null;
-  const photo = await compressPhoto(result.assets[0].uri, 2000, 0.75);
-  const name = photo.uri.split('/').pop() ?? 'photo.jpg';
-  return { file: { uri: photo.uri, name, type: 'image/jpeg' }, name };
+  const file = await pickFile({ sources: ['library', 'pdf'], maxWidth: 2000, quality: 0.75 });
+  return file ? { file, name: file.name } : null;
 }
 
 const useRefresh = () => {

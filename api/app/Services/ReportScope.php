@@ -553,6 +553,26 @@ final class ReportScope
     }
 
     /**
+     * L346: may this user filter the reports by this church? As seesDistricts: those who see every
+     * report may name any id (an unknown one finds nothing); anyone else a church of their current
+     * church postings or a church whose district they see. An unknown id, or another conference's
+     * church (the tenant scope), is not seen.
+     */
+    public static function seesChurch(User $user, int $churchId): bool
+    {
+        if ($user->hasPermissionTo('reports.view.all') || $user->hasPermissionTo('reports.view.seen_by')
+            || self::activeDelegations($user)->contains(fn (Delegation $d) => $d->scope_type === 'conference')) {
+            return true;
+        }
+        if ($user->currentChurchIds()->contains($churchId)) {
+            return true;
+        }
+        $districtId = Church::query()->withTrashed()->whereKey($churchId)->value('district_id');
+
+        return $districtId !== null && self::seesDistricts($user, [(int) $districtId]);
+    }
+
+    /**
      * The statuses of a `status` filter: one word or a comma list (L183), trimmed, without blanks.
      *
      * @return list<string>

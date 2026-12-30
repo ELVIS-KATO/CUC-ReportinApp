@@ -53,6 +53,12 @@ final class MyFormsList
     /** "form_id|period_id|district_id" of the monthly reports sent or waived (the send gates' inputs). */
     private array $done = [];
 
+    /** L346: the churches of the caller's current church postings, by name, read once (null until read). */
+    private ?Collection $postedChurches = null;
+
+    /** By church id: the name of every church subject listed (L346), read with the treasury starts. */
+    private array $churchNames = [];
+
     private function __construct(private readonly User $user, private readonly string $today)
     {
         $this->monthlyForms = collect();
@@ -82,10 +88,13 @@ final class MyFormsList
                 if (! ReportScope::canFill($this->user, $form, $level)) {
                     continue;
                 }
-                try {
-                    $entries[] = [$form, SubmissionService::subjectFor($this->user, $form, $level), $level];
-                } catch (AppException) {
-                    continue; // canFill passed but no subject: nothing to report on
+                // L346: a person posted to several churches fills a treasury form for each of them.
+                foreach ($this->fannedChurchIds($form, $level) ?? [null] as $churchId) {
+                    try {
+                        $entries[] = [$form, SubmissionService::subjectFor($this->user, $form, $level, $churchId), $level];
+                    } catch (AppException) {
+                        continue; // canFill passed but no subject: nothing to report on
+                    }
                 }
             }
         }
@@ -226,6 +235,37 @@ final class MyFormsList
     }
 
     /**
+     * L346: the churches a church-level form is listed for one by one, in name order: a treasury
+     * form's subjects are the caller's church postings (SubmissionService::subjectFor), so a person
+     * posted to two or more churches fills it for each. Null when the form is not filled through
+     * church postings or the caller holds one (or none): the one subject of subjectFor's default
+     * then, unchanged. Access by district, zone or conference never fans out. The churches are read
+     * once for the list with their districts and handed to subjectFor's memo (no query per church).
+     *
+     * @return list<int>|null
+     */
+    private function fannedChurchIds(Form $form, string $level): ?array
+    {
+        if ($level !== 'church' || $form->filler !== 'treasury') {
+            return null;
+        }
+        $posted = $this->user->currentChurchIds();
+        if ($posted->count() < 2) {
+            return null;
+        }
+        if ($this->postedChurches === null) {
+            // subjectFor's own read (the tenant scope, live churches), for all of them at once.
+            $this->postedChurches = Church::query()->with('district')->whereIn('id', $posted->all())
+                ->orderBy('name')->orderBy('id')->get();
+            foreach ($this->postedChurches as $church) {
+                $this->user->rememberPosting('church:'.$church->id, fn () => $church);
+            }
+        }
+
+        return $this->postedChurches->map(fn (Church $c) => (int) $c->id)->values()->all();
+    }
+
+    /**
      * L319.2: the audited periods of the churches a treasury form is listed for, by church id (one query).
      *
      * @param  list<array{0: Form, 1: array<string, mixed>}>  $wanted
@@ -242,20 +282,24 @@ final class MyFormsList
 
     /**
      * L316.1.4: `treasury_live_from` of the churches a treasury form is listed for, by church id
-     * (one query; a church without the date has no entry).
+     * (a church without the date has no entry). The same query reads the name of every church
+     * subject into $this->churchNames (L346: `subject.name`), so the list makes one church query.
      *
      * @param  list<array{0: Form, 1: array<string, mixed>}>  $wanted
      * @return array<int, string>
      */
     private function treasuryStarts(array $wanted): array
     {
-        $ids = collect($wanted)->filter(fn ($w) => $w[0]->filler === 'treasury' && $w[1]['subject_type'] === 'church' && ! empty($w[1]['church_id']))
+        $ids = collect($wanted)->filter(fn ($w) => $w[1]['subject_type'] === 'church' && ! empty($w[1]['church_id']))
             ->map(fn ($w) => (int) $w[1]['church_id'])->unique()->values()->all();
         if ($ids === []) {
             return [];
         }
+        $churches = Church::query()->withTrashed()->whereIn('id', $ids)->get(['id', 'name', 'treasury_live_from']);
+        $this->churchNames = $churches->mapWithKeys(fn (Church $c) => [(int) $c->id => (string) $c->name])->all();
 
-        return Church::query()->withTrashed()->whereIn('id', $ids)->whereNotNull('treasury_live_from')->get(['id', 'treasury_live_from'])
+        // Only a treasury form's subjects take the bound (the caller checks the form's filler).
+        return $churches->filter(fn (Church $c) => $c->treasury_live_from !== null)
             ->mapWithKeys(fn (Church $c) => [(int) $c->id => $c->treasury_live_from->toDateString()])->all();
     }
 
@@ -381,7 +425,8 @@ final class MyFormsList
                 'goes_to' => $form->department?->name ?? 'Officers',
             ],
             'department' => self::departmentOf($form->department),
-            // L185: the app lists zone-level reports only in the zone view.
+            // L185: the app lists zone-level reports only in the zone view. L346: a church subject
+            // names its church, so the cards of a treasurer of several churches can be told apart.
             'subject' => [
                 'type' => $subject['subject_type'],
                 'id' => match ($subject['subject_type']) {
@@ -389,7 +434,7 @@ final class MyFormsList
                     'zone' => $subject['zone_id'],
                     default => $subject['district_id'],
                 },
-            ],
+            ] + ($subject['subject_type'] === 'church' ? ['name' => $this->churchNames[(int) $subject['church_id']] ?? null] : []),
             'period' => [
                 'id' => $period->id,
                 'label' => $period->label,

@@ -347,6 +347,8 @@ class SubmissionController extends Controller
             'zone' => ['nullable', 'integer'],
             // L191: one district id or a comma list (`12,15`), each one the caller sees.
             'district' => ['nullable', 'string', 'max:500', 'regex:/^\d+(,\d+)*$/'],
+            // L346: one church the caller sees (the list and its month strip; `grouped` is by district).
+            'church' => ['nullable', 'integer', 'min:1'],
             // L183: one status or a comma list (`submitted,returned`), each a known one.
             'status' => ['nullable', 'string', 'max:100', 'regex:/^('.self::STATUS_WORDS.')(,('.self::STATUS_WORDS.'))*$/'],
             'late' => ['nullable', 'boolean'],
@@ -366,6 +368,9 @@ class SubmissionController extends Controller
             // L191 (as F3): a district outside the caller's view is refused, not answered with an empty list.
             abort_unless(ReportScope::seesDistricts($request->user(), ReportScope::districtList($request->query('district'))),
                 403, __('cuc.errors.district_outside_scope'));
+            // L346: a church outside the caller's view is refused the same way.
+            abort_unless(! $request->filled('church') || ReportScope::seesChurch($request->user(), (int) $request->query('church')),
+                403, __('cuc.errors.church_outside_scope'));
 
             return $this->list($request);
         });
@@ -377,6 +382,8 @@ class SubmissionController extends Controller
         if ($request->boolean('grouped')) {
             return $this->grouped($request, $filters);
         }
+        // L346: the list (and its month strip) narrows to one church; the grouped tree ignores it.
+        $filters += $request->filled('church') ? ['church' => (int) $request->query('church')] : [];
         $this->rejectRosterStatus($filters);
 
         $query = ReportScope::filteredSubmissionsQuery($request->user(), $filters);

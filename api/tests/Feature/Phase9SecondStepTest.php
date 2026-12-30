@@ -81,9 +81,10 @@ dataset('p9 required roles', [
 // ---------------------------------------------------------------- who must use it (L238.2)
 
 test('the second step is required for the always roles and every giving.view role, and for nobody else by default', function () {
+    // Phase 11 (L310): the church auditor reads giving, so it needs the second step too.
     expect(SecondStep::requiredRoles())->toEqualCanonicalizing([
         Access::SYSTEM_OWNER, Access::IT_ADMIN, Access::PRESIDENT, Access::EXECUTIVE_SECRETARY, Access::EXECUTIVE_TREASURER,
-        Access::DISTRICT_PASTOR, Access::ASSOCIATE_PASTOR, Access::CHURCH_TREASURER,
+        Access::DISTRICT_PASTOR, Access::ASSOCIATE_PASTOR, Access::CHURCH_TREASURER, Access::CHURCH_AUDITOR,
     ]);
     foreach (SecondStep::EXTRA_ROLE_OPTIONS as $role) {
         expect(SecondStep::requiredFor(($this->account)($role)))->toBeFalse("{$role} is not required by default");

@@ -98,11 +98,11 @@ function ffnGiver(Church $church, User $treasurer, string $name, string $gender 
     ]));
 }
 
-/** Draft, save and send one Sabbath with these cash-book rows (warnings acknowledged). */
-function ffnSend(User $treasurer, Form $form, string $sabbath, array $cashBook): Submission
+/** Draft, save and send one Sabbath with these cash-book rows (warnings acknowledged); $churchId for a treasurer of several. */
+function ffnSend(User $treasurer, Form $form, string $sabbath, array $cashBook, ?int $churchId = null): Submission
 {
-    return ffnIn(function () use ($treasurer, $form, $sabbath, $cashBook) {
-        $draft = SubmissionService::draft($treasurer, $form, ffnSabbath($sabbath));
+    return ffnIn(function () use ($treasurer, $form, $sabbath, $cashBook, $churchId) {
+        $draft = SubmissionService::draft($treasurer, $form, ffnSabbath($sabbath), $churchId);
         SubmissionService::saveDraft($draft, ['cash_book' => $cashBook, 'statement' => ['brought_forward' => 0, 'less_payment' => 0]], [], $treasurer);
         $warnings = array_column(array_filter(SubmissionService::preview($draft->refresh())['violations'], fn ($v) => $v['severity'] === 'warning'), 'id');
 
@@ -627,4 +627,89 @@ test('a system owner reads the home conference\'s zones and districts and a chur
     app(PermissionRegistrar::class)->forgetCachedPermissions();
     $this->getJson('/api/v1/directory/org', ffnH($owner->fresh()))->assertOk()->assertExactJson(['zones' => []]);
     $this->getJson("/api/v1/churches/{$church->id}/local-funds", ffnH($owner->fresh()))->assertNotFound();
+});
+
+test('a treasurer of two churches gets each church\'s weekly reports in My Forms and in reports due; one church and a pastor are unchanged (L346)', function () {
+    /** @var TestCase $this */
+    [$alpha, $both, $pastor, $form] = ffnSetup('Alpha Church');
+    $beta = ffnIn(fn () => Church::query()->create(['district_id' => $alpha->district_id, 'name' => 'Beta Church', 'type' => 'organised']));
+    ffnPost($both, $beta);
+    $solo = $this->makeUser(Access::CHURCH_TREASURER);
+    ffnPost($solo, $alpha);
+    $week = ffnSabbath('2026-11-07');
+    [$alphaDraft, $betaDraft] = ffnIn(fn () => [SubmissionService::draft($both, $form, $week, $alpha->id), SubmissionService::draft($both, $form, $week, $beta->id)]);
+    // Beta's November is audited: its started week is closed (L319.2), Alpha's is not.
+    ffnIn(fn () => AuditedPeriod::query()->create(['church_id' => $beta->id, 'period_id' => ffnMonth('2026-11-01')->id,
+        'starts_on' => '2026-11-01', 'ends_on' => '2026-11-10', 'auditor_id' => $pastor->id, 'audited_at' => now()]));
+
+    $weekly = fn (User $u) => collect($this->getJson('/api/v1/my/forms', ffnH($u))->assertOk()->json('data'))->where('form.key', 'church_weekly')->values();
+    $mine = $weekly($both);
+    $of = fn (Church $c, int $periodId) => $mine->filter(fn ($i) => $i['subject']['id'] === $c->id && $i['period']['id'] === $periodId)->values();
+    expect($of($alpha, $week->id))->toHaveCount(1)->and($of($beta, $week->id))->toHaveCount(1)
+        ->and($of($alpha, $week->id)[0]['subject'])->toBe(['type' => 'church', 'id' => $alpha->id, 'name' => 'Alpha Church'])
+        ->and($of($alpha, $week->id)[0]['submission_id'])->toBe($alphaDraft->id)->and($of($alpha, $week->id)[0]['closed'])->toBeNull()
+        ->and($of($beta, $week->id)[0]['subject'])->toBe(['type' => 'church', 'id' => $beta->id, 'name' => 'Beta Church'])
+        ->and($of($beta, $week->id)[0]['submission_id'])->toBe($betaDraft->id)->and($of($beta, $week->id)[0]['closed'])->toBe('period_audited');
+    // The current week, for each church, with nothing started; one item per church and period, no other church.
+    $current = $mine->firstWhere('submission_id', null)['period']['id'];
+    expect($of($alpha, $current))->toHaveCount(1)->and($of($beta, $current))->toHaveCount(1)
+        ->and($mine->pluck('subject.id')->unique()->sort()->values()->all())->toBe(collect([$alpha->id, $beta->id])->sort()->values()->all())
+        ->and($mine->map(fn ($i) => $i['subject']['id'].'|'.$i['period']['id'])->duplicates()->all())->toBe([]);
+
+    // Reports due counts both churches' unsent weeks, and not the closed one.
+    $due = fn (User $u) => collect($this->getJson('/api/v1/me/summary', ffnH($u))->assertOk()->json('tiles'))->firstWhere('key', 'reports_due')['value'];
+    $open = $mine->filter(fn ($i) => $i['display_status'] !== 'submitted' && $i['closed'] === null);
+    expect($due($both))->toBe($open->count())->and($open->pluck('subject.id')->unique()->count())->toBe(2);
+
+    // One church: its own weeks as before, now with the church's name; the draft is the church's, whoever started it.
+    $soloItems = $weekly($solo);
+    expect($soloItems)->not->toBeEmpty()->and($soloItems->pluck('subject')->unique()->values()->all())->toBe([['type' => 'church', 'id' => $alpha->id, 'name' => 'Alpha Church']])
+        ->and($soloItems->firstWhere('period.id', $week->id)['submission_id'])->toBe($alphaDraft->id)
+        ->and($due($solo))->toBeLessThan($due($both));
+
+    // A pastor fills by district: one subject per form and period, no church fan-out, no name.
+    $pastorItems = collect($this->getJson('/api/v1/my/forms', ffnH($pastor))->assertOk()->json('data'));
+    expect($pastorItems)->not->toBeEmpty()->and($pastorItems->pluck('subject.type')->unique()->values()->all())->toBe(['district'])
+        ->and($pastorItems->pluck('subject.id')->unique()->values()->all())->toBe([$alpha->district_id])
+        ->and($pastorItems->contains(fn ($i) => array_key_exists('name', $i['subject'])))->toBeFalse()
+        ->and($pastorItems->map(fn ($i) => $i['form']['key'].'|'.$i['period']['id'])->duplicates()->all())->toBe([]);
+});
+
+test('the reports list narrows to one church and refuses a church outside the caller\'s view, as the district filter does (L346)', function () {
+    /** @var TestCase $this */
+    [$alpha, $both, , $form] = ffnSetup('Gamma Church');
+    $beta = ffnIn(fn () => Church::query()->create(['district_id' => $alpha->district_id, 'name' => 'Delta Church', 'type' => 'organised']));
+    ffnPost($both, $beta);
+    $sentAlpha = ffnSend($both, $form, '2026-10-31', [['giver' => ['loose' => true], 'receipt_no' => 1, 'fund_tithe' => 100]], $alpha->id);
+    $sentBeta = ffnSend($both, $form, '2026-10-31', [['giver' => ['loose' => true], 'receipt_no' => 1, 'fund_tithe' => 200]], $beta->id);
+    $elsewhere = ffnIn(fn () => Church::query()->create(['district_id' => District::query()->where('id', '!=', $alpha->district_id)->value('id'), 'name' => 'Elsewhere Church', 'type' => 'organised']));
+    $other = Conference::query()->create(['name' => 'Other Conference L346', 'slug' => 'other-l346']);
+    $otherChurch = app(CurrentConference::class)->within($other->id, function () {
+        $zone = Zone::query()->create(['code' => 'OZL', 'name' => 'Other Zone L346', 'type' => 'zone', 'sort' => 1]);
+        $district = District::query()->create(['zone_id' => $zone->id, 'name' => 'Other District L346']);
+
+        return Church::query()->create(['district_id' => $district->id, 'name' => 'Other Church L346', 'type' => 'organised']);
+    });
+    $officer = $this->makeUser(Access::EXECUTIVE_SECRETARY);
+    $list = fn (User $u, string $query) => $this->getJson("/api/v1/submissions?form=church_weekly&{$query}", ffnH($u));
+
+    // The treasurer: each church's reports, and both without the filter.
+    $ids = fn ($r) => collect($r->assertOk()->json('data'))->pluck('id')->all();
+    expect($ids($list($both, "church={$alpha->id}")))->toBe([$sentAlpha->id])
+        ->and($ids($list($both, "church={$beta->id}")))->toBe([$sentBeta->id])
+        ->and($ids($list($both, '')))->toContain($sentAlpha->id)->toContain($sentBeta->id)
+        ->and(collect($list($both, "church={$alpha->id}")->json('data'))->pluck('church_id')->unique()->all())->toBe([$alpha->id]);
+    // A church of another district, another conference's church and an unknown id are refused to them.
+    foreach ([$elsewhere->id, $otherChurch->id, 999999] as $id) {
+        $list($both, "church={$id}")->assertForbidden()->assertJsonPath('error.code', 'forbidden')->assertJsonPath('error.message', 'This church is outside your scope.');
+    }
+    // An officer sees every church: any id narrows, and one that is not theirs to see finds nothing.
+    expect($ids($list($officer, "church={$beta->id}")))->toBe([$sentBeta->id])
+        ->and($ids($list($officer, "church={$otherChurch->id}")))->toBe([])
+        ->and($ids($list($officer, 'church=999999')))->toBe([]);
+    // The month strip counts the same rows.
+    expect(array_sum($list($officer, "church={$alpha->id}&year=2026")->assertOk()->json('meta.months')))->toBe(1);
+    // Not an id: refused.
+    $list($officer, 'church=abc')->assertStatus(422)->assertJsonPath('error.code', 'validation_failed');
+    $list($officer, 'church=0')->assertStatus(422)->assertJsonPath('error.code', 'validation_failed');
 });

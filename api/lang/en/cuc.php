@@ -56,6 +56,7 @@ return [
         'already_waived' => 'This report has already been waived for that period.',
         // L234.5: messages that were written in the controllers.
         'district_outside_scope' => 'This district is outside your scope.',
+        'church_outside_scope' => 'This church is outside your scope.',
         'report_outside_scope' => 'This report is outside your scope.',
         'roster_needs_unit' => 'Choose unit=mine, unit=received or a department.',
         'own_district_register' => 'You can only maintain the register of your own district.',

@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { useAuth } from '../../../lib/auth';
+import { useCurrentChurch } from '../../../lib/CurrentChurchProvider';
 import { useConfDate } from '../../../lib/useConfDate';
 import { useTerms } from '../../../i18n/useTerms';
 import { KpiCard } from '../../../ui/KpiCard';
@@ -12,22 +12,22 @@ import { Screen } from '../../../ui/Screen';
 import { EmptyState, LoadNotice, SkeletonBlock } from '../../../ui/states';
 import { label, type Submission } from '../../forms/types';
 import { useFindings, useLocalFunds } from './api';
+import { ChurchPicker } from './ChurchPicker';
 import { FindingsList } from './FindingsList';
-import { localColumnLabel, summariseWeek, treasurerChurch } from './model';
+import { localColumnLabel, summariseWeek } from './model';
 import { Line, Notice, Pair, Panel, Pill, useAmount } from './parts';
 import { useWeekReport } from './useWeek';
 
 /** The church treasurer's Home (L311): this week's status, totals by fund, reminders and the sign-off. */
 export function TreasurerHome() {
-  const { user } = useAuth();
   const { t } = useTranslation();
   const terms = useTerms();
   const cd = useConfDate();
   const { currency, money } = useAmount();
-  const church = treasurerChurch(user);
+  const { church, multi } = useCurrentChurch();
   const { list, week, submission } = useWeekReport();
   const funds = useLocalFunds(church?.id);
-  const findings = useFindings({ status: 'open' });
+  const findings = useFindings(multi ? { status: 'open', church: church?.id } : { status: 'open' });
   const report = submission.data;
   const summary = report ? summariseWeek(report.definition, report.answers) : null;
   const status = weekState(report, week?.submission_id ?? null);
@@ -39,6 +39,7 @@ export function TreasurerHome() {
   return (
     <Screen>
       <PageHeader title={t('p11.home.title')} description={church ? `${terms.level('church')}: ${church.name}` : undefined} />
+      <ChurchPicker />
       <LoadNotice of={[list]} />
       {list.isLoading ? <SkeletonBlock lines={5} /> : null}
       {!list.isLoading && !week ? <EmptyState title={t('p11.home.no_week_title')} hint={t('p11.home.no_week_hint')} /> : null}

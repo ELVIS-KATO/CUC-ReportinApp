@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next';
 
 import { mayOpen } from '../../../lib/adminAccess';
 import { useAuth } from '../../../lib/auth';
+import { useCurrentChurch } from '../../../lib/CurrentChurchProvider';
+import { useChurchDescription } from './ChurchPicker';
 import { Combobox } from '../../../ui/Combobox';
 import { DataTable, type DataColumn } from '../../../ui/DataTable';
 import { Modal } from '../../../ui/Modal';
@@ -17,14 +19,21 @@ import { LoadNotice, SkeletonBlock } from '../../../ui/states';
 import { useGivers, useLocalFunds, useMerges, useProposeLocalFund, useProposeMerge, useRenameLocalFund, useDecideLocalFund, useUpdateGiver } from './api';
 import { AddGiverForm } from './GiverDialogs';
 import { MergeList } from './MergeList';
-import { maySeeGiverNames, mayProposeMerges, treasurerChurch, pendingMerge, type Giver, type LocalFund } from './model';
+import { maySeeGiverNames, mayProposeMerges, pendingMerge, type Giver, type LocalFund } from './model';
 import { Line, Panel, Pill, useErrorText, NoAccess } from './parts';
 
 /** Givers (L303): the church's list, new givers with the notice, corrections, merge proposals and the church's local funds. */
 export function GiversScreen() {
+  const { church } = useCurrentChurch();
+  // Another church: the search, the page and any open dialog are dropped with the list.
+  return <ChurchGivers key={church?.id ?? 0} />;
+}
+
+function ChurchGivers() {
   const { user, can } = useAuth();
+  const { church } = useCurrentChurch();
+  const describe = useChurchDescription();
   const { t } = useTranslation();
-  const church = treasurerChurch(user);
   const allowed = !!user && maySeeGiverNames(user.roles, can) && mayOpen('/treasury', can);
   const manage = !!user && mayProposeMerges(user.roles, can);
   const [text, setText] = useState('');
@@ -52,7 +61,7 @@ export function GiversScreen() {
     <Screen>
       <PageHeader
         title={t('p11.givers.title')}
-        description={t('p11.givers.private_note')}
+        description={describe(t('p11.givers.private_note'))}
         actions={manage && church ? (
           <>
             <NeuButton title={t('p11.givers.new')} size="sm" onPress={() => setAdding(true)} />

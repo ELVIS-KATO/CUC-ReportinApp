@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { AWAITING_COUNT_PATH, churchMarksPath, marksChurch, marksRedirect, postedChurches } from '../src/features/treasury/live/markState';
+import { marksChurch, postedChurches } from '../src/features/treasury/live/church';
+import { AWAITING_COUNT_PATH, churchMarksPath, marksRedirect } from '../src/features/treasury/live/markState';
 import { maySeeGiverNames } from '../src/features/treasury/live/model';
 
 const church = (id: number) => ({ post_type: 'church', church: { id, name: `Church ${id}` } });
@@ -12,13 +13,15 @@ const auditor = { roles: ['church_auditor'], all_postings: [] };
 const source = (file: string) => readFileSync(resolve(__dirname, '../src', file), 'utf8');
 
 describe('the marks page', () => {
-  it('shows the church asked for, the choice made, else the first of the person’s churches', () => {
+  it('shows the current church, or one asked for that is not theirs', () => {
     const posted = postedChurches(treasurer);
     expect(posted.map((c) => c.id)).toEqual([3, 4]);
-    expect(marksChurch(null, undefined, posted)).toBe(3);
-    expect(marksChurch(null, '4', posted)).toBe(4);
-    expect(marksChurch('3', '4', posted)).toBe(3);
-    expect(marksChurch(null, undefined, [])).toBeUndefined();
+    expect(marksChurch(undefined, posted, 4)).toBe(4);
+    // A notice for one of their own makes it current (the screen sets it); one for another church is shown as asked.
+    expect(marksChurch('3', posted, 4)).toBe(4);
+    expect(marksChurch('9', posted, 4)).toBe(9);
+    expect(marksChurch('9', [], undefined)).toBe(9);
+    expect(marksChurch(undefined, [], undefined)).toBeUndefined();
     expect(churchMarksPath(3)).toContain('returned');
   });
 

@@ -21,6 +21,7 @@ import type { HostInstance } from 'react-native';
 import { NotificationBell } from '../../features/notifications/NotificationBell';
 import { SearchBox } from '../../features/search/SearchBox';
 import { useMyForms } from '../../features/forms/api';
+import { CurrentChurchProvider } from '../../lib/CurrentChurchProvider';
 import { useReadyOffline } from '../../features/forms/useReadyOffline';
 import { attentionOrder, itemsForView } from '../../features/forms/myFormsModel';
 import { usePendingSignOffs } from '../../features/signoff/api';
@@ -67,7 +68,9 @@ export default function AppLayout() {
   if (user && !cleared) return null;
   return (
     <ViewScopeProvider>
-      <Shell />
+      <CurrentChurchProvider>
+        <Shell />
+      </CurrentChurchProvider>
     </ViewScopeProvider>
   );
 }

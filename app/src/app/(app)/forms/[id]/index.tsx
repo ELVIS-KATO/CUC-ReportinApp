@@ -12,6 +12,8 @@ import type { Suggestion } from '../../../../features/forms/paper/types';
 import { hasSuggestions, planSuggestions, reportsSummary, sourceReports } from '../../../../features/forms/paper/suggestions';
 import { asAnswers } from '../../../../features/forms/answers';
 import { newFieldPaths } from '../../../../features/forms/newFields';
+import { draftChurchId } from '../../../../features/treasury/live/church';
+import { useCurrentChurch } from '../../../../lib/CurrentChurchProvider';
 import { pollSubmission, upgradeSubmission, useDraft, useEditDryRun, useEditSent, useMyForms, useRevisions, useSave, useSubmission } from '../../../../features/forms/api';
 import { EditReviewSheet, type EditReview } from '../../../../features/forms/EditReviewSheet';
 import { churchNames } from '../../../../features/forms/editChangeLabel';
@@ -87,6 +89,7 @@ export default function FillScreen() {
 
   const { data: fetched, isLoading, error, refetch } = useSubmission(id);
   const draft = useDraft();
+  const { churches, church: currentOne, multi, ready: churchReady } = useCurrentChurch();
   const { data: mine } = useMyForms();
   const save = useSave();
   const editSent = useEditSent();
@@ -226,14 +229,14 @@ export default function FillScreen() {
 
   // "new?form=X&period=Y" → create/find the draft then deep-link to it.
   useEffect(() => {
-    if (isNew && params.form && params.period && !draft.isPending && !draft.isSuccess) {
+    if (isNew && churchReady && params.form && params.period && !draft.isPending && !draft.isSuccess) {
       draft.mutate(
-        { formKey: params.form, periodId: Number(params.period) },
+        { formKey: params.form, periodId: Number(params.period), churchId: draftChurchId(churches, currentOne?.id) },
         { onSuccess: (d) => router.replace(`/(app)/forms/${d.submission.id}` as never) },
       );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isNew, params.form, params.period]);
+  }, [isNew, churchReady, params.form, params.period]);
 
   const flushRef = useRef<() => Promise<void>>(() => Promise.resolve());
   const flush = useCallback((): Promise<void> => {
@@ -899,7 +902,7 @@ export default function FillScreen() {
         topRow={<>{backLink}{attention ? null : syncIndicator}</>}
         title={`${label(submission.form.title)} · ${submission.period?.label}`}
         badge={<StatusBadge status={submission.display_status} />}
-        subline={`${submission.district ?? submission.zone ?? ''} · ${t('common.due', { date: cd.day(dueOn, true) })}`}
+        subline={`${multi && submission.subject?.church ? `${submission.subject.church.name} · ` : ''}${submission.district ?? submission.zone ?? ''} · ${t('common.due', { date: cd.day(dueOn, true) })}`}
         chips={chipsAll}
         suggest={suggestButton}
         banner={<>{conflictBanner}{attentionPanel}{editBanner}{movedBanner}{returnBanner}</>}

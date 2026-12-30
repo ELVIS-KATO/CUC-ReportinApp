@@ -1,6 +1,7 @@
 /** Server-state hooks for the reporting flow (react-query). */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
+import { draftBody } from '../treasury/live/church';
 import { api, API_BASE, ApiError, refusedError, tokenRefused } from '../../lib/api';
 import { appHeaders } from '../../lib/appHeaders';
 import { askSession, readThrough } from '../../lib/askSession';
@@ -99,8 +100,9 @@ export async function pollSubmission(id: number, etag: string | null): Promise<P
 export function useDraft() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ formKey, periodId }: { formKey: string; periodId: number }) =>
-      api<{ submission: Submission }>(`forms/${formKey}/periods/${periodId}/draft`, { method: 'POST', body: {} }),
+    // `churchId` only for someone posted to two or more churches (L346).
+    mutationFn: ({ formKey, periodId, churchId }: { formKey: string; periodId: number; churchId?: number }) =>
+      api<{ submission: Submission }>(`forms/${formKey}/periods/${periodId}/draft`, { method: 'POST', body: draftBody(churchId) }),
     onSuccess: async (d, { formKey, periodId }) => {
       await noteStarted(getOwner(), formKey, periodId, d.submission.id, d.submission.subject);
       qc.setQueryData(['submission', d.submission.id], { submission: upgradeSubmission(d.submission) });

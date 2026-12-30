@@ -4,7 +4,10 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { mayOpen } from '../../../lib/adminAccess';
-import { mayOpenRegister, treasurerChurch } from './model';
+import { useCurrentChurch } from '../../../lib/CurrentChurchProvider';
+import { useChurchDescription } from './ChurchPicker';
+import { ofChurch } from './church';
+import { mayOpenRegister } from './model';
 import { useAuth } from '../../../lib/auth';
 import { useConfDate } from '../../../lib/useConfDate';
 import { GlassCard } from '../../../ui/GlassCard';
@@ -21,7 +24,15 @@ import { Pager } from './WeeklyLists';
 
 /** History (L311): the church's weeks, newest first; each opens as the paper (the report page). */
 export function HistoryScreen() {
+  const { church } = useCurrentChurch();
+  // Another church starts at its first page.
+  return <ChurchHistory key={church?.id ?? 0} />;
+}
+
+function ChurchHistory() {
   const { can, user } = useAuth();
+  const { churches, church } = useCurrentChurch();
+  const describe = useChurchDescription();
   const { t } = useTranslation();
   const cd = useConfDate();
   // My Forms names the church's weekly form; the report list holds every week of it, sent ones included.
@@ -29,13 +40,14 @@ export function HistoryScreen() {
   const form = mine.data?.find((i) => i.form.cycle === 'weekly')?.form.key;
   const [page, setPage] = useState(1);
   const list = useSubmissions({ form }, page, form !== undefined);
-  if (!mayOpen('/treasury', can) || !treasurerChurch(user)) return <NoAccess />;
-  const weeks = list.data?.data ?? [];
+  if (!mayOpen('/treasury', can) || !church) return <NoAccess />;
+  // L346: `GET /submissions` has no church filter, so a page is narrowed here.
+  const weeks = ofChurch(list.data?.data ?? [], churches, church.id);
   return (
     <Screen>
       <PageHeader
         title={t('p11.history.title')}
-        description={t('p11.history.subtitle')}
+        description={describe(t('p11.history.subtitle'))}
         actions={user && mayOpenRegister(user.roles, can) ? (
           <>
             <NeuButton title={t('p11.register.title')} size="sm" variant="secondary" onPress={() => router.push('/(app)/treasury/register' as never)} />

@@ -14,6 +14,8 @@ import { dueText } from '../../../features/forms/dueText';
 import { attentionOrder, isOwed, itemKey, defaultFilter, refusedFilter, departmentGroups, filtersFor, inFilter, itemsForView, ordinalKey, quarterEndPending, type DepartmentGroup } from '../../../features/forms/myFormsModel';
 import type { MyFormItem } from '../../../features/forms/types';
 import { startFailText } from '../../../features/structure/model';
+import { useCurrentChurch } from '../../../lib/CurrentChurchProvider';
+import { draftChurchId, subjectChurchId } from '../../../features/treasury/live/church';
 import { useAuth } from '../../../lib/auth';
 import { isSent, reportTone } from '../../../lib/reportTone';
 import { useTheme } from '../../../lib/theme';
@@ -40,6 +42,7 @@ export default function MyFormsScreen() {
   const { data: meta } = useMyFormsMeta();
   const { user } = useAuth();
   const draft = useDraft();
+  const { churches } = useCurrentChurch();
   const { t } = useTranslation();
   const { theme } = useTheme();
   const { width } = useWindowDimensions();
@@ -63,7 +66,7 @@ export default function MyFormsScreen() {
       return;
     }
     draft.mutate(
-      { formKey: item.form.key, periodId: item.period.id },
+      { formKey: item.form.key, periodId: item.period.id, churchId: draftChurchId(churches, subjectChurchId(item.subject)) },
       { onSuccess: (d) => router.push(`/(app)/forms/${d.submission.id}` as never) },
     );
   };

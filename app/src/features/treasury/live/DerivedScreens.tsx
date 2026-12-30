@@ -17,7 +17,9 @@ import { useOrgDirectory } from '../../admin/api';
 import { downloadExport } from '../../reports/download';
 import { useDerived } from './api';
 import { DocView } from './DocView';
-import { mayOpenRegister, treasurerChurch } from './model';
+import { useCurrentChurch } from '../../../lib/CurrentChurchProvider';
+import { useChurchDescription } from './ChurchPicker';
+import { mayOpenRegister } from './model';
 import { Line, useErrorText, NoAccess } from './parts';
 import { PeriodSelect, PlacePicker, type Place } from './pickers';
 
@@ -26,7 +28,8 @@ export function RegisterScreen() {
   const { user, can } = useAuth();
   const { t } = useTranslation();
   const params = useLocalSearchParams<{ church?: string; period?: string }>();
-  const own = treasurerChurch(user)?.id;
+  const own = useCurrentChurch().church?.id;
+  const describe = useChurchDescription();
   const [place, setPlace] = useState<Place>({ district: null, church: null });
   const [period, setPeriod] = useState<string | null>(params.period ?? null);
   if (!user || !mayOpenRegister(user.roles, can, isReader(user))) return <NoAccess />;
@@ -35,7 +38,7 @@ export function RegisterScreen() {
 
   return (
     <Screen>
-      <PageHeader title={t('p11.register.title')} description={t('p11.register.subtitle')} />
+      <PageHeader title={t('p11.register.title')} description={!params.church || Number(params.church) === own ? describe(t('p11.register.subtitle')) : t('p11.register.subtitle')} />
       {fixed ? null : <PlacePicker value={place} onChange={setPlace} />}
       <PeriodSelect value={period} onChange={setPeriod} />
       {!church || !period ? <EmptyState title={t('p11.register.pick')} /> : <Derived path="register" params={{ church, period: Number(period) }} name={`register-${church}-${period}`} />}

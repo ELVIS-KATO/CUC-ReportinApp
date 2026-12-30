@@ -2,7 +2,7 @@
 import { typedPaths } from '../features/forms/calculatedPaths';
 import type { SectionDef } from '../features/forms/types';
 import { runLeaveDevice } from '../lib/session';
-import { userKey, userPrefix } from './owner';
+import { churchChoiceKey, userKey, userPrefix } from './owner';
 import { collapseQueue, type QueuedBatch } from './queue';
 import { storage } from './storage';
 
@@ -84,6 +84,7 @@ export async function wipeUser(userId: number): Promise<void> {
   for (const key of await storage.keys()) {
     if (key.startsWith(userPrefix(userId))) await storage.remove(key);
   }
+  await storage.remove(churchChoiceKey(userId));
 }
 
 /** The same normalisation as the API's sign-in (`Support/Phone`). */

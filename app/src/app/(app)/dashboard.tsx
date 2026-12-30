@@ -28,6 +28,8 @@ import { useDraft, useMyForms } from '../../features/forms/api';
 import { startFailText } from '../../features/structure/model';
 import type { MyFormItem } from '../../features/forms/types';
 import { useTerms } from '../../i18n/useTerms';
+import { useCurrentChurch } from '../../lib/CurrentChurchProvider';
+import { draftChurchId, subjectChurchId } from '../../features/treasury/live/church';
 import { useAuth } from '../../lib/auth';
 import { currencyKey } from '../../lib/config';
 import { useConfig } from '../../lib/ConfigProvider';
@@ -113,13 +115,14 @@ function UnitHome() {
   // District view only: the same list My Forms shows, with the days left the server counted (D82).
   const { data: myForms, isError: myFormsFailed } = useMyForms(view === 'district');
   const draft = useDraft();
+  const { churches: postedTo } = useCurrentChurch();
   const openDueNow = (item: MyFormItem) => {
     if (item.submission_id) {
       router.push(`/(app)/forms/${item.submission_id}` as never);
       return;
     }
     draft.mutate(
-      { formKey: item.form.key, periodId: item.period.id },
+      { formKey: item.form.key, periodId: item.period.id, churchId: draftChurchId(postedTo, subjectChurchId(item.subject)) },
       { onSuccess: (d) => router.push(`/(app)/forms/${d.submission.id}` as never) },
     );
   };

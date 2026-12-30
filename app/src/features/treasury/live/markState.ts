@@ -1,5 +1,6 @@
 /** The auditor's "Audited" mark and the Executive Treasurer's decision on it (L342.1), pure. The app only: prints never show the state (D53). */
 import type { StatusKey } from '../../../constants/theme';
+import { postedChurches } from './church';
 
 export type MarkStatus = 'awaiting' | 'approved' | 'returned';
 export type Decision = 'approve' | 'return';
@@ -26,17 +27,7 @@ export const awaitingPath = (page: number): string => `audit/periods?status=awai
 /** How many marks wait, for the Executive Treasurer's card: one row is asked for and the count read. */
 export const AWAITING_COUNT_PATH = 'audit/periods?status=awaiting&per_page=1';
 
-type Posted = { roles: readonly string[]; all_postings?: { post_type: string; church?: { id: number; name: string } | null }[] } | null | undefined;
-
-/** The churches the person is posted to (a treasurer or assistant may serve more than one). */
-export function postedChurches(user: Posted): { id: number; name: string }[] {
-  return (user?.all_postings ?? []).flatMap((p) => (p.post_type === 'church' && p.church ? [p.church] : []));
-}
-
-/** The church the marks page shows: the one asked for, else the person's first; a choice of theirs wins over both. */
-export function marksChurch(chosen: string | null, asked: string | undefined, posted: readonly { id: number }[]): number | undefined {
-  return Number(chosen) || Number(asked) || posted[0]?.id;
-}
+type Posted = Parameters<typeof postedChurches>[0];
 
 /**
  * Where a notice of an approval or a return lands (L345.2). It names the church's audit screen; someone who is not

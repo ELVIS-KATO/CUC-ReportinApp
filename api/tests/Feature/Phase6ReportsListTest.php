@@ -159,7 +159,7 @@ test('rows say who may edit now, the latest edit request, who sent and who fille
 
     $rows = collect($this->getJson('/api/v1/submissions', p6lH($pastor))->assertOk()->json('data'))->keyBy('id');
     expect($rows[$open->id])->toMatchArray([
-        'can' => ['edit' => true, 'request_edit' => false],
+        'can' => ['edit' => true, 'request_edit' => false, 'fill' => false],
         'edit_request' => null,
         'filled_by' => [['id' => $pastor->id, 'name' => $pastor->name], ['id' => $associate->id, 'name' => $associate->name]],
     ])
@@ -168,19 +168,19 @@ test('rows say who may edit now, the latest edit request, who sent and who fille
         ->and($rows[$open->id]['edit_window_ends_at'])->not->toBeNull()
         ->and($rows[$open->id]['department'])->toMatchArray(['key' => 'personal_ministry_amr_men', 'kind' => 'department']);
     // A live grant keeps editing open after the window (L184).
-    expect($rows[$granted->id]['can'])->toBe(['edit' => true, 'request_edit' => false])
+    expect($rows[$granted->id]['can'])->toBe(['edit' => true, 'request_edit' => false, 'fill' => false])
         ->and($rows[$granted->id]['edit_request'])->toMatchArray(['status' => 'granted'])
         ->and($rows[$granted->id]['edit_request']['grant_ends_at'])->not->toBeNull()
         ->and($rows[$granted->id]['edit_request']['requested_at'])->not->toBeNull();
-    expect($rows[$refused->id]['can'])->toBe(['edit' => false, 'request_edit' => true])
+    expect($rows[$refused->id]['can'])->toBe(['edit' => false, 'request_edit' => true, 'fill' => false])
         ->and($rows[$refused->id]['edit_request']['status'])->toBe('refused');
-    expect($rows[$ended->id]['can'])->toBe(['edit' => false, 'request_edit' => true])
+    expect($rows[$ended->id]['can'])->toBe(['edit' => false, 'request_edit' => true, 'fill' => false])
         ->and($rows[$ended->id]['edit_request']['status'])->toBe('granted');
-    expect($rows[$draft->id])->toMatchArray(['can' => ['edit' => false, 'request_edit' => false], 'sent' => null, 'filled_by' => []]);
+    expect($rows[$draft->id])->toMatchArray(['can' => ['edit' => false, 'request_edit' => false, 'fill' => true], 'sent' => null, 'filled_by' => []]);
 
     // An officer reads the same rows but fills none of them; the grouped tree carries the same keys.
     $officerRows = collect($this->getJson("/api/v1/submissions?district={$district->id}", p6lH($officer))->assertOk()->json('data'))->keyBy('id');
-    expect($officerRows[$open->id]['can'])->toBe(['edit' => false, 'request_edit' => false])
+    expect($officerRows[$open->id]['can'])->toBe(['edit' => false, 'request_edit' => false, 'fill' => false])
         ->and($officerRows[$open->id]['filled_by'])->toHaveCount(2);
     $tree = $this->getJson('/api/v1/submissions?grouped=1', p6lH($pastor))->assertOk()->json();
     $flat = [];

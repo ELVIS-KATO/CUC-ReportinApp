@@ -529,10 +529,10 @@ test('ask to edit is offered only after the window, with no grant and no request
     $row = fn () => collect($this->getJson('/api/v1/submissions', p6xH($pastor))->assertOk()->json('data'))->firstWhere('id', $sent->id);
     $full = fn () => $this->getJson("/api/v1/submissions/{$sent->id}", p6xH($pastor))->assertOk()->json('submission.can');
 
-    expect($row()['can'])->toBe(['edit' => false, 'request_edit' => true])
+    expect($row()['can'])->toBe(['edit' => false, 'request_edit' => true, 'fill' => false])
         ->and($full())->toMatchArray(['edit' => false, 'request_edit' => true]);
     p6xIn(fn () => EditRequest::query()->create(['submission_id' => $sent->id, 'requested_by' => $pastor->id, 'reason' => 'A figure is wrong', 'status' => 'pending']));
-    expect($row()['can'])->toBe(['edit' => false, 'request_edit' => false])
+    expect($row()['can'])->toBe(['edit' => false, 'request_edit' => false, 'fill' => false])
         ->and($full())->toMatchArray(['edit' => false, 'request_edit' => false])
         ->and($row()['edit_request']['status'])->toBe('pending');
 });

@@ -816,3 +816,47 @@ test('a decision on the mark of a church removed since still answers, naming the
     expect($told($auditor, 'period_audit_approved'))->toBe(1)->and($told($treasurer, 'period_audit_returned'))->toBe(1)
         ->and($told($pastor, 'period_audit_returned'))->toBe(1);
 });
+
+// ---------------------------------------------------------------- 9. fill rights (the app review's finding 7)
+
+test('a report says whether its caller may fill it now: its filler on a draft or a returned week, never a reader, a sent week or an audited period (final finish 9, G1)', function () {
+    /** @var TestCase $this */
+    Storage::fake('local');
+    [$church, $treasurer, $pastor, $form] = ffnSetup('FF Fill Rights Church');
+    $giver = ffnGiver($church, $treasurer, 'Namata Rose');
+    $rows = fn (int $receipt) => [['giver' => ['giver_id' => $giver->id], 'receipt_no' => $receipt, 'fund_tithe' => 10000]];
+    $sent = ffnSend($treasurer, $form, '2026-10-31', $rows(1));
+    $returned = ffnSend($treasurer, $form, '2026-11-07', $rows(2));
+    $this->postJson("/api/v1/submissions/{$returned->id}/return", ['note' => 'Please check the tithe.'], ffnH($pastor))->assertOk()
+        ->assertJsonPath('submission.can.fill', false);
+    // The draft answer: its filler may fill it.
+    $draft = $this->postJson('/api/v1/forms/church_weekly/periods/'.ffnSabbath('2026-11-14')->id.'/draft', [], ffnH($treasurer))->assertOk()->json('submission');
+    expect($draft['can']['fill'])->toBeTrue();
+    // A started week of an audited month is closed, whoever opens it.
+    $closed = ffnIn(fn () => SubmissionService::draft($treasurer, $form, ffnSabbath('2026-10-24')));
+    ffnIn(fn () => AuditedPeriod::query()->create(['church_id' => $church->id, 'period_id' => ffnMonth('2026-10-01')->id,
+        'starts_on' => '2026-10-01', 'ends_on' => '2026-10-31', 'auditor_id' => $pastor->id, 'audited_at' => now()]));
+
+    $fill = fn (int $id, User $user) => $this->getJson("/api/v1/submissions/{$id}", ffnH($user))->assertOk()->json('submission.can.fill');
+    $officer = $this->makeUser(Access::EXECUTIVE_TREASURER);
+    expect($fill($draft['id'], $treasurer))->toBeTrue()
+        ->and($fill($returned->id, $treasurer))->toBeTrue()
+        // Readers of the returned week: the pastor who returned it and an officer.
+        ->and($fill($returned->id, $pastor))->toBeFalse()
+        ->and($fill($returned->id, $officer))->toBeFalse()
+        ->and($fill($sent->id, $treasurer))->toBeFalse()
+        ->and($fill($closed->id, $treasurer))->toBeFalse();
+    // The save still refuses a reader.
+    $this->putJson("/api/v1/submissions/{$returned->id}", ['answers' => ['cash_book' => $rows(2)]], ffnH($pastor))->assertForbidden();
+
+    // The list rows and My Forms carry it too.
+    $list = collect($this->getJson('/api/v1/submissions', ffnH($treasurer))->assertOk()->json('data'))->keyBy('id');
+    expect($list[$returned->id]['can']['fill'])->toBeTrue()->and($list[$sent->id]['can']['fill'])->toBeFalse();
+    $mine = collect($this->getJson('/api/v1/my/forms?include_past=1', ffnH($treasurer))->assertOk()->json('data'))
+        ->where('form.key', 'church_weekly')->keyBy('submission_id');
+    expect($mine[$draft['id']]['can'])->toBe(['fill' => true])
+        ->and($mine[$returned->id]['can'])->toBe(['fill' => true])
+        ->and($mine[$sent->id]['can'])->toBe(['fill' => false])
+        ->and($mine[$closed->id]['can'])->toBe(['fill' => false])
+        ->and($mine[$closed->id]['closed'])->toBe('period_audited');
+});

@@ -227,7 +227,9 @@ final class MyFormsList
                         continue;
                     }
                 }
-                $items[] = $this->item($form, $period, $subject, $submission, $quarterEnds, $withGate) + ['closed' => $closed ? 'period_audited' : null];
+                $items[] = $this->item($form, $period, $subject, $submission, $quarterEnds, $withGate) + ['closed' => $closed ? 'period_audited' : null,
+                    // Final finish 9: the list holds only what the caller fills, so the save's rule is the status and the mark.
+                    'can' => ['fill' => ! $closed && ($submission === null || in_array($submission->status, ['draft', 'returned'], true))]];
             }
         }
 

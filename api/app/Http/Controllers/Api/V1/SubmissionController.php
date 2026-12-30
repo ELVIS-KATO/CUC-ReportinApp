@@ -1078,7 +1078,7 @@ class SubmissionController extends Controller
             $closed = ($out['sign_off']['audited'] ?? null) !== null;
             // L316.1.1: a report the pastor has confirmed, or a final one, asks for no confirmation.
             $confirmed = ($out['sign_off']['pastor'] ?? null) !== null || $s->finalised_at !== null;
-            // L193: `edit` and `request_edit` are rowState's, from the one helper (editRights).
+            // L193: `edit`, `request_edit` and `fill` (final finish 9) are rowState's, from the one helper (editRights).
             $out['can'] = $out['can'] + [
                 'return' => ! $closed && self::mayReturn($user, $s, evenIfAudited: true),
                 'receive' => $sent && $isRecipient && $user->hasPermissionTo('reports.mark_received'),
@@ -1125,10 +1125,10 @@ class SubmissionController extends Controller
     /**
      * What the caller may do about editing a report, for list rows and the full payload alike
      * (L193): `edit` inside the window or a live grant; `request_edit` after the window, with no
-     * live grant and no request still pending.
+     * live grant and no request still pending; `fill` while it is a draft or returned (final finish 9).
      *
      * @param  Collection<int, EditRequest>  $requests  the report's edit requests
-     * @return array{edit: bool, request_edit: bool}
+     * @return array{edit: bool, request_edit: bool, fill: bool}
      */
     private static function editRights(User $user, Submission $s, Collection $requests, bool $audited = false): array
     {
@@ -1140,6 +1140,9 @@ class SubmissionController extends Controller
         return [
             'edit' => $fills && $user->hasPermissionTo('reports.edit_submitted') && ($s->editWindowOpen() || $grant),
             'request_edit' => $fills && ! $s->editWindowOpen() && ! $grant && ! $pending && $user->hasPermissionTo('reports.request_edit'),
+            // Final finish 9 (G1): the save's own rule (PUT /submissions/{id}): a draft or a returned
+            // report the caller fills, in no audited period. A reader gets a read-only fill screen.
+            'fill' => ! $audited && in_array($s->status, ['draft', 'returned'], true) && ReportScope::canFillSubmission($user, $s),
         ];
     }
 

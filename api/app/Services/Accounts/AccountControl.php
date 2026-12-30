@@ -15,6 +15,7 @@ use App\Services\OwnerAlerts;
 use App\Services\Postings\PostingService;
 use App\Support\Access;
 use App\Support\Owner\PortalUrl;
+use App\Support\Settings\Settings;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -85,7 +86,7 @@ final class AccountControl
             ->get(['model_has_roles.model_id', 'model_has_roles.conference_id', 'roles.name']);
         foreach ($roles as $role) {
             $id = (int) $role->model_id;
-            $ownTeam = (int) $role->conference_id === (int) ($users->get($id)?->conference_id ?? 0);
+            $ownTeam = (int) $role->conference_id === ($users->get($id)?->teamId() ?? 0);
             if ($ownTeam || in_array($role->name, Access::ADMIN_ROLES, true)) {
                 $out[$id] = true;
             }
@@ -187,12 +188,12 @@ final class AccountControl
 
     /**
      * L283.3: does the account read report content or giving? An officer (by role or by an active
-     * or coming office posting), an officer assistant, or any other content role. An IT admin or a
-     * system owner account alone does not.
+     * or coming office posting), an officer assistant, any other content role, and (D101, L347 F2)
+     * a system owner, who reads reports and giving by name. An IT admin account alone does not.
      */
     public static function readsContent(User $user): bool
     {
-        if (array_intersect(SecondStep::roleNames($user), [...Access::OFFICERS, ...self::CONTENT_ROLES]) !== []) {
+        if (array_intersect(SecondStep::roleNames($user), [...Access::OFFICERS, ...self::CONTENT_ROLES, Access::SYSTEM_OWNER]) !== []) {
             return true;
         }
 
@@ -220,7 +221,10 @@ final class AccountControl
         }
         $via = AuditLogger::contextValue('via') === 'console' ? 'console' : 'portal';
         $operator = $via === 'console' ? mb_substr((string) AuditLogger::contextValue('operator'), 0, 120) : null;
-        AuditLogger::record('account.changed_by_owner', $account->conference_id, $owner?->id, 'user', $account->id, array_filter([
+        // L347 F2: a system owner's account has no conference; its change is listed for the officers
+        // of the conference it reads (the home conference, D6).
+        $conferenceId = $account->isGlobal() ? Settings::instance()->homeConferenceId() : $account->conference_id;
+        AuditLogger::record('account.changed_by_owner', $conferenceId, $owner?->id, 'user', $account->id, array_filter([
             'change' => $change, 'posting' => $posting, 'via' => $via, 'operator' => $operator,
         ], fn ($v) => $v !== null && $v !== ''));
         $who = $owner !== null ? (string) $owner->name : __('cuc.mail.account_changed_by_owner.console', ['operator' => (string) $operator]);

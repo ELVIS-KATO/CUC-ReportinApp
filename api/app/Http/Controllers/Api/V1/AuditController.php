@@ -24,7 +24,13 @@ use Illuminate\Validation\Rule;
 class AuditController extends Controller
 {
     /** What a mark's answer reads (L310.5, L342.1). */
-    private const MARK_RELATIONS = ['auditor:id,name', 'period', 'church.district', 'approver:id,name', 'returner:id,name'];
+    private const MARK_RELATIONS = ['auditor:id,name', 'period', 'approver:id,name', 'returner:id,name'];
+
+    /** A mark's relations; its church even when removed since (L347 F6), so the row still names it. */
+    private static function markRelations(): array
+    {
+        return [...self::MARK_RELATIONS, 'church' => fn ($q) => $q->withTrashed()->with(['district' => fn ($d) => $d->withTrashed()])];
+    }
 
     public function assignments(Request $request): JsonResponse
     {
@@ -131,7 +137,7 @@ class AuditController extends Controller
         $mark = AuditWork::markPeriod($request->user(), Church::query()->findOrFail((int) $data['church_id']),
             Period::query()->findOrFail((int) $data['period_id']), $data['note'] ?? null);
 
-        return response()->json(['audited_period' => $this->period($mark->load(self::MARK_RELATIONS), $request->user())], 201);
+        return response()->json(['audited_period' => $this->period($mark->load(self::markRelations()), $request->user())], 201);
     }
 
     /** L342.1: the Executive Treasurer approves an awaiting mark (final from then on). */
@@ -140,7 +146,7 @@ class AuditController extends Controller
         $data = $request->validate(['note' => ['nullable', 'string', 'max:1000']]);
         $mark = AuditWork::approvePeriod($request->user(), $id, $data['note'] ?? null);
 
-        return response()->json(['audited_period' => $this->period($mark->load(self::MARK_RELATIONS), $request->user())]);
+        return response()->json(['audited_period' => $this->period($mark->load(self::markRelations()), $request->user())]);
     }
 
     /** L342.1: the Executive Treasurer returns an awaiting mark with a reason; its lock is lifted. */
@@ -149,7 +155,7 @@ class AuditController extends Controller
         $data = $request->validate(['reason' => ['required', 'string', 'min:2', 'max:1000']]);
         $mark = AuditWork::returnPeriod($request->user(), $id, (string) $data['reason']);
 
-        return response()->json(['audited_period' => $this->period($mark->load(self::MARK_RELATIONS), $request->user())]);
+        return response()->json(['audited_period' => $this->period($mark->load(self::markRelations()), $request->user())]);
     }
 
     /**
@@ -166,7 +172,7 @@ class AuditController extends Controller
         ]);
         $user = $request->user();
         $statuses = isset($data['status']) ? array_values(array_unique(explode(',', (string) $data['status']))) : [AuditedPeriod::AWAITING, AuditedPeriod::APPROVED];
-        $query = AuditedPeriod::query()->with(self::MARK_RELATIONS)->whereIn('status', $statuses)
+        $query = AuditedPeriod::query()->with(self::markRelations())->whereIn('status', $statuses)
             ->when(in_array(AuditedPeriod::RETURNED, $statuses, true), fn ($q) => $q->withTrashed());
 
         if (isset($data['church'])) {

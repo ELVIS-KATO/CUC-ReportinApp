@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\GivingAccess;
 use App\Services\NotificationService;
+use App\Services\PermissionHolders;
 use App\Services\ReportScope;
 use App\Services\SubmissionEditService;
 use App\Support\Access;
@@ -300,8 +301,9 @@ final class AuditWork
             // B23: the treasurers and pastors are told at the mark, since the lock applies from it.
             NotificationService::notify(self::treasurersOf($church)->merge(GiverMerges::pastors($church)), $church->conference_id, 'period_audited',
                 ['church' => $church->name, 'period' => $period->label, 'name' => $actor->name], ['church_id' => $church->id, 'period_id' => $period->id]);
-            // L342.1: the mark waits for the Executive Treasurer.
-            NotificationService::notify(AuditorAssignments::treasurers((int) $church->conference_id), $church->conference_id, 'period_audit_awaiting',
+            // L342.1: the mark waits for the Executive Treasurer: whoever holds `audit.periods.approve`
+            // in the conference (L347 F4), not the role's name.
+            NotificationService::notify(PermissionHolders::ids((int) $church->conference_id, 'audit.periods.approve'), $church->conference_id, 'period_audit_awaiting',
                 ['church' => $church->name, 'period' => $period->label, 'name' => $actor->name],
                 ['church_id' => $church->id, 'period_id' => $period->id, 'audited_period_id' => $mark->id]);
 
@@ -321,7 +323,7 @@ final class AuditWork
                 'approve_note' => $note === null || trim($note) === '' ? null : mb_substr(trim($note), 0, 1000),
             ])->save();
 
-            return ['audit_period.approve', 'period_audit_approved'];
+            return ['audit_period.approve', 'period_audit_approved', false];
         });
     }
 
@@ -339,7 +341,8 @@ final class AuditWork
             ])->save();
             $mark->delete();
 
-            return ['audit_period.return', 'period_audit_returned'];
+            // L347 F5: the district's pastors were told at the mark (B23) and their lock lifts too.
+            return ['audit_period.return', 'period_audit_returned', true];
         });
     }
 
@@ -348,7 +351,7 @@ final class AuditWork
      * without `audit.periods.approve`, `404` for an unknown mark (or another conference's), `409
      * not_pending {status}` once decided.
      *
-     * @param  callable(AuditedPeriod): array{0: string, 1: string}  $apply  the change; answers the audit action and the notice
+     * @param  callable(AuditedPeriod): array{0: string, 1: string, 2: bool}  $apply  the change; answers the audit action, the notice and whether the district's pastors are told
      */
     private static function decide(User $actor, int $id, callable $apply): AuditedPeriod
     {
@@ -359,14 +362,18 @@ final class AuditWork
 
         return DB::transaction(function () use ($actor, $found, $apply) {
             self::lockChurch((int) $found->church_id);
-            $mark = AuditedPeriod::query()->withTrashed()->with(['church', 'period'])->whereKey($found->id)->lockForUpdate()->firstOrFail();
+            // L347 F6: a church removed since the mark still names it (no 500).
+            $mark = AuditedPeriod::query()->withTrashed()->with(['church' => fn ($q) => $q->withTrashed(), 'period'])
+                ->whereKey($found->id)->lockForUpdate()->firstOrFail();
             if ($mark->status !== AuditedPeriod::AWAITING || $mark->trashed()) {
                 throw new AppException(409, 'not_pending', details: ['status' => $mark->status]);
             }
-            [$action, $notice] = $apply($mark);
+            [$action, $notice, $pastors] = $apply($mark);
             AuditLogger::record($action, $mark->conference_id, $actor->id, 'church', $mark->church_id, ['period_id' => $mark->period_id, 'audited_period_id' => $mark->id]);
             $church = $mark->church;
-            NotificationService::notify(collect([$mark->auditor_id])->merge(self::treasurersOf($church)->pluck('id'))->unique()->all(), $mark->conference_id, $notice,
+            $told = collect([$mark->auditor_id])->merge(self::treasurersOf($church)->pluck('id'))
+                ->merge($pastors ? GiverMerges::pastors($church)->pluck('id') : [])->map(fn ($id) => (int) $id)->unique()->values()->all();
+            NotificationService::notify($told, $mark->conference_id, $notice,
                 ['church' => $church->name, 'period' => (string) $mark->period?->label, 'name' => $actor->name],
                 ['church_id' => $mark->church_id, 'period_id' => $mark->period_id, 'audited_period_id' => $mark->id]);
 

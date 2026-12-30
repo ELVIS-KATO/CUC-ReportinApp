@@ -5,9 +5,12 @@ use App\Forms\DefinitionValidator;
 use App\Http\Controllers\Api\V1\ExportController;
 use App\Models\AuditLog;
 use App\Models\Church;
+use App\Models\ChurchLocalFund;
 use App\Models\Form;
 use App\Models\FormVersion;
+use App\Models\Giver;
 use App\Models\Period;
+use App\Models\Posting;
 use App\Models\Submission;
 use App\Models\SubmissionRevision;
 use App\Models\Translation;
@@ -361,6 +364,71 @@ test('a wide church table prints every column on the page, its last header and l
     $headerPages = collect($pdf['frames'])->filter(fn ($f) => str_starts_with($f['text'], 'locator'))->pluck('page')->unique();
     $rowPages = collect($pdf['frames'])->filter(fn ($f) => str_starts_with($f['text'], 'Paper'))->pluck('page')->unique();
     expect($headerPages->diff($rowPages)->all())->toBe([]);
+});
+
+test('the published weekly report fits its pages: the cash book with five local columns on A4 landscape, the declaration on A4 portrait (P45, D44, L347 F9)', function () {
+    /** @var TestCase $this */
+    $district = $this->district('Makerere');
+    $church = rfIn(fn () => Church::query()->create(['district_id' => $district->id, 'name' => 'Kampala Central Seventh-day Adventist Church', 'type' => 'organised']));
+    $treasurer = $this->makeUser(Access::CHURCH_TREASURER);
+    rfIn(fn () => Posting::query()->create([
+        'user_id' => $treasurer->id, 'post_type' => Posting::TYPE_CHURCH, 'position' => Posting::CHURCH_TREASURER,
+        'district_id' => $church->district_id, 'church_id' => $church->id, 'status' => 'active', 'starts_on' => '2026-10-01',
+    ]));
+    // As many local funds as treasury.local_columns_max allows (5, D97), each with a long name.
+    $labels = ['Church Building Fund Phase Two', 'Pastor Welfare and Transport', 'Choir Uniforms and Instruments', 'Evangelism Campaign Kampala', 'Children Ministry Materials'];
+    rfIn(function () use ($church, $treasurer, $labels) {
+        foreach ($labels as $i => $label) {
+            ChurchLocalFund::query()->create(['church_id' => $church->id, 'slot' => $i + 1, 'label' => $label, 'status' => ChurchLocalFund::APPROVED,
+                'proposed_by' => $treasurer->id, 'approved_by' => $treasurer->id, 'approved_at' => now(), 'from_date' => '2026-10-01']);
+        }
+    });
+    $form = rfIn(fn () => Form::query()->where('key', 'church_weekly')->firstOrFail());
+    $period = rfIn(fn () => Period::query()->where('cycle', 'weekly')->where('starts_on', '<=', '2026-11-07')->where('ends_on', '>=', '2026-11-07')->firstOrFail());
+    $draft = rfIn(fn () => SubmissionService::draft($treasurer, $form, $period));
+    $columns = collect(collect($draft->formVersion->definition['sections'])->firstWhere('key', 'cash_book')['columns']);
+    $money = $columns->filter(fn ($c) => ($c['type'] ?? null) === 'currency' && (isset($c['fund']) || isset($c['local_slot'])))->pluck('key');
+    expect($money->filter(fn ($k) => str_starts_with($k, 'local_'))->values()->all())->toBe(['local_1', 'local_2', 'local_3', 'local_4', 'local_5'])
+        ->and($money->count())->toBeGreaterThan(15);
+
+    // Ten givers with long names, a large amount in every fund and local column.
+    $rows = [];
+    foreach (range(1, 10) as $i) {
+        $giver = rfIn(fn () => Giver::query()->create(['conference_id' => $church->conference_id, 'church_id' => $church->id,
+            'name' => "Nakamya Ruth Margaret Kizza {$i}", 'name_normalised' => Giver::normalise("Nakamya Ruth Margaret Kizza {$i}"),
+            'gender' => 'F', 'notice_version' => 1, 'informed_at' => now(), 'added_by' => $treasurer->id]));
+        $rows[] = ['giver' => ['giver_id' => $giver->id], 'receipt_no' => 100000 + $i, ...$money->mapWithKeys(fn ($k) => [$k => 9876543])->all()];
+    }
+    $sent = rfIn(function () use ($draft, $rows, $treasurer) {
+        SubmissionService::saveDraft($draft, ['cash_book' => $rows, 'statement' => ['brought_forward' => 123456789, 'less_payment' => 2345678],
+            // The denominations seeded from money.denominations, each counted.
+            'cash' => collect($draft->answers['cash'] ?? [])->filter(fn ($r, $k) => is_array($r) && ! str_starts_with((string) $k, '_'))
+                ->map(fn (array $r) => [...$r, 'qty' => 9999])->values()->all() ?: [['denomination' => 50000, 'qty' => 9999]],
+            'cheques' => [['kind' => 'cheque', 'reference' => 'CHQ-000123456789', 'amount' => 98765432]],
+            'decl_totals' => ['total_bankings' => 987654321]], [], $treasurer);
+        $violations = collect(SubmissionService::preview($draft->fresh())['violations']);
+        expect($violations->where('severity', 'error')->pluck('id')->all())->toBe([]);
+
+        return SubmissionService::submit($draft->fresh(), $treasurer, $violations->where('severity', 'warning')->pluck('id')->values()->all());
+    });
+    expect($sent->status)->toBe('submitted');
+
+    // The cash book: A4 landscape, every column of every table on the page, its last local column included.
+    $model = rfModel($sent, $this->makeUser('executive_treasurer'));
+    expect($model['page'])->toMatchArray(['orientation' => 'landscape', 'width_mm' => 297]);
+    $pdf = rfAssertFits($model, 'church_weekly');
+    expect($pdf['width'])->toBeGreaterThan(800.0);
+    // A narrow cell wraps its text over lines (dompdf breaks it into frames), so read the frames run together.
+    $texts = collect($pdf['frames'])->pluck('text')->implode('');
+    expect($texts)->toContain('ChildrenMinistryMaterials')->toContain('NakamyaRuthMargaretKizza')->toContain('9,876,543')
+        ->toContain('CombinedOffering(LCB)50%');
+
+    // The cash declaration alone: A4 portrait, on the page too.
+    $declaration = (new ReflectionMethod(ExportController::class, 'declarationOnly'))->invoke(null, $model);
+    expect($declaration['page']['orientation'])->toBe('portrait');
+    $portrait = rfAssertFits($declaration, 'church_weekly declaration');
+    expect($portrait['width'])->toBeLessThan(600.0)
+        ->and(collect($portrait['frames'])->pluck('text')->implode(' '))->toContain('CASH DECLARATION');
 });
 
 // ---------------------------------------------------------------- api-F1: versions published before v2

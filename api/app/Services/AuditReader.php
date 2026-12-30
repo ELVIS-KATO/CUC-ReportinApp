@@ -110,7 +110,7 @@ final class AuditReader
         // D101 (L342.3, B29): the system owners read reports in the app; the audit log (the owner
         // portal's and the API's) keeps hiding report notes from them, so the portal stays free of
         // report content whatever conference the account is stored with.
-        if ($ids->isEmpty() || $reader->conference_id === null || in_array(Access::SYSTEM_OWNER, SecondStep::roleNames($reader), true)) {
+        if ($ids->isEmpty() || $reader->isGlobal() || in_array(Access::SYSTEM_OWNER, SecondStep::roleNames($reader), true)) {
             return [];
         }
 

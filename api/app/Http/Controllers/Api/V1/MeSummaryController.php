@@ -6,9 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Models\Period;
 use App\Models\Submission;
 use App\Models\User;
+use App\Services\Auth\SecondStep;
 use App\Services\MyFormsList;
 use App\Services\RecipientResolver;
 use App\Services\ReportScope;
+use App\Support\Access;
 use App\Support\ConferenceClock;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -41,7 +43,10 @@ class MeSummaryController extends Controller
             ];
         }
 
-        if ($user->can('reports.view.all') || $user->can('reports.view.seen_by')) {
+        // L347 F3: not for a system owner, whose Home is the console (L250): with no conference in
+        // context here (not a reading route) the count would always be 0.
+        if (($user->can('reports.view.all') || $user->can('reports.view.seen_by'))
+            && ! in_array(Access::SYSTEM_OWNER, SecondStep::roleNames($user), true)) {
             $tiles[] = [
                 'key' => 'reports_received',
                 'value' => self::reportsReceivedThisQuarter($user),

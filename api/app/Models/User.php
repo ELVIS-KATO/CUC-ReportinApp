@@ -86,8 +86,11 @@ class User extends Authenticatable
     /**
      * `conference_id` as stored; for a global system owner on a reading route (OwnerReading), the
      * conference read, so the read paths find its reports as an officer's would. Eloquent saves
-     * the stored attribute only, so this never reaches the database; isGlobal() and teamId() read
-     * the stored value.
+     * the stored attribute only, so this never reaches the database.
+     *
+     * So it answers "which conference does this request read", never "which team holds the
+     * account's roles" or "is this a global account": those must use teamId(), isGlobal() or
+     * storedConferenceId(), which read the stored value (L347 F1).
      */
     protected function conferenceId(): Attribute
     {
@@ -98,12 +101,6 @@ class User extends Authenticatable
     public function readAs(int $conferenceId): void
     {
         $this->readingConferenceId = $conferenceId;
-    }
-
-    /** Whether this request reads a conference as a system owner (OwnerReading). */
-    public function readsAsOwner(): bool
-    {
-        return $this->readingConferenceId !== null;
     }
 
     /** No conference stored: a system owner (global), whatever this request reads. */
@@ -117,7 +114,15 @@ class User extends Authenticatable
     /** The spatie team of the account's own roles: its stored conference, 0 for a global account. */
     public function teamId(): int
     {
-        return (int) ($this->getAttributes()['conference_id'] ?? 0);
+        return $this->storedConferenceId() ?? 0;
+    }
+
+    /** The account's own conference as stored (null for a global account), whatever this request reads. */
+    public function storedConferenceId(): ?int
+    {
+        $stored = $this->getAttributes()['conference_id'] ?? null;
+
+        return $stored === null ? null : (int) $stored;
     }
 
     /**

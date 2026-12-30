@@ -16,8 +16,13 @@ use App\Models\Submission;
 use App\Models\TreasuryWeekTotal;
 use App\Models\User;
 use App\Models\Zone;
+use App\Notifications\SystemAlertNotification;
+use App\Services\Accounts\PrivilegedAccounts;
 use App\Services\AuditLogger;
+use App\Services\Auth\SecondStep;
+use App\Services\PermissionHolders;
 use App\Services\SubmissionService;
+use App\Services\System\Maintenance;
 use App\Services\Treasury\Retention;
 use App\Services\Treasury\RollupFill;
 use App\Services\Treasury\TreasuryDocument;
@@ -27,8 +32,11 @@ use App\Support\CurrentConference;
 use App\Support\Settings\Registry;
 use App\Support\Settings\Settings;
 use Brick\Math\BigDecimal;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
@@ -231,6 +239,11 @@ test('an auditor\'s mark locks the period and waits for the Executive Treasurer,
     expect($mark)->toMatchArray(['status' => 'awaiting', 'approved' => null, 'returned' => null, 'can' => ['approve' => false, 'return' => false]])
         ->and($mark['church'])->toBe(['id' => $church->id, 'name' => 'Approval Church']);
     expect($told($et, 'period_audit_awaiting'))->toBe(1)->and($told($treasurer, 'period_audited'))->toBe(1);
+    // L347 F4: told to the conference's holders of `audit.periods.approve`, by the permission.
+    $awaitingTo = AppNotification::withoutGlobalScope('conference')->where('type', 'period_audit_awaiting')
+        ->where('data->audited_period_id', $mark['id'])->pluck('user_id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+    expect($awaitingTo)->toBe(collect(PermissionHolders::ids($this->cuc()->id, 'audit.periods.approve'))->sort()->values()->all())
+        ->and($awaitingTo)->toContain($et->id)->not->toContain($pastor->id)->not->toContain($treasurer->id);
     $save()->assertStatus(409)->assertJsonPath('error.code', 'period_audited');
     expect($shown()['closed'])->toBe('period_audited')
         ->and($shown()['sign_off']['audited'])->toMatchArray(['by' => $auditor->name, 'status' => 'awaiting', 'approved' => null]);
@@ -265,7 +278,9 @@ test('an auditor\'s mark locks the period and waits for the Executive Treasurer,
     expect(collect($list($et)->json('data'))->pluck('id')->all())->not->toContain($mark['id']);
     $back = $list($et, '?status=returned')->assertOk()->json('data');
     expect($back[0])->toMatchArray(['id' => $mark['id'], 'status' => 'returned'])->and($back[0]['returned']['reason'])->toBe($reason);
-    expect($told($auditor, 'period_audit_returned'))->toBe(1)->and($told($treasurer, 'period_audit_returned'))->toBe(1);
+    // L347 F5: the district's pastors, told at the mark, are told their lock lifted too.
+    expect($told($auditor, 'period_audit_returned'))->toBe(1)->and($told($treasurer, 'period_audit_returned'))->toBe(1)
+        ->and($told($pastor, 'period_audited'))->toBe(1)->and($told($pastor, 'period_audit_returned'))->toBe(1);
 
     // Marked again, then approved: final, and nothing moves.
     $again = $markIt()->assertCreated()->json('audited_period');
@@ -277,7 +292,7 @@ test('an auditor\'s mark locks the period and waits for the Executive Treasurer,
     $save()->assertStatus(409)->assertJsonPath('error.code', 'period_audited');
     expect($shown()['sign_off']['audited'])->toMatchArray(['status' => 'approved'])->and($shown()['sign_off']['audited']['approved']['by'])->toBe($et->name);
     expect($told($auditor, 'period_audit_approved'))->toBe(1)->and($told($treasurer, 'period_audit_approved'))->toBe(1)
-        ->and($told($et, 'period_audit_awaiting'))->toBe(2);
+        ->and($told($pastor, 'period_audit_approved'))->toBe(0)->and($told($et, 'period_audit_awaiting'))->toBe(2);
     expect(ffnIn(fn () => AuditedPeriod::query()->withTrashed()->where('church_id', $church->id)->orderBy('id')->get()->map(fn ($m) => [$m->status, $m->trashed()])->all()))
         ->toBe([['returned', true], ['approved', false]]);
 
@@ -712,4 +727,92 @@ test('the reports list narrows to one church and refuses a church outside the ca
     // Not an id: refused.
     $list($officer, 'church=abc')->assertStatus(422)->assertJsonPath('error.code', 'validation_failed');
     $list($officer, 'church=0')->assertStatus(422)->assertJsonPath('error.code', 'validation_failed');
+});
+
+// ---------------------------------------------------------------- after the API review (L347)
+
+test('a system owner\'s roles are read in its own team on a reading route, so maintenance lets it through (L347 F1)', function () {
+    /** @var TestCase $this */
+    [, $treasurer, $pastor, $form] = ffnSetup('Maintenance Church');
+    $week = ffnSend($treasurer, $form, '2026-11-07', [['giver' => ['loose' => true], 'receipt_no' => 1, 'fund_tithe' => 10]]);
+    $owner = ffnOwner();
+    // The accessor answers the conference read; the roles stay the global account's.
+    $reading = $owner->fresh();
+    $reading->readAs($this->cuc()->id);
+    expect($reading->conference_id)->toBe($this->cuc()->id)->and($reading->teamId())->toBe(0)->and($reading->isGlobal())->toBeTrue()
+        ->and($reading->storedConferenceId())->toBeNull()->and(SecondStep::roleNames($reading))->toBe([Access::SYSTEM_OWNER])
+        ->and(Maintenance::exempt($reading))->toBeTrue()->and(SecondStep::requiredFor($reading))->toBeTrue();
+
+    Maintenance::start($owner, 'Upgrading the server', null, null);
+    try {
+        $this->getJson("/api/v1/submissions/{$week->id}", ffnH($owner))->assertOk()->assertJsonPath('submission.id', $week->id);
+        $this->getJson('/api/v1/dashboard', ffnH($owner))->assertOk();
+        $this->getJson('/api/v1/submissions', ffnH($owner))->assertOk();
+        $this->getJson('/api/v1/me', ffnH($owner))->assertOk();
+        // Everyone else still gets the maintenance answer.
+        $this->getJson('/api/v1/dashboard', ffnH($pastor))->assertStatus(503)->assertJsonPath('error.code', 'maintenance');
+    } finally {
+        Maintenance::end($owner);
+        Maintenance::forget();
+    }
+});
+
+test('a system owner account reads content: a change to it is on the officers\' feed and told to the other owners (L347 F2)', function () {
+    /** @var TestCase $this */
+    Notification::fake();
+    config(['backup.owner_alert_emails' => '']);
+    $first = ffnOwner();
+    $second = ffnOwner();
+    $secretary = $this->makeUser(Access::EXECUTIVE_SECRETARY);
+    $cuc = $this->cuc()->id;
+
+    // A new owner account, at the console; a temporary password at the console; a second-step reset by another owner.
+    expect(Artisan::call('users:privileged', ['action' => 'create', '--role' => Access::SYSTEM_OWNER, '--name' => 'Third Owner L347',
+        '--email' => 'ffn.third.owner@example.test', '--by' => 'Owner At Console', '--conference' => 'cuc']))->toBe(0);
+    $third = User::query()->where('email', 'ffn.third.owner@example.test')->sole();
+    expect($third->storedConferenceId())->toBeNull();
+    expect(Artisan::call('users:privileged', ['action' => 'reset-password', 'target' => (string) $second->id, '--by' => 'Owner At Console', '--conference' => 'cuc']))->toBe(0);
+    app(PrivilegedAccounts::class)->resetSecondStep($second->fresh(), 'Lost the phone', $first);
+
+    $entries = AuditLog::withoutGlobalScope('conference')->where('action', 'account.changed_by_owner')->orderBy('id')->get();
+    expect($entries->map(fn ($a) => [(int) $a->subject_id, $a->meta['change']])->all())
+        ->toBe([[$third->id, 'created'], [$second->id, 'password_reset'], [$second->id, 'second_step_reset']])
+        ->and($entries->pluck('conference_id')->unique()->values()->all())->toBe([$cuc]);
+    $feed = collect($this->getJson('/api/v1/staff/account-changes', ffnH($secretary))->assertOk()->json('data'));
+    $owners = $feed->whereIn('account.id', [$second->id, $third->id])->values();
+    expect($owners->pluck('change')->all())->toBe(['second_step_reset', 'password_reset', 'created'])
+        ->and($owners->pluck('account.roles')->unique()->values()->all())->toBe([[Access::SYSTEM_OWNER]])
+        ->and($owners[0])->toMatchArray(['kind' => 'account_changed_by_owner', 'via' => 'portal', 'by' => ['id' => $first->id, 'name' => $first->name]])
+        ->and($owners[1])->toMatchArray(['via' => 'console', 'by' => ['id' => null, 'name' => 'Owner At Console']]);
+    // The other owners are told; never the owner who made the change.
+    Notification::assertSentTo($third, SystemAlertNotification::class, fn (SystemAlertNotification $n) => $n->type === 'account_changed_by_owner'
+        && $n->replace['account'] === (string) $second->id && $n->replace['who'] === $first->name);
+    Notification::assertNotSentTo($first, SystemAlertNotification::class, fn (SystemAlertNotification $n) => $n->replace['who'] === $first->name);
+});
+
+test('a system owner\'s summary has no reports received tile; an officer\'s still has it (L347 F3)', function () {
+    /** @var TestCase $this */
+    $tiles = fn (User $u) => collect($this->getJson('/api/v1/me/summary', ffnH($u))->assertOk()->json('tiles'))->pluck('key')->all();
+    expect($tiles(ffnOwner()))->not->toContain('reports_received')->toContain('last_sign_in')
+        ->and($tiles($this->makeUser(Access::PRESIDENT)))->toContain('reports_received');
+});
+
+test('a decision on the mark of a church removed since still answers, naming the church (L347 F6)', function () {
+    /** @var TestCase $this */
+    [$church, $treasurer, $pastor] = ffnSetup('Removed Church');
+    $et = $this->makeUser(Access::EXECUTIVE_TREASURER);
+    $auditor = $this->makeUser(Access::CHURCH_AUDITOR);
+    $marks = ffnIn(fn () => collect(['2026-09-01', '2026-10-01'])->map(fn ($month) => AuditedPeriod::query()->create([
+        'church_id' => $church->id, 'period_id' => ffnMonth($month)->id, 'starts_on' => $month,
+        'ends_on' => CarbonImmutable::parse($month)->endOfMonth()->toDateString(), 'auditor_id' => $auditor->id, 'audited_at' => now(),
+    ])));
+    ffnIn(fn () => $church->delete());
+
+    $this->postJson("/api/v1/audit/periods/{$marks[0]->id}/approve", [], ffnH($et))->assertOk()
+        ->assertJsonPath('audited_period.status', 'approved')->assertJsonPath('audited_period.church.name', 'Removed Church');
+    $this->postJson("/api/v1/audit/periods/{$marks[1]->id}/return", ['reason' => 'Church closed'], ffnH($et))->assertOk()
+        ->assertJsonPath('audited_period.status', 'returned');
+    $told = fn (User $user, string $type) => AppNotification::withoutGlobalScope('conference')->where('user_id', $user->id)->where('type', $type)->count();
+    expect($told($auditor, 'period_audit_approved'))->toBe(1)->and($told($treasurer, 'period_audit_returned'))->toBe(1)
+        ->and($told($pastor, 'period_audit_returned'))->toBe(1);
 });

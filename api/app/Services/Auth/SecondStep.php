@@ -78,7 +78,8 @@ final class SecondStep
     /** Must this account use the second step (L238.2)? */
     public static function requiredFor(User $user): bool
     {
-        return self::requiredForRoles(self::roleNames($user), $user->conference_id);
+        // The account's own conference's setting (L347 F1: not the conference a system owner reads).
+        return self::requiredForRoles(self::roleNames($user), $user->storedConferenceId());
     }
 
     /** @param  list<string>  $roles */
@@ -121,7 +122,8 @@ final class SecondStep
      */
     public static function roleNames(User $user): array
     {
-        $team = (int) ($user->conference_id ?? 0);
+        // L347 F1: the stored team, not the conference a system owner reads on a reading route.
+        $team = $user->teamId();
         $current = app(PermissionRegistrar::class)->getPermissionsTeamId();
         if ($current !== null && (int) $current === $team) {
             return $user->roles->pluck('name')->all();
@@ -151,7 +153,7 @@ final class SecondStep
             ->get(['model_has_roles.model_id', 'model_has_roles.conference_id', 'roles.name']);
         foreach ($rows as $row) {
             $id = (int) $row->model_id;
-            if ((int) $row->conference_id === (int) ($users->get($id)?->conference_id ?? 0)) {
+            if ((int) $row->conference_id === ($users->get($id)?->teamId() ?? 0)) {
                 $out[$id][] = (string) $row->name;
             }
         }

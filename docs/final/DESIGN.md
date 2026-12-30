@@ -55,3 +55,21 @@ The list is in `INTEGRATION_STATUS.md`, "The owner's answers of 30 December: cha
    - A file with no type counts as a PDF when its name ends in `.pdf`, and the server checks its content.
 4. **The two checks of D97 pass by reading the code:** a giver entered on an earlier Sabbath is offered from the second letter typed (P52), and a treasurer of one church gets the date, church and district without choosing (P55). Both are run in the full system test.
 5. **`npm audit --omit=dev` reports 11 findings (8 moderate, 3 high),** none from the new library. The full system test looks at each, and fixes any that a safe update closes.
+
+**L344. The API's build choices are accepted (8ee4ed3, 987cae9, b39cfe2; B22 to B29 in API_CONTRACT.md, "Final finish").**
+1. **B22 to B29 stand as written.** In short:
+   - the proposal seeder stays, empty (B22);
+   - the treasurers and pastors are told at the mark, because their weeks lock then (B23);
+   - KAH is `kireka_hospital`, remitted (B24);
+   - system owners read reports and the documents made from them, but not the workspace, the givers list, the audit routes or My Forms (B25);
+   - a change of the retention action from keep to anonymise clears a confirmation (B26);
+   - marks made before the migration wait for the Executive Treasurer (B27);
+   - the Executive Treasurer may decide any awaiting mark of the conference, and a returned mark is kept as a soft-deleted record (B28);
+   - the audit log still hides report notes from system owners (B29).
+2. **On B28, no second person.** An auditor's mark is always someone else's act, and the owner asked for one approver (the Executive Treasurer, D97 Q8). No separation of duties is added.
+3. **The register keeps its "#" column.** Paper #19 has a No. column; the no-row-number answer (P51) was asked about the weekly report only.
+4. **No offering figure is added to the dashboard.** Any money figure may take the `except` source when the IT admin configures one; the forms' offering figures are filled from the weekly reports (L342.5).
+5. **The reconciliation's `declaration` is the typed TOTAL BANKINGS** (the deposit), with `treasury.declaration_total` unchanged.
+6. **The seeders forget remembered settings before they publish** (`FormSeeder`, `ConferenceSettingsSeeder`), so a rebuilt database never publishes a form expanded from stale fund settings. On a deploy, migrate and seed run as separate processes, so the deploy was never affected.
+7. **The giver notice placeholder is corrected to match D101.** Nothing is removed, and the system owners are among those who see the giving. It stays marked "to be replaced by the conference's approved text", which the owner still owes. Stored values are left alone: no production database exists yet, and the dev databases are rebuilt from seed.
+8. **The shots, e2e and demo databases** hold the proposal's `church_weekly` v1, so `FormSeeder` publishes a new version on them. The full system test rebuilds the shots databases from seed (L322.3); `cuc_v3_demo` is not touched.

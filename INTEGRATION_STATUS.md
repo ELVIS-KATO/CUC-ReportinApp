@@ -21,7 +21,15 @@ What is done, in progress and open. Every agent updates this at the end of its w
 - **Checks (D94, targeted):** listed in the pull request. The full system test (D85) runs on this branch when the owner says so.
 
 ### The owner's answers of 30 December: changes for the final finish (D97–D102, L341)
-The owner answered the open questions. On the owner's word (D102), none of the changes below is built yet. They are built in the final finish, before the full system test:
+The owner answered the open questions. On the owner's word (D102), the changes below are built in the final finish (branch `final/finish`, design `docs/final/DESIGN.md`, L342 to L344), before the full system test.
+
+**Progress (30 December 2026, evening):**
+- **The API: built** (8ee4ed3 the contract, 987cae9 the schema and roles, b39cfe2 the API). It covers items 1 to 7, with the backend's choices B22 to B29 accepted (L344).
+  - Targeted Pest runs passed: the last, 15 files, 152 tests with 2,842 assertions. `FinalFinishTest` has 8 tests. `composer audit` is clean.
+- **The app: round 1 built** (58a82d4, 291ca29: item 8, the phone upload fix, and the checks of item 9; L343). Round 2 is being built: items 2 and 7 on screen, and the weekly definition's new path in two tests.
+- **Next:** the independent review and its fixes, then the full system test (D85), the final PR (D103) and the owner's test copy.
+
+The list:
 1. **The weekly report (`church_weekly`, D97):**
    - "B No." is removed (L341.1).
    - `treasury.local_columns_max` defaults to 5.
@@ -31,7 +39,7 @@ The owner answered the open questions. On the owner's word (D102), none of the c
    - The `"proposal"` marks are dropped, and the definition moves to `api/database/forms/` and is published (D1 answered).
 2. **The "Audited" mark is approved by the Executive Treasurer (L341.7):**
    - the new step, with the "awaiting the Executive Treasurer" state, the return with a reason, the audit rows and the notices;
-   - in the API, her workspace and the auditor's screen.
+   - in the API, the Executive Treasurer's workspace and the auditor's screen.
 3. **The register (#19, D98):** a total column for each giver, and a total row for each fund at the bottom. Its headers read "CHURCH/COMPANY" and "Member's Name".
 4. **The funds (D100):** one fund, "Hope Channel TV Uganda", in place of `hope_channel` and `hope_tv`. Check first for any data that uses either key.
 5. **The money terms (D99, L341.3, L341.4):**

@@ -195,11 +195,12 @@ Choice values on a draft: any text value is kept on save (an offline draft is ne
 
 `"rollup": {"fund": "tithe", "measure": "total", "part": "month_1"}` on a `currency` or `integer` field, or on a church-table column.
 
-- **What it reads:** the final weekly totals (`treasury_week_totals`) of the subject church, or of the church row's `_church_id`, for the Sabbaths falling in the period part. Instead of `fund`, `kind` (`trust`, `local`) or `group` (`combined_offering`) sums several funds. `measure` is `total`, `remitted` (the trust funds and the remitted share of the combined offering) or `local`. `part` is `period`, `month_1`, `month_2`, `month_3` or `ytd` (the fiscal year to the period's end).
+- **What it reads:** the final weekly totals (`treasury_week_totals`) of the subject church, or of the church row's `_church_id`, for the Sabbaths falling in the period part. Instead of `fund`, `kind` (`trust`, `local`) or `group` (`combined_offering`) sums several funds. `measure` is `total`, `remitted` (the trust funds and the remitted share of the combined offering) or `local`. `part` is `period`, `month_1`, `month_2`, `month_3`, `ytd` (the fiscal year to the period's end) or `calendar_ytd` (final finish, L341.4: from 1 January of the year the period ends in to the period's end, whatever the fiscal year; the camp meeting figures use it).
 - **When it applies:** only for a church whose `treasury_live_from` is on or before the period's start. There the server fills the value and it is read-only, with the note "from the treasurer's weekly reports: n of m Sabbaths confirmed". Before that date the field is typed as before. A district scalar field is filled only when every church of the district is live.
 - **On a matrix row (B4, phase 11):** the same object with `parts: {"<column key>": "<part>"}` in place of `part`, so one row fills each period column from its own part. `parts` must be a non-empty object, and `part` may not appear with it.
-- At most one of `fund`, `kind` and `group` is given.
-- **Validation:** `invalid_rollup` (an unknown key, fund, kind, measure or part, or a field type other than `currency` or `integer`).
+- **`except` (final finish, L342.5):** `{"except": ["tithe"], "measure": "total", "part": "period"}` sums every fund line except the funds named: the trust funds, the combined funds, the local funds and the church-named columns (`local_<n>`). It is a list of 1 to 20 fund keys, a selector of its own, and only with `measure: "total"`. "Offering" is every fund except `tithe` (D99).
+- At most one of `fund`, `kind`, `group` and `except` is given.
+- **Validation:** `invalid_rollup` (an unknown key, fund, kind, measure or part, `except` with a measure other than `total` or with another selector, or a field type other than `currency` or `integer`).
 
 ## 7. Rules
 
@@ -544,6 +545,7 @@ Runners: `api/tests/Unit/DefinitionVectorsTest.php` (Pest) and the app's Vitest 
 - Validation codes (section 10) on every issue; `PUT /design/forms/{key}/draft` details carry `code`.
 
 - **Phase 11 (L302.5):** `subject_level: "church"` written down; document key `sign_off_requires`; field type `giver`; `columns_from` and `rows_from` (section 6.4); `rollup` (section 6.5); server checks (section 7.3); sign-off role `conference_receipt`. New codes: `invalid_sign_off_requires`, `invalid_giver_column`, `invalid_columns_from`, `invalid_rows_from`, `invalid_rollup`, `invalid_server_check`.
+- **Final finish (L342.5, L341.4):** the `rollup` selector `except` and the part `calendar_ytd` (section 6.5).
 
 ### Changed
 - `choice` (client-only) becomes `single_choice`.

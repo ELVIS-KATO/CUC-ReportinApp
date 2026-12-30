@@ -4,8 +4,10 @@ namespace App\Forms;
 
 use App\Forms\Formula\FormulaException;
 use App\Forms\Formula\Parser;
+use App\Services\Export\PrintParts;
 use App\Services\ReportingRules;
 use App\Services\Treasury\TreasuryRollups;
+use Illuminate\Support\Facades\Lang;
 
 /**
  * The one validator of the form definition format (schema v2, docs/form-definition-v2.md).
@@ -478,6 +480,9 @@ final class DefinitionValidator
         if (array_key_exists('print_as', $section) && ! ($section['print_as'] === 'row' && $layout === 'fields')) {
             $this->add("{$base}.print_as", 'invalid_print_as', "print_as must be 'row', on a fields section");
         }
+        if (array_key_exists('print_parts', $section)) {
+            $this->printParts($section, $base);
+        }
         $this->visibleIf($section, $base);
 
         foreach (['fields', 'rows', 'items'] as $container) {
@@ -560,6 +565,152 @@ final class DefinitionValidator
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * D105 (docs/form-definition-v2.md 8): `print_parts` on a repeating table names the parts it
+     * prints in when its columns do not fit across the page (PrintParts). `repeat` lists the
+     * table's own columns every part repeats; `parts` (two or more) each name their columns by key
+     * or by `{fund_kind}`, and a `label_key` (a word under lang `cuc.print.parts`) or a `label`.
+     * Every column prints in exactly one of `repeat` and the parts, and with `columns_from` every
+     * fund kind is taken by exactly one part, so a fund the conference switches on always prints.
+     * `title_key` or `title` names the table in the headings; `figure` (a positive whole number)
+     * is the largest amount a money column holds on one line.
+     */
+    private function printParts(array $section, string $base): void
+    {
+        $path = "{$base}.print_parts";
+        $spec = $section['print_parts'];
+        $bad = fn (string $at, string $message) => $this->add($at, 'invalid_print_parts', $message);
+        if (($section['layout'] ?? null) !== 'repeating_table' || ! is_array($spec) || array_is_list($spec)) {
+            $bad($path, 'print_parts belongs on a repeating table and is an object with repeat and parts');
+
+            return;
+        }
+        foreach (array_diff(array_keys($spec), ['title_key', 'title', 'figure', 'repeat', 'parts']) as $unknown) {
+            $bad("{$path}.{$unknown}", "print_parts has no key '{$unknown}'");
+        }
+        if (array_key_exists('title_key', $spec) || array_key_exists('title', $spec)) {
+            $this->printPartWords($spec, 'title', $path);
+        }
+        if (array_key_exists('figure', $spec) && ! (is_int($spec['figure']) && $spec['figure'] > 0)) {
+            $bad("{$path}.figure", 'figure must be a positive whole number');
+        }
+        $columns = array_values(array_filter((array) ($section['columns'] ?? []), fn ($c) => is_array($c) && is_string($c['key'] ?? null) && $c['key'] !== ''));
+        $own = array_map(fn ($c) => $c['key'], array_values(array_filter($columns, fn ($c) => empty($c['generated']))));
+        $repeat = $spec['repeat'] ?? null;
+        if (! is_array($repeat) || $repeat === [] || ! array_is_list($repeat)) {
+            $bad("{$path}.repeat", "repeat must be a list of the table's own column keys");
+            $repeat = [];
+        }
+        foreach ($repeat as $j => $key) {
+            if (! is_string($key) || ! in_array($key, $own, true)) {
+                $bad("{$path}.repeat[{$j}]", 'repeat names a column of the table that the definition itself holds');
+            }
+        }
+        $parts = $spec['parts'] ?? null;
+        if (! is_array($parts) || ! array_is_list($parts) || count($parts) < 2) {
+            $bad("{$path}.parts", 'parts must be a list of two or more parts');
+
+            return;
+        }
+        $printedBy = array_fill_keys(array_map(fn ($c) => $c['key'], $columns), 0);
+        foreach ($repeat as $key) {
+            if (is_string($key) && isset($printedBy[$key])) {
+                $printedBy[$key]++;
+            }
+        }
+        $kinds = [];
+        foreach ($parts as $p => $part) {
+            $at = "{$path}.parts[{$p}]";
+            if (! is_array($part) || array_is_list($part)) {
+                $bad($at, 'a part is an object with columns and label_key or label');
+
+                continue;
+            }
+            foreach (array_diff(array_keys($part), ['label_key', 'label', 'columns']) as $unknown) {
+                $bad("{$at}.{$unknown}", "a part has no key '{$unknown}'");
+            }
+            $this->printPartWords($part, 'label', $at, true);
+            $selectors = $part['columns'] ?? null;
+            if (! is_array($selectors) || $selectors === [] || ! array_is_list($selectors)) {
+                $bad("{$at}.columns", 'columns must be a list of column keys and {fund_kind} selectors');
+
+                continue;
+            }
+            $valid = [];
+            foreach ($selectors as $s => $selector) {
+                if (is_string($selector)) {
+                    if (! in_array($selector, $own, true)) {
+                        $bad("{$at}.columns[{$s}]", "'{$selector}' is not a column the definition itself holds (a fund column is chosen by its fund_kind)");
+                    } else {
+                        $valid[] = $selector;
+                    }
+
+                    continue;
+                }
+                $chosen = is_array($selector) && array_keys($selector) === ['fund_kind'] ? $selector['fund_kind'] : null;
+                $chosen = is_string($chosen) ? [$chosen] : $chosen;
+                if (! is_array($chosen) || $chosen === [] || ! array_is_list($chosen) || array_diff($chosen, FundExpansion::KINDS) !== []) {
+                    $bad("{$at}.columns[{$s}]", 'a fund_kind selector names trust, local or combined (one, or a list)');
+
+                    continue;
+                }
+                if (! array_key_exists('columns_from', $section)) {
+                    $bad("{$at}.columns[{$s}]", 'a fund_kind selector chooses the fund columns of a table with columns_from');
+                }
+                foreach ($chosen as $kind) {
+                    if (isset($kinds[$kind])) {
+                        $bad("{$at}.columns[{$s}]", "the fund kind '{$kind}' is in more than one part");
+                    }
+                    $kinds[$kind] = true;
+                }
+                $valid[] = ['fund_kind' => $chosen];
+            }
+            foreach ($columns as $column) {
+                if (PrintParts::selects($valid, $column)) {
+                    $printedBy[$column['key']]++;
+                }
+            }
+        }
+        foreach ($columns as $column) {
+            $times = $printedBy[$column['key']];
+            // A generated fund column left out is reported once, by its kind, below.
+            if ($times > 1 || ($times === 0 && empty($column['generated']))) {
+                $bad($path, $times === 0 ? "the column '{$column['key']}' is in no part and not in repeat"
+                    : "the column '{$column['key']}' is in more than one of repeat and the parts");
+            }
+        }
+        if (array_key_exists('columns_from', $section)) {
+            foreach (array_diff(FundExpansion::KINDS, array_keys($kinds)) as $kind) {
+                $bad("{$path}.parts", "the fund kind '{$kind}' must be in one part, so every fund the conference switches on prints");
+            }
+        }
+    }
+
+    /** A part's (or the table's) words: `<name>_key` naming a word under lang cuc.print.parts, or `<name>` a label; one of the two. */
+    private function printPartWords(array $spec, string $name, string $path, bool $required = false): void
+    {
+        $hasKey = array_key_exists("{$name}_key", $spec);
+        $hasLabel = array_key_exists($name, $spec);
+        if ($hasKey && $hasLabel) {
+            $this->add($path, 'invalid_print_parts', "give {$name}_key or {$name}, not both");
+
+            return;
+        }
+        if ($hasKey) {
+            $key = $spec["{$name}_key"];
+            if (! is_string($key) || ! preg_match('/^[a-z0-9_]+$/', $key) || in_array($key, ['heading', 'heading_untitled'], true)
+                || ! Lang::has(PrintParts::LANG.$key, 'en', false)) {
+                $this->add("{$path}.{$name}_key", 'invalid_print_parts', "{$name}_key must name a word under cuc.print.parts in the lang files");
+            }
+        } elseif ($hasLabel) {
+            if (! self::isLabel($spec[$name])) {
+                $this->add("{$path}.{$name}", 'invalid_print_parts', "{$name} must be a text or an {en, lg?} label");
+            }
+        } elseif ($required) {
+            $this->add($path, 'invalid_print_parts', 'a part needs a label_key or a label');
         }
     }
 

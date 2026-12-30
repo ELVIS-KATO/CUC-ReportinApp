@@ -2,6 +2,7 @@
 
 use App\Exports\PaperSheetExport;
 use App\Forms\DefinitionValidator;
+use App\Forms\FundExpansion;
 use App\Http\Controllers\Api\V1\ExportController;
 use App\Models\AuditLog;
 use App\Models\Church;
@@ -15,6 +16,7 @@ use App\Models\Submission;
 use App\Models\SubmissionRevision;
 use App\Models\Translation;
 use App\Models\User;
+use App\Services\Export\ColumnFit;
 use App\Services\Export\PaperData;
 use App\Services\Export\PaperPrint;
 use App\Services\FillSuggestions;
@@ -419,9 +421,59 @@ test('the published weekly report fits its pages: the cash book with five local 
     $pdf = rfAssertFits($model, 'church_weekly');
     expect($pdf['width'])->toBeGreaterThan(800.0);
     // A narrow cell wraps its text over lines (dompdf breaks it into frames), so read the frames run together.
-    $texts = collect($pdf['frames'])->pluck('text')->implode('');
+    $texts = preg_replace('/\s+/', '', collect($pdf['frames'])->pluck('text')->implode(''));
     expect($texts)->toContain('ChildrenMinistryMaterials')->toContain('NakamyaRuthMargaretKizza')->toContain('9,876,543')
         ->toContain('CombinedOffering(LCB)50%');
+
+    // D105: too wide for one table, the cash book prints in its two parts, each under its own
+    // heading and on a page of its own; every column once, the receipt total in part 1 only.
+    $parts = rfBlocks($model, 'table', 'cash_book');
+    $captions = array_values(array_filter(rfBlocks($model, 'section_title', 'cash_book'), fn ($b) => $b['caption']));
+    expect($parts)->toHaveCount(2)->and(array_column($parts, 'part'))->toBe([1, 2])->and(array_column($parts, 'parts'))->toBe([2, 2])
+        ->and(array_column($captions, 'title'))->toBe(['Cash book (1 of 2): Trust funds', 'Cash book (2 of 2): Offerings and local funds'])
+        ->and($model['blocks'][array_search($captions[1], $model['blocks'], true) - 1]['kind'])->toBe('page_break');
+    $keys = array_map(fn ($t) => array_column($t['columns'], 'key'), $parts);
+    $kind = $columns->mapWithKeys(fn ($c) => [$c['key'] => $c['fund']['kind'] ?? null]);
+    $repeat = ['giver', 'giver__gender', 'receipt_no'];
+    expect(array_slice($keys[0], 0, 4))->toBe([...$repeat, 'receipt_total'])
+        ->and(array_slice($keys[0], 4))->toBe($kind->filter(fn ($k) => $k === 'trust')->keys()->all())
+        ->and(array_slice($keys[1], 0, 3))->toBe($repeat)
+        ->and(array_slice($keys[1], 3, -1))->toBe($kind->filter(fn ($k) => in_array($k, ['combined', 'local'], true))->keys()->all())
+        ->and(end($keys[1]))->toBe('combined_lcb')->and($keys[1])->not->toContain('receipt_total');
+    // Line n is the same giver in both parts, in the order entered; each part has its TOTAL row.
+    $lead = fn (array $t) => array_map(fn ($r) => array_column(array_slice($r['cells'], 0, 3), 'text'), $t['rows']);
+    expect($lead($parts[1]))->toBe($lead($parts[0]))
+        ->and(array_slice($lead($parts[0]), 0, 10))->toBe(array_map(fn ($i) => ["Nakamya Ruth Margaret Kizza {$i}", 'F', (string) (100000 + $i)], range(1, 10)));
+    foreach ([[0, 'fund_tithe'], [1, 'local_5']] as [$p, $key]) {
+        $totals = $parts[$p]['totals']['cells'];
+        expect($totals[0])->toMatchArray(['text' => 'TOTAL', 'colspan' => 3])->and(count($totals) + 2)->toBe(count($parts[$p]['columns']))
+            ->and($totals[array_search($key, $keys[$p], true) - 2]['text'])->toBe('98,765,430');
+    }
+    // In the PDF every amount prints on one line and every name whole: it wraps at its spaces, never inside a word.
+    $frames = collect($pdf['frames']);
+    $joined = $frames->pluck('text')->implode(' ');
+    expect($frames->where('text', '9,876,543')->count())->toBe(10 * $money->count());
+    foreach (range(1, 10) as $i) {
+        expect(preg_match_all('/Nakamya Ruth Margaret Kizza '.$i.'(?!\d)/', $joined))->toBe(2, "giver {$i} prints whole in both parts");
+    }
+
+    // The Excel sheet stacks the same two parts, each under its heading with its TOTAL row, the
+    // second after a page break, its givers in the same order (D30: one model).
+    $path = tempnam(sys_get_temp_dir(), 'rf').'.xlsx';
+    file_put_contents($path, rfIn(fn () => Excel::raw(new PaperSheetExport($model, 'UGX', $this->cuc()->id), ExcelFormat::XLSX)));
+    $sheet = IOFactory::load($path)->getActiveSheet();
+    @unlink($path);
+    $first = collect($sheet->toArray(null, false, false, false))->map(fn ($r) => $r[0]);
+    $h1 = $first->search('Cash book (1 of 2): Trust funds');
+    $h2 = $first->search('Cash book (2 of 2): Offerings and local funds');
+    $totalRows = $first->filter(fn ($v) => $v === 'TOTAL')->keys();
+    $names = fn (int $from) => $first->slice($from)->filter(fn ($v) => is_string($v) && str_starts_with($v, 'Nakamya'))->take(10)->values()->all();
+    $breaks = array_map(fn ($ref) => (int) preg_replace('/\D/', '', $ref), array_keys($sheet->getRowBreaks()));
+    expect($h1)->toBeInt()->and($h2)->toBeGreaterThan($h1)
+        ->and($totalRows->filter(fn ($r) => $r > $h1 && $r < $h2)->count())->toBe(1)
+        ->and($totalRows->filter(fn ($r) => $r > $h2)->count())->toBeGreaterThanOrEqual(1)
+        ->and($names($h1))->toHaveCount(10)->and($names($h2))->toBe($names($h1))
+        ->and(collect($breaks)->contains(fn ($row) => $row > $h1 + 1 && $row <= $h2 + 1))->toBeTrue();
 
     // The cash declaration alone: A4 portrait, on the page too.
     $declaration = (new ReflectionMethod(ExportController::class, 'declarationOnly'))->invoke(null, $model);
@@ -429,6 +481,92 @@ test('the published weekly report fits its pages: the cash book with five local 
     $portrait = rfAssertFits($declaration, 'church_weekly declaration');
     expect($portrait['width'])->toBeLessThan(600.0)
         ->and(collect($portrait['frames'])->pluck('text')->implode(' '))->toContain('CASH DECLARATION');
+});
+
+test('a cash book prints as one table when its funds fit across the page and in its parts when they do not, the name keeping its room (D105)', function () {
+    /** @var TestCase $this */
+    $raw = json_decode((string) file_get_contents(dirname(__DIR__, 3).'/database/forms/church_weekly.json'), true);
+    $sample = function (array $definition, string $name, int $amount, int $givers) {
+        $columns = collect(collect($definition['sections'])->firstWhere('key', 'cash_book')['columns']);
+        $rows = array_map(fn ($i) => ['giver' => ['name' => "{$name} {$i}", 'gender' => 'M'], 'receipt_no' => 500 + $i,
+            ...$columns->filter(fn ($c) => isset($c['fund']))->mapWithKeys(fn ($c) => [$c['key'] => $amount])->all()], range(1, $givers));
+
+        return rfIn(fn () => PaperData::fromDefinition($definition, ['cash_book' => $rows],
+            ['form_key' => 'church_weekly', 'conference_id' => test()->cuc()->id, 'version' => 1]));
+    };
+    $breaks = fn (array $model) => collect($model['blocks'])->where('kind', 'page_break')->count();
+
+    // Three funds, one of each kind, and no local columns: one table as before, no part heading, no extra page.
+    $few = FundExpansion::expandWith($raw, [
+        ['key' => 'tithe', 'kind' => 'trust', 'label' => ['en' => 'Tithe'], 'order' => 1],
+        ['key' => 'sabbath_school', 'kind' => 'combined', 'group' => 'combined', 'label' => ['en' => 'Sabbath School'], 'order' => 2],
+        ['key' => 'local_offering', 'kind' => 'local', 'label' => ['en' => 'Local Offering'], 'order' => 3],
+    ], 50, 0);
+    $one = $sample($few, 'Nakamya Ruth Margaret', 9876543, 3);
+    $tables = rfBlocks($one, 'table', 'cash_book');
+    expect($tables)->toHaveCount(1)->and($tables[0])->not->toHaveKey('part')
+        ->and(array_column($tables[0]['columns'], 'key'))->toBe(['giver', 'giver__gender', 'receipt_no', 'receipt_total', 'fund_tithe', 'fund_sabbath_school', 'fund_local_offering', 'combined_lcb'])
+        ->and(array_filter(rfBlocks($one, 'section_title', 'cash_book'), fn ($b) => $b['caption']))->toBe([]);
+    $pdf = rfAssertFits($one, 'church_weekly with three funds');
+    expect(collect($pdf['frames'])->where('text', 'Nakamya Ruth Margaret 3')->count())->toBe(1);
+
+    // The conference's funds and five local columns do not fit: two parts on a page each, the name
+    // column at least NAME_MM wide in both, a long name on one line where the part has the room.
+    $all = rfIn(fn () => FundExpansion::expand($raw, test()->cuc()->id));
+    $two = $sample($all, 'Nakamya Ruth Margaret', 950000, 10);
+    $parts = rfBlocks($two, 'table', 'cash_book');
+    $content = $two['page']['width_mm'] - $two['page']['margins_mm']['left'] - $two['page']['margins_mm']['right'];
+    expect($parts)->toHaveCount(2)->and($breaks($two))->toBe($breaks($one) + 1);
+    foreach ($parts as $part) {
+        $weights = array_column($part['columns'], 'width');
+        expect($weights[0] / array_sum($weights) * $content)->toBeGreaterThanOrEqual(ColumnFit::NAME_MM - 0.1);
+    }
+    $pdf = rfAssertFits($two, 'church_weekly in two parts');
+    expect(collect($pdf['frames'])->where('text', 'Nakamya Ruth Margaret 10')->count())->toBeGreaterThanOrEqual(1)
+        ->and(collect($pdf['frames'])->where('text', '950,000')->count())->toBe(10 * collect($all['sections'][0]['columns'])->filter(fn ($c) => isset($c['fund']))->count());
+
+    // A compiled report and a print with no page keep the one table (the parts are a print's).
+    expect(rfBlocks(rfIn(fn () => PaperData::compiled($all, ['cash_book' => ['_totals' => ['fund_tithe' => 5]]], [
+        'form_key' => 'church_weekly', 'conference_id' => test()->cuc()->id, 'version' => 1, 'period' => rfPeriod('weekly'), 'zone' => null, 'notes' => [],
+        'compiled' => ['scope' => ['type' => 'conference', 'name' => 'CUC']],
+    ])), 'table', 'cash_book'))->toHaveCount(1);
+});
+
+test('print_parts is checked where a definition is published: a repeating table, every column in one place, every fund kind in one part (D105)', function () {
+    $raw = json_decode((string) file_get_contents(dirname(__DIR__, 3).'/database/forms/church_weekly.json'), true);
+    expect(DefinitionValidator::issues($raw))->toBe([])
+        ->and(DefinitionValidator::issues(rfIn(fn () => FundExpansion::expand($raw, test()->cuc()->id))))->toBe([]);
+    $cashBook = $raw['sections'][0];
+    $spec = $cashBook['print_parts'];
+    [$trust, $rest] = $spec['parts'];
+    $paths = function (array $spec, array $section = []) use ($raw, $cashBook) {
+        $definition = $raw;
+        $definition['sections'][0] = ['print_parts' => $spec] + $section + $cashBook;
+
+        return collect(DefinitionValidator::issues($definition))->where('code', 'invalid_print_parts')->pluck('path')->all();
+    };
+    $at = 'sections[0].print_parts';
+    expect($paths($spec, ['layout' => 'table']))->toBe([$at])
+        ->and($paths(['parts' => [$trust]] + $spec))->toBe(["{$at}.parts"])
+        ->and($paths(['colour' => 'red'] + $spec))->toBe(["{$at}.colour"])
+        ->and($paths(['figure' => 0] + $spec))->toBe(["{$at}.figure"])
+        // receipt_no is then in no part.
+        ->and($paths(['repeat' => ['giver', 'nope']] + $spec))->toBe(["{$at}.repeat[1]", $at])
+        ->and($paths(['repeat' => ['giver', 'receipt_no', 'receipt_total']] + $spec))->toBe([$at])
+        ->and($paths(['parts' => [['label_key' => 'not_a_word'] + $trust, $rest]] + $spec))->toBe(["{$at}.parts[0].label_key"])
+        ->and($paths(['parts' => [['label_key' => 'heading'] + $trust, $rest]] + $spec))->toBe(["{$at}.parts[0].label_key"])
+        ->and($paths(['parts' => [['label' => ['en' => 'Trust'], 'columns' => $trust['columns']], $rest]] + $spec))->toBe([])
+        ->and($paths(['parts' => [['label' => ['en' => 'Trust']] + $trust, $rest]] + $spec))->toBe(["{$at}.parts[0]"])
+        ->and($paths(['parts' => [$trust, ['columns' => [['fund_kind' => ['combined', 'trust']], 'combined_lcb']] + $rest]] + $spec))->toBe(["{$at}.parts[1].columns[0]", "{$at}.parts"])
+        ->and($paths(['parts' => [$trust, ['columns' => [['fund_kind' => 'combined'], 'combined_lcb']] + $rest]] + $spec))->toBe(["{$at}.parts"])
+        ->and($paths(['parts' => [['columns' => [['fund_kind' => 'tithe'], 'receipt_total']] + $trust, $rest]] + $spec))->toBe(["{$at}.parts[0].columns[0]", "{$at}.parts"])
+        // A fund column is chosen by its kind, never by name; a column in no part is reported.
+        ->and($paths(['parts' => [['columns' => ['fund_tithe', ['fund_kind' => 'trust']]] + $trust, $rest]] + $spec))->toBe(["{$at}.parts[0].columns[0]", $at]);
+    // On the published (expanded) version too: a fund column printed twice is reported.
+    $expanded = rfIn(fn () => FundExpansion::expand($raw, test()->cuc()->id));
+    $expanded['sections'][0]['print_parts']['parts'][1]['columns'][0]['fund_kind'] = ['combined', 'local', 'trust'];
+    expect(collect(DefinitionValidator::issues($expanded))->where('code', 'invalid_print_parts')->pluck('message')->implode(' '))
+        ->toContain("the fund kind 'trust' is in more than one part")->toContain("the column 'fund_tithe' is in more than one of repeat and the parts");
 });
 
 // ---------------------------------------------------------------- api-F1: versions published before v2

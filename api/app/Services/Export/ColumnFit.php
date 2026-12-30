@@ -42,6 +42,13 @@ final class ColumnFit
     /** The least size a table prints in (docs/form-definition-v2.md 8.1: `font_pt` at least 8). */
     public const MIN_PT = 8;
 
+    /**
+     * D105: the room a name column (a giver's) is given before the other columns share the page,
+     * as far as the page has it after every figure and word of the other columns (a column's
+     * `least_mm`). A longer name takes more where the others have room to spare (`grow`).
+     */
+    public const NAME_MM = 30.0;
+
     /** A header taller than this share of the page's content height prints smaller. */
     private const HEADER_SHARE = 1 / 3;
 
@@ -72,39 +79,23 @@ final class ColumnFit
      */
     public static function fit(array $table, array $page): array
     {
+        // D105: a part of a split table holds this figure on one line in every money column.
+        $figure = is_string($table['figure'] ?? null) && $table['figure'] !== '' ? $table['figure'] : null;
+        unset($table['figure']);
         $columns = $table['columns'] ?? [];
         $n = count($columns);
         $font = (float) ($page['font_pt'] ?? 10);
-        $margins = $page['margins_mm'] ?? [];
+        $content = self::contentWidth($page);
         $mm = 72 / 25.4;
-        $content = ((float) ($page['width_mm'] ?? 210) - (float) ($margins['left'] ?? 14) - (float) ($margins['right'] ?? 14)) * $mm;
+        $margins = $page['margins_mm'] ?? [];
         $height = ((float) ($page['height_mm'] ?? 297) - (float) ($margins['top'] ?? 18) - (float) ($margins['bottom'] ?? 18)) * $mm;
         if ($n < 1 || $content <= 0 || $height <= 0) {
             return $table;
         }
 
         $placed = PaperPrint::placeTable($table);
-        $needs = function (array $rows, float $size, bool $bold) use ($n): array {
-            $need = array_fill(0, $n, 0.0);
-            foreach ($rows as $cells) {
-                foreach ($cells as $cell) {
-                    $text = trim((string) ($cell['text'] ?? ''));
-                    $start = (int) ($cell['start'] ?? 0);
-                    if ($text === '' || (int) ($cell['colspan'] ?? 1) !== 1 || ($cell['kind'] ?? null) === 'heading' || $start >= $n) {
-                        continue;
-                    }
-                    // A figure is one piece (8.4: figures stay whole): dompdf could break '-12.5%' after
-                    // its minus sign, so its floor is the whole figure. Words break as dompdf breaks them.
-                    $word = isset($cell['num']) ? self::width(self::oneLine($text), $size, $bold) : self::longestWord($text, $size, $bold);
-                    $need[$start] = max($need[$start], $word + self::PAD_PT);
-                }
-            }
-
-            return $need;
-        };
-        $dataAt = fn (float $size) => array_map('max',
-            $needs(array_column($placed['rows'], 'cells'), $size, false),
-            $needs($placed['totals'] === null ? [] : [$placed['totals']], $size, true));
+        $needs = fn (array $rows, float $size, bool $bold): array => self::cellNeeds($rows, $n, $size, $bold);
+        $dataAt = fn (float $size, array $header) => self::dataNeeds($columns, $placed, $size, $figure, $content, $header);
         $least = (float) min($font, self::MIN_PT);
 
         // D44 "choose the smallest readable font": the form's size, or smaller (never under the
@@ -114,8 +105,8 @@ final class ColumnFit
         $total = array_sum($weights);
         $size = $font;
         do {
-            $data = $dataAt($size);
             $header = $needs($placed['header'], $size, true);
+            $data = $dataAt($size, $header);
             $widths = $n < 2 ? null : self::share($weights, $header, $data, $content);
             $points = $widths ?? array_map(fn ($w) => $w / $total * $content, $weights);
             $headerHeight = self::headerHeight($placed['header'], $points, $size);
@@ -138,8 +129,13 @@ final class ColumnFit
             [$widths, $points] = [$grown, $grown];
             $headerHeight = self::headerHeight($placed['header'], $points, $size);
         }
+        // D105: a name still too long for its line takes what the header's height leaves spare.
+        if (($named = self::nameRoom($columns, $placed, $points, $size, $data, $header)) !== null) {
+            [$widths, $points] = [$named, $named];
+            $headerHeight = self::headerHeight($placed['header'], $points, $size);
+        }
         foreach ($columns as $i => $column) {
-            unset($columns[$i]['grow']);
+            unset($columns[$i]['grow'], $columns[$i]['least_mm']);
         }
         $table['columns'] = $columns;
         if ($widths !== null) {
@@ -159,6 +155,198 @@ final class ColumnFit
         }
 
         return $table;
+    }
+
+    /**
+     * D105: whether a table's columns fit across the page at the least size a table prints in
+     * (MIN_PT, or the form's size when smaller): every cell's figure whole and its longest word
+     * whole (8.4), the header's words whole, every name column its `least_mm` (NAME_MM), and, with
+     * $figure, every money column holding that figure on one line. A table that does not is printed
+     * in the parts its section's `print_parts` names. Give it the table before ColumnFit::fit()
+     * (which drops `least_mm`).
+     *
+     * @param  array<string, mixed>  $table  a table block of the paper model
+     * @param  array<string, mixed>  $page  the model's `page`
+     */
+    public static function fitsAcross(array $table, array $page, ?string $figure = null): bool
+    {
+        $columns = $table['columns'] ?? [];
+        $content = self::contentWidth($page);
+        if ($columns === [] || $content <= 0) {
+            return true;
+        }
+        $size = (float) min((float) ($page['font_pt'] ?? 10), self::MIN_PT);
+        $placed = PaperPrint::placeTable($table);
+        $header = self::cellNeeds($placed['header'], count($columns), $size, true);
+        $data = self::dataNeeds($columns, $placed, $size, $figure, null);
+
+        return array_sum(array_map(fn ($d, $h) => max(self::PAD_PT, $d, $h), $data, $header)) <= $content;
+    }
+
+    /** The page's content width in points (the page less its side margins). */
+    private static function contentWidth(array $page): float
+    {
+        $margins = $page['margins_mm'] ?? [];
+
+        return ((float) ($page['width_mm'] ?? 210) - (float) ($margins['left'] ?? 14) - (float) ($margins['right'] ?? 14)) * 72 / 25.4;
+    }
+
+    /**
+     * Each column's least width in points for its rows (regular) and totals (bold), with $figure
+     * on one line in every money column and a column's `least_mm` (D105). With $content, the
+     * `least_mm` room is kept only as far as the page has it after the figures, the words and the
+     * $header words, so a name never takes the room a header word needs to stay whole.
+     *
+     * @param  list<array<string, mixed>>  $columns
+     * @param  array<string, mixed>  $placed  PaperPrint::placeTable()
+     * @param  list<float>  $header  the header's needs (cellNeeds of the placed header, bold)
+     * @return list<float>
+     */
+    private static function dataNeeds(array $columns, array $placed, float $size, ?string $figure, ?float $content, array $header = []): array
+    {
+        $n = count($columns);
+        $data = array_map('max',
+            self::cellNeeds(array_column($placed['rows'], 'cells'), $n, $size, false),
+            self::cellNeeds($placed['totals'] === null ? [] : [$placed['totals']], $n, $size, true));
+        if ($figure !== null) {
+            $floor = self::width(self::oneLine($figure), $size, false) + self::PAD_PT;
+            foreach (array_values($columns) as $i => $column) {
+                if (! empty($column['money'])) {
+                    $data[$i] = max($data[$i], $floor);
+                }
+            }
+        }
+        $room = [];
+        foreach (array_values($columns) as $i => $column) {
+            if (is_numeric($column['least_mm'] ?? null)) {
+                $room[$i] = max(0.0, (float) $column['least_mm'] * 72 / 25.4 - max(self::PAD_PT, $data[$i]));
+            }
+        }
+        $want = array_sum($room);
+        if ($want > 0) {
+            $used = 0.0;
+            foreach ($data as $i => $d) {
+                $used += max(self::PAD_PT, $d, isset($room[$i]) ? 0.0 : (float) ($header[$i] ?? 0.0));
+            }
+            $left = $content === null ? $want : max(0.0, $content - $used);
+            foreach ($room as $i => $extra) {
+                $data[$i] = max(self::PAD_PT, $data[$i]) + $extra * min(1.0, $left / $want);
+            }
+        }
+
+        return $data;
+    }
+
+    /**
+     * The least width in points of each column for these placed rows: a figure is one piece (8.4:
+     * figures stay whole; dompdf could break '-12.5%' after its minus sign, so its floor is the
+     * whole figure); words break as dompdf breaks them.
+     *
+     * @param  list<list<array<string, mixed>>>  $rows
+     * @return list<float>
+     */
+    private static function cellNeeds(array $rows, int $n, float $size, bool $bold): array
+    {
+        $need = array_fill(0, $n, 0.0);
+        foreach ($rows as $cells) {
+            foreach ($cells as $cell) {
+                $text = trim((string) ($cell['text'] ?? ''));
+                $start = (int) ($cell['start'] ?? 0);
+                if ($text === '' || (int) ($cell['colspan'] ?? 1) !== 1 || ($cell['kind'] ?? null) === 'heading' || $start >= $n) {
+                    continue;
+                }
+                $word = isset($cell['num']) ? self::width(self::oneLine($text), $size, $bold) : self::longestWord($text, $size, $bold);
+                $need[$start] = max($need[$start], $word + self::PAD_PT);
+            }
+        }
+
+        return $need;
+    }
+
+    /**
+     * D105: the widths in points after a name column (`least_mm`) whose longest name does not fit
+     * its line takes room from the other columns, each down to the width where its rows keep their
+     * lines, its figures (and the table's `figure`) and header words stay whole, and the header
+     * grows no taller (a header cell may wrap to as many lines as the header's tallest cell already
+     * takes). Null when there is nothing to take.
+     *
+     * @param  list<array<string, mixed>>  $columns
+     * @param  array<string, mixed>  $placed  PaperPrint::placeTable()
+     * @param  list<float>  $points
+     * @param  list<float>  $data  dataNeeds() at $size
+     * @param  list<float>  $header  the header's word needs at $size
+     * @return list<float>|null
+     */
+    private static function nameRoom(array $columns, array $placed, array $points, float $size, array $data, array $header): ?array
+    {
+        $n = count($columns);
+        $names = array_keys(array_filter($columns, fn ($c) => is_numeric($c['least_mm'] ?? null)));
+        if ($names === [] || $n < 2) {
+            return null;
+        }
+        // Each column's widest cell on one line, and how many lines its cells take now.
+        $full = array_fill(0, $n, 0.0);
+        $lines = array_fill(0, $n, 1);
+        $rows = array_column($placed['rows'], 'cells');
+        $last = $placed['totals'] === null ? -1 : count($rows);
+        if ($placed['totals'] !== null) {
+            $rows[] = $placed['totals'];
+        }
+        foreach ($rows as $r => $cells) {
+            foreach ($cells as $cell) {
+                $text = trim((string) ($cell['text'] ?? ''));
+                $start = (int) ($cell['start'] ?? 0);
+                if ($text === '' || (int) ($cell['colspan'] ?? 1) !== 1 || $start >= $n) {
+                    continue;
+                }
+                $bold = $r === $last || ($cell['kind'] ?? null) === 'heading';
+                $full[$start] = max($full[$start], self::width(self::oneLine($text), $size, $bold) + self::PAD_PT);
+                $lines[$start] = max($lines[$start], self::lines($text, $points[$start] - self::WRAP_PAD_PT, $size, $bold));
+            }
+        }
+        $want = 0.0;
+        foreach ($names as $i) {
+            $want += max(0.0, $full[$i] - $points[$i]);
+        }
+        if ($want < 0.5) {
+            return null;
+        }
+        $height = self::headerHeight($placed['header'], $points, $size);
+        $floor = [];
+        $spare = 0.0;
+        foreach ($points as $i => $w) {
+            if (in_array($i, $names, true)) {
+                continue;
+            }
+            // A column whose cells print on one line keeps them on one line; one that wraps keeps its width.
+            $low = $lines[$i] > 1 ? $w : min($w, max(self::PAD_PT, $full[$i], $data[$i] ?? 0.0, $header[$i] ?? 0.0));
+            $high = $w;
+            for ($step = 0; $step < 18 && $high - $low > 0.25; $step++) {
+                $mid = ($low + $high) / 2;
+                $try = $points;
+                $try[$i] = $mid;
+                if (self::headerHeight($placed['header'], $try, $size) <= $height + 0.01) {
+                    $high = $mid;
+                } else {
+                    $low = $mid;
+                }
+            }
+            $floor[$i] = $high;
+            $spare += $w - $high;
+        }
+        $take = min($want, $spare);
+        if ($take < 0.5) {
+            return null;
+        }
+        $out = $points;
+        foreach ($points as $i => $w) {
+            $out[$i] = in_array($i, $names, true)
+                ? $w + max(0.0, $full[$i] - $w) / $want * $take
+                : $w - ($w - $floor[$i]) / $spare * $take;
+        }
+
+        // Taken together the cells must still keep the header's height (a header cell over several columns).
+        return self::headerHeight($placed['header'], $out, $size) <= $height + 0.01 ? $out : null;
     }
 
     /**

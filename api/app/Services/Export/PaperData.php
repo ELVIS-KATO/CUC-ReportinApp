@@ -891,7 +891,7 @@ final class PaperData
             'two_column_items' => self::twoColumns($section, $data, $meta, $context),
             'table' => [self::tableLayout($section, $data, $meta, $context)],
             'matrix', 'church_table' => [self::grid($section, $data, $meta)],
-            'repeating_table' => [self::repeating($section, $data, $meta, ! empty($context['compiled']))],
+            'repeating_table' => self::repeatingParts($section, $data, $meta, ! empty($context['compiled'])),
             'blocks' => self::blockSections($section, $data, $context),
             'sign_off' => [self::signOff($section, $meta, $context)],
             default => [],
@@ -1205,8 +1205,57 @@ final class PaperData
         return self::table($meta, $columns, self::groupedHeader($columns, $lead, $section['column_groups'] ?? []), $rows, $totals);
     }
 
-    /** repeating_table: the numbered filled rows, then dotted rows up to `printed_rows`. */
-    private static function repeating(array $section, array $data, array $meta, bool $compiled = false): array
+    /**
+     * D105 (docs/form-definition-v2.md 8): a repeating table whose columns do not fit across the
+     * page at the least size (ColumnFit::fitsAcross, with `print_parts.figure` whole in every money
+     * column) prints in the parts its `print_parts` names, else as one table. Each part repeats the
+     * `repeat` columns, has its own totals, takes the same rows in the same order (line n is the
+     * same row in every part) and starts a page of its own under a small heading such as "Cash
+     * book (1 of 2): Trust funds" (the words in lang `cuc.print.parts`). The screen's paper view,
+     * the PDF and the Excel sheet read the same blocks (D30).
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function repeatingParts(array $section, array $data, array $meta, bool $compiled): array
+    {
+        $parts = $compiled || self::$page === null ? [] : PrintParts::parts($section, self::$locale);
+        if ($parts === []) {
+            return [self::repeating($section, $data, $meta, $compiled)];
+        }
+        $figure = PrintParts::figure($section);
+        $figureText = $figure === null ? null : self::value(['type' => 'currency'], $figure)['text'];
+        if (ColumnFit::fitsAcross(self::repeating($section, $data, $meta, false, ['fit' => false]), self::$page, $figureText)) {
+            return [self::repeating($section, $data, $meta, false, ['figure' => $figureText])];
+        }
+        $title = PrintParts::title($section, self::$locale) ?? self::label($section['title'] ?? null);
+        $typed = array_values(array_filter($section['columns'] ?? [], fn ($c) => is_array($c) && isset($c['key'])));
+        $count = count($parts);
+        $out = [];
+        foreach ($parts as $i => ['label' => $label, 'columns' => $columns]) {
+            if ($i > 0) {
+                $out[] = ['kind' => 'page_break'];
+            }
+            $words = ['title' => $title, 'n' => $i + 1, 'count' => $count, 'part' => $label];
+            $heading = __(PrintParts::LANG.($title !== '' ? 'heading' : 'heading_untitled'), $words, self::$locale);
+            $out[] = self::sectionTitle(['key' => $section['key'] ?? null, 'title' => $heading], $meta['block'] ?? null, true)
+                + ['part' => $i + 1, 'parts' => $count];
+            $out[] = self::repeating([...$section, 'columns' => $columns], $data, $meta + ['part' => $i + 1, 'parts' => $count], false,
+                ['rows_of' => $typed, 'figure' => $figureText]);
+        }
+
+        return $out;
+    }
+
+    /**
+     * repeating_table: the numbered filled rows, then dotted rows up to `printed_rows`.
+     * D105: a giver column (a name) gets ColumnFit::NAME_MM and the room the others leave (`grow`).
+     * For a part of a split table, `rows_of` (the whole table's columns) decides which rows print, so
+     * every part has the same rows, and the money columns hold `figure` whole; `fit` false gives the
+     * table before ColumnFit, to measure it.
+     *
+     * @param  array{rows_of?: list<array<string, mixed>>, figure?: ?string, fit?: bool}  $options
+     */
+    private static function repeating(array $section, array $data, array $meta, bool $compiled = false, array $options = []): array
     {
         // L197: a compiled report prints a repeating table's totals only (the rows are the district reports').
         $compiledSums = $compiled ? (is_array($data['_totals'] ?? null) ? $data['_totals'] : []) : null;
@@ -1214,6 +1263,7 @@ final class PaperData
             $data = [];
         }
         $typed = array_values(array_filter($section['columns'] ?? [], fn ($c) => is_array($c) && isset($c['key'])));
+        $rowsOf = $options['rows_of'] ?? $typed;
         $numbered = ($section['row_numbers'] ?? true) !== false;
         $columns = $numbered ? [self::column('_no', __('cuc.print.no', [], self::$locale), self::noWidth($typed), 'center')] : [];
         // Phase 11 (L302.5): a giver column with `gender_label` prints as the paper's two columns,
@@ -1221,7 +1271,7 @@ final class PaperData
         $printCols = [];
         $split = [];
         foreach ($typed as $c) {
-            $columns[] = self::typedColumn($c);
+            $columns[] = self::typedColumn($c) + (($c['type'] ?? null) === 'giver' ? ['grow' => true, 'least_mm' => ColumnFit::NAME_MM] : []);
             $printCols[] = ['column' => $c, 'gender' => false];
             if (($c['type'] ?? null) === 'giver' && ($genderLabel = self::label($c['gender_label'] ?? null)) !== '') {
                 $columns[] = self::column($c['key'].'__gender', $genderLabel, 0.5, 'center');
@@ -1236,7 +1286,7 @@ final class PaperData
         $n = 0;
         foreach ($data as $rowKey => $row) {
             // The stored `_totals` (and any other `_` key) is not a row: the TOTAL row sums the rows.
-            if (str_starts_with((string) $rowKey, '_') || ! is_array($row) || self::blankRow($row, $typed)) {
+            if (str_starts_with((string) $rowKey, '_') || ! is_array($row) || self::blankRow($row, $rowsOf)) {
                 continue;
             }
             $n++;
@@ -1282,7 +1332,8 @@ final class PaperData
                     $cells[] = $summed($p) ? self::typedCell($p['column'], $sums[$p['column']['key']] ?? null, 'calc') : self::cell(null, 'value');
                 }
 
-                return self::table($meta, $columns, self::groupedHeader($columns, $lead, $section['column_groups'] ?? []), $rows, ['cells' => $cells]);
+                return self::table($meta, $columns, self::groupedHeader($columns, $lead, $section['column_groups'] ?? []), $rows, ['cells' => $cells],
+                    $options['figure'] ?? null, $options['fit'] ?? true);
             }
             $cells = $lead > 0 ? [['kind' => 'heading', 'text' => __('cuc.print.total', [], self::$locale), 'colspan' => $lead]] : [];
             foreach ($printCols as $i => ['column' => $c, 'gender' => $gender]) {
@@ -1301,7 +1352,8 @@ final class PaperData
             $totals = ['cells' => $cells];
         }
 
-        return self::table($meta, $columns, self::groupedHeader($columns, $lead, $section['column_groups'] ?? []), $rows, $totals);
+        return self::table($meta, $columns, self::groupedHeader($columns, $lead, $section['column_groups'] ?? []), $rows, $totals,
+            $options['figure'] ?? null, $options['fit'] ?? true);
     }
 
     /**
@@ -1425,14 +1477,17 @@ final class PaperData
 
     // ----------------------------------------------------------------- table parts
 
-    private static function table(array $meta, array $columns, array $headerRows, array $rows, ?array $totals): array
+    private static function table(array $meta, array $columns, array $headerRows, array $rows, ?array $totals, ?string $figure = null, bool $fit = true): array
     {
         $table = ['kind' => 'table', ...$meta, 'repeat_header' => true, 'columns' => $columns,
             'header_rows' => $headerRows, 'rows' => $rows, 'totals' => $totals];
+        if (! $fit) {
+            return $table;
+        }
 
         if (self::$page === null) {
             $table['columns'] = array_map(function (array $c) {
-                unset($c['grow']);
+                unset($c['grow'], $c['least_mm']);
 
                 return $c;
             }, $columns);
@@ -1440,7 +1495,7 @@ final class PaperData
             return $table;
         }
 
-        return ColumnFit::fit($table, self::$page);
+        return ColumnFit::fit($figure === null ? $table : $table + ['figure' => $figure], self::$page);
     }
 
     /** The leading columns of a grid: an optional "No." and the row label. */

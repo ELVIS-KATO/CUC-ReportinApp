@@ -86,6 +86,37 @@
       ],
       "totals_label": {
         "en": "TOTAL"
+      },
+      "print_parts": {
+        "title_key": "cash_book",
+        "figure": 9999999,
+        "repeat": [
+          "giver",
+          "receipt_no"
+        ],
+        "parts": [
+          {
+            "label_key": "trust_funds",
+            "columns": [
+              "receipt_total",
+              {
+                "fund_kind": "trust"
+              }
+            ]
+          },
+          {
+            "label_key": "offerings_local",
+            "columns": [
+              {
+                "fund_kind": [
+                  "combined",
+                  "local"
+                ]
+              },
+              "combined_lcb"
+            ]
+          }
+        ]
       }
     },
     {

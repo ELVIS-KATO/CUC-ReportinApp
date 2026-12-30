@@ -690,6 +690,15 @@ return [
         'receipt_no' => 'Receipt No.',
         'audited' => 'Audited by',
         'deposit_slip_missing' => 'Deposit slip missing',
+        // D105: a table too wide for the page prints in parts (a section's `print_parts`); the
+        // heading of each part, then the names a definition's `title_key` and `label_key` point at.
+        'parts' => [
+            'heading' => ':title (:n of :count): :part',
+            'heading_untitled' => 'Part :n of :count: :part',
+            'cash_book' => 'Cash book',
+            'trust_funds' => 'Trust funds',
+            'offerings_local' => 'Offerings and local funds',
+        ],
     ],
 
     // ---- Phase 11: the treasury's words (reports, exports and checks) ----

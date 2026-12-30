@@ -257,15 +257,21 @@ test('the weekly report prints as its two papers, in their own words (P47, P53, 
     // The paper's columns and total rows: Name and Gender M/F apart; TOTAL CASH, TOTAL CHEQUES/EFT/MOMO.
     // D97 (L342.4): no row number in any print.
     $tables = collect($blocks)->where('kind', 'table')->keyBy('section');
-    $head = array_column($tables['cash_book']['header_rows'][0], 'text');
-    expect(array_slice($head, 0, 4))->toBe(['Name', 'Gender M/F', 'Receipt Number', 'Receipt Total'])
-        ->and(end($head))->toBe('Combined Offering (LCB) 50%');
-    expect(array_slice(array_column($tables['cash_book']['rows'][0]['cells'], 'text'), 0, 3))->toBe(['Achieng Ruth', 'F', '7']);
+    // D105: the conference's funds do not fit one table: the cash book prints in its two parts.
+    $parts = collect($blocks)->where('kind', 'table')->where('section', 'cash_book')->values();
+    $heads = $parts->map(fn ($t) => array_column($t['header_rows'][0], 'text'))->all();
+    expect($parts)->toHaveCount(2)
+        ->and(array_slice($heads[0], 0, 5))->toBe(['Name', 'Gender M/F', 'Receipt Number', 'Receipt Total', 'Tithe'])
+        ->and(array_slice($heads[1], 0, 3))->toBe(['Name', 'Gender M/F', 'Receipt Number'])
+        ->and($heads[1][count($heads[1]) - 1])->toBe('Combined Offering (LCB) 50%');
+    foreach ($parts as $part) {
+        expect(array_slice(array_column($part['rows'][0]['cells'], 'text'), 0, 3))->toBe(['Achieng Ruth', 'F', '7'])
+            ->and($part['totals']['cells'][0])->toMatchArray(['text' => 'TOTAL', 'colspan' => 3])
+            ->and(count($part['totals']['cells']) + 2)->toBe(count($part['columns']));
+    }
     $total = fn (string $section) => $tables[$section]['totals']['cells'][0];
-    expect($total('cash_book'))->toMatchArray(['text' => 'TOTAL', 'colspan' => 3])
-        ->and($total('cash'))->toMatchArray(['text' => 'TOTAL CASH', 'colspan' => 2])
-        ->and($total('cheques'))->toMatchArray(['text' => 'TOTAL CHEQUES/EFT/MOMO', 'colspan' => 2])
-        ->and(count($tables['cash_book']['totals']['cells']) + 2)->toBe(count($tables['cash_book']['columns']));
+    expect($total('cash'))->toMatchArray(['text' => 'TOTAL CASH', 'colspan' => 2])
+        ->and($total('cheques'))->toMatchArray(['text' => 'TOTAL CHEQUES/EFT/MOMO', 'colspan' => 2]);
     expect(array_column($tables['cash']['header_rows'][0], 'text'))->toBe(['DENOMINATION (UGX)', 'QTY', 'AMOUNT']);
     $remitted = array_column(array_column($tables['remitted']['rows'], 'cells'), 0);
     expect(array_column($remitted, 'text'))->toContain('Combined Offerings - 50%', 'Total Remitted');

@@ -82,7 +82,7 @@ afterEach(() => {
 
 describe.each([
   ['the API client', () => api('submissions/1')],
-  ['an upload', () => postFile('admin/x', 'file', { uri: 'f', name: 'f', type: 'image/png' })],
+  ['an upload', () => postFile('admin/x', 'file', new File(['x'], 'f', { type: 'image/png' }))],
 ])('(a) a 401 to %s', (_name, request) => {
   const answer = () => {
     const out = held<Response>();

@@ -371,6 +371,40 @@ The document's `instructions` (or `instruction`) print under the title block, an
 - What each entry prints: `submitter` the person who sent the shown version and when; `treasurer` and `pastor` the live confirmations of the treasury sign-off; `receiver` who marked the report received and when. A missing confirmation prints as a dotted line.
 - The `declaration` tick stays an answer.
 
+### 8.8 `print_parts`: a wide table printed in parts (final finish, D105)
+
+A `repeating_table` too wide for its page at 8 pt may name the parts it prints in. The weekly cash book uses it: part 1 holds the trust funds, part 2 the offerings and the church's own columns.
+
+```jsonc
+"print_parts": {
+  "title_key": "cash_book",          // optional, or "title": a label; names the table in the part headings
+  "figure": 9999999,                 // optional positive integer: every money column holds it on one line, and the one-table test uses it
+  "repeat": ["giver", "receipt_no"], // required, not empty: the table's own columns every part repeats (a giver brings its gender column)
+  "parts": [                         // required, 2 or more
+    {"label_key": "trust_funds", "columns": ["receipt_total", {"fund_kind": "trust"}]},
+    {"label_key": "offerings_local", "columns": [{"fund_kind": ["combined", "local"]}, "combined_lcb"]}
+  ]
+}
+```
+
+- **When it applies:** only when the whole table does not fit its page at 8 pt, with every figure and header word whole and the giver's name given its room (about 30 mm). The test uses the columns switched on and `figure`, never one week's amounts. A conference with few funds keeps one table.
+- **What prints:**
+  - each part has its heading, "<title> (n of count): <part>" (or "Part n of count: <part>" with no title), then the repeated columns and its own columns in the section's order, then its own totals row;
+  - each part takes the same rows, so line n is the same giver on every part;
+  - part 2 and later start on a new page;
+  - the screen's paper view, the PDF and the Excel follow the one model (D30); in Excel the parts are stacked blocks.
+- **A part's `columns`:** the table's own column keys, or `{"fund_kind": kind | [kinds]}` (`trust`, `combined`, `local`) for the columns `columns_from` makes. A fund column is chosen by its kind, never by its generated key. Each part has exactly one of `label_key` and `label`.
+- **Words:** `label_key` and `title_key` match `^[a-z0-9_]+$` and name a text under `cuc.print.parts` in the API's lang files (not `heading` or `heading_untitled`).
+- **Validation:** `invalid_print_parts` when:
+  - the key is not on a `repeating_table`, or not an object;
+  - a key is unknown;
+  - a column is printed by none, or by more than one, of `repeat` and the parts;
+  - with `columns_from`, a fund kind is not in exactly one part;
+  - `fund_kind` is used without `columns_from`;
+  - the definition fails as written or as expanded.
+- **Safety:** if a column would be left out of every part, the table prints whole rather than lose it.
+- **Mirrors:** the app's validator and the form builder learn the key, and the shared vectors gain cases with them (open, L350).
+
 ## 9. Answers outside sections
 
 `answers._meta` is server-owned, except `scope` (`per_church` | `district`) for `blocks` forms in entry mode `both`. It also holds the carry locks.
@@ -546,6 +580,7 @@ Runners: `api/tests/Unit/DefinitionVectorsTest.php` (Pest) and the app's Vitest 
 
 - **Phase 11 (L302.5):** `subject_level: "church"` written down; document key `sign_off_requires`; field type `giver`; `columns_from` and `rows_from` (section 6.4); `rollup` (section 6.5); server checks (section 7.3); sign-off role `conference_receipt`. New codes: `invalid_sign_off_requires`, `invalid_giver_column`, `invalid_columns_from`, `invalid_rows_from`, `invalid_rollup`, `invalid_server_check`.
 - **Final finish (L342.5, L341.4):** the `rollup` selector `except` and the part `calendar_ytd` (section 6.5).
+- **Final finish (D105):** section `print_parts` (section 8.8), code `invalid_print_parts`.
 
 ### Changed
 - `choice` (client-only) becomes `single_choice`.

@@ -33,7 +33,8 @@ The owner answered the open questions. On the owner's word (D102), the changes b
   - both independent reviews and their fixes (L347, L348);
   - `can.fill` and the treasury demo seeder (L349).
 - **Now (D104):** the owner looks at the system as each user on the test copy (`cuc_v3_e2e_owner`; the web app on `localhost:8140`, the API on `localhost:8040`). The adjustments the owner asks for are built.
-- **Open for the owner:** the cash book's print. It does not fit one A4 landscape page at 8 pt with every fund on (L349.4).
+- **The cash book prints in two parts on A4 landscape** (D105, L350, 652a10b), when the funds switched on do not fit one table.
+- **Open for the next session:** the app's validator and the form builder learn `print_parts`, with the shared vectors (L350.3). Then the owner's adjustments from the test copy, the full system test (D85) and the final PR.
 
 The list:
 1. **The weekly report (`church_weekly`, D97):**

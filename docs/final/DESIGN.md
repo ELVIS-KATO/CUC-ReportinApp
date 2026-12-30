@@ -153,3 +153,15 @@ The list is in `INTEGRATION_STATUS.md`, "The owner's answers of 30 December: cha
 4. **The cash book does not fit one A4 landscape page at 8 pt** with all the funds switched on: 19 funds and local columns plus the receipt total, 21 money columns. It needs about 402 to 434 mm against 269 mm. Today's print keeps inside the page only by breaking names and figures in pieces.
    - A two-part print fits at 8 pt: part 1 holds the receipt total and the 9 trust funds; part 2 holds the combined funds, camp meeting expense, local offering, the 5 local columns and Combined LCB. Names and receipt numbers repeat on both parts. It takes about one more page per 20 givers.
    - This is the owner's choice (D9, D97 Q1), asked while the owner looks at the test copy.
+
+**L350. The two-part cash book (D105, 652a10b).**
+1. **Built as the backend proposed** (API_CONTRACT.md Final finish §10; B30 to B32 accepted):
+   - part 2 leaves out the receipt total, since it fits only with 0.4 mm to spare (B30);
+   - the parts repeat the name, with its gender, and the receipt number; the week's date is in the header (B31);
+   - a giver column gets its 30 mm in every print, not only in the parts (B32).
+   The key is documented in `docs/form-definition-v2.md` section 8.8.
+2. **The test copy shows it.** `church_weekly` v2 was published on `cuc_v3_e2e_owner`, and that copy's 19 weekly reports (demo data only) were moved from v1 to v2 so the owner sees the two parts. This goes against D45 and is allowed only on a scratch database for a demonstration: the two versions differ only in `print_parts`. A real database keeps each report on its own version.
+3. **Open for the app (next session):**
+   - the TypeScript validator (`app/src/features/forms/validate.ts`) and the form builder learn `print_parts` and `invalid_print_parts`, so the builder keeps the key;
+   - `tests/definition-vectors.json` gains its cases at the same time;
+   - the new API words `cuc.print.parts.*` join the Luganda list.

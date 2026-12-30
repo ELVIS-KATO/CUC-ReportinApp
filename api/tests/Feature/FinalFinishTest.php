@@ -22,6 +22,7 @@ use App\Services\Treasury\TreasuryDocument;
 use App\Services\Treasury\TreasuryRollups;
 use App\Support\Access;
 use App\Support\CurrentConference;
+use App\Support\Settings\Registry;
 use App\Support\Settings\Settings;
 use Brick\Math\BigDecimal;
 use Illuminate\Http\UploadedFile;
@@ -446,6 +447,14 @@ test('retention keeps everything by default: the job removes nothing, even confi
     [$church, $treasurer, , $form] = ffnSetup('Kept Church');
     $cuc = $this->cuc();
     expect(Settings::instance()->get('privacy.retention', $cuc->id))->toBe(['giving_rows' => ['years' => 5, 'action' => 'keep']]);
+
+    // The giver notice placeholder says so too, and names everyone who sees giving (D101, Q33).
+    $notice = $this->getJson('/api/v1/givers/notice', ffnH($treasurer))->assertOk()->json();
+    expect($notice['placeholder'])->toBeTrue()->and($notice['text'])->toBe(Registry::GIVER_NOTICE)
+        ->toContain('the church treasurer and assistant treasurer, the district pastor and associate pastors, the conference officers, the church\'s auditors and the system\'s owners.')
+        ->toContain('They are kept with the church\'s records; nothing is removed.')
+        ->not->toContain('7 years')->not->toContain('your name is removed');
+
     $ruth = ffnGiver($church, $treasurer, 'Kept Ruth');
     $sent = ffnSend($treasurer, $form, '2026-10-31', [['giver' => ['giver_id' => $ruth->id], 'receipt_no' => 1, 'fund_tithe' => 5000]]);
 

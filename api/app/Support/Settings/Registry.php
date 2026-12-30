@@ -197,11 +197,13 @@ final class Registry
 
     /**
      * Phase 11 (D47, Q29): the neutral placeholder notice, until the owner's approved text is saved.
-     * It names what is kept, why, who sees it and for how long.
+     * It names what is kept, why, who sees it and for how long. Final finish (D101, Q33): the system
+     * owners read giving too, and the default retention keeps everything, so nothing is removed.
      */
     public const GIVER_NOTICE = 'Your name, your gender and what you give are recorded by the church treasurer to keep the church\'s accounts. '
-        .'They are seen only by the church treasurer, the district pastor, the conference officers and the church auditors. '
-        .'They are kept for 7 years after the year of the gift, then your name is removed. (To be replaced by the conference\'s approved text.)';
+        .'They are seen only by the church treasurer and assistant treasurer, the district pastor and associate pastors, '
+        .'the conference officers, the church\'s auditors and the system\'s owners. '
+        .'They are kept with the church\'s records; nothing is removed. (To be replaced by the conference\'s approved text.)';
 
     /** Phase 11 (L303.6): the record types `privacy.retention` holds, and what may happen to them. */
     public const RETENTION_TYPES = ['giving_rows'];

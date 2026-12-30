@@ -84,3 +84,14 @@ The list is in `INTEGRATION_STATUS.md`, "The owner's answers of 30 December: cha
 7. **Two GET routes become reading routes for owners:** `GET /directory/org` (the conference's tree, read by the dashboard filters, the Churches list, the Reports and union filters and the register and analysis pickers) and `GET /churches/{church}/local-funds` (a church's local column names). Neither holds giving. Without them an owner's filters were empty.
 8. **The weekly report needed no screen change:** the fill form follows the definition, the draft already sends no `church_id` for a one-church treasurer, and the paper view draws the server's model. The register's TOTAL column and foot need nothing either, because DocView already draws `head`, `rows`, `foot` and `align`.
 9. **The three new notices need no app label:** their titles and texts come from the server.
+
+**L346. The app's third round (48eea67), and one church choice for a treasurer of several churches.**
+1. **The church's read-only "Audit marks" page** is `/treasury/audit-marks`. It shows each mark's state and approval, and for a returned mark who returned it, when and why. It has no buttons, whatever `can` says. It is open to the givers list's readers (the treasurers, assistants, pastors and officers) and closed to the IT admin and system owners. The server decides per church. It is reached from History and from the approved and returned notices: the church's audit screen sends anyone who is not the church's auditor on to it.
+2. **The Executive Treasurer's Home card** reads `meta.total` only with `audit.periods.approve`, is hidden at 0, and opens the workspace's Audit marks tab.
+3. **The developer gallery's sample declaration** types TOTAL BANKINGS and compares TOTAL CASH (notes and coins) with Trust + Local, as D97 says.
+4. **A treasurer posted to two or more churches could not start a week.** Found in round 3, and older than the final finish: Home, Givers and History took the first posting, and "This Sabbath" sent no `church_id`, so the server answered `422 church_required`.
+   - **Decision:** one current church for the whole treasurer flow (Home, This Sabbath, Givers, History, Audit marks), chosen on Treasurer Home and named in each treasurer screen's header.
+   - It is shown only with two or more postings. A one-church treasurer sees nothing new, and their draft still sends no `church_id` (P55).
+   - The choice is remembered on the device for each user, and falls back to the first posting when the remembered church is no longer theirs.
+   - Built in round 4.
+5. **The project has no component renderer in Vitest.** The card's gate and the page's read-only panels are checked by reading the source; the church choice and the notice redirect are tested as logic. The full system test views them on screen: the marks page as a treasurer, a returned notice tapped, and the Executive Treasurer's card.

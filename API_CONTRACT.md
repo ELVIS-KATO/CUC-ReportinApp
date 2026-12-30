@@ -88,6 +88,101 @@ The agreed contract between `api/` and `app/`. The backend engineer documents ev
 | 2026-12-31 | p11 | the week totals behind `GET /treasury/*` and the dashboard's treasury figures (a combined fund's `remitted` and `retained`) | L321.2: a combined group's line is rounded once and its funds' remitted lines are allotted from it by largest remainder, so they add up; local per fund is its total less its remitted line; versions with 4 places unchanged. | D92, L319.4, L321 |
 | 2026-12-30 | p11 | `/auditor-assignments*` (changed before build: `status`, `POST …/{id}/confirm`, `…/decline`); error codes `giver_not_in_church`, `not_an_auditor`, `no_receipt_entry`; notifications `giver_rights_request_closed`, `auditor_assignment_waiting`; `PATCH /attachments/{id}` scope | L310.2 (the Lead, 7efb201): an IT admin's auditor assignment is pending until the Executive Treasurer confirms it and lapses after 7 days, as officer seats (L265.2, L265.10); hers applies at once. The codes and notices the build needed, written down. | L310.2, L265.10, D2, D51 |
 | 2026-12-30 | p11 | new `/churches/{church}/givers*`, `/givers/*`, `/giver-merges*`, `/admin/giver-rights-requests*`, `/giver-rights-requests*`, `POST /admin/privacy/retention-confirmed`, `/churches/{church}/local-funds`, `/local-funds/*`, `PUT/DELETE /submissions/{id}/conference-receipt`, `PATCH /attachments/{id}`, `/treasury/*`, `/auditor-assignments*`, `/audit/*`, `/submissions/{id}/findings`, `/findings*`; changed `POST /submissions/{id}/submit`, `…/preview`, `…/sign-off`, `…/attachments`, `…/edits`, `GET /submissions/{id}` (`sign_off`, `rollups`), `POST /treasurer-registrations/{user}/approve`, `PUT /admin/structure/churches/{church}`, `GET/PUT /admin/settings` (group `treasury`, `money.fund_columns`), definitions (expansion at publish) | Phase 11 contract (see "Phase 11"): the givers list with notice, consent, merge, rights and retention; the fund list with kinds, groups and the 50% rule; church local funds; the proposed weekly report; the slip before the pastor confirms; the Official Use record; server checks; week totals and roll-ups into downstream forms and dashboard figures; the register (#19) and the analysis (#20); the Executive Treasurer's workspace; church auditors with findings, audit adjustments and audited periods; `treasurer_seat_taken`. Backend decisions B1 to B6 at the end of the section. | D1, D2, D3, D12, D13, D24, D32, D37, D39, D47, D50, D51, D53, D63, D69, D72, D81, D91, D92, D93, L300–L312 |
+| 2026-12-30 | final | `church_weekly` (published by `FormSeeder`; `head` removed; `row_numbers: false`; `total_bankings` typed; the check `declaration_vs_cash_book` is Trust + Local = TOTAL CASH; `total_bankings` check removed), `POST /audit/periods` (`awaiting`), new `POST /audit/periods/{id}/approve` and `…/return`, `GET /audit/periods` (`status`, without `church` for the Executive Treasurer, the row's `status`, `approved`, `returned`, `can`), `sign_off.audited` (`status`, `approved`), `GET /audit/churches` (`last_audited.status`), notifications `period_audit_awaiting`, `period_audit_approved`, `period_audit_returned`, new permission `audit.periods.approve`, `GET /treasury/register[.pdf\|.xlsx]` (TOTAL column and grand total; "CHURCH/COMPANY"), `money.fund_columns` (`hope_tv` folded into `hope_channel`), definitions (`rollup.except`, part `calendar_ytd`; new versions of `stewardship_q`, `church_monthly`, `monthly_financial`), `dashboard.figures` (`except`), settings defaults (`treasury.local_columns_max` 5, `privacy.retention` `keep`), `privacy:retention` (keep), the system owners' grants and reading routes, `GET /me` (`reading_conference`), `GET /config` (`signed_in` for a system owner) | The final finish (see "Final finish"): the owner's answers built. Changed: `total_bankings` is typed; `GET /audit/periods` answers `meta` and lists only live marks unless `status` says otherwise; the retention default. Removed: `church_weekly.head.book_no`, the `total_bankings` check, the fund `hope_tv`. Backend decisions B22 to B25. | D2, D53, D69, D97, D98, D99, D100, D101, L341, L342 |
+
+## Final finish: the owner's answers of 30 December (contract, 2026-12-30)
+
+Design: `docs/final/DESIGN.md` (L342), from D97 to D103 and L341 (`docs/p11/DESIGN.md`). **Status: contract, being built.** Every change is additive unless it says *changed* or *removed*. The backend's own choices are marked **(B22)** onwards and listed at the end of this section, for the Lead. This section wins where the Phase 11 section below says otherwise.
+
+### 1. The weekly report, answered and published (D97, L342.4)
+- `church_weekly` is in `api/database/forms/` and `FormSeeder` publishes it on every database, as every form (*changed*: it was only on scratch databases, through `ProposedFormsSeeder`). `forms/proposed/` is empty; `forms:seed-proposed` stays for a later proposal (**B22**). Its keys are those of the Phase 11 section's table, with these changes:
+  - *removed:* the section `head` and its field `book_no` ("B No.", P48). Page 1 starts at `cash_book`.
+  - **No row number (P51):** `cash_book`, `cash`, `other_currencies` and `cheques` carry `row_numbers: false`, so the paper model, the PDF and the Excel print no "No." column for them. `printed_rows: 20` on the cash book stays: dotted rows to write on, not a limit (P52).
+  - **Five church-named columns (P49):** `local_1` to `local_5` (`treasury.local_columns_max` defaults to 5, below).
+  - *changed:* `decl_totals.total_bankings` "TOTAL BANKINGS" is a typed `currency` input, not required: the amount deposited at the bank, as written (P58). It is no longer calculated.
+  - *changed:* the check `declaration_vs_cash_book` is "Trust + Local = TOTAL CASH": a warning (L306) when `total_trust` + `total_local` differs from the sum of the `cash` table's `amount` (the notes and coins only; foreign money and cheques keep their own totals). Its `id` is kept, so the exceptions list types it `declaration_mismatch` as before (B9). *Removed:* the check `total_bankings` (cash + foreign + cheques = TOTAL BANKINGS). The other checks are unchanged.
+  - No `"proposal"` mark is left; `_notes` cite D97.
+- **The header (P55).** DATE, CHURCH and DISTRICT (`decl_date`, `decl_church`, `decl_district`) and the document header (`church_name`, `sabbath_label`) are `auto` fields from the report's own church, district and period, sent in `auto_values` and printed. A treasurer or assistant posted to one church creates the week's draft without naming the church (`POST /forms/church_weekly/periods/{period}/draft` with no `church_id`): the church is the posting's. Posted to two or more, `422 church_required` as today.
+- `treasury.declaration_total` keeps its default (`total_bankings`), so the reconciliation's `declaration` is now the typed deposit.
+
+### 2. The Executive Treasurer approves the "Audited" mark (L342.1, L341.7)
+New permission `audit.periods.approve`, held by the Executive Treasurer (migration `2026_12_30_300002`).
+
+**States.** A mark is `awaiting` (made by the auditor, waiting for the Executive Treasurer), `approved` (final) or `returned` (lifted, kept for the record).
+- The mark locks the period from the moment it is made, as before (L313.3, L315.4): while `awaiting` and once `approved`, every `409 period_audited {by, at}` of the Phase 11 section applies, `sign_off.audited` is set, My Forms and the lists say `closed: "period_audited"`, and the PDF prints "Audited by … on …".
+- **Approving** makes the mark final; nothing changes it after that (B6).
+- **Returning** lifts the mark and its lock: the period is as it was just before the mark. Weeks that were final stay final, findings stay as they were, nothing that was locked before the mark is opened. The auditor may mark the period again (a new mark, `awaiting`).
+- **Prints never show the state (D53):** the PDF, the Excel and the audit report print "Audited by … on …" for an `awaiting` or `approved` mark alike, and nothing for a returned one. Only the app shows the state.
+
+**Routes.**
+- `POST /audit/periods` (unchanged input): the mark is made `awaiting`. Its answer `audited_period` has the row shape below. The holders of `audit.periods.approve` are told (`period_audit_awaiting`). The treasurers and pastors are still told `period_audited`, since the lock applies from the mark (**B23**). A period with a live mark (`awaiting` or `approved`) answers `409 period_audited` as before; a returned one may be marked again.
+- `POST /audit/periods/{id}/approve {note?}` (new, `audit.periods.approve`): `note` at most 1,000 characters. Only an `awaiting` mark: else `409 not_pending {status}`. `200 {audited_period}`. Audited `audit_period.approve {church_id, period_id}`. The auditor who marked it and the church's treasurers are told (`period_audit_approved`).
+- `POST /audit/periods/{id}/return {reason}` (new, `audit.periods.approve`): `reason` required, 2 to 1,000 characters (`422 validation_failed`, field `reason`). Only an `awaiting` mark: else `409 not_pending {status}`. `200 {audited_period}` with `status: "returned"`. Audited `audit_period.return {church_id, period_id}` (the reason is kept on the mark, not in the audit entry). The auditor who marked it and the church's treasurers are told (`period_audit_returned`, which says it was returned; the reason is read in the app).
+- A mark of another conference, or an unknown id, is `404`. Each step locks the church's row, as the mark does, so a return and a new mark never cross.
+- `GET /audit/periods?church=&district=&status=&page=&per_page=` (changed):
+  - With `church`: as before (its auditor, its D2 readers, `treasury.workspace`), every mark of the church that the `status` filter keeps, newest period first. Answer `{data, meta {total}}`.
+  - Without `church` (new): for holders of `audit.periods.approve` or `treasury.workspace` only (`422 validation_failed`, field `church`, for anyone else, as before). Every church of the conference, or of `district`. Paged (`per_page` default 50, at most 200), the oldest `awaiting` first, then the newest. Answer `{data, meta {page, per_page, total}}`. The Executive Treasurer's queue is `?status=awaiting`.
+  - `status`: a comma list of `awaiting`, `approved`, `returned`; default `awaiting,approved` (the live marks, as the list meant before).
+- The mark (row shape, changed, additive):
+```jsonc
+{"id": 12, "church_id": 3, "church": {"id": 3, "name": "Bunga Central"}, "district": {"id": 7, "name": "Bunga"},
+ "period": {"id": 41, "label": "January 2027"}, "starts_on": "2027-01-01", "ends_on": "2027-01-31",
+ "by": {"id": 88, "name": "…"}, "at": "2027-02-03T10:12:00+03:00", "note": "…",          // the auditor's mark, as before
+ "status": "awaiting",                                                                   // "awaiting" | "approved" | "returned"
+ "approved": {"by": {"id": 5, "name": "…"}, "at": "…", "note": "…"} | null,
+ "returned": {"by": {"id": 5, "name": "…"}, "at": "…", "reason": "…"} | null,
+ "can": {"approve": true, "return": true}}                                               // the caller, while awaiting
+```
+- `sign_off.audited` (every answer that presents a report, changed, additive): `{by, at, period, status: "awaiting"|"approved", approved: {by, at} | null}`. Null with no live mark.
+- `GET /audit/churches` (the visit list): `last_audited` adds `status` (`awaiting` or `approved`; a returned mark is not listed there).
+- Notifications (new): `period_audit_awaiting` (to the Executive Treasurer), `period_audit_approved` and `period_audit_returned` (to the auditor and the church's treasurers). Each carries `{church_id, period_id, audited_period_id}` and names the church and period; never a reason, a name of a giver or an amount.
+- **B6** (Phase 11) becomes: the auditor never un-marks; the Executive Treasurer may return an `awaiting` mark; an `approved` mark is final.
+
+### 3. The register's totals (#19, D98)
+`GET /treasury/register` and its PDF and Excel (changed, additive; one model, D30):
+- `head` adds a last column "TOTAL": each row's total is the sum of its fund columns (a total for each giver, P65).
+- `foot` (the total row at the bottom) keeps a total per fund column ("for example tithe") and adds the grand total in the "TOTAL" column. `align` adds `right` for it.
+- *changed:* the line naming the church reads "CHURCH/COMPANY: <name>" (P62); the name column's head stays "Member's Name" (P63).
+```jsonc
+{"head": ["#", "Member's Name", "Age", "Sex", "Tithe", "Sabbath School", "…", "TOTAL"],
+ "rows": [["1", "Nakato Sarah", "", "F", "50,000", "2,000", "…", "52,000"]],
+ "foot": ["", "TOTAL", "", "", "1,250,000", "30,001", "…", "1,280,001"]}
+```
+
+### 4. One Hope Channel fund (D100, L342.2)
+- The fund `hope_channel` is labelled "Hope Channel TV Uganda". The fund key `hope_tv` is retired: it is no longer in the seeded `money.fund_columns`.
+- Migration `2026_12_30_300003` folds what is stored: in each conference's `money.fund_columns`, a `hope_tv` entry is removed and `hope_channel` is kept, `active` when either was (a conference that switched one of the two off keeps the other on), labelled "Hope Channel TV Uganda" where its English label was still the seeded "Hope Channel" (a label the IT admin changed is kept); with only `hope_tv`, it becomes `hope_channel`. The week totals' `hope_tv` lines become `hope_channel` lines (added into one line where a report had both); a `dashboard.figures` treasury source naming `hope_tv` names `hope_channel`. Stored report answers are not rewritten: a report keeps its version's columns (D45).
+- `monthly_financial`'s "Hope T.V" field (`remittances.<row>.hope_tv`, its key and label unchanged) reads `hope_channel` (`remitted`, `period`). `PUT /admin/settings` and the dashboard source refuse `hope_tv` as any unknown fund.
+
+### 5. The offering figure, the combined half and the camp meeting year (D99, L341.3, L341.4, L342.5)
+- **New selector `except` (roll-ups and treasury dashboard figures).** `rollup: {except: ["tithe"], measure: "total", part | parts}` and `{source: "treasury", except: ["tithe"], measure: "total"}` sum every fund line except the funds named: the trust funds, the combined funds, the local funds and the church-named columns (`local_<n>`). `except` is a list of 1 to 20 fund keys (`^[a-z][a-z0-9_]{0,39}$`), a selector of its own (not with `fund`, `kind` or `group`), and only with `measure: "total"` (else `invalid_rollup` in a definition, `422 validation_failed` on `values.dashboard.figures`). The dashboard refuses a key that is not a fund of the setting.
+- **One "offering" figure is every fund except tithe** (L342.5). New versions (published by `FormSeeder`, D45):
+  - `stewardship_q`: the row `offering_given` ("Total Offering Given") of `church.<block>.tithes`: `{except: ["tithe"], measure: "total", parts: {m1: "month_1", m2: "month_2", m3: "month_3"}}`.
+  - `church_monthly`: `stats.<row>.offering_ytd` ("Offering Performance …"): `{except: ["tithe"], measure: "total", part: "period"}`.
+  - A treasury dashboard figure for offering is configured as `{source: "treasury", except: ["tithe"], measure: "total"}`. `GET /reports/church-figures` reads form figures, so it shows the forms' offering, now filled from the weekly reports for a live church.
+- **`monthly_financial`'s "Combined offering" is the half sent to the conference (L341.3):** `remittances.<row>.combined_offering`: `{group: "combined_offering", measure: "remitted", part: "period"}` (the group line, rounded as the paper's "Combined Offerings − 50%"). And "KAH" (P29: Kireka Adventist Hospital): `remittances.<row>.kah`: `{fund: "kireka_hospital", measure: "remitted", part: "period"}` (**B24**).
+- **The camp meeting year (L341.4):** new part `calendar_ytd`: from 1 January of the year the period ends in to the period's end, whatever `calendar.fiscal_year_start_month` says. `church_monthly`'s `camp_offering_ytd` and `camp_expense_ytd` ("Camp meeting Offering {y}", "… Expense {y}") use it (they used `ytd`, the fiscal year, which is the same while the year starts in January).
+- The validator's `part` and `parts` values: `period`, `month_1`, `month_2`, `month_3`, `ytd`, `calendar_ytd`.
+
+### 6. Retention keeps everything (D101, L342.6)
+- `privacy.retention` *changed* default: `{giving_rows: {years: 5, action: "keep"}}`. `action` takes `keep` or `anonymise` (`422 validation_failed` otherwise). A stored value is kept as it is.
+- While the action is `keep`, `privacy:retention` changes nothing, whatever `privacy.retention_confirmed` says, and says so: its line reads "Conference <name>: Kept: nothing is removed (retention action is keep)." Audited `privacy.retention.run {kept: true, rows: 0, givers: 0}`. With `anonymise`, as before.
+- The portal's retention page shows the action "Kept: nothing is removed"; its confirm page says that confirming changes nothing while the action is "keep". The giver notice placeholder is unchanged (D101).
+- Lowering `years` still clears `privacy.retention_confirmed` (L315.5.3).
+
+### 7. System owners read report content (D101, Q33, L342.3, L341.8)
+- **Grants (migration `2026_12_30_300004`, `Access`):** the system owner role adds `reports.view.all`, `reports.export` and `giving.view`. Nothing that writes: no fill, edit, request, return, receipt, waiver, sign-off, finding, mark or approval.
+- **Which conference.** A system owner has no conference (`users.conference_id` null). On the reading routes below, a system owner reads the home conference (the first active conference that is not the demo, D6), as an officer of it does, read-only. `GET /me` adds `reading_conference: {id, name, slug, logo_url} | null` (the home conference for a system owner holding `reports.view.all`; null for everyone else); `conference` stays null for them. `views` is `["conference"]` and `abilities.treasury_analysis` is true. `GET /config` sends `signed_in` (currency, calendar, denominations, fund columns, `app_lock_minutes`) of that conference to a system owner, so the app lock applies (L279.1).
+- **The reading routes** (GET only): `/forms`, `/forms/{key}`, `/submissions`, `/submissions/roster`, `/submissions/{id}`, `…/revisions`, `…/changes`, `…/paper`, `…/findings`, `/findings`, `/attachments/{id}`, `/submissions/export.xlsx`, `/submissions/{id}/pdf`, `…/xlsx`, `/forms/{key}/periods/{period}/compiled` (and `.pdf`, `.xlsx`, `assembled.*`), `/submissions/roster.xlsx`, `/reports/church-figures`, `/reports/districts`, `/reports/routed`, `/districts/{id}`, `/districts/{id}/overview`, `…/church-grid`, `…/churches/{church}/monthly`, `…/quarter`, `/churches`, `/dashboard`, `/treasury/register` (and `.pdf`, `.xlsx`), `/treasury/analysis` (and `.pdf`, `.xlsx`). Not the workspace (`/treasury/*` with `treasury.workspace`), the givers list, the audit routes or My Forms (**B25**).
+- **D2 guard and audit.** `ChurchPolicy::viewGiving` and the giving guard of a report add the system owners to the officers (giving by name of every church of the home conference). Every answer that shows them giving by name writes `giving.view` as for the officers, and is `Cache-Control: no-store, private` with no `ETag` (G1).
+- **Every write stays refused:** a write route answers `403` (no permission) or `404` (no conference in context) for a system owner, as before.
+- Unchanged: the IT admin (D69), interventions, and the owner portal, which shows no report content.
+
+### Backend decisions while building the final finish (for the Lead, D89)
+- **B22.** `ProposedFormsSeeder` and `forms:seed-proposed` stay (they publish nothing while `forms/proposed/` is empty), so a later proposal can use them.
+- **B23.** The existing `period_audited` notice to the treasurers and pastors stays at the mark, because their weeks lock from that moment; the approval and the return are the new notices L342.1 names.
+- **B24.** With P29 answered (D99), "KAH" names one fund, so it takes the roll-up L313.7's rule gives it (remitted, as the rest of the Remittances table).
+- **B25.** System owners read the reports and the documents made from them. The workspace stays the officers' (its permission), the givers list is not a report, and audit work is not reading.
 
 ## Phase 11: the church treasurer's weekly flow and roll-ups (contract, 2026-12-30)
 
@@ -99,7 +194,7 @@ Design: `docs/p11/DESIGN.md` (L300 to L312). Schema: `docs/form-definition-v2.md
 
 **No "late" on paper (D53).** No PDF or Excel below prints "late", "on time" or "late banking". The app's lists and the exceptions list may say so.
 
-**The weekly report is a proposal (D1, L300).** `church_weekly` lives in `api/database/forms/proposed/` and is never published by `FormSeeder`, by a migration or by any route. Until the owner gives its contents, a production database has no weekly form, every weekly route below answers with empty lists, and the roll-up fields stay typed (no church can be live without weekly reports, L307.4).
+**The weekly report is a proposal (D1, L300).** *Superseded by the final finish (D97): `church_weekly` is published by `FormSeeder`; see "Final finish" above.* `church_weekly` lives in `api/database/forms/proposed/` and is never published by `FormSeeder`, by a migration or by any route. Until the owner gives its contents, a production database has no weekly form, every weekly route below answers with empty lists, and the roll-up fields stay typed (no church can be live without weekly reports, L307.4).
 
 ### Roles and permissions (L310.1, design section 4)
 
@@ -203,7 +298,7 @@ The notice the treasurer reads to a new giver (D47): `200 {version: 2, text: "�
 |---|---|---|---|---|
 | `money.fund_columns` | money | `fund_columns` | `[]` in the registry; CUC's 15 funds seeded (L304.1) | Changed: each `{key, label {en, lg?}, kind: "trust"|"local"|"combined", group?: string, order, active}`. `group` (`^[a-z][a-z0-9_]{0,31}$`) is required for `combined` and refused for the other kinds. A fund without `active` counts as active everywhere: the expansion, the analysis and the workspace (L315.6); `PUT /admin/settings` accepts a fund without `active` and stores it as `true` (L319.8). |
 | `money.combined_local_pct` | money | integer | 50 | 0 to 100: the share of a combined group that stays in the local church budget (D92). Read at publish (`rows_from`). |
-| `treasury.local_columns_max` | treasury | integer | 4 | 0 to 8: church-defined local funds (L304.2, P49). Read at publish. |
+| `treasury.local_columns_max` | treasury | integer | 5 (*changed*, final finish; was 4) | 0 to 8: church-defined local funds (L304.2, P49). Read at publish. |
 | `treasury.banking_days` | treasury | integer | 3 | 0 to 14: days after the Sabbath before a week with no slip is on the exceptions list (L305.5). |
 | `treasury.declaration_total` | treasury | string | `total_bankings` | `^[a-z][a-z0-9_]{0,63}$`: the key of the weekly report's field that holds the declaration's total, read by the reconciliation (L309). A version with no such field shows `declaration: null`. |
 | `treasury.usual_range.lookback` | treasury | integer | 12 | 6 to 52 final weeks. |
@@ -211,7 +306,7 @@ The notice the treasurer reads to a new giver (D47): `200 {version: 2, text: "�
 | `treasury.usual_range.mad` | treasury | integer | 4 | 1 to 10: the median ± this many MADs. |
 | `treasury.usual_range.ratio` | treasury | integer | 2 | 2 to 10: and more than this times the median, or less than the median divided by it. |
 | `privacy.giver_notice` | privacy | `localized_text` | placeholder (below) | `{en, lg?}`, up to 2,000 characters each. Each saved change makes a new version (`privacy.giver_notice_version`, read-only, starting at 1). |
-| `privacy.retention` | privacy | `retention` | `{giving_rows: {years: 7, action: "anonymise"}}` | Per record type; `years` 1 to 50; `action` `anonymise`. Only `giving_rows` today. |
+| `privacy.retention` | privacy | `retention` | `{giving_rows: {years: 5, action: "keep"}}` (*changed*, final finish; was 7 years, `anonymise`) | Per record type; `years` 1 to 50; `action` `keep` or `anonymise`. Only `giving_rows` today. |
 | `privacy.retention_confirmed` | privacy | read-only here | `false` | Set by a system owner only (above). |
 
 The placeholder notice (English; Luganda left for the translation screen): "Your name, your gender and what you give are recorded by the church treasurer to keep the church's accounts. They are seen only by the church treasurer, the district pastor, the conference officers and the church auditors. They are kept for 7 years after the year of the gift, then your name is removed. (To be replaced by the conference's approved text.)"

@@ -113,7 +113,7 @@ describe('a plain name never reads a table, inside a block either (L333)', () =>
   });
 
   it('the weekly report adds the funds remitted cash when the declaration has no rows', () => {
-    const weekly = (JSON.parse(readFileSync(resolve(__dirname, '../../api/database/forms/proposed/church_weekly.json'), 'utf8')) as FormDefinition).sections;
+    const weekly = (JSON.parse(readFileSync(resolve(__dirname, '../../api/database/forms/church_weekly.json'), 'utf8')) as FormDefinition).sections;
     const out = recalculate(weekly, { cash: [], funds_remitted: { cash: 500, bankslips_cash: 300, bankslips_cheques: 100 } }) as never as { funds_remitted: { grand_total: number } };
     expect(out.funds_remitted.grand_total).toBe(900);
   });

@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next';
 
 import { FontSize, Fonts, Radius, elevation } from '../../constants/theme';
 import { useAuth } from '../../lib/auth';
+import { conferenceName, isReader } from '../../lib/reading';
+import { mayOpenAnalysis } from '../../lib/adminAccess';
 import { useLockCleared } from '../../features/applock/useAppLock';
 import { useConfirmedSignOut } from '../../lib/useConfirmedSignOut';
 import { useConfig } from '../../lib/ConfigProvider';
@@ -86,7 +88,9 @@ function Shell() {
   const [expandedPref, setExpandedPref] = useState<boolean | null>(null);
   const expanded = expandedPref ?? layout.sidebarExpanded;
   const [moreOpen, setMoreOpen] = useState(false);
-  const { data: myForms, dataUpdatedAt: myFormsAt } = useMyForms();
+  // D101 (B25): a system owner who reads reports fills none, so My Forms is not asked for.
+  const reader = isReader(user);
+  const { data: myForms, dataUpdatedAt: myFormsAt } = useMyForms(!reader);
   const { dual, views, station, scope, setScope } = useViewScope();
   const isPastor = user?.roles.some((r) => r === 'district_pastor' || r === 'associate_pastor') ?? false;
   // L175: the menu entry shows for pastors and associates only while something waits for them.
@@ -98,7 +102,7 @@ function Shell() {
   useReadyOffline(myForms, myFormsAt, signedIn && online);
   // L185: My Forms and the phone button follow the view; a zone view with no zone-level report has no My Forms.
   const viewForms = itemsForView(myForms ?? [], { station, scope });
-  const visible = user ? navFor({ roles: user.roles, can, view: scope, station, signOffPending: (pendingSignOffs ?? []).length > 0, zoneForms: viewForms.length > 0 }) : [];
+  const visible = user ? navFor({ roles: user.roles, can, view: scope, station, signOffPending: (pendingSignOffs ?? []).length > 0, zoneForms: viewForms.length > 0, reading: reader, analysis: mayOpenAnalysis(user) }) : [];
   // L235.1: only the screens of this person's menu (and a filler's fill and report screens).
   const toFetch = user ? screensToPreload(visible, fillsReports(user.roles, can)).join(' ') : '';
   useEffect(() => {
@@ -135,7 +139,7 @@ function Shell() {
   };
 
   const posting = user.postings?.[0];
-  const context = posting ? `${posting.district.name} · ${posting.zone.name}` : user.conference?.name ?? '';
+  const context = posting ? `${posting.district.name} · ${posting.zone.name}` : conferenceName(user) ?? '';
   const topBarPages = [{ href: '/(app)/notifications', labelKey: 'nav.notifications' }, { href: '/(app)/profile', labelKey: 'nav.profile' }];
   const current = [...visible, ...topBarPages].find((i) => isActive(i.href));
   // The context chip is dropped when the top bar is too narrow to keep the breadcrumb readable (main width under 760).

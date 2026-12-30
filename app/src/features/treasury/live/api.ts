@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/
 
 import { api, ApiError } from '../../../lib/api';
 import type { Submission } from '../../forms/types';
+import { awaitingPath, churchMarksPath, type MarkStatus } from './markState';
 import type { Giver, LocalFund, MergeProposal, Person, TreasuryExceptionType } from './model';
 
 const query = (params: Record<string, string | number | boolean | null | undefined>): string => {
@@ -158,7 +159,7 @@ export const useAssign = () => useWrite((body: { user_id: number; church_id?: nu
 export const useAssignmentAction = () =>
   useWrite(({ id, action, ends_on }: { id: number; action: 'confirm' | 'decline' | 'end'; ends_on?: string }) => api(`auditor-assignments/${id}/${action}`, { method: 'POST', body: ends_on ? { ends_on } : {} }), [['auditor-assignments']]);
 
-export type VisitRow = { church: Named; district: Named | null; open_exceptions: number; open_findings: number; last_audited: { period: string | null; at: string | null } | null };
+export type VisitRow = { church: Named; district: Named | null; open_exceptions: number; open_findings: number; last_audited: { period: string | null; at: string | null; status: MarkStatus } | null };
 export const useVisitList = (enabled = true) => useQuery({ queryKey: ['audit', 'churches'], enabled, queryFn: () => api<{ data: VisitRow[] }>('audit/churches'), select: (d) => d.data });
 
 export type Finding = { id: number; submission_id: number; church: Named | null; path: string | null; row_removed?: boolean; note: string; correction: { path: string; old: unknown; new: unknown } | null; status: 'open' | 'accepted' | 'disputed' | 'closed'; outcome: 'applied' | 'not_applied' | null; raised_by: Named | null; raised_at: string | null; answer: { by: Named | null; at: string; response: 'accept' | 'dispute'; note: string } | null; confirmed: { by: Named | null; at: string; note: string | null } | null };
@@ -171,9 +172,22 @@ export const useRaiseFinding = (submissionId: number) =>
 export const useFindingAction = () =>
   useWrite(({ id, action, body }: { id: number; action: 'answer' | 'confirm'; body: Record<string, unknown> }) => api(`findings/${id}/${action}`, { method: 'POST', body }), [['findings'], ['submission'], ['audit']]);
 
-export type AuditedMark = { id: number; church_id: number; period: { id: number; label: string } | null; starts_on: string; ends_on: string; by: Named | null; at: string | null };
+export type AuditedMark = {
+  id: number; church_id: number; church?: Named; district?: Named | null; period: { id: number; label: string } | null; starts_on: string; ends_on: string;
+  by: Named | null; at: string | null; note?: string | null;
+  status: MarkStatus;
+  approved: { by: Named | null; at: string | null; note?: string | null } | null;
+  returned: { by: Named | null; at: string | null; reason: string } | null;
+  can: { approve: boolean; return: boolean };
+};
 export const useAuditedPeriods = (church: number | undefined) =>
-  useQuery({ queryKey: ['audit', 'periods', church], enabled: church !== undefined, queryFn: () => api<{ data: AuditedMark[] }>(`audit/periods?church=${church}`), select: (d) => d.data });
+  useQuery({ queryKey: ['audit', 'periods', church], enabled: church !== undefined, queryFn: () => api<{ data: AuditedMark[] }>(churchMarksPath(church!)), select: (d) => d.data });
+export const useAwaitingMarks = (page: number) =>
+  useQuery({ queryKey: ['audit', 'periods', 'awaiting', page], queryFn: () => api<{ data: AuditedMark[]; meta: Meta }>(awaitingPath(page)) });
+/** Approve or return (L342.1). A mark someone else already decided answers `not_pending`: read the list again. */
+export const useDecideMark = () =>
+  useWrite(({ path, body }: { path: string; body: { note?: string; reason?: string } }) => api<{ audited_period: AuditedMark }>(path, { method: 'POST', body }),
+    [['audit'], ['submission'], ['my-forms']], (error) => error instanceof ApiError && (error.status === 0 || error.code === 'not_pending'));
 export const useMarkPeriod = () => useWrite((body: { church_id: number; period_id: number; note?: string }) => api('audit/periods', { method: 'POST', body }), [['audit']]);
 
 // ---- derived reports (L308)

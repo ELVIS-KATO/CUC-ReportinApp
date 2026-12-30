@@ -89,6 +89,9 @@
     "request_reference": "Reference: {{id}}"
   },
   "nav": {
+    "dashboard": "Dashboard",
+    "register": "Register",
+    "analysis": "Analysis",
     "home": "Home",
     "my_forms": "My Forms",
     "reports": "Alipoota",
@@ -656,6 +659,7 @@
     "count_not_due": "Not due",
     "count_waived": "Waived",
     "count_returned": "Returned",
+    "reader_description": "Every report by zone and district. Read only.",
     "officer_description": "The reports your office receives, and every report by zone and district.",
     "my_office": "My office",
     "export_late_hidden": "Export is not offered while only late reports are shown: the file would show lateness.",
@@ -4047,6 +4051,18 @@
       "already_sent": "This report was already sent by {{name}}."
     },
     "audit": {
+      "status_awaiting": "Awaiting the Executive Treasurer",
+      "status_approved": "Approved",
+      "status_returned": "Returned",
+      "approved_by": "Approved by {{name}} on {{date}}",
+      "returned_by": "Returned by {{name}} on {{date}}",
+      "reason": "Reason: {{reason}}",
+      "approve": "Approve",
+      "return": "Return",
+      "return_reason": "Why it is returned",
+      "not_pending": "This mark is no longer waiting. It was already decided.",
+      "awaiting_hint": "Periods the auditors have marked. Approving makes the mark final; returning lifts it and its lock.",
+      "none_awaiting": "No mark is waiting",
       "audited_by": "Audited by {{name}} on {{date}}",
       "period_audited": "This period was audited by {{name}} and can no longer be edited. Only an audit finding can change it.",
       "home_title": "Welcome, {{name}}",
@@ -4069,7 +4085,7 @@
       "period_title": "A month or quarter",
       "mark": "Mark as audited",
       "mark_confirm": "Yes, mark as audited",
-      "mark_warning": "Once marked, the reports of this period can no longer be edited, and the mark cannot be removed.",
+      "mark_warning": "Once marked, the reports of this period can no longer be edited. The mark then waits for the Executive Treasurer, who approves it or returns it.",
       "report_pdf": "Audit report (PDF)",
       "no_marks": "No period is marked yet"
     },
@@ -4093,6 +4109,7 @@
       "check_warning": "Warning acknowledged at send"
     },
     "workspace": {
+      "audit_marks": "Audit marks",
       "title": "Treasury",
       "subtitle": "The churches' weekly reports, ledgers and checks. Read only.",
       "weekly": "Weekly",

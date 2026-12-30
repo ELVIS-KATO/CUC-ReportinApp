@@ -35,6 +35,9 @@ export function notificationHref(n: Pick<AppNotification, 'type' | 'data'>): str
   }
   // L242.4: a failed backup.
   if (Number.isInteger(n.data?.backup_id)) return '/(app)/admin/backups';
+  // L342.1: an Audited mark waits in the Executive Treasurer's workspace; her decision opens the church's marks.
+  if (type === 'period_audit_awaiting') return '/(app)/workspace?tab=audit_marks';
+  if (Number.isInteger(n.data?.audited_period_id) && Number.isInteger(n.data?.church_id)) return `/(app)/audit/${n.data?.church_id}?tab=audited`;
   const sid = n.data?.submission_id;
   if (Number.isInteger(sid)) return `/(app)/reports/${sid}`;
   const aid = n.data?.announcement_id;

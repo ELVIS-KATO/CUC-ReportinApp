@@ -30,6 +30,8 @@ export type User = {
   theme: 'light' | 'dark' | 'system';
   lite_look: boolean;
   conference: { id: number; name: string; slug: string; logo_url?: string | null } | null;
+  /** D101: the conference a system owner reads reports of, read-only; null for everyone else. */
+  reading_conference?: { id: number; name: string; slug: string; logo_url?: string | null } | null;
   roles: string[];
   permissions: string[];
   /** L315.5.10: what the server will answer for this account. */

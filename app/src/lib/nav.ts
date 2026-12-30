@@ -24,6 +24,10 @@ type Who = {
   signOffPending?: boolean;
   /** L185: in the zone view My Forms shows only when a zone-level report is listed. */
   zoneForms?: boolean;
+  /** D101: a system owner reading the home conference (`reading_conference`): the officers' reading screens. */
+  reading?: boolean;
+  /** L315.5.10: the server says this account may read the analysis. */
+  analysis?: boolean;
 };
 
 export const OFFICERS = ['president', 'executive_secretary', 'executive_treasurer'];
@@ -51,6 +55,10 @@ const TREASURER_MENU: NavItem[] = [
 const WORKSPACE: NavItem = { href: '/(app)/workspace', labelKey: 'nav.treasury', icon: 'union' };
 const AUDIT_FINDINGS: NavItem = { href: '/(app)/audit/findings', labelKey: 'nav.findings', icon: 'reports' };
 const AUDITORS: NavItem = { href: '/(app)/auditors', labelKey: 'nav.auditors', icon: 'user' };
+/** D101: the officers' reading screens for a system owner; officers reach them from Home and the workspace. */
+const OVERVIEW: NavItem = { href: '/(app)/overview', labelKey: 'nav.dashboard', icon: 'union' };
+const REGISTER: NavItem = { href: '/(app)/treasury/register', labelKey: 'nav.register', icon: 'forms' };
+const ANALYSIS: NavItem = { href: '/(app)/treasury/analysis', labelKey: 'nav.analysis', icon: 'reports' };
 const TARGETS: NavItem = { href: '/(app)/targets', labelKey: 'nav.targets', icon: 'forms' };
 
 /** Any permission that lets the account see or fill a report; Reports stays out of the menu without one. */
@@ -63,7 +71,7 @@ const REPORT_PERMISSIONS = [
 export const isConsoleUser = (roles: readonly string[], can: (permission: string) => boolean): boolean =>
   ADMINS.some((r) => roles.includes(r)) && ADMIN_PERMISSIONS.some(can);
 
-export function navFor({ roles, can, view = 'district', station = false, signOffPending = false, zoneForms = false }: Who): NavItem[] {
+export function navFor({ roles, can, view = 'district', station = false, signOffPending = false, zoneForms = false, reading = false, analysis = false }: Who): NavItem[] {
   const has = (r: string) => roles.includes(r);
   const isAdmin = ADMINS.some(has);
   const isOfficer = OFFICERS.some(has);
@@ -75,8 +83,12 @@ export function navFor({ roles, can, view = 'district', station = false, signOff
   if (isAdmin) {
     // L250.3: Home is the console; approvals and backups are inside it.
     if (isConsoleUser(roles, can)) out[0] = CONSOLE;
+    if (reading) out.push(OVERVIEW);
     if (canReports) out.push(REPORTS);
-    if (can('structure.rename')) out.push(CHURCHES);
+    if (reading && can('reports.export')) out.push(UNION_REPORTS);
+    if (reading && can('giving.view')) out.push(REGISTER);
+    if (reading && analysis) out.push(ANALYSIS);
+    if (reading || can('structure.rename')) out.push(CHURCHES);
     if (can('staff.view')) out.push(STAFF);
     if (canAnnounce) out.push(ANNOUNCEMENTS);
     // Targets are the officers' only (L249, L313.8): never in the IT admin's menu.

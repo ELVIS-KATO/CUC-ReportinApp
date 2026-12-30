@@ -11,6 +11,7 @@ import { NeuInput } from '../../../ui/NeuInput';
 import { FieldControl } from '../../forms/renderer/FieldControl';
 import { label, type Submission } from '../../forms/types';
 import { useRaiseFinding, useSubmissionFindings } from './api';
+import { MARK_TONE, markStatusKey } from './markState';
 import { DepositSlips } from './DepositSlips';
 import { FindingsList } from './FindingsList';
 import { useTreasuryForm } from './context';
@@ -35,7 +36,14 @@ export function ReportExtras({ submission }: { submission: Submission }) {
   const sent = submission.status === 'submitted';
   return (
     <View>
-      {audited ? <Notice tone="received" testID="audited">{t('p11.audit.audited_by', { name: audited.by ?? '', date: cd.dateTime(audited.at), period: audited.period ?? '' })}</Notice> : null}
+      {audited ? (
+        <Notice tone={MARK_TONE[audited.status]} testID="audited">
+          {[
+            t('p11.audit.audited_by', { name: audited.by ?? '', date: cd.dateTime(audited.at), period: audited.period ?? '' }),
+            audited.approved ? t('p11.audit.approved_by', { name: audited.approved.by ?? '', date: cd.dateTime(audited.approved.at) }) : t(markStatusKey(audited.status)),
+          ].join(' · ')}
+        </Notice>
+      ) : null}
       {slipField ? (
         <Panel title={t('p11.slip.title')}>
           <DepositSlips submission={submission} fieldKey={slipField} mayFill={can('reports.fill.church')} />

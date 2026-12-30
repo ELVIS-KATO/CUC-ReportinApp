@@ -20,6 +20,7 @@ import { SecondStepPane } from '../../features/security/SecondStepPane';
 import i18n from '../../i18n';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
+import { conferenceName } from '../../lib/reading';
 import { useConfirmedSignOut } from '../../lib/useConfirmedSignOut';
 import { useOnline } from '../../offline/net';
 import { pushPreferences, setLocalPreferences, type ThemeMode } from '../../lib/preferences';
@@ -98,7 +99,7 @@ export default function Profile() {
                   <Text style={styles.rolePillText}>{(user?.roles[0] ? terms.role(user.roles[0]) : '')}</Text>
                 </View>
                 <Text style={[styles.heroMeta, !wide && { textAlign: 'center' }]}>
-                  {[user?.email, user?.phone, user?.conference?.name].filter(Boolean).join(' · ')}
+                  {[user?.email, user?.phone, conferenceName(user)].filter(Boolean).join(' · ')}
                 </Text>
               </View>
             </View>
@@ -142,7 +143,7 @@ export default function Profile() {
                   label={t('profile.postings_label')}
                   value={user?.postings.map((p) => `${terms.role(p.position)} — ${p.district.name}, ${p.zone.name}`).join('\n') || '—'}
                 />
-                <Detail label={t('profile.conference_label')} value={user?.conference?.name} />
+                <Detail label={t('profile.conference_label')} value={conferenceName(user)} />
                 <Detail label={t('profile.language')} value={language === 'lg' ? 'Luganda' : 'English'} />
               </View>
             ) : null}

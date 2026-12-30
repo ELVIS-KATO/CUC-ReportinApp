@@ -8,6 +8,7 @@ import { NeuButton } from '../../../ui/NeuButton';
 import { PageHeader } from '../../../ui/PageHeader';
 import { Screen } from '../../../ui/Screen';
 import { EmptyState, LoadNotice, SkeletonBlock } from '../../../ui/states';
+import { markStatusKey } from './markState';
 import { useVisitList } from './api';
 import { Line, Panel } from './parts';
 
@@ -36,7 +37,7 @@ export function AuditorHome() {
               <Line strong>{t('p11.audit.open_exceptions', { count: r.open_exceptions })}</Line>
               <Line>{t('p11.audit.open_findings', { count: r.open_findings })}</Line>
               <Line soft>
-                {r.last_audited?.period ? t('p11.audit.last_audited', { period: r.last_audited.period, date: cd.day(r.last_audited.at, true) }) : t('p11.audit.never_audited')}
+                {r.last_audited?.period ? `${t('p11.audit.last_audited', { period: r.last_audited.period, date: cd.day(r.last_audited.at, true) })} · ${t(markStatusKey(r.last_audited.status))}` : t('p11.audit.never_audited')}
               </Line>
             </Panel>
           </View>

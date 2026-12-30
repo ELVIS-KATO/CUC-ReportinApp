@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { FontSize, Fonts } from '../../constants/theme';
 import { useLocaleParam } from '../../hooks/use-locale';
 import { useAuth } from '../../lib/auth';
+import { conferenceName } from '../../lib/reading';
 import { currencyKey } from '../../lib/config';
 import { useConfig } from '../../lib/ConfigProvider';
 import { notStored } from '../../lib/loadState';
@@ -61,7 +62,7 @@ export function OfficerHome() {
 
   return (
     <Screen>
-      <PageHeader title={t('dashboard.welcome', { name: user?.name })} description={user?.conference?.name} />
+      <PageHeader title={t('dashboard.welcome', { name: user?.name })} description={conferenceName(user)} />
       <OfficerFilterBar filters={filters} onChange={setFilters} years={context?.years ?? []} quarters={context?.quarters ?? []} quartersYear={context?.year} />
       <LoadNotice of={dashboard} />
       {isLoading ? <DashboardSkeleton /> : null}

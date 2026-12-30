@@ -39,6 +39,8 @@ const OTHERS: Record<string, readonly string[]> = {
   backups: ['backups.manage', 'system.portal'],
   // L245.4: the recipients' side, outside the console.
   'access-requests': ['interventions.decide'],
+  // D101: the officers' dashboard, on a page of its own.
+  overview: ['reports.view.all'],
   // Phase 11.
   'treasurer-approvals': ['treasurers.approve'],
   workspace: ['treasury.workspace'],

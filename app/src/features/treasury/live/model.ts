@@ -28,8 +28,12 @@ export function maySeeGiverNames(roles: readonly string[], can: Can): boolean {
 }
 export const mayProposeMerges = (roles: readonly string[], can: Can): boolean => maySeeGiverNames(roles, can) && can('givers.manage');
 export const mayDecideMerges = (roles: readonly string[], can: Can): boolean => maySeeGiverNames(roles, can) && can('givers.merge.confirm');
-/** The register (#19) names givers, so it follows the same gate; the analysis (#20) has no names. */
-export const mayOpenRegister = maySeeGiverNames;
+/**
+ * The register (#19) names givers, so it follows the same gate, and since D101 a system owner reading the
+ * conference opens it too (`reading`), but never the givers list. The analysis (#20) has no names.
+ */
+export const mayOpenRegister = (roles: readonly string[], can: Can, reading = false): boolean =>
+  maySeeGiverNames(roles, can) || (reading && can('giving.view'));
 
 /** The treasurer's church: their church posting. */
 export function treasurerChurch(user: { all_postings?: { post_type: string; church?: { id: number; name: string } | null }[] } | null | undefined): { id: number; name: string } | undefined {

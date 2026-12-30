@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { mayOpenAnalysis } from '../../../lib/adminAccess';
 import { useAuth } from '../../../lib/auth';
+import { isReader } from '../../../lib/reading';
 import { useConfig } from '../../../lib/ConfigProvider';
 import { todayIn } from '../../../lib/calendar';
 import { Combobox } from '../../../ui/Combobox';
@@ -28,7 +29,7 @@ export function RegisterScreen() {
   const own = treasurerChurch(user)?.id;
   const [place, setPlace] = useState<Place>({ district: null, church: null });
   const [period, setPeriod] = useState<string | null>(params.period ?? null);
-  if (!user || !mayOpenRegister(user.roles, can)) return <NoAccess />;
+  if (!user || !mayOpenRegister(user.roles, can, isReader(user))) return <NoAccess />;
   const fixed = Number(params.church) || own;
   const church = fixed ?? (place.church ? Number(place.church) : undefined);
 

@@ -27,7 +27,7 @@ const FUNDS = [
 type Obj = Record<string, unknown>;
 
 function weeklyDefinition() {
-  const file = path.resolve(__dirname, '../../api/database/forms/proposed/church_weekly.json');
+  const file = path.resolve(__dirname, '../../api/database/forms/church_weekly.json');
   const def = JSON.parse(fs.readFileSync(file, 'utf-8')) as Obj & { sections: (Obj & { key: string; columns?: Obj[]; rows?: Obj[] })[] };
   const book = def.sections.find((s) => s.key === 'cash_book')!;
   const funds = [
@@ -71,7 +71,6 @@ const ROWS = [
 ];
 
 const ANSWERS = {
-  head: { book_no: '14' },
   cash_book: ROWS,
   participants: { participants: 3 },
   remitted: { trust_tithe: 750000, trust_offering: 157000, trust_camp: 15000, total_remitted: 922000 },
@@ -109,7 +108,7 @@ function submission(id: number, sent: boolean, who: P11Who) {
  * proposed definition in the block kinds `GET /submissions/{id}/paper` answers. A mock: the server's model is the truth.
  */
 function weeklyPaper(id: number, sent: boolean) {
-  type Section = Obj & { key: string; layout: string; title?: { en: string }; columns?: Obj[]; rows?: Obj[]; fields?: Obj[]; entries?: Obj[]; totals_label?: { en: string } };
+  type Section = Obj & { key: string; layout: string; row_numbers?: boolean; title?: { en: string }; columns?: Obj[]; rows?: Obj[]; fields?: Obj[]; entries?: Obj[]; totals_label?: { en: string } };
   const def = weeklyDefinition() as unknown as { title: { en: string }; notes: { en: string }; header: Obj[]; pages: { title?: { en: string }; sections: string[] }[]; sections: Section[] };
   const answers = ANSWERS as unknown as Record<string, unknown>;
   const en = (v: unknown) => (v as { en?: string } | undefined)?.en ?? '';
@@ -153,15 +152,17 @@ function weeklyPaper(id: number, sent: boolean) {
         const cols = section.columns!;
         // A giver prints as two columns, the name and the gender (B12); the row number column is the paper's.
         const printed = cols.flatMap((c) => (c.type === 'giver' ? [{ c, gender: false }, { c, gender: true }] : [{ c, gender: false }]));
-        const headed = [{ label: 'No.', width: 0.4, align: 'center' }, ...printed.map(({ c, gender }) => ({
+        // A table with `row_numbers: false` prints no number column (P51).
+        const numbered = section.row_numbers !== false;
+        const headed = [...(numbered ? [{ label: 'No.', width: 0.4, align: 'center' }] : []), ...printed.map(({ c, gender }) => ({
           label: en(gender ? c.gender_label : c.label), width: gender ? 0.6 : c.type === 'giver' ? 2.2 : 1,
           align: gender ? 'center' : c.type === 'giver' || c.type === 'text' ? 'left' : 'right',
         }))];
-        const rows = data.map((r, i) => values([String(i + 1), ...printed.map(({ c, gender }) => (gender ? (r.giver as { gender?: string } | undefined)?.gender ?? null : show(r[c.key as string])))]));
+        const rows = data.map((r, i) => values([...(numbered ? [String(i + 1)] : []), ...printed.map(({ c, gender }) => (gender ? (r.giver as { gender?: string } | undefined)?.gender ?? null : show(r[c.key as string])))]));
         // The total row is named across the number and the leading columns with no total (B11).
         const first = Math.max(0, printed.findIndex(({ c, gender }) => !gender && c.total === 'sum'));
         const totals = cols.some((c) => c.total) ? [
-          { kind: 'heading', text: en(section.totals_label) || 'Total', colspan: first + 1 },
+          { kind: 'heading', text: en(section.totals_label) || 'Total', colspan: first + (numbered ? 1 : 0) },
           ...printed.slice(first).map(({ c, gender }) => (!gender && c.total ? { kind: 'calc', text: show(data.reduce((sum, r) => sum + Number(r[c.key as string] ?? 0), 0)) } : { kind: 'value', text: null })),
         ] : null;
         blocks.push(table(headed, rows, totals));
@@ -236,7 +237,7 @@ const USERS: Record<P11Who, Obj> = {
   it: { ...USER, name: 'Ivan Admin', roles: ['it_admin'], permissions: ['users.manage', 'auditors.assign', 'staff.view', 'settings.manage'], views: [], postings: [], zone_leaderships: [] },
 };
 
-/** `filled`: the draft's "Book no." is a roll-up field, only to show how a locked figure reads (L307.4). */
+/** `filled`: the draft's "Balance brought forward" reads as a roll-up figure, only to show how a locked one looks (L307.4). */
 export async function mockP11(page: Page, who: P11Who, { filled = false }: { filled?: boolean } = {}) {
   // The pastor's Home is the district view, which the phase 6 mocks answer.
   const requests: { method: string; path: string; search: string; body: unknown }[] = [];
@@ -270,7 +271,7 @@ export async function mockP11(page: Page, who: P11Who, { filled = false }: { fil
         if (part === 'paper') return { paper: weeklyPaper(id, id !== 1) };
         if (part === 'suggestions') return { cells: [] };
         if (!part) {
-          const rollups = filled ? { 'head.book_no': { value: '14.0000', currency: 'UGX', weeks_final: 3, weeks_expected: 4, locked: true } } : {};
+          const rollups = filled ? { 'statement.brought_forward': { value: '410000.0000', currency: 'UGX', weeks_final: 3, weeks_expected: 4, locked: true } } : {};
           return { submission: { ...submission(id, id !== 1, who), rollups } };
         }
       }
@@ -300,8 +301,8 @@ export async function mockP11(page: Page, who: P11Who, { filled = false }: { fil
       if (p === 'districts/3') return { district: DISTRICT, churches: [{ id: 1, name: 'Kasubi Church', treasury_live_from: '2027-01-01' }, { id: 2, name: 'Wandegeya Church', treasury_live_from: null }] };
       if (p === 'treasury/register') return REGISTER;
       if (p === 'treasury/analysis') return ANALYSIS;
-      if (p === 'audit/churches') return { data: [{ church: CHURCH, district: DISTRICT, open_exceptions: 2, open_findings: 1, last_audited: { period: 'Q3 2026', at: '2026-10-12T09:00:00Z' } }, { church: { id: 2, name: 'Wandegeya Church' }, district: DISTRICT, open_exceptions: 0, open_findings: 0, last_audited: null }] };
-      if (p === 'audit/periods' && method === 'GET') return { data: [{ id: 1, church_id: 1, period: { id: 3, label: 'Q3 2026' }, starts_on: '2026-07-01', ends_on: '2026-09-30', by: { id: 60, name: 'Ann Auditor' }, at: '2026-10-12T09:00:00Z', note: null }] };
+      if (p === 'audit/churches') return { data: [{ church: CHURCH, district: DISTRICT, open_exceptions: 2, open_findings: 1, last_audited: { period: 'Q3 2026', at: '2026-10-12T09:00:00Z', status: 'approved' } }, { church: { id: 2, name: 'Wandegeya Church' }, district: DISTRICT, open_exceptions: 0, open_findings: 0, last_audited: null }] };
+      if (p === 'audit/periods' && method === 'GET') return { data: [{ id: 1, church_id: 1, period: { id: 3, label: 'Q3 2026' }, starts_on: '2026-07-01', ends_on: '2026-09-30', by: { id: 60, name: 'Ann Auditor' }, at: '2026-10-12T09:00:00Z', note: null, status: 'awaiting', approved: null, returned: null, can: { approve: false, return: false } }], meta: { total: 1 } };
       if (p === 'auditor-assignments') return { data: ASSIGNMENTS };
       if (p === 'admin/targets') return { current_page: 1, per_page: 25, total: 2, data: [{ id: 1, form: { id: 2, key: 'church_monthly', name: 'Church monthly report' }, field_key: 'tithe', scope_type: 'church', scope_id: 1, scope_name: 'Kasubi Church', year: 2026, quarter: null, value: '48000000.0000', currency: 'UGX' }, { id: 2, form: { id: 2, key: 'church_monthly', name: 'Church monthly report' }, field_key: 'tithe', scope_type: 'church', scope_id: 2, scope_name: 'Wandegeya Church', year: 2026, quarter: 4, value: '15000000.0000', currency: 'UGX' }] };
       return undefined;

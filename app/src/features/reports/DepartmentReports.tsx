@@ -7,6 +7,7 @@ import { FontSize, Fonts } from '../../constants/theme';
 import { useTerms } from '../../i18n/useTerms';
 import { notStored } from '../../lib/loadState';
 import { useAuth } from '../../lib/auth';
+import { isReader } from '../../lib/reading';
 import { useConfDate } from '../../lib/useConfDate';
 import { useTheme } from '../../lib/theme';
 import { GlassCard } from '../../ui/GlassCard';
@@ -36,16 +37,18 @@ import { formName } from '../../lib/formName';
  * and the roster as Excel.
  */
 export function DepartmentReports({ officer = false }: { officer?: boolean }) {
+  const { can, user } = useAuth();
+  // D101: a system owner holds no office, so has no routed cards and no "My office".
+  const reader = isReader(user);
   const own = officer ? 'received' : 'mine';
   const [exportError, setExportError] = useState<string | null>(null);
   const { t } = useTranslation();
   const terms = useTerms();
   const { theme } = useTheme();
-  const { can } = useAuth();
   const cd = useConfDate();
   const { desktop } = useBreakpoint();
   const now = useMemo(() => cd.currentMonth(), [cd.tz]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [filters, setFilters] = useState<DeptFilters>(() => defaultDeptFilters(now));
+  const [filters, setFilters] = useState<DeptFilters>(() => ({ ...defaultDeptFilters(now), ...(reader ? { department: ALL_DEPARTMENTS } : {}) }));
   const [open, setOpen] = useState<number | null>(null);
   const set = (patch: Partial<DeptFilters>) => setFilters((f) => ({ ...f, ...patch }));
 
@@ -57,7 +60,7 @@ export function DepartmentReports({ officer = false }: { officer?: boolean }) {
   const unnarrowed = useRoster(rosterPath({ ...filters, form: '' }, own), !!filters.form);
   const formChoices = (filters.form ? unnarrowed.data?.forms : undefined) ?? roster.data?.forms ?? [];
   const exportPath = rosterExportPath(filters, own);
-  const routed = useRouted(officer);
+  const routed = useRouted(officer && !reader);
   const exportExcel = (path: string) => {
     setExportError(null);
     void downloadExport(path, `roster-${roster.data?.window.label ?? filters.year}.xlsx`)
@@ -84,7 +87,7 @@ export function DepartmentReports({ officer = false }: { officer?: boolean }) {
     <View>
       <PageHeader
         title={t('nav.my_reports')}
-        description={t(officer ? 'reports.officer_description' : 'reports.department_description')}
+        description={t(reader ? 'reports.reader_description' : officer ? 'reports.officer_description' : 'reports.department_description')}
         actions={(
           <>
             {can('reports.export') ? <NeuButton title={t('nav.union_reports')} variant="secondary" onPress={() => router.push('/(app)/union-reports' as never)} /> : null}
@@ -95,10 +98,10 @@ export function DepartmentReports({ officer = false }: { officer?: boolean }) {
       />
 
       {/* L213.4: one notice for the screen's reads; a failed part hides itself. */}
-      <LoadNotice of={officer ? [roster, routed] : roster} />
+      <LoadNotice of={officer && !reader ? [roster, routed] : roster} />
       <AccessRequestsCard />
 
-      {officer ? <RoutedCards routed={routed} selected={open} onOpen={openReport} /> : null}
+      {officer && !reader ? <RoutedCards routed={routed} selected={open} onOpen={openReport} /> : null}
 
       {/* A failed read with nothing to show hides the card: it never says there are no reports. */}
       {officer || (latest.error && !latest.data) || notStored(latest) ? null : <LatestReports
@@ -120,7 +123,7 @@ export function DepartmentReports({ officer = false }: { officer?: boolean }) {
           label={t('common.department')}
           value={filters.department}
           options={[
-            { value: '', label: t(officer ? 'reports.my_office' : 'dashboard.scope_my_department') },
+            ...(reader ? [] : [{ value: '', label: t(officer ? 'reports.my_office' : 'dashboard.scope_my_department') }]),
             ...(officer ? [{ value: ALL_DEPARTMENTS, label: t('dashboard.all_departments') }] : []),
             ...departmentChoices(forms.data ?? []),
           ]}

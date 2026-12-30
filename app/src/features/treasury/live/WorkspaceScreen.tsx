@@ -17,13 +17,14 @@ import { useDistrictPage } from '../../churches/api';
 import { downloadExport } from '../../reports/download';
 import { useSetLiveFrom, useWorkspace, type Statement } from './api';
 import { AssignmentsList } from './AuditorsScreen';
+import { AwaitingMarks } from './AuditMarks';
 import { Line, Panel, useErrorText, NoAccess } from './parts';
 import { DateRange, dateParam, PeriodSelect, PlacePicker, type Dates, type Place } from './pickers';
 import { DocView } from './DocView';
 import { ExceptionsList, WeeklyList } from './WeeklyLists';
 import { LedgerTable, ReconciliationTable, RemittancesTable, TrendsTable, TrustLocalTable } from './WorkspaceTables';
 
-const TABS = ['weekly', 'ledger', 'trust_local', 'remittances', 'reconciliation', 'exceptions', 'trends', 'statements', 'start_dates', 'auditors'] as const;
+const TABS = ['weekly', 'ledger', 'trust_local', 'remittances', 'reconciliation', 'exceptions', 'trends', 'statements', 'start_dates', 'audit_marks', 'auditors'] as const;
 type Tab = (typeof TABS)[number];
 
 /** The Executive Treasurer's workspace (L309): read-only, plus the church start dates and the auditors she confirms. */
@@ -31,7 +32,7 @@ export function WorkspaceScreen() {
   const { can, user } = useAuth();
   const { t } = useTranslation();
   const params = useLocalSearchParams<{ tab?: string }>();
-  const tabs = TABS.filter((v) => (v === 'auditors' ? can('auditors.assign') : true));
+  const tabs = TABS.filter((v) => (v === 'auditors' ? can('auditors.assign') : v === 'audit_marks' ? can('audit.periods.approve') : true));
   const tab: Tab = tabs.includes(params.tab as Tab) ? (params.tab as Tab) : 'weekly';
   const [place, setPlace] = useState<Place>({ district: null, church: null });
   const [dates, setDates] = useState<Dates>({ from: '', to: '' });
@@ -39,7 +40,7 @@ export function WorkspaceScreen() {
   if (!mayOpen('/workspace', can)) return <NoAccess />;
 
   const range = { district: place.district ? Number(place.district) : undefined, church: place.church ? Number(place.church) : undefined, from: dateParam(dates.from), to: dateParam(dates.to) };
-  const filtered = tab !== 'auditors' && tab !== 'start_dates';
+  const filtered = tab !== 'auditors' && tab !== 'start_dates' && tab !== 'audit_marks';
   return (
     <Screen>
       <PageHeader
@@ -65,6 +66,7 @@ export function WorkspaceScreen() {
       </View>
       {tab === 'statements' ? <StatementsTab church={range.church} period={period} onPeriod={setPeriod} /> : null}
       {tab === 'start_dates' ? <StartDates /> : null}
+      {tab === 'audit_marks' ? <AwaitingMarks /> : null}
       {tab === 'auditors' ? <AssignmentsList /> : null}
     </Screen>
   );

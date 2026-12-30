@@ -237,7 +237,7 @@ export type Submission = {
     requires?: { condition: string; met: boolean }[];
     deposit_slip_missing?: boolean;
     conference_receipt?: { received_by: string | null; date: string | null; receipt_no: string | null; recorded_by?: { id: number; name: string } | null; recorded_at?: string | null } | null;
-    audited?: { by: string | null; at: string | null; period: string | null } | null;
+    audited?: { by: string | null; at: string | null; period: string | null; status: 'awaiting' | 'approved'; approved: { by: string | null; at: string | null } | null } | null;
   } | null;
   /** L307.4: the figures the server fills from the treasurer's weekly reports, by answer path. */
   rollups?: Record<string, { value: string | null; currency?: string; weeks_final: number; weeks_expected: number; locked?: boolean }>;

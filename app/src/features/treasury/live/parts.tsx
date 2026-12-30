@@ -89,14 +89,14 @@ export function useAmount() {
 }
 
 /** Ask for a reason (required unless `optional`) before an action. */
-export function ReasonDialog({ visible, title, label, confirmTitle, optional, busy, error, onConfirm, onClose }: {
-  visible: boolean; title: string; label: string; confirmTitle: string; optional?: boolean; busy?: boolean; error?: string | null;
+export function ReasonDialog({ visible, title, label, confirmTitle, optional, maxLength, busy, error, onConfirm, onClose }: {
+  visible: boolean; title: string; label: string; confirmTitle: string; optional?: boolean; maxLength?: number; busy?: boolean; error?: string | null;
   onConfirm: (reason: string) => void; onClose: () => void;
 }) {
   const [text, setText] = useState('');
   return (
     <Modal visible={visible} title={title} onClose={() => { setText(''); onClose(); }}>
-      <NeuInput label={label} value={text} onChangeText={setText} variant="multiline" error={error ?? undefined} />
+      <NeuInput label={label} value={text} onChangeText={setText} variant="multiline" maxLength={maxLength} error={error ?? undefined} />
       <NeuButton title={confirmTitle} disabled={busy || (!optional && text.trim().length < 2)} loading={busy} onPress={() => onConfirm(text.trim())} />
     </Modal>
   );

@@ -1,11 +1,10 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { mayOpen, mayOpenAnalysis } from '../../../lib/adminAccess';
 import { useAuth } from '../../../lib/auth';
-import { useConfDate } from '../../../lib/useConfDate';
 import { NeuButton } from '../../../ui/NeuButton';
 import { NeuInput } from '../../../ui/NeuInput';
 import { PageHeader } from '../../../ui/PageHeader';
@@ -15,7 +14,9 @@ import { EmptyState, ErrorState, LoadNotice, SkeletonBlock } from '../../../ui/s
 import { downloadExport } from '../../reports/download';
 import { waitingReports } from '../refusals';
 import { useAuditedPeriods, useFindings, useMarkPeriod, useVisitList } from './api';
+import { MarkPanel } from './AuditMarks';
 import { FindingsList } from './FindingsList';
+import { isTreasurerHome } from './model';
 import { Line, Panel, useErrorText, NoAccess } from './parts';
 import { DateRange, dateParam, PeriodSelect, type Dates } from './pickers';
 import { ExceptionsList, WeeklyList } from './WeeklyLists';
@@ -32,6 +33,8 @@ export function AuditChurchScreen() {
   const tab: Tab = TABS.includes(params.tab as Tab) ? (params.tab as Tab) : 'weekly';
   const visit = useVisitList().data?.find((v) => v.church.id === church);
   const [dates, setDates] = useState<Dates>({ from: '', to: '' });
+  // A notice that a period was approved or returned opens here; the church's treasurer reads it in History.
+  if (user && !mayOpen('/audit', can) && isTreasurerHome(user.roles)) return <Redirect href={'/(app)/treasury/history' as never} />;
   if (!mayOpen('/audit', can) || !Number.isInteger(church)) return <NoAccess />;
   const range = { from: dateParam(dates.from), to: dateParam(dates.to) };
 
@@ -71,7 +74,6 @@ function ChurchFindings({ church }: { church: number }) {
 function AuditedPeriods({ church }: { church: number }) {
   const { t } = useTranslation();
   const { can } = useAuth();
-  const cd = useConfDate();
   const errorText = useErrorText();
   const marks = useAuditedPeriods(church);
   const mark = useMarkPeriod();
@@ -116,11 +118,7 @@ function AuditedPeriods({ church }: { church: number }) {
       </Panel>
       <LoadNotice of={marks} />
       {marks.data && marks.data.length === 0 ? <EmptyState title={t('p11.audit.no_marks')} /> : null}
-      {(marks.data ?? []).map((m) => (
-        <Panel key={m.id} title={m.period?.label}>
-          <Line>{t('p11.audit.audited_by', { name: m.by?.name ?? '', date: cd.day(m.at, true) })}</Line>
-        </Panel>
-      ))}
+      {(marks.data ?? []).map((m) => <MarkPanel key={m.id} mark={m} />)}
     </View>
   );
 }

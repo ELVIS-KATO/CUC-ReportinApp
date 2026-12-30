@@ -261,6 +261,10 @@ Copy these into `DECISIONS.md` in phase 0 as D1 to D14. Do not ask them again. A
   - **`expo-document-picker` is approved** (58.0.5, about 113 KB unpacked, first party, no dependencies; L203.1), so phones can attach PDFs as well as photos.
   - **`expo-screen-capture` is not added:** the app-switcher preview is not hidden.
   - **The owner's instruction:** "in case there are some changes that need [making] in the previous phases, keep them; we shall redo a full final finish, it's where we shall fix them". So D97–D102 change nothing yet. Every change they need is listed in `INTEGRATION_STATUS.md` ("The owner's answers of 30 December: changes for the final finish") and built in the final finish, before the full system test.
+- **D103 (30 December 2026). The Lead merges the pull requests, and finishes the system for the owner to test.** The owner said: "do the merge of all the prs safely and tell me when the system is done and ready for me to test".
+  - The Lead merged #94 (phase 10 combined with phase 11, with L339–L341 and D97–D102) with a merge commit, after checking it was clean and held every phase 10 part. GitHub then marked #68, #72, #74, #77 and #78 merged, and no pull request is left open.
+  - "Done and ready for me to test" is read as the word D102 waited for. The Lead builds the final finish (the changes of D97–D102), then runs the full system test (D85), fixes what it finds, and prepares a test copy for the owner.
+  - The owner's leave covers merging the final finish's pull requests once they pass review and the full test. The rule that the Lead never merges its own pull requests returns after that.
 
 ## Lead decisions (D84), pending the owner's review
 

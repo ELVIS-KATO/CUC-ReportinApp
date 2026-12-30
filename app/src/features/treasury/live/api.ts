@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/
 
 import { api, ApiError } from '../../../lib/api';
 import type { Submission } from '../../forms/types';
-import { awaitingPath, churchMarksPath, type MarkStatus } from './markState';
+import { AWAITING_COUNT_PATH, awaitingPath, churchMarksPath, type MarkStatus } from './markState';
 import type { Giver, LocalFund, MergeProposal, Person, TreasuryExceptionType } from './model';
 
 const query = (params: Record<string, string | number | boolean | null | undefined>): string => {
@@ -184,6 +184,8 @@ export const useAuditedPeriods = (church: number | undefined) =>
   useQuery({ queryKey: ['audit', 'periods', church], enabled: church !== undefined, queryFn: () => api<{ data: AuditedMark[] }>(churchMarksPath(church!)), select: (d) => d.data });
 export const useAwaitingMarks = (page: number) =>
   useQuery({ queryKey: ['audit', 'periods', 'awaiting', page], queryFn: () => api<{ data: AuditedMark[]; meta: Meta }>(awaitingPath(page)) });
+export const useAwaitingCount = (enabled: boolean) =>
+  useQuery({ queryKey: ['audit', 'periods', 'count'], enabled, retry: false, queryFn: () => api<{ meta: { total: number } }>(AWAITING_COUNT_PATH), select: (d) => d.meta.total });
 /** Approve or return (L342.1). A mark someone else already decided answers `not_pending`: read the list again. */
 export const useDecideMark = () =>
   useWrite(({ path, body }: { path: string; body: { note?: string; reason?: string } }) => api<{ audited_period: AuditedMark }>(path, { method: 'POST', body }),

@@ -12,7 +12,7 @@ import { Line, Panel, Pill, ReasonDialog, useErrorText } from './parts';
 import { Pager } from './WeeklyLists';
 
 /** One mark: the period, who marked it, where it stands, and the decision for whoever the server allows one. */
-export function MarkPanel({ mark, showChurch }: { mark: AuditedMark; showChurch?: boolean }) {
+export function MarkPanel({ mark, showChurch, readOnly }: { mark: AuditedMark; showChurch?: boolean; /** No decision is offered, whatever the row says. */ readOnly?: boolean }) {
   const { t } = useTranslation();
   const cd = useConfDate();
   const errorText = useErrorText();
@@ -38,7 +38,7 @@ export function MarkPanel({ mark, showChurch }: { mark: AuditedMark; showChurch?
       {mark.returned ? <Line soft>{t('p11.audit.returned_by', { name: mark.returned.by?.name ?? '', date: cd.day(mark.returned.at, true) })}</Line> : null}
       {mark.returned ? <Line>{t('p11.audit.reason', { reason: mark.returned.reason })}</Line> : null}
       {failed ? <Line>{failed}</Line> : null}
-      {mark.can.approve || mark.can.return ? (
+      {!readOnly && (mark.can.approve || mark.can.return) ? (
         <View style={styles.actions}>
           {mark.can.approve ? <NeuButton title={t('p11.audit.approve')} size="sm" accessibilityLabel={`${t('p11.audit.approve')}: ${title}`} onPress={() => setAsking('approve')} /> : null}
           {mark.can.return ? <NeuButton title={t('p11.audit.return')} size="sm" variant="secondary" accessibilityLabel={`${t('p11.audit.return')}: ${title}`} onPress={() => setAsking('return')} /> : null}

@@ -83,7 +83,7 @@ describe('cash declaration totals', () => {
     expect(denominationAmount(20000, Number.NaN)).toBe(0);
   });
 
-  it('totals cash, cheques and the trust plus local bankings', () => {
+  it('totals cash and cheques, and checks Trust + Local against TOTAL CASH only (D97)', () => {
     const t = declarationTotals({
       quantities: { '50000': 2, '10000': 3, '500': 4 },
       denominations,
@@ -94,9 +94,9 @@ describe('cash declaration totals', () => {
     });
     expect(t.localCash).toBe(100000 + 30000 + 2000);
     expect(t.chequesTotal).toBe(25000);
-    expect(t.totalBankings).toBe(157000);
-    expect(t.counted).toBe(157000);
-    expect(t.difference).toBe(0);
+    expect(t).not.toHaveProperty('totalBankings');
+    // The cheques are not notes and coins: 132,000 counted against 157,000.
+    expect(t.difference).toBe(-25000);
   });
 
   it('reports a shortage or surplus as the difference', () => {
@@ -119,7 +119,7 @@ describe('cash declaration totals', () => {
       localFunds: 0,
     });
     expect(t.otherByCurrency).toEqual({ USD: 45, KES: 1000 });
-    expect(t.counted).toBe(0);
+    expect(t.localCash).toBe(0);
   });
 });
 

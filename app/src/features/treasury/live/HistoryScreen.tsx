@@ -36,7 +36,12 @@ export function HistoryScreen() {
       <PageHeader
         title={t('p11.history.title')}
         description={t('p11.history.subtitle')}
-        actions={user && mayOpenRegister(user.roles, can) ? <NeuButton title={t('p11.register.title')} size="sm" variant="secondary" onPress={() => router.push('/(app)/treasury/register' as never)} /> : undefined}
+        actions={user && mayOpenRegister(user.roles, can) ? (
+          <>
+            <NeuButton title={t('p11.register.title')} size="sm" variant="secondary" onPress={() => router.push('/(app)/treasury/register' as never)} />
+            <NeuButton title={t('p11.audit.marks_title')} size="sm" variant="secondary" onPress={() => router.push('/(app)/treasury/audit-marks' as never)} />
+          </>
+        ) : undefined}
       />
       <LoadNotice of={[mine, list]} />
       {mine.isLoading || list.isLoading ? <SkeletonBlock lines={6} /> : null}

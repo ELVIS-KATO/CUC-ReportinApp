@@ -77,10 +77,10 @@ export function useSampleWeek() {
     };
   }, [rows, cheques]);
 
-  // Counted cash starts as a break-down of what the sample week banks, so the first view reconciles.
+  // Counted cash starts as a break-down of the sample week's Trust + Local, so the first view agrees (D97).
   const effectiveQuantities = useMemo(
-    () => quantities ?? breakDown(Math.max(0, derived.grand - derived.chequesTotal), denominations),
-    [quantities, derived.grand, derived.chequesTotal, denominations],
+    () => quantities ?? breakDown(Math.max(0, derived.trust.total + derived.localFunds), denominations),
+    [quantities, derived.trust.total, derived.localFunds, denominations],
   );
 
   const declaration = useMemo(
@@ -95,6 +95,9 @@ export function useSampleWeek() {
       }),
     [effectiveQuantities, denominations, other, cheques, derived.trust.total, derived.localFunds],
   );
+
+  // D97: TOTAL BANKINGS is the amount deposited, as written.
+  const [bankings, setBankings] = useState(0);
 
   const status = weekStatus({ ...signOff, slipAttached: slipUri !== null }, rows.length > 0);
 
@@ -116,6 +119,8 @@ export function useSampleWeek() {
     setCheques,
     derived,
     declaration,
+    bankings,
+    setBankings,
     status,
     reset: () => {
       setRows(SAMPLE_ROWS);
@@ -123,6 +128,7 @@ export function useSampleWeek() {
       setSignOff(SAMPLE_SIGN_OFF);
       setSlipUri(null);
       setQuantities(null);
+      setBankings(0);
       setOther([...SAMPLE_OTHER_CURRENCY, { currency: '', denomination: 0, quantity: 0 }]);
       setCheques([...SAMPLE_CHEQUES, { reference: '', amount: 0 }, { reference: '', amount: 0 }]);
     },

@@ -67,8 +67,6 @@ export function DeclarationView({ week }: { week: SampleWeek }) {
   const totals: BlockLine[] = [
     { key: 'trust', label: t('treasury.declaration.total_trust'), value: money(d.trustFunds) },
     { key: 'local', label: t('treasury.declaration.total_local'), value: money(d.localFunds) },
-    { key: 'bank', label: t('treasury.declaration.total_bankings'), value: money(d.totalBankings), strong: true },
-    { key: 'counted', label: t('treasury.declaration.counted'), value: money(d.counted) },
     { key: 'diff', label: t('treasury.declaration.difference'), value: money(diff), warn: diff !== 0 },
   ];
 
@@ -172,8 +170,17 @@ export function DeclarationView({ week }: { week: SampleWeek }) {
         </View>
       </GlassCard>
 
-      <PaperBlock title={t('treasury.declaration.total_bankings')} lines={totals} />
+      <PaperBlock title={t('treasury.declaration.totals_title')} lines={totals} />
       <InlineMessage kind={diff === 0 ? 'ok' : 'error'}>{diffMessage}</InlineMessage>
+      <GlassCard style={styles.card}>
+        <NeuInput
+          label={t('treasury.declaration.total_bankings')}
+          variant="money"
+          currency={currency.symbol || currency.code || undefined}
+          value={week.bankings > 0 ? String(week.bankings) : ''}
+          onChangeText={(v) => week.setBankings(toNumber(v))}
+        />
+      </GlassCard>
 
       <DepositSlip week={week} />
       <TeamDeclaration />

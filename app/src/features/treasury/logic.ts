@@ -135,11 +135,7 @@ export type DeclarationTotals = {
   chequesTotal: number;
   trustFunds: number;
   localFunds: number;
-  /** TOTAL BANKINGS = trust + local (paper). */
-  totalBankings: number;
-  /** Counted money in the conference currency (cash + cheques/EFT/MoMo) */
-  counted: number;
-  /** counted - totalBankings; 0 when the count equals what is banked (Q P58 asks whether it must). */
+  /** D97: TOTAL CASH less Trust + Local; 0 when they agree. TOTAL BANKINGS is typed and checked against nothing. */
   difference: number;
 };
 
@@ -159,17 +155,13 @@ export function declarationTotals(input: {
     otherByCurrency[code] = (otherByCurrency[code] ?? 0) + denominationAmount(line.denomination, line.quantity);
   }
   const chequesTotal = input.cheques.reduce((s, c) => s + (Number.isFinite(c.amount) && c.amount > 0 ? c.amount : 0), 0);
-  const totalBankings = input.trustFunds + input.localFunds;
-  const counted = localCash + chequesTotal;
   return {
     localCash,
     otherByCurrency,
     chequesTotal,
     trustFunds: input.trustFunds,
     localFunds: input.localFunds,
-    totalBankings,
-    counted,
-    difference: counted - totalBankings,
+    difference: localCash - (input.trustFunds + input.localFunds),
   };
 }
 

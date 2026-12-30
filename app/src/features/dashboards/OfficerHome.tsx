@@ -20,6 +20,7 @@ import { ProgressBar } from '../../ui/ProgressBar';
 import { Screen } from '../../ui/Screen';
 import { DashboardSkeleton, EmptyState, LoadNotice } from '../../ui/states';
 import { AccessRequestsCard } from '../interventions/AccessRequestsCard';
+import { AuditMarksCard } from '../treasury/live/AuditMarksCard';
 import { RequestsLink } from '../requests/RequestsLink';
 import { pickKpi, useOfficerDashboard, type Dashboard, type Kpi } from './api';
 import { trendFigures } from './departmentHome';
@@ -68,6 +69,7 @@ export function OfficerHome() {
       {isLoading ? <DashboardSkeleton /> : null}
       <RequestsLink />
       <AccessRequestsCard />
+      <AuditMarksCard />
       <ConfirmationsCard />
       {data && !notStored(dashboard) ? <Body data={data} range={filters.span.kind} trendRange={trendRange} onTrendRange={setTrendRange} day={cd.day} textColor={theme.textSoft} /> : null}
     </Screen>

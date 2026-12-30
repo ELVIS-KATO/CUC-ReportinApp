@@ -16,7 +16,8 @@ import { waitingReports } from '../refusals';
 import { useAuditedPeriods, useFindings, useMarkPeriod, useVisitList } from './api';
 import { MarkPanel } from './AuditMarks';
 import { FindingsList } from './FindingsList';
-import { isTreasurerHome } from './model';
+import { marksRedirect } from './markState';
+import { maySeeGiverNames } from './model';
 import { Line, Panel, useErrorText, NoAccess } from './parts';
 import { DateRange, dateParam, PeriodSelect, type Dates } from './pickers';
 import { ExceptionsList, WeeklyList } from './WeeklyLists';
@@ -33,8 +34,9 @@ export function AuditChurchScreen() {
   const tab: Tab = TABS.includes(params.tab as Tab) ? (params.tab as Tab) : 'weekly';
   const visit = useVisitList().data?.find((v) => v.church.id === church);
   const [dates, setDates] = useState<Dates>({ from: '', to: '' });
-  // A notice that a period was approved or returned opens here; the church's treasurer reads it in History.
-  if (user && !mayOpen('/audit', can) && isTreasurerHome(user.roles)) return <Redirect href={'/(app)/treasury/history' as never} />;
+  // A notice of an approval or a return opens here; anyone but the church's auditor reads it on the marks page.
+  const elsewhere = user && Number.isInteger(church) ? marksRedirect(user, church, mayOpen('/audit', can), maySeeGiverNames(user.roles, can)) : null;
+  if (elsewhere) return <Redirect href={elsewhere as never} />;
   if (!mayOpen('/audit', can) || !Number.isInteger(church)) return <NoAccess />;
   const range = { from: dateParam(dates.from), to: dateParam(dates.to) };
 

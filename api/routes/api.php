@@ -227,7 +227,8 @@ Route::middleware(['auth:sanctum', 'conference'])->group(function () {
         // Phase 8 (L224): My Reports' routed cards.
         Route::get('reports/routed', [RoutedReportsController::class, 'index'])->middleware('owner.reading');
 
-        Route::get('directory/org', [DirectoryController::class, 'org']);
+        // D101 (L342.3): the owner screens' zone and district pickers read the home conference's tree.
+        Route::get('directory/org', [DirectoryController::class, 'org'])->middleware('owner.reading');
         // L265.2: the officer named in a seat or a delegation confirms or declines it.
         Route::get('me/confirmations', [ConfirmationController::class, 'index']);
         Route::post('assistant-seats/{id}/confirm', [ConfirmationController::class, 'confirmSeat'])->whereNumber('id');
@@ -474,7 +475,7 @@ Route::middleware(['auth:sanctum', 'conference'])->group(function () {
         // Retention (L303.6): a system owner confirms the period.
         Route::post('admin/privacy/retention-confirmed', [Admin\PrivacyRetentionController::class, 'confirm'])->middleware('permission:system.portal');
         // Church local funds (L304.2, P49): the treasurer proposes, the district pastor decides.
-        Route::get('churches/{church}/local-funds', [LocalFundController::class, 'index'])->whereNumber('church');
+        Route::get('churches/{church}/local-funds', [LocalFundController::class, 'index'])->whereNumber('church')->middleware('owner.reading');
         Route::post('churches/{church}/local-funds', [LocalFundController::class, 'store'])->whereNumber('church')->middleware('permission:reports.fill.church');
         Route::put('local-funds/{id}', [LocalFundController::class, 'update'])->whereNumber('id')->middleware('permission:reports.fill.church');
         Route::post('local-funds/{id}/approve', [LocalFundController::class, 'approve'])->whereNumber('id')->middleware('permission:reports.sign_off');

@@ -6,6 +6,7 @@ use App\Models\AuditedPeriod;
 use App\Models\AuditLog;
 use App\Models\Church;
 use App\Models\Conference;
+use App\Models\District;
 use App\Models\Form;
 use App\Models\Giver;
 use App\Models\Period;
@@ -14,6 +15,7 @@ use App\Models\Setting;
 use App\Models\Submission;
 use App\Models\TreasuryWeekTotal;
 use App\Models\User;
+use App\Models\Zone;
 use App\Services\AuditLogger;
 use App\Services\SubmissionService;
 use App\Services\Treasury\Retention;
@@ -579,4 +581,50 @@ test('a system owner without the reading grant, or with a conference of its own,
     $this->getJson('/api/v1/me', ffnH($owner->fresh()))->assertOk()->assertJsonPath('user.reading_conference', null);
     // Every other account: a conference of its own is never read as another.
     expect($treasurer->ownerReadingConferenceId())->toBeNull()->and($this->makeUser('system_owner')->ownerReadingConferenceId())->toBeNull();
+});
+
+test('a system owner reads the home conference\'s zones and districts and a church\'s local funds, read-only (D101, L342.3)', function () {
+    /** @var TestCase $this */
+    [$church, $treasurer] = ffnSetup('Funds Church');
+    $this->postJson("/api/v1/churches/{$church->id}/local-funds", ['label' => 'Building Fund'], ffnH($treasurer))->assertCreated();
+    $other = Conference::query()->create(['name' => 'Other Conference FF', 'slug' => 'other-ff']);
+    $otherChurch = app(CurrentConference::class)->within($other->id, function () {
+        $zone = Zone::query()->create(['code' => 'OZF', 'name' => 'Other Zone FF', 'type' => 'zone', 'sort' => 1]);
+        $district = District::query()->create(['zone_id' => $zone->id, 'name' => 'Other District FF']);
+
+        return Church::query()->create(['district_id' => $district->id, 'name' => 'Other Church FF', 'type' => 'organised']);
+    });
+    $owner = ffnOwner();
+
+    // Both are reading routes, and neither URI's write sibling is.
+    $reading = collect(Route::getRoutes()->getRoutes())->filter(fn ($r) => in_array('owner.reading', $r->gatherMiddleware(), true))
+        ->map(fn ($r) => implode('|', $r->methods()).' '.$r->uri())->values()->all();
+    expect($reading)->toContain('GET|HEAD api/v1/directory/org')->toContain('GET|HEAD api/v1/churches/{church}/local-funds')
+        ->not->toContain('POST api/v1/churches/{church}/local-funds');
+
+    // The tree: the home conference's, as its officers see it, never another conference's.
+    $tree = $this->getJson('/api/v1/directory/org', ffnH($owner))->assertOk()->json('zones');
+    expect($tree)->not->toBe([])->and($tree)->toBe($this->getJson('/api/v1/directory/org', ffnH($treasurer))->assertOk()->json('zones'))
+        ->and(collect($tree)->pluck('districts')->flatten(1)->pluck('name')->all())->toContain('Makerere')->not->toContain('Other District FF')
+        ->and(collect($tree)->pluck('name')->all())->not->toContain('Other Zone FF');
+
+    // A church's local funds, for the names of its local columns; another conference's church is not found.
+    $funds = $this->getJson("/api/v1/churches/{$church->id}/local-funds", ffnH($owner))->assertOk()->json();
+    expect($funds['max'])->toBe(5)->and(collect($funds['data'])->pluck('label')->all())->toBe(['Building Fund']);
+    $this->getJson("/api/v1/churches/{$otherChurch->id}/local-funds", ffnH($owner))->assertNotFound();
+
+    // Read-only: proposing a fund is refused, and nothing was added.
+    expect($this->postJson("/api/v1/churches/{$church->id}/local-funds", ['label' => 'Owner Fund'], ffnH($owner))->status())->toBeIn([403, 404, 422]);
+    expect(collect($this->getJson("/api/v1/churches/{$church->id}/local-funds", ffnH($treasurer))->assertOk()->json('data'))->pluck('label')->all())->toBe(['Building Fund'])
+        ->and($owner->fresh()->conference_id)->toBeNull();
+
+    // Unchanged for an account without a conference that is not a reading system owner: no tree, no church.
+    $global = User::factory()->create(['conference_id' => null]);
+    $this->getJson('/api/v1/directory/org', ffnH($global))->assertOk()->assertExactJson(['zones' => []]);
+    $this->getJson("/api/v1/churches/{$church->id}/local-funds", ffnH($global))->assertNotFound();
+    $role = Role::query()->where('name', Access::SYSTEM_OWNER)->whereNull('conference_id')->firstOrFail();
+    $role->revokePermissionTo('reports.view.all');
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
+    $this->getJson('/api/v1/directory/org', ffnH($owner->fresh()))->assertOk()->assertExactJson(['zones' => []]);
+    $this->getJson("/api/v1/churches/{$church->id}/local-funds", ffnH($owner->fresh()))->assertNotFound();
 });
